@@ -62,6 +62,34 @@ describe("taskTitle / formatDuration", () => {
     expect(title.endsWith("…")).toBe(true);
   });
 
+  it("截断与码点参考实现逐字一致（A127）", () => {
+    const reference = (flat: string): string => {
+      const chars = Array.from(flat);
+      return chars.length <= 60 ? flat : `${chars.slice(0, 59).join("")}…`;
+    };
+    const alphabet = ["a", "中", "😀", "\ud800", "\udc00", "\u0000"];
+    let seed = 246813579;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    };
+    const cases = [
+      "a".repeat(59),
+      "a".repeat(59) + "😀" + "tail",
+      "😀".repeat(70),
+      "中".repeat(80),
+    ];
+    for (let round = 0; round < 80; round++) {
+      let text = "";
+      for (let i = 0; i < 120; i++) text += alphabet[next() % alphabet.length] ?? "";
+      cases.push(text);
+    }
+    for (const text of cases) {
+      const flat = text.replace(/\s+/g, " ").trim();
+      expect(taskTitle(text), text.slice(0, 16)).toBe(flat ? reference(flat) : "未命名任务");
+    }
+  });
+
   it("时长格式", () => {
     expect(formatDuration(12_000)).toBe("12 秒");
     expect(formatDuration(65_000)).toBe("1 分 5 秒");

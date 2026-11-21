@@ -166,11 +166,28 @@ export function taskIdempotencyKey(input: {
   return `task-key-${hash.toString(36)}`;
 }
 
-/** 按码点截断（避免切坏代理对）。 */
+/**
+ * 按码点截断（避免切坏代理对），保留 max-1 个码点再加省略号。
+ *
+ * A127：任务持久化每次落盘都会对最多 60 条任务的 result/prompt 调它，
+ * 稳态下文本长度正好等于上限，整段 `[...text]` 的码点数组 100% 是白分配的。
+ * 改为早停扫描：数到第 max+1 个码点即可确定要截，否则原串返回；
+ * 与 A115 的进度面板 clip 不同，这里必须保留 max-1 的省略号预算。
+ */
 function clip(text: string, max: number): string {
-  const chars = [...text];
-  if (chars.length <= max) return text;
-  return `${chars.slice(0, Math.max(0, max - 1)).join("")}…`;
+  const keep = Math.max(0, max - 1);
+  let points = 0;
+  let end = 0;
+  for (let i = 0; i < text.length; ) {
+    if (points >= max) return `${text.slice(0, end)}…`;
+    const unit = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+    const step = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff ? 2 : 1;
+    points += 1;
+    if (points <= keep) end = i + step;
+    i += step;
+  }
+  return text;
 }
 
 /** 压成一行（报告/列表展示用）。 */
