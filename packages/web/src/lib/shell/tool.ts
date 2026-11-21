@@ -440,8 +440,10 @@ function jobElapsedMs(job: ShellJobSummary, now: number): number {
 /** 命令压成单行再截断：列表是给人/模型扫一眼的，不能因为命令里有换行就串行。 */
 function oneLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  return `${flat.slice(0, max - 1)}…`;
+  // 命令里可能有 emoji：按码元切会把代理对劈成乱码方块回灌给模型（A125）。
+  const chars = Array.from(flat);
+  if (chars.length <= max) return flat;
+  return `${chars.slice(0, Math.max(0, max - 1)).join("")}…`;
 }
 
 function formatJobList(jobs: ShellJobSummary[], now: number): { text: string; ok: boolean } {

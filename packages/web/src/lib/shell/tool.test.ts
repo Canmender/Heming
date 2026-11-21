@@ -522,6 +522,17 @@ describe("后台作业（d.180）", () => {
     expect(line.length).toBeLessThan(140);
   });
 
+  it("command_list：长命令截断不劈开 emoji（A125）", async () => {
+    // echo(5) + 73 个 x = 78 码元，紧接着是 emoji：旧实现 slice(0,79) 正好切在高低代理之间。
+    const command = `echo ${"x".repeat(73)}😀${"y".repeat(5)}`;
+    const { bridge } = jobBridgeOf({
+      jobs: async () => ({ ok: true, jobs: [jobSummary({ id: "job-emoji", command })] }),
+    });
+    const res = await callTool(bridge, "command_list", {});
+    expect(res.text).toContain("😀");
+    expect(res.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("command_kill：已请求停止与已经结束两种文案", async () => {
     const stopping = await callTool(jobBridgeOf().bridge, "command_kill", { job_id: "job-1" });
     expect(stopping.text).toBe("已请求停止作业 job-1，进程树会在停止后清理。");
