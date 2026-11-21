@@ -230,7 +230,9 @@ export function recallCliMemory(
 export function memorySection(entries: readonly CliMemoryEntry[]): string {
   if (entries.length === 0) return "";
   const lines = [CLI_MEMORY_HEADING, ""];
-  let used = CLI_MEMORY_HEADING.length;
+  // join 会在标题和第一条之间补两个 \n：一个来自空行，一个是行分隔符。
+  // 旧算法只数条目行的分隔符，少算 1，恰好卡在上限时会产出 max+1 字符（A110）。
+  let used = CLI_MEMORY_HEADING.length + 1;
   for (const entry of entries) {
     const line = `- ${entry.text}`;
     if (used + line.length + 1 > CLI_MEMORY_SECTION_MAX_CHARS) break;

@@ -12,8 +12,10 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   CLI_MEMORY_FILE,
+  CLI_MEMORY_HEADING,
   CLI_MEMORY_MAX_ENTRIES,
   CLI_MEMORY_MAX_TEXT,
+  CLI_MEMORY_SECTION_MAX_CHARS,
   addCliMemory,
   describeCliMemory,
   loadCliMemory,
@@ -295,6 +297,15 @@ describe("recallCliMemory / memorySection", () => {
     const many = Array.from({ length: 50 }, (_, index) => entryOf(`m-${index}`, `习惯 ${index}：${"细".repeat(80)}`));
     const section = memorySection(many);
     expect(section.length).toBeLessThan(1600);
+  });
+
+  it("注入段严格不超总字数上限：标题后的空行也要计入（A110）", () => {
+    // 短条目先占一行；第二条恰好让旧算法的 used 到达上限：
+    // join 的真实结果会多出标题后的那个 \n，旧算法会把第二条也收进来并超上限。
+    const text = "习".repeat(CLI_MEMORY_SECTION_MAX_CHARS - CLI_MEMORY_HEADING.length - 7);
+    const section = memorySection([entryOf("m-short", "短"), entryOf("m-boundary", text)]);
+    expect(section).toContain("短");
+    expect(section.length).toBeLessThanOrEqual(CLI_MEMORY_SECTION_MAX_CHARS);
   });
 });
 

@@ -35,6 +35,13 @@ describe("上下文用量指示（d.187）", () => {
     ).toBe("quiet");
   });
 
+  it("安静档的两个阈值是「或」不是「且」（文档口径交叉边界）", () => {
+    // 比例够高但 token 太少：短对话本身就是噪音
+    expect(contextMeter(CONTEXT_METER_QUIET_TOKENS - 1, 2000).level).toBe("quiet");
+    // token 够多但比例太低：仍然是噪音
+    expect(contextMeter(CONTEXT_METER_QUIET_TOKENS + 100, 100_000).level).toBe("quiet");
+  });
+
   it("过了安静档就是正常档，文案里带用量/预算/百分比", () => {
     const meter = contextMeter(12_400, 25_900);
     expect(meter.level).toBe("ok");
