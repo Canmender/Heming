@@ -123,7 +123,11 @@ export function queryJson(rawJson: string, rawPath = "$"): JsonQueryOutcome {
   }
 
   const output = stringify(current);
+  // 按码点计数/截断：否则 emoji 正好落在上限边界会被劈成孤立代理，回灌给模型就是乱码方块。
+  const points = Array.from(output);
   const truncated =
-    output.length > MAX_OUTPUT_CHARS ? `${output.slice(0, MAX_OUTPUT_CHARS)}\n…（内容过长，已截断）` : output;
+    points.length > MAX_OUTPUT_CHARS
+      ? `${points.slice(0, MAX_OUTPUT_CHARS).join("")}\n…（内容过长，已截断）`
+      : output;
   return { ok: true, text: `（${describeType(current)}）\n${truncated}` };
 }

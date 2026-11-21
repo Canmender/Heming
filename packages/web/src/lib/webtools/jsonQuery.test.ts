@@ -109,6 +109,17 @@ describe("queryJson", () => {
     if (a.ok) expect(a.text).toContain("1");
   });
 
+  it("超长结果按码点截断，不劈开 emoji（A132）", () => {
+    const long = "x".repeat(3998) + "😀" + "-tail";
+    const value = queryJson(JSON.stringify({ note: long }), "note");
+    expect(value.ok).toBe(true);
+    if (!value.ok) return;
+    expect(value.text).toContain("内容过长，已截断");
+    const body = value.text.split("\n")[1] ?? "";
+    expect(body).toContain("😀");
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(body)).toBe(false);
+  });
+
   it("根路径返回顶层概览而不是整段文档", () => {
     const outcome = queryJson(JSON.stringify(DATA), "$");
     expect(outcome.ok).toBe(true);
