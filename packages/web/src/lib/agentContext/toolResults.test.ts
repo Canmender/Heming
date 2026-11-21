@@ -127,6 +127,20 @@ describe("foldToolResults · 同名工具合并（P2-T10）", () => {
     expect(result.merged).toBe(0);
   });
 
+  it("预算折叠第二遍也不吞图片说明（A100）", () => {
+    // 第一遍的同名合并会保护图片说明；但如果合并后仍超预算，第二遍按最旧优先
+    // 换成通用占位，图片说明就消失了——正是上面注释说的「压掉会误导」。
+    const rows = [
+      namedToolRow("file_read", "a", `路径：a.png\n（本次返回了 2 张图片，但当前模型不支持读图，已省略）`),
+      namedToolRow("file_read", "b", `路径：b.md\n${"正文".repeat(2000)}`),
+    ];
+    const result = foldToolResults(rows, { budgetTokens: 10, keepRecent: 0 });
+    expect(String(result.rows[0]?.content)).toContain("张图片");
+    // 预算压力仍然生效：被折的是另一条普通长结果，不是图片说明。
+    expect(result.folded).toBe(1);
+    expect(String(result.rows[1]?.content)).toContain("已折叠");
+  });
+
   it("摘要保留首行与原文长度（模型据此判断要不要重查）", () => {
     const summary = summarizeToolResult(namedToolRow("file_read", "a", "路径：x.md\n正文"));
     expect(summary).toContain("file_read");

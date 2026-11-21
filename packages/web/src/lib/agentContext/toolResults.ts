@@ -156,6 +156,9 @@ export function foldToolResults(rows: ChatMessage[], options: FoldOptions = {}):
     if (mergedIndexes.has(i)) continue;
     const row = next[i];
     const text = String(row?.content ?? "");
+    // 与第一遍同一条不变量：图片说明是「本轮有图但模型看不到」的唯一解释，
+    // 预算再紧也不能换成通用占位——那会让模型以为工具什么都没返回。
+    if (text.includes("张图片")) continue;
     const replacement = placeholder({ chars: text.length, index: i });
     const saved = toolCost(row) - (estimateTokens(replacement) + ROW_TOKEN_OVERHEAD);
     // 折叠反而更长（内容本来只有几十字）时不折腾：换掉也省不下 token，
