@@ -141,6 +141,49 @@ describe("bm25Score", () => {
     expect(bm25Score([], [tokenize("讨论发布计划")])).toEqual([0]);
     expect(bm25Score(tokenize("讨论"), [])).toEqual([]);
   });
+
+  it("预先统计词频与逐词 filter 的旧算法逐分一致（A85）", () => {
+    // 旧实现作为参照：每个查询词对每篇文档做一次 filter（O(词数 × 全部词项)）。
+    const oldScore = (queryTokens: string[], docs: string[][]): number[] => {
+      const n = docs.length;
+      const scores = new Array<number>(n).fill(0);
+      const terms = [...new Set(queryTokens)];
+      if (!n || !terms.length) return scores;
+      const lengths = docs.map((doc) => doc.length);
+      const avgLength = lengths.reduce((sum, len) => sum + len, 0) / n || 1;
+      for (const term of terms) {
+        let df = 0;
+        const tf = new Array<number>(n).fill(0);
+        docs.forEach((doc, i) => {
+          const count = doc.filter((token) => token === term).length;
+          if (count > 0) {
+            df += 1;
+            tf[i] = count;
+          }
+        });
+        if (!df) continue;
+        const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
+        for (let i = 0; i < n; i++) {
+          if (!tf[i]) continue;
+          const norm = 1 - 0.75 + 0.75 * (lengths[i] / avgLength);
+          scores[i] += (idf * (tf[i] * (1.2 + 1))) / (tf[i] + 1.2 * norm);
+        }
+      }
+      return scores;
+    };
+
+    // 固定种子的伪随机，覆盖重复词、空文档、多查询词与查询词重复。
+    let seed = 20261122;
+    const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0);
+    const vocab = ["api", "发布", "计划", "天气", "x"];
+    for (let round = 0; round < 12; round += 1) {
+      const docs = Array.from({ length: 8 }, () =>
+        Array.from({ length: rand() % 9 }, () => vocab[rand() % vocab.length]),
+      );
+      const query = Array.from({ length: 1 + (rand() % 4) }, () => vocab[rand() % vocab.length]);
+      expect(bm25Score(query, docs)).toEqual(oldScore(query, docs));
+    }
+  });
 });
 
 describe("recallMemory：语义层", () => {

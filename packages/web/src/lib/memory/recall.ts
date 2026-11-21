@@ -65,17 +65,25 @@ export function bm25Score(queryTokens: string[], docs: string[][]): number[] {
 
   const lengths = docs.map((doc) => doc.length);
   const avgLength = lengths.reduce((sum, len) => sum + len, 0) / n || 1;
+  // 每篇文档只遍历一次建词频表（A85）：旧实现在每个查询词里对每篇文档 filter，
+  // 复杂度 O(查询词数 × 全部词项)；长记忆库 + 多词查询时重复扫描占大头。
+  // Map 计数与 filter 逐词计数完全等价（见 recall.test.ts 的逐分对照用例）。
+  const frequencies = docs.map((doc) => {
+    const freq = new Map<string, number>();
+    for (const token of doc) freq.set(token, (freq.get(token) ?? 0) + 1);
+    return freq;
+  });
 
   for (const term of terms) {
     let df = 0;
     const tf = new Array<number>(n).fill(0);
-    docs.forEach((doc, i) => {
-      const count = doc.filter((token) => token === term).length;
+    for (let i = 0; i < n; i += 1) {
+      const count = frequencies[i].get(term) ?? 0;
       if (count > 0) {
         df += 1;
         tf[i] = count;
       }
-    });
+    }
     if (!df) continue;
     const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
     for (let i = 0; i < n; i++) {
