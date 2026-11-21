@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SYSTEM_AGENT, SYSTEM_AGENT_ID } from "@heming/shared";
 import { sortTeamBriefMembers, summarizeTeamTasks } from "./teamCounts.js";
+import { clipByCodePoints } from "./textClip.js";
 import type {
   User,
   Message,
@@ -805,8 +806,8 @@ export function createMemoryStore(): Store {
       const agent = agents.get(SYSTEM_AGENT_ID)!;
       // 旧行为（fresh 缺省）：同一用户 × 唯一智能体幂等复用；`fresh: true` 则每次新开一段
       // （Claude Code 式「同一智能体多段对话」；老客户端/旧链接不受影响）。
-      const title = (options.title ?? "").trim().slice(0, 80);
-      const workspace = (options.workspace ?? "").trim().slice(0, 1024);
+      const title = clipByCodePoints((options.title ?? "").trim(), 80);
+      const workspace = clipByCodePoints((options.workspace ?? "").trim(), 1024);
       if (!options.fresh) {
         const found = [...conversations].find(
           ([, c]) =>
@@ -849,7 +850,7 @@ export function createMemoryStore(): Store {
     updateConversationTitle(conversationId, userId, title) {
       const conv = conversations.get(conversationId);
       if (!conv || !conv.members.includes(userId)) return false;
-      const next = title.trim().slice(0, 80);
+      const next = clipByCodePoints(title.trim(), 80);
       if (next) conv.title = next;
       else delete conv.title;
       return true;
@@ -858,7 +859,7 @@ export function createMemoryStore(): Store {
       const conv = conversations.get(conversationId);
       if (!conv) throw new Error("conversation not found");
       if (!conv.members.includes(userId)) return false;
-      const next = (workspace ?? "").trim().slice(0, 1024);
+      const next = clipByCodePoints((workspace ?? "").trim(), 1024);
       if (next) conv.workspace = next;
       else delete conv.workspace;
       return true;
@@ -872,7 +873,7 @@ export function createMemoryStore(): Store {
     },
     addWorkspace(userId, path) {
       mustUser(userId);
-      const next = path.trim().slice(0, 1024);
+      const next = clipByCodePoints(path.trim(), 1024);
       if (!next) throw new Error("invalid path");
       const now = new Date().toISOString();
       const list = workspaces.get(userId) ?? new Map<string, string>();
@@ -882,7 +883,7 @@ export function createMemoryStore(): Store {
     },
     removeWorkspace(userId, path) {
       mustUser(userId);
-      const next = path.trim().slice(0, 1024);
+      const next = clipByCodePoints(path.trim(), 1024);
       const inUse = [...conversations.values()].some(
         (c) => c.members.includes(userId) && c.workspace === next,
       );

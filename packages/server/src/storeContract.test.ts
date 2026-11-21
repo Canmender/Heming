@@ -86,6 +86,47 @@ for (const f of factories) {
       expect(store.updateConversationTitle("nope", a.id, "x")).toBe(false);
     });
 
+    it("会话标题/工作区路径按码点截断，不在 emoji 代理对中间切开（A42）", () => {
+      const a = store.createUser("alice", "h", "爱丽丝");
+      const hasLoneSurrogate = (s: string): boolean =>
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+      const emoji = "😀";
+
+      // 标题第 80 个码点是 emoji：按码元 slice 会切在高位代理上，存进孤立代理。
+      const titleAtEdge = "a".repeat(79) + emoji + "tail";
+      const c1 = store.createAgentConversation(a.id, SYSTEM_AGENT_ID, { title: titleAtEdge });
+      let title = store.listConversations(a.id).find((c) => c.id === c1.id)!.title!;
+      expect(Array.from(title)).toHaveLength(80);
+      expect(hasLoneSurrogate(title)).toBe(false);
+      expect(title.endsWith(emoji)).toBe(true);
+
+      // 改标题走同一口径。
+      expect(store.updateConversationTitle(c1.id, a.id, titleAtEdge)).toBe(true);
+      title = store.listConversations(a.id).find((c) => c.id === c1.id)!.title!;
+      expect(Array.from(title)).toHaveLength(80);
+      expect(hasLoneSurrogate(title)).toBe(false);
+
+      // 路径第 1024 个码点是 emoji。
+      const pathAtEdge = "D:/" + "a".repeat(1020) + emoji + "/tail";
+      const c2 = store.createAgentConversation(a.id, SYSTEM_AGENT_ID, {
+        fresh: true,
+        workspace: pathAtEdge,
+      });
+      let ws = store.listConversations(a.id).find((c) => c.id === c2.id)!.workspace!;
+      expect(Array.from(ws)).toHaveLength(1024);
+      expect(hasLoneSurrogate(ws)).toBe(false);
+      expect(ws.endsWith(emoji)).toBe(true);
+
+      const added = store.addWorkspace(a.id, pathAtEdge);
+      expect(Array.from(added.path)).toHaveLength(1024);
+      expect(hasLoneSurrogate(added.path)).toBe(false);
+
+      expect(store.updateConversationWorkspace(c2.id, a.id, pathAtEdge)).toBe(true);
+      ws = store.listConversations(a.id).find((c) => c.id === c2.id)!.workspace!;
+      expect(Array.from(ws)).toHaveLength(1024);
+      expect(hasLoneSurrogate(ws)).toBe(false);
+    });
+
     it("listConversations：多条会话各自取自己的最近消息时间，互不串台、按建立序（d.412.4.181）", async () => {
       const a = store.createUser("alice", "h", "爱丽丝");
       const c1 = store.createAgentConversation(a.id, SYSTEM_AGENT_ID, { title: "第一段" });

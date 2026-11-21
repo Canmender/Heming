@@ -36,6 +36,7 @@ import type {
   TeamUsageRow,
 } from "./store.js";
 import { sortTeamBriefMembers, summarizeTeamTasks } from "./teamCounts.js";
+import { clipByCodePoints } from "./textClip.js";
 import { SYSTEM_AGENTS } from "./store.js";
 import { openDb } from "./db.js";
 import { withStatementCache } from "./statementCache.js";
@@ -1058,7 +1059,7 @@ export function createSqliteStore(dbPath: string): SqliteStore {
         .prepare("SELECT 1 FROM conversation_members WHERE conv_id = ? AND member_id = ?")
         .get(conversationId, userId);
       if (!member) return false;
-      const next = title.trim().slice(0, 80);
+      const next = clipByCodePoints(title.trim(), 80);
       db.prepare("UPDATE conversations SET title = ? WHERE id = ?").run(next || null, conversationId);
       return true;
     },
@@ -1069,7 +1070,7 @@ export function createSqliteStore(dbPath: string): SqliteStore {
         .prepare("SELECT 1 FROM conversation_members WHERE conv_id = ? AND member_id = ?")
         .get(conversationId, userId);
       if (!member) return false;
-      const next = (workspace ?? "").trim().slice(0, 1024);
+      const next = clipByCodePoints((workspace ?? "").trim(), 1024);
       db.prepare("UPDATE conversations SET workspace = ? WHERE id = ?").run(next || null, conversationId);
       return true;
     },
@@ -1085,7 +1086,7 @@ export function createSqliteStore(dbPath: string): SqliteStore {
     },
     addWorkspace(userId, path) {
       mustUser(userId);
-      const next = path.trim().slice(0, 1024);
+      const next = clipByCodePoints(path.trim(), 1024);
       if (!next) throw new Error("invalid path");
       const now = new Date().toISOString();
       // 同一路径幂等：已存在只刷新 updated_at，不报错、不改 created_at。
@@ -1097,7 +1098,7 @@ export function createSqliteStore(dbPath: string): SqliteStore {
     },
     removeWorkspace(userId, path) {
       mustUser(userId);
-      const next = path.trim().slice(0, 1024);
+      const next = clipByCodePoints(path.trim(), 1024);
       const inUse = db
         .prepare(
           `SELECT 1 FROM conversations c JOIN conversation_members m ON m.conv_id = c.id
@@ -1118,8 +1119,8 @@ export function createSqliteStore(dbPath: string): SqliteStore {
       const agent = rowToAgent(row);
       // 幂等：同用户与同 agent 只留一个会话。conversation_agents 存「会话挂了哪些 agent」，
       // agent 一对一恰好只挂一个，据此反查即可，不必另建映射表。
-      const title = (options.title ?? "").trim().slice(0, 80);
-      const workspace = (options.workspace ?? "").trim().slice(0, 1024);
+      const title = clipByCodePoints((options.title ?? "").trim(), 80);
+      const workspace = clipByCodePoints((options.workspace ?? "").trim(), 1024);
       if (!options.fresh) {
         const existing = db
           .prepare(

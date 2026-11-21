@@ -14,6 +14,10 @@ const ASCII_ONLY = /^[A-Za-z0-9_]+$/;
  */
 export function tokenize(text: string): string[] {
   if (typeof text !== "string" || !text) return [];
+  // 全角字母/数字（IME 常见输入，如 "２０２６" / "ＡＰＩ"）先归一成半角，
+  // 否则 TOKEN_RE 一个都不匹配，全角查询召回不到实际存着的半角记忆。
+  // NFKC 幂等，对已有半角/中文无副作用。
+  text = text.normalize("NFKC");
   const out: string[] = [];
   const seen = new Set<string>();
   const push = (token: string) => {

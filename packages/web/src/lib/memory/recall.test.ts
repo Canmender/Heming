@@ -110,6 +110,13 @@ describe("tokenize：ASCII 词 + 中文 bigram", () => {
     expect(tokenize("")).toEqual([]);
     expect(tokenize("，。！？ —— ")).toEqual([]);
   });
+
+  it("全角字母/数字先做 NFKC 归一化，与半角同口径（A46）", () => {
+    expect(tokenize("２０２６")).toEqual(["2026"]);
+    expect(tokenize("ＡＰＩ")).toEqual(["api"]);
+    expect(tokenize("ＥＲＲＯＲ")).toEqual(["error"]);
+    expect(tokenize("２０２６年")).toEqual(["2026", "年"]);
+  });
 });
 
 describe("bm25Score", () => {
@@ -121,6 +128,12 @@ describe("bm25Score", () => {
     expect(scores[2]).toBeGreaterThan(0);
     expect(scores[1]).toBe(0);
     expect(scores[2]).toBeGreaterThan(scores[0]);
+  });
+
+  it("全角查询命中半角文档（A46）", () => {
+    const scores = bm25Score(tokenize("ＡＰＩ"), [tokenize("api 接入指南"), tokenize("今天天气不错")]);
+    expect(scores[0]).toBeGreaterThan(0);
+    expect(scores[1]).toBe(0);
   });
 
   it("无重叠、空查询、空文档集一律 0", () => {
