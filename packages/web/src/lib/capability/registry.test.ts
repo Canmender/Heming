@@ -56,6 +56,18 @@ describe("CapabilityRegistry", () => {
     expect(names).toEqual(["alpha", "mike", "zeta"]);
   });
 
+  it("工具名按码元定序，不随 ICU/locale 换序打断前缀缓存（A103）", () => {
+    // "a".localeCompare("Z") 在常见 ICU 下为负（音序），而码元 0x5A < 0x61；
+    // 工具块是请求前缀的一部分，顺序随运行环境漂移会让上游前缀缓存整块失效。
+    const reg = new CapabilityRegistry().register(
+      makeProvider("x", "builtin", makeBridge(["a_tool", "Z_tool"], "X")),
+    );
+    const names = (reg.build(CTX)?.tools ?? []).map(
+      (t) => (t as { function: { name: string } }).function.name,
+    );
+    expect(names).toEqual(["Z_tool", "a_tool"]);
+  });
+
   it("null 桥与空 tools 的提供者都被跳过", () => {
     const reg = new CapabilityRegistry()
       .register(makeProvider("none", "builtin", null))

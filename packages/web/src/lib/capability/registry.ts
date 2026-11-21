@@ -56,7 +56,13 @@ export class CapabilityRegistry {
       // 按 token 序列命中——顺序随「哪个 MCP 服务先连上」抖动，缓存就会整块失效。
       // 注册顺序仍决定**同名工具的优先级**（execute/meta 走 mergeToolBridges 的
       // 查找，不看这里的排列）；排序只影响模型看到的清单顺序。
-      tools: [...merged.tools].sort((a, b) => toolNameOf(a).localeCompare(toolNameOf(b))),
+      // 码元比较而非 localeCompare：后者受 ICU/系统 locale 影响，同一份工具清单
+      // 在不同机器上换序，会让请求前缀缓存整块失效（A89/A103 同口径）。
+      tools: [...merged.tools].sort((a, b) => {
+        const left = toolNameOf(a);
+        const right = toolNameOf(b);
+        return left < right ? -1 : left > right ? 1 : 0;
+      }),
       execute: merged.execute,
       meta: (name) => {
         const owner = entries.find((e) => listsName(e.bridge, name));
