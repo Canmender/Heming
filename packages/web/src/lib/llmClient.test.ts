@@ -424,6 +424,20 @@ describe("streamChat", () => {
     await expect(streamChat(openai, msgs, capture().opts())).rejects.toBeInstanceOf(LlmHttpError);
   });
 
+  it("HTTP 错误体按码点截断，不劈开 emoji（A136）", async () => {
+    const body = "x".repeat(299) + "😀" + "-tail";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 429 })));
+    try {
+      await streamChat(openai, msgs, capture().opts());
+      throw new Error("应当抛出 LlmHttpError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(LlmHttpError);
+      const clipped = (error as LlmHttpError).body;
+      expect(clipped).toContain("😀");
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(clipped)).toBe(false);
+    }
+  });
+
   it("200 里携带的错误按它自己的状态失败", async () => {
     vi.stubGlobal(
       "fetch",

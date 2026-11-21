@@ -1,6 +1,7 @@
 import type { LlmProfile } from "../store/llm.js";
 import { carriedStatus } from "./llmFailure.js";
 import { maskMessages } from "./llmMask.js";
+import { clipCodePoints } from "./memory/extract.js";
 import { resolveCapability } from "./modelCaps.js";
 
 /**
@@ -569,7 +570,8 @@ export async function streamChat(
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new LlmHttpError(res.status, text.slice(0, 300), retryAfterMs(res.headers.get("retry-after")));
+    // 错误体可能来自上游模型的中文回复，按码点截，避免劈开代理对后在错误文案里显示乱码方块。
+    throw new LlmHttpError(res.status, clipCodePoints(text, 300), retryAfterMs(res.headers.get("retry-after")));
   }
 
   const ctype = res.headers.get("content-type") ?? "";
