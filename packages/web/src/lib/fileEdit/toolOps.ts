@@ -309,7 +309,7 @@ export async function runEdit(deps: FileOpsDeps, args: Record<string, unknown>):
         : code === "binary"
           ? { hint: "这是二进制文件，不能按文本编辑" }
           : code === "too-large"
-            ? { hint: "文件超过单文件上限，改用 file_patch 只改局部" }
+            ? { hint: `文件超过单文件上限（${Math.floor(MAX_FILE_BYTES / 1024)}KB）；file_patch 也要整份读取，改不了，请在外部拆小后重试` }
             : { retry_with: "同一个 file_edit 重试一次；再失败就告诉用户改不了" }),
     });
   }
@@ -354,7 +354,7 @@ export async function runEdit(deps: FileOpsDeps, args: Record<string, unknown>):
   if (nextBytes > MAX_FILE_BYTES) {
     return failureResult("改后文件过大", `结果 ${Math.ceil(nextBytes / 1024)}KB，超过 ${Math.floor(MAX_FILE_BYTES / 1024)}KB 上限。`, {
       error_code: "file-too-large",
-      hint: "把改动拆小，或改用 file_patch 只改局部",
+      hint: "把改动拆小；file_patch 也要整份读盘与写盘，同样会被单文件上限挡住",
     });
   }
 

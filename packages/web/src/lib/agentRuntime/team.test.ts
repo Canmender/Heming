@@ -279,6 +279,24 @@ describe("parseTeamArgs（d.347）", () => {
     expect(parsed.error).toContain("review / perf");
   });
 
+  it(`max_rounds 报错文案与「超出按上限夹住」的实际行为一致（A120）`, () => {
+    const bad = parseTeamArgs(
+      JSON.stringify({
+        goal: "g",
+        max_rounds: 0,
+        members: [
+          { id: "a", task: "x" },
+          { id: "b", task: "y" },
+        ],
+      }),
+    );
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.error).toContain("≥1");
+      expect(bad.error).toContain("按上限处理");
+    }
+  });
+
   it(`轮次上限抬到 ${TEAM_MAX_ROUNDS_LIMIT}，超出的按上限夹住`, () => {
     const parsed = parseTeamArgs(
       JSON.stringify({

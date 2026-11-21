@@ -142,6 +142,14 @@ describe("file_write（整份建/覆盖）", () => {
 });
 
 describe("file_edit（精确串替换）", () => {
+  it("文件超限时不再建议改用同样读整份的 file_patch（A120）", async () => {
+    const bridge = fakeBridge();
+    bridge.read = async () => ({ ok: false as const, code: "too-large" as const, error: "文件超过上限" });
+    const result = await runEdit(deps(bridge), { path: "big.txt", old_string: "x", new_string: "y" });
+    expect(result.error?.hint).toContain("file_patch 也要整份读取");
+    expect(result.error?.hint).not.toContain("改用 file_patch");
+  });
+
   it("唯一匹配：替换成功并通过 write 落盘（不建父目录）", async () => {
     const bridge = fakeBridge({ "D:/库/a.ts": "const a = 1;\nconst b = 2;\n" });
     const result = await runEdit(deps(bridge), { path: "a.ts", old_string: "const b = 2;", new_string: "const b = 3;" });

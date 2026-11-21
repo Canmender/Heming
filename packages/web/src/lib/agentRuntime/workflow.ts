@@ -205,7 +205,7 @@ export function parseWorkflowArgs(raw: string | undefined): WorkflowParseResult 
     if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
       return {
         ok: false,
-        error: `workflow_run 的 max_rounds 必须是 1–${SUBAGENT_MAX_ROUNDS_LIMIT} 的整数（收到 ${JSON.stringify(value)}）。`,
+        error: `workflow_run 的 max_rounds 必须是 ≥1 的整数（收到 ${JSON.stringify(value)}）；大于 ${SUBAGENT_MAX_ROUNDS_LIMIT} 按上限处理。`,
       };
     }
     maxRounds = Math.min(value, SUBAGENT_MAX_ROUNDS_LIMIT);

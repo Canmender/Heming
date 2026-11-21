@@ -294,7 +294,7 @@ export function parseTeamArgs(
     if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
       return {
         ok: false,
-        error: `agent_team 的 max_rounds 必须是 1–${TEAM_MAX_ROUNDS_LIMIT} 的整数（收到 ${JSON.stringify(value)}）。`,
+        error: `agent_team 的 max_rounds 必须是 ≥1 的整数（收到 ${JSON.stringify(value)}）；大于 ${TEAM_MAX_ROUNDS_LIMIT} 按上限处理。`,
       };
     }
     maxRounds = Math.min(value, TEAM_MAX_ROUNDS_LIMIT);

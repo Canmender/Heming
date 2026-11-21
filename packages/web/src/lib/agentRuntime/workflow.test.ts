@@ -160,6 +160,11 @@ describe("parseWorkflowArgs（d.203.4.109）", () => {
     const text = JSON.stringify({ goal: "g", steps: [{ id: "a", task: "x" }], max_rounds: 0 });
     const zero = parseWorkflowArgs(text);
     expect(zero.ok).toBe(false);
+    // 文案不能谎称 >上限 会被拒：实际是静默夹住，A120。
+    if (!zero.ok) {
+      expect(zero.error).toContain("≥1");
+      expect(zero.error).toContain("按上限处理");
+    }
     const clamped = parseWorkflowArgs(
       JSON.stringify({ goal: "g", steps: [{ id: "a", task: "x" }], max_rounds: 99 }),
     );
