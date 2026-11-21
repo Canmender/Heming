@@ -73,6 +73,40 @@ test("HTTP：流式读取并按累计字节回报进度", async () => {
   ]);
 });
 
+test("HTTP：拿到响应头后 body 卡住也要在超时内失败（A108）", async () => {
+  // 旧实现在 fetch resolve 后就把总超时定时器清掉，服务端发完头停住流时
+  // reader.read() 会永久挂起。外部 300ms 守卫让红灯快速失败而不是挂死套件。
+  const outcome = await Promise.race([
+    downloadModule({
+      url: "http://example.test/module.tgz",
+      timeoutMs: 20,
+      fetchImpl: async (_url, init) => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        body: {
+          getReader: () => ({
+            read: () =>
+              new Promise((_resolve, reject) => {
+                init.signal.addEventListener(
+                  "abort",
+                  () => reject(new Error("aborted")),
+                  { once: true },
+                );
+              }),
+            cancel: async () => {},
+          }),
+        },
+      }),
+    }).then(
+      () => "resolved",
+      (err) => String(err && err.message),
+    ),
+    new Promise((resolve) => setTimeout(() => resolve("TIMEOUT"), 300)),
+  ]);
+  assert.match(outcome, /下载模块包超时/);
+});
+
 test("HTTP：非 2xx 直接失败，不返回半个包", async () => {
   await assert.rejects(
     () => downloadModule({ url: "http://example.test/module.tgz", fetchImpl: async () => responseOf([], { status: 404 }) }),

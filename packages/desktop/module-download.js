@@ -26,15 +26,26 @@ function toBuffer(chunk) {
   return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
 }
 
+function timeoutError(timeoutMs) {
+  return new Error(`下载模块包超时（${timeoutMs}ms 未读完）`);
+}
+
 /**
  * @param {object} options
  * @param {string} options.url `http(s)://` / `file://` / 绝对路径
  * @param {(progress: {received: number, total: number}) => void} [options.onProgress]
  * @param {number} [options.maxBytes]
+ * @param {number} [options.timeoutMs] 连接与 body 读取的总超时（默认 10 分钟）
  * @param {typeof fetch} [options.fetchImpl] 测试注入
  * @returns {Promise<Buffer>}
  */
-async function downloadModule({ url, onProgress, maxBytes = DEFAULT_MAX_BYTES, fetchImpl = fetch }) {
+async function downloadModule({
+  url,
+  onProgress,
+  maxBytes = DEFAULT_MAX_BYTES,
+  timeoutMs = 10 * 60_000,
+  fetchImpl = fetch,
+}) {
   if (typeof url !== "string" || !url.trim()) throw new Error("缺少模块包地址");
   const target = url.trim();
 
@@ -49,16 +60,18 @@ async function downloadModule({ url, onProgress, maxBytes = DEFAULT_MAX_BYTES, f
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10 * 60_000);
+  // 总超时必须覆盖连接 + body 读取：只看响应头的话，服务端发完头停住流时
+  // reader.read() 会永久挂起，界面上表现为「卡在下载中」永不结束。
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   timer.unref?.();
   let response;
   try {
     response = await fetchImpl(target, { redirect: "follow", signal: controller.signal });
   } catch (err) {
+    if (controller.signal.aborted) throw timeoutError(timeoutMs);
     throw new Error(`连接模块源失败：${(err && err.message) || err}`);
-  } finally {
-    clearTimeout(timer);
   }
+  try {
   if (!response || !response.ok) {
     throw new Error(`模块包下载失败（HTTP ${response ? response.status : "?"}）：${target}`);
   }
@@ -97,6 +110,12 @@ async function downloadModule({ url, onProgress, maxBytes = DEFAULT_MAX_BYTES, f
   const bytes = Buffer.concat(chunks);
   if (bytes.length === 0) throw new Error("模块包下载结果为空");
   return bytes;
+  } catch (err) {
+    if (controller.signal.aborted) throw timeoutError(timeoutMs);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function readLocal(file, maxBytes, onProgress) {
