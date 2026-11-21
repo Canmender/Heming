@@ -138,4 +138,44 @@ describe("NeedsAttention", () => {
     fireEvent.click(within(card).getByText("任务完成：整理周报").closest("button")!);
     expect(useUiStore.getState().taskFocusId).toBe("t9");
   });
+
+  it("未读幕僚通知直达简报页，不落到通用插件中心（A63）", () => {
+    useNotificationStore.getState().push({
+      kind: "staff",
+      key: "staff:r1",
+      title: "幕僚简报：有三条新结论",
+    });
+    render(<NeedsAttention />);
+    const card = screen.getByRole("region", { name: "需要你处理" });
+    fireEvent.click(within(card).getByText("幕僚简报：有三条新结论").closest("button")!);
+    expect(useUiStore.getState().page).toBe("plugin:heming.automations");
+    expect(useUiStore.getState().automationTab).toBe("briefing");
+  });
+
+  it("未读自动化/工作流通知直达对应条目（A63）", () => {
+    useNotificationStore.getState().push({
+      kind: "automation",
+      key: "automation:a1",
+      title: "自动化失败：日报",
+      automationId: "a1",
+    });
+    render(<NeedsAttention />);
+    const card = screen.getByRole("region", { name: "需要你处理" });
+    fireEvent.click(within(card).getByText("自动化失败：日报").closest("button")!);
+    expect(useUiStore.getState().automationFocusId).toBe("a1");
+  });
+
+  it("未读工作流通知直达工作流 Tab（A63）", () => {
+    useNotificationStore.getState().push({
+      kind: "workflow",
+      key: "workflow:w1",
+      title: "工作流等待输入",
+      workflowId: "w1",
+    });
+    render(<NeedsAttention />);
+    const card = screen.getByRole("region", { name: "需要你处理" });
+    fireEvent.click(within(card).getByText("工作流等待输入").closest("button")!);
+    expect(useUiStore.getState().workflowFocusId).toBe("w1");
+    expect(useUiStore.getState().automationTab).toBe("workflows");
+  });
 });

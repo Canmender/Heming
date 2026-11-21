@@ -91,8 +91,15 @@ export function NeedsAttention() {
         if (item.kind === "task" && item.taskId) {
           return () => ui.focusTask(item.taskId!, item.conversationId);
         }
-        if (item.kind === "staff") return () => ui.setPage("staff");
-        if (item.kind === "automation") return () => ui.setPage("automations");
+        if (item.kind === "staff") return () => ui.openStaff();
+        // 与通知中心同一套跳转：staff 之后、task 之前，聚焦到具体自动化/工作流条目，
+        // 而不是只切页面（setPage("automations") 还会被旧模块路由折回插件中心）。
+        if (item.kind === "workflow" && item.workflowId) {
+          return () => ui.focusWorkflow(item.workflowId!);
+        }
+        if (item.kind === "automation" && item.automationId) {
+          return () => ui.focusAutomation(item.automationId!);
+        }
         if (item.conversationId) return () => ui.openConversation(item.conversationId!);
         return null;
       })();
