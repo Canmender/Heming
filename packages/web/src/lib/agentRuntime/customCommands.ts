@@ -183,7 +183,11 @@ export async function collectCustomCommands(input: {
       pattern: `${CUSTOM_COMMANDS_DIR}/*.md`,
     });
     if (!found.ok) return [];
-    const files = found.paths.slice(0, MAX_LISTED_FILES);
+    // 先按路径定序再截上限：glob 返回顺序取决于文件系统，直接 slice 会让
+    // 「按路径排序保证结果稳定」的承诺失效（超过 20 个时入选集合随机漂移）。
+    const files = [...found.paths]
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .slice(0, MAX_LISTED_FILES);
     const sources: CustomCommandSource[] = [];
     for (const rel of files) {
       const res = await bridge.read({ roots: [...input.roots], path: rel });

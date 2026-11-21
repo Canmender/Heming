@@ -147,6 +147,27 @@ describe("从工作区读自定义子代理（d.287）", () => {
     expect(await collectSubagentDefs({ bridge: bridge as never, roots: ROOTS })).toEqual([]);
   });
 
+  it("超过上限时按路径顺序选前 20 个，不受 glob 返回顺序影响（A102）", async () => {
+    const paths = Array.from({ length: MAX_SUBAGENT_DEFS + 5 }, (_, i) =>
+      `.heming/agents/c${String(i).padStart(2, "0")}.md`,
+    ).reverse();
+    const bridge = {
+      read: vi.fn(async () => ({
+        ok: true as const,
+        content: "# 占位\n> 说明\n要求正文",
+        bytes: 10,
+      })),
+      write: vi.fn(),
+      pickRoot: vi.fn(),
+      glob: vi.fn(async () => ({ ok: true as const, root: "D:/评测区", paths, truncated: false })),
+    };
+    const defs = await collectSubagentDefs({ bridge: bridge as never, roots: ROOTS });
+    expect(defs).toHaveLength(MAX_SUBAGENT_DEFS);
+    expect(defs.map((d) => d.name)).toEqual(
+      Array.from({ length: MAX_SUBAGENT_DEFS }, (_, i) => `c${String(i).padStart(2, "0")}`),
+    );
+  });
+
   it("glob 抛错时吞掉（自定义子代理不该让对话失败）", async () => {
     const bridge = {
       read: vi.fn(),

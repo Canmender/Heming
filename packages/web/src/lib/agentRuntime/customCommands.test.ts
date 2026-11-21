@@ -154,6 +154,27 @@ describe("从工作区读自定义命令（d.240）", () => {
     expect(await collectCustomCommands({ bridge: bridge as never, roots: ROOTS })).toEqual([]);
   });
 
+  it("超过上限时按路径顺序选前 20 个，不受 glob 返回顺序影响（A102）", async () => {
+    const paths = Array.from({ length: MAX_CUSTOM_COMMANDS + 5 }, (_, i) =>
+      `.heming/commands/c${String(i).padStart(2, "0")}.md`,
+    ).reverse(); // 磁盘顺序可能是倒序
+    const bridge = {
+      read: vi.fn(async ({ path }: { path: string }) => ({
+        ok: true as const,
+        content: "# 占位\n> 说明\n正文",
+        bytes: 10,
+      })),
+      write: vi.fn(),
+      pickRoot: vi.fn(),
+      glob: vi.fn(async () => ({ ok: true as const, root: "D:/评测区", paths, truncated: false })),
+    };
+    const commands = await collectCustomCommands({ bridge: bridge as never, roots: ROOTS });
+    expect(commands).toHaveLength(MAX_CUSTOM_COMMANDS);
+    expect(commands.map((c) => c.name)).toEqual(
+      Array.from({ length: MAX_CUSTOM_COMMANDS }, (_, i) => `c${String(i).padStart(2, "0")}`),
+    );
+  });
+
   it("glob 抛错时吞掉（自定义命令不该让对话失败）", async () => {
     const bridge = {
       read: vi.fn(),
