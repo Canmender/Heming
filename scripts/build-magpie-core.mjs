@@ -4,11 +4,13 @@
  *
  * 背景：模型能力统一由 magpie 提供。早期做法是下载 magpie 官方编译好的 CLI 二进制
  * （`fetch-magpie.mjs`）——那等于随包分发别人的产物。现在改为 **在本仓库内复用 magpie 源码**
- * （MIT；裁剪后的源码见 `vendor/magpie-core/`，来源与裁剪口径见其 `PROVENANCE.md`），
- * 由本脚本用 Go 工具链编译成和鸣自己的内核：`packages/desktop/resources/magpie/magpie-core.exe`。
+ * （MIT；裁剪后的源码见 `vendor/magpie-core/`，随仓库内置、fresh clone 即有，来源与裁剪口径见其
+ * `PROVENANCE.md`），由本脚本用 Go 工具链编译成和鸣自己的内核：
+ * `packages/desktop/resources/magpie/magpie-core.exe`。
  *
  * 于是：
  * - 不是「添加 magpie 的安装包」：仓库里没有第三方二进制，只有可审计、可修改的源码与我们的构建；
+ *   vendor 源码已入库，新机 checkout 后无需另行放置源码即可构建；
  * - 不是插件：内核由主进程托管、随应用本体发布（`extraResources`），与插件系统无关；
  * - 版本号由本脚本注入（`main.version`），所以 `/api/hello` 能看出这是和鸣的内核。
  *

@@ -28,6 +28,7 @@ const { attachCspReporter, createCspReporter } = require("./csp-report.js");
 const { buildChildEnv, createStdioBridge } = require("./mcp-stdio");
 const { createChildReclaimer } = require("./child-kill");
 const { createMagpieHost, resolveBinaryPath } = require("./magpie-host");
+const { install: installMagpieDomestic } = require("./magpie-domestic");
 const { startMagpieProxy } = require("./magpie-proxy");
 const { createMagpieCli, validateCliArgs, terminalCommand } = require("./magpie-cli");
 const { bundledEnv, bundledPython, runtimeStatus } = require("./bundled-runtime");
@@ -881,6 +882,23 @@ if (!gotLock) {
     log: (line) => console.log(line),
     planSpawn: planStdioSpawn,
   });
+
+  // —— 国产智能体随包预置（d.413 产品化改造）——
+  // 在任何 magpie 子进程启动之前，把随包的 Bun 指向 MAGPIE_BUN（内核见它就短路，不再去
+  // GitHub 下载），并把 6 个国产插件的离线状态补进用户配置。必须在 createMagpieHost /
+  // createMagpieCli 之前做：它们 spawn 时继承 process.env，MAGPIE_BUN 要在那时就位。
+  // 幂等、失败只记日志不阻断启动——没有预置包时退化为旧的联网装插件流程。
+  try {
+    installMagpieDomestic({
+      isPackaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appDir: __dirname,
+      env: process.env,
+      log: (line) => console.log(line),
+    });
+  } catch (err) {
+    console.error("[magpie-domestic] 预置失败（不影响启动）:", (err && err.message) || err);
+  }
 
   // —— 内置 magpie 网关（d.91 原生模型组件）——
   // 模型统一由内置网关提供（d.90）；桌面端随包带本仓库编译的 `resources/magpie/magpie-core.exe`，

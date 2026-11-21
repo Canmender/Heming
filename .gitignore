@@ -45,17 +45,22 @@ packages/infohub/data/
 packages/desktop/resources/magpie/magpie-core*
 packages/desktop/resources/magpie/*.download
 
+# 国产智能体随包预置（bun 1.4.2 + 6 个社区插件，约 100MB+）
+# 构建期由 scripts/build-magpie-domestic.mjs 生成、scripts/build-desktop.mjs 打进安装包；
+# 属本机构建产物，不入版本库（重建见脚本头部说明）。
+packages/desktop/resources/magpie-domestic/
+
 # 本机自检日志（不属于仓库内容）
 d[0-9]*-selfcheck-*.log
 
 # 云端插件仓库的发布产物（部署数据，不入库；由 scripts/publish-plugin.mjs 生成/同步）
 plugins-catalog/
 
-# magpie 内核源码（MIT，构建机本地放置；不入库）
-# 原因：vendor 里含 Gemini CLI / Antigravity 随 CLI 分发的 OAuth client 凭据，
-# GitHub 密钥扫描会把整条历史拦下；而它只是「编译 magpie-core.exe」的输入，不是运行时内容。
-# 需要重建内核时：把上游裁剪后的源码放到 vendor/magpie-core/，再 `node scripts/build-magpie-core.mjs --force`。
-vendor/magpie-core/
+# magpie 内核源码（MIT，随仓库内置，从源码构建）
+# 源码位于 vendor/magpie-core/，已纳入版本库：fresh clone 后由
+# scripts/build-magpie-core.mjs 直接从源码编译出 magpie-core.exe，
+# 不依赖任何外部下载的二进制。随 CLI 分发的公开 OAuth 凭据已在源码中拆分并 allowlist（见其 PROVENANCE.md）。
+# 只有构建产物 magpie-core.exe 本身不入库（见上方 resources/magpie 规则）。
 
 # 选装模块包（信息中枢引擎等）的构建输入与发布产物：依赖来自 PyPI，不入库
 .tmp-engine-lib/

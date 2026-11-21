@@ -90,6 +90,26 @@ if (coreChecked.status !== 0) {
   }
 }
 
+// 国产智能体随包预置（d.413 产品化改造）：resources/magpie-domestic/ 里要带随包 Bun
+// + 6 个国产插件的离线状态，新机开箱即用、不再联网装插件。缺/旧就现场构建（需联网拉
+// npm 镜像与 Bun，构建期做一次即可，产物进安装包）。这一步必须在 magpie-core 之后——
+// 构建脚本要用它给临时配置目录装插件。
+const domesticChecked = spawnSync(
+  process.execPath,
+  [join(root, "scripts", "build-magpie-domestic.mjs"), "--check"],
+  { stdio: "inherit" },
+);
+if (domesticChecked.status !== 0) {
+  console.log("[build-desktop] 国产智能体预置包未就位/已过期，开始构建…");
+  const builtDomestic = spawnSync(process.execPath, [join(root, "scripts", "build-magpie-domestic.mjs")], {
+    stdio: "inherit",
+  });
+  if (builtDomestic.status !== 0) {
+    console.error("[build-desktop] 国产智能体预置包构建失败，已中止打包（新机将无法接入国产智能体）");
+    process.exit(1);
+  }
+}
+
 const args = process.argv.slice(2);
 
 /** 找 node_modules/.pnpm 下已解包的 electron 目录（有 electron.exe/electron 才是完整包）。 */
