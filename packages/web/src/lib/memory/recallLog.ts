@@ -1,5 +1,6 @@
 import type { MemoryDrop, MemoryLayer } from "./format.js";
 import type { StorageLike } from "./types.js";
+import { clipCodePoints } from "./extract.js";
 import { createDefaultStorage, isPlainObject, readJson, utf8Length, writeJson } from "./storage.js";
 
 /**
@@ -86,7 +87,7 @@ function pickRun(raw: unknown): RecallRun | null {
         id: item.id,
         layer,
         ...(typeof item.score === "number" ? { score: item.score } : {}),
-        content: item.content.slice(0, CONTENT_MAX),
+        content: clipCodePoints(item.content, CONTENT_MAX),
         truncated: item.truncated === true,
       });
     }
@@ -101,7 +102,7 @@ function pickRun(raw: unknown): RecallRun | null {
         id: item.id,
         layer,
         reason: item.reason,
-        ...(typeof item.content === "string" ? { content: item.content.slice(0, CONTENT_MAX) } : {}),
+        ...(typeof item.content === "string" ? { content: clipCodePoints(item.content, CONTENT_MAX) } : {}),
       });
     }
   }
@@ -112,7 +113,7 @@ function pickRun(raw: unknown): RecallRun | null {
     at: raw.at,
     agentId: raw.agentId,
     conversationId: raw.conversationId,
-    query: typeof raw.query === "string" ? raw.query.slice(0, QUERY_MAX) : "",
+    query: typeof raw.query === "string" ? clipCodePoints(raw.query, QUERY_MAX) : "",
     recalled: { semantic: num(counts.semantic), episodic: num(counts.episodic), working: num(counts.working) },
     injected,
     dropped,
@@ -179,7 +180,7 @@ export class RecallLog {
       at: new Date(now).toISOString(),
       agentId: input.agentId ?? "",
       conversationId: input.conversationId ?? "",
-      query: (input.query ?? "").slice(0, QUERY_MAX),
+      query: clipCodePoints(input.query ?? "", QUERY_MAX),
       recalled: {
         semantic: input.recalled?.semantic ?? 0,
         episodic: input.recalled?.episodic ?? 0,
@@ -187,7 +188,7 @@ export class RecallLog {
       },
       injected: input.injected
         .filter((item) => item && typeof item.id === "string" && typeof item.content === "string")
-        .map((item) => ({ ...item, content: item.content.slice(0, CONTENT_MAX) })),
+        .map((item) => ({ ...item, content: clipCodePoints(item.content, CONTENT_MAX) })),
       dropped: input.dropped.filter((item) => item && typeof item.id === "string"),
       used: Array.isArray(input.used) ? input.used.filter((id) => typeof id === "string") : [],
     };

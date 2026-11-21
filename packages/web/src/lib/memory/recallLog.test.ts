@@ -53,6 +53,27 @@ describe("RecallLog：环形日志", () => {
     expect(new RecallLog(storage).list()).toEqual([]);
   });
 
+  it("查询与注入内容按码点截断，不把 emoji 劈成孤立代理（A113）", () => {
+    const { log, storage } = logAt([Date.UTC(2026, 9, 20, 8)]);
+    const base = input(0);
+    const run = log.record({
+      ...base,
+      query: "x".repeat(199) + "😀" + "tail",
+      injected: [{ id: "s1", layer: "semantic", content: "y".repeat(119) + "😀" + "tail", truncated: false }],
+    });
+    expect(run).not.toBeNull();
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    for (const text of [run!.query, run!.injected[0]!.content]) {
+      expect(Array.from(text).length).toBe(text === run!.query ? 200 : 120);
+      expect(text).not.toMatch(lone);
+      expect(text.endsWith("😀")).toBe(true);
+    }
+    // 重新水合后再查一次，磁盘上的值同样不能带孤立代理。
+    const reloaded = new RecallLog(storage).list()[0]!;
+    expect(reloaded.query).toBe(run!.query);
+    expect(reloaded.injected[0]!.content).toBe(run!.injected[0]!.content);
+  });
+
   it("写入后能原样读回，字段齐全", () => {
     const base = Date.UTC(2026, 9, 20, 8);
     const { log } = logAt([base]);
