@@ -58,6 +58,16 @@ function renderPage() {
   return render(<SkillsPage skills={pool} />);
 }
 
+describe("技能模板文案", () => {
+  it("模板步骤用真实换行，不把字面 \\n 写进技能正文（A112）", () => {
+    expect(SKILL_TEMPLATES.length).toBeGreaterThan(0);
+    for (const template of SKILL_TEMPLATES) {
+      expect(template.instructions).toContain("\n1. ");
+      expect(template.instructions).not.toContain("\\n");
+    }
+  });
+});
+
 /** 渲染并等「本机技能」列表视图就绪。 */
 async function renderReady() {
   const r = renderPage();
