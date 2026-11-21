@@ -156,8 +156,12 @@ export function routeSkills(ctx: RouteContext, input: RouteInput): SkillMatch[] 
       ranked.push(s);
     }
   }
-  // 分数降序；同分按名称稳定排序，保证结果可预期
-  ranked.sort((a, b) => b.score - a.score || a.skill.name.localeCompare(b.skill.name));
+  // 分数降序；同分按码元定序（A117）。这里的结果会拼进模型提示词，
+  // localeCompare 受 ICU/系统 locale 影响，同一份技能池会换序，破坏可复现性。
+  ranked.sort(
+    (a, b) =>
+      b.score - a.score || (a.skill.name < b.skill.name ? -1 : a.skill.name > b.skill.name ? 1 : 0),
+  );
 
   const accepted: SkillMatch[] = [];
   // pinned 先入且不受 top-K 限制，但仍受总预算约束（超预算时截断正文）
