@@ -45,6 +45,31 @@ describe("可观测性纯函数", () => {
     expect(isLoopbackAddress(undefined)).toBe(false);
   });
 
+  it("isLoopbackAddress：IPv6 文本大小写不敏感，::FFFF:127.x 也识别为回环（A54）", () => {
+    // RFC 5952：IPv6 的十六进制位大小写不敏感，`::FFFF:` 与 `::ffff:` 是同一前缀。
+    expect(isLoopbackAddress("::FFFF:127.0.0.1")).toBe(true);
+    expect(isLoopbackAddress("::FfFf:127.9.8.7")).toBe(true);
+    expect(isLoopbackAddress("::FFFF:8.8.8.8")).toBe(false);
+    expect(isLoopbackAddress("::FFFF:127.0.0.999")).toBe(false);
+  });
+
+  it("metricsAllowed：Authorization scheme 大小写不敏感，bearer/BEARER 均可通过（A54）", () => {
+    // RFC 7235：auth-scheme 大小写不敏感；只认 "Bearer " 会让合法令牌被判 404。
+    const obs = createObservability({ sink: () => {}, metricsToken: "metrics-secret" });
+    const req = (header: string) =>
+      ({
+        header: (name: string) => (name.toLowerCase() === "authorization" ? header : ""),
+        socket: { remoteAddress: "8.8.8.8" }, // 非回环，确保只能靠令牌通过
+        ip: "8.8.8.8",
+      }) as never;
+    expect(obs.metricsAllowed(req("Bearer metrics-secret"))).toBe(true);
+    expect(obs.metricsAllowed(req("bearer metrics-secret"))).toBe(true);
+    expect(obs.metricsAllowed(req("BEARER metrics-secret"))).toBe(true);
+    expect(obs.metricsAllowed(req("Bearer   metrics-secret"))).toBe(true);
+    expect(obs.metricsAllowed(req("Basic metrics-secret"))).toBe(false);
+    expect(obs.metricsAllowed(req("bearer wrong-token"))).toBe(false);
+  });
+
   it("延迟 p50/p95 不会超过 max（分桶上界钳到观测最大值）", () => {
     // 回归：percentile 以前直接返回桶上界（如 1ms），而 max 是精确观测值；
     // 单笔耗时远低于桶上界时（0.2ms → max 四舍五入为 0）会报出 p50=1>max=0，

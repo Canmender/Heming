@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createMemoryStore } from "./store.js";
 import { createApp } from "./app.js";
-import { checkDownloadUrl, createSkillHubRouter, type SkillHubRouterOptions } from "./skillHub.js";
+import { checkDownloadUrl, clientKeyOf, createSkillHubRouter, type SkillHubRouterOptions } from "./skillHub.js";
 
 /**
  * 技能社区代理（d.109/d.110）：归一化 / 分页 / 失败映射 / 下载解包 / Key 校验 / 注册透传 /
@@ -606,6 +606,15 @@ describe("POST /api/skill-hub/register（注册）", () => {
     const afterWindow = await postRegister(app, { name: "测试Agent" });
     expect(afterWindow.status).toBe(200);
     expect(registerCalls).toBe(6);
+  });
+
+  it("clientKeyOf：IPv4-mapped 前缀大小写不敏感，不因 ::FFFF: 换键绕过本机限流（A54）", () => {
+    const req = (ip: string) => ({ ip, socket: { remoteAddress: undefined } }) as never;
+    expect(clientKeyOf(req("::ffff:127.0.0.1"))).toBe("127.0.0.1");
+    expect(clientKeyOf(req("::FFFF:127.0.0.1"))).toBe("127.0.0.1");
+    expect(clientKeyOf(req("::FfFf:127.0.0.1"))).toBe("127.0.0.1");
+    // 非映射地址原样返回（只做大小写归一，不改变 IPv6 语义）
+    expect(clientKeyOf(req("2001:DB8::1"))).toBe("2001:db8::1");
   });
 
   it("名称归一化：去首尾空白、连续空白折叠为单个空格", async () => {

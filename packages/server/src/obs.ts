@@ -40,7 +40,11 @@ export function normalizeRoute(path: string): string {
 /** 回环地址判定：127.0.0.0/8、::1，以及 Node 常见的 IPv4-mapped `::ffff:127.x`。 */
 export function isLoopbackAddress(address: string | undefined): boolean {
   if (!address) return false;
-  const addr = address.startsWith("::ffff:") ? address.slice(7) : address;
+  // IPv6 文本的大小写不敏感（RFC 5952）：`::FFFF:127.0.0.1` 与 `::ffff:127.0.0.1`
+  // 是同一地址。先整体归一成小写再去映射前缀，否则大写前缀会漏判回环、
+  // 把本机请求挡在 /api/metrics 之外。
+  const normalized = address.toLowerCase();
+  const addr = normalized.startsWith("::ffff:") ? normalized.slice("::ffff:".length) : normalized;
   if (addr === "::1") return true;
   const v4 = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(addr);
   return !!v4 && v4.slice(1).every((part) => Number(part) <= 255);
@@ -183,7 +187,10 @@ export function createObservability(opts: ObservabilityOptions = {}): Observabil
       const expected = metricsToken();
       if (expected) {
         const header = req.header("authorization") ?? "";
-        const given = header.startsWith("Bearer ") ? header.slice(7) : "";
+        // auth-scheme 大小写不敏感（RFC 7235），且允许一个或多个空白；
+        // 只认 "Bearer " 会把 `bearer <token>` 这类合法头判成缺令牌。
+        const match = /^Bearer\s+/i.exec(header);
+        const given = match ? header.slice(match[0].length) : "";
         const a = Buffer.from(given);
         const b = Buffer.from(expected);
         // 定长比较：别让响应时间泄露令牌前缀。

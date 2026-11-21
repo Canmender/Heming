@@ -514,9 +514,14 @@ function isHemingClient(req: Request): boolean {
   }
 }
 
-/** 限流键：请求方 IP（supertest/本机是 `::ffff:127.0.0.1`，归一化成 IPv4 便于测试与日志）。 */
-function clientKeyOf(req: Request): string {
-  const raw = String(req.ip ?? req.socket.remoteAddress ?? "unknown");
+/**
+ * 限流键：请求方 IP（supertest/本机是 `::ffff:127.0.0.1`，归一化成 IPv4 便于测试与日志）。
+ * 导出供单测直接断言归一化口径（限流键不上链，只能通过请求间接观察）。
+ */
+export function clientKeyOf(req: Request): string {
+  const raw = String(req.ip ?? req.socket.remoteAddress ?? "unknown").toLowerCase();
+  // IPv6 文本大小写不敏感（RFC 5952）：大写 `::FFFF:` 若不归一，
+  // 同一台机器换个地址写法就能拿到新的限流键，绕过 register 的每 IP 上限。
   return raw.startsWith("::ffff:") ? raw.slice("::ffff:".length) : raw;
 }
 
