@@ -131,6 +131,15 @@ describe("inspectStandard：结构检查", () => {
     expect(report.complete).toBe(true);
   });
 
+  it("缺 frontmatter 页面的顺序按 UTF-16 码元，与 vault 其它列表一致（A89）", () => {
+    const pages = new Map<string, { frontmatter: Record<string, string | string[]> }>();
+    pages.set("notes/ä.md", { frontmatter: {} });
+    pages.set("notes/z.md", { frontmatter: {} });
+    const report = inspectStandard({ tree: standardTree(), pages });
+    // "z" 的码元 0x7A 小于 "ä" 的 0xE4；localeCompare 会按音序把 ä 排前面。
+    expect(report.pageIssues.map((issue) => issue.rel)).toEqual(["notes/z.md", "notes/ä.md"]);
+  });
+
   it("缺 frontmatter 的页面按路径列出 missing 字段，最多列 MAX_PAGE_ISSUES 条", () => {
     const pages = new Map<string, { frontmatter: Record<string, string | string[]> }>();
     pages.set("notes/a.md", { frontmatter: {} });

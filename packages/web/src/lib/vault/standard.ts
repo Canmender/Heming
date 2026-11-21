@@ -258,8 +258,9 @@ export function inspectStandard(input: StandardCheckInput): StandardReport {
       pageIssueCount += 1;
       if (pageIssues.length < MAX_PAGE_ISSUES) pageIssues.push({ rel, missing });
     }
-    // 稳定顺序：按路径排，用户扫一眼就知道缺的是哪批页面
-    pageIssues.sort((a, b) => a.rel.localeCompare(b.rel));
+    // 稳定顺序：按路径排，用户扫一眼就知道缺的是哪批页面。
+    // 用码元比较而非 localeCompare：后者受 ICU/locale 影响，同一份库在不同机器上顺序会变（A89）。
+    pageIssues.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   }
 
   const complete =

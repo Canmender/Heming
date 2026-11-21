@@ -124,11 +124,14 @@ export function searchPages(
     const firstText = terms[0].text;
     hits.push({ page, score, snippet: snippetAround(page.body, firstText, terms[0]) });
   }
+  // 同分时用码元比较（与 vault 全模块的 compareText 同口径）：localeCompare 受 ICU/locale
+  // 影响，同一份库在不同机器上会有不同的结果顺序（A89）。
+  const compareText = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
   hits.sort(
     (a, b) =>
       b.score - a.score ||
-      a.page.title.localeCompare(b.page.title) ||
-      a.page.path.localeCompare(b.page.path),
+      compareText(a.page.title, b.page.title) ||
+      compareText(a.page.path, b.page.path),
   );
   return hits.slice(0, clampLimit(limit));
 }

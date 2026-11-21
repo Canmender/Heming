@@ -117,6 +117,15 @@ describe("wiki 检索（纯函数）", () => {
     ]);
   });
 
+  it("标题并列时按 UTF-16 码元排，跨 locale 结果一致（A89）", () => {
+    const pages = [
+      page({ path: "wiki/umlaut.md", title: "ä", body: "k" }),
+      page({ path: "wiki/ascii.md", title: "z", body: "k" }),
+    ];
+    // "z" < "ä"（码元 0x7A < 0xE4）；localeCompare 会按音序把 ä 排前面。
+    expect(searchPages(pages, "k").map((hit) => hit.page.path)).toEqual(["wiki/ascii.md", "wiki/umlaut.md"]);
+  });
+
   it("空 query 返回空；limit 被夹在 1..上限", () => {
     const pages = Array.from({ length: 15 }, (_, i) =>
       page({ path: `wiki/${i}.md`, title: `页 ${i}`, body: "共同词" }),
