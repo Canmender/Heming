@@ -499,7 +499,7 @@ heming://workspace/{path}        # 例如 heming://workspace/src/a.ts
 
 ### 已知留白
 
-- 只实现了 `tools` / `prompts` / `resources` 三组能力：没有 `sampling`（不让客户端反过来借我们的模型）、没有 `resources/templates`（路径模板对我们的静态文件没有意义）。
+- 实现了 `tools` / `prompts` / `resources` 三组能力，以及 `resources/templates`（`heming://workspace/{path}` 可读工作区内任意文本文件，见 `resources/templates/list`）；没有 `sampling`（不让客户端反过来借我们的模型）。
 - 请求串行处理：stdio 上并行回包时序难调，而单机文件工具没有并发收益。
 - `file_patch` 里的多个文件路径不做换算（补丁是一段文本，逐行改写会弄坏上下文），需要补丁时请用相对路径。
 - 没有鉴权：MCP 客户端与 CLI 是同一个用户、同一台机器，进程边界就是权限边界。
