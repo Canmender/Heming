@@ -168,10 +168,11 @@ export function parseTeamArgs(
   if (!goal) {
     return { ok: false, error: "agent_team 缺少 goal：用一句话写清这次团队要解决什么。" };
   }
-  if (goal.length > TEAM_GOAL_MAX_CHARS) {
+  const goalChars = Array.from(goal).length;
+  if (goalChars > TEAM_GOAL_MAX_CHARS) {
     return {
       ok: false,
-      error: `agent_team 的 goal 太长了（${goal.length} 字，上限 ${TEAM_GOAL_MAX_CHARS}）：只写目标，细节放进各成员的任务里。`,
+      error: `agent_team 的 goal 太长了（${goalChars} 字，上限 ${TEAM_GOAL_MAX_CHARS}）：只写目标，细节放进各成员的任务里。`,
     };
   }
   const rawMembers = parsed.members;
@@ -216,10 +217,11 @@ export function parseTeamArgs(
     if (!task) {
       return { ok: false, error: `agent_team 的成员 ${id} 缺少 task：写清这一位要查什么、交付什么。` };
     }
-    if (task.length > TEAM_MEMBER_TASK_MAX_CHARS) {
+    const taskChars = Array.from(task).length;
+    if (taskChars > TEAM_MEMBER_TASK_MAX_CHARS) {
       return {
         ok: false,
-        error: `agent_team 的成员 ${id} 的 task 太长了（${task.length} 字，上限 ${TEAM_MEMBER_TASK_MAX_CHARS}）：只写目标，不要把整段上下文倒过来。`,
+        error: `agent_team 的成员 ${id} 的 task 太长了（${taskChars} 字，上限 ${TEAM_MEMBER_TASK_MAX_CHARS}）：只写目标，不要把整段上下文倒过来。`,
       };
     }
     let agent: string | null = null;

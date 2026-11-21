@@ -119,6 +119,16 @@ describe("parseSubagentArgs", () => {
     expect(result.error).toContain(String(SUBAGENT_TASK_MAX_CHARS));
   });
 
+  it("task 字数按码点计：emoji 不会被 UTF-16 码元数误判超限（A133）", () => {
+    const emoji = (n: number) => Array.from({ length: n }, () => "😀").join("");
+    expect(parseSubagentArgs(JSON.stringify({ task: emoji(SUBAGENT_TASK_MAX_CHARS) })).ok).toBe(true);
+    const over = parseSubagentArgs(JSON.stringify({ task: emoji(SUBAGENT_TASK_MAX_CHARS + 1) }));
+    expect(over.ok).toBe(false);
+    if (over.ok) throw new Error("unreachable");
+    expect(over.error).toContain(`${SUBAGENT_TASK_MAX_CHARS + 1} 字`);
+    expect(over.error).not.toContain(`${SUBAGENT_TASK_MAX_CHARS + 2} 字`);
+  });
+
   it("max_rounds 缺省用默认值，超上限钳到硬上限", () => {
     const dflt = parseSubagentArgs('{"task":"查 docs"}');
     expect(dflt.ok).toBe(true);
@@ -417,6 +427,23 @@ describe("并行子代理（d.200）", () => {
     ]);
   });
 
+  it("两次并行派遣的 taskId 不撞（进度面板不会把两批子代理合并/提前关掉）", async () => {
+    const firstIds: string[] = [];
+    const secondIds: string[] = [];
+    const deps = {
+      tools: [readTool],
+      execute: vi.fn(),
+      chat: vi.fn(async () => "结论：ok"),
+    };
+    await Promise.all([
+      runSubagentBatch(["A1", "A2"], 2, { ...deps, onProgress: (e) => firstIds.push(e.taskId) }),
+      runSubagentBatch(["B1", "B2"], 2, { ...deps, onProgress: (e) => secondIds.push(e.taskId) }),
+    ]);
+    expect(new Set(firstIds).size).toBe(2);
+    expect(new Set(secondIds).size).toBe(2);
+    expect(firstIds.every((id) => !secondIds.includes(id))).toBe(true);
+  });
+
   it("传并发 1 就一个个跑（不给并发参数时不叠太多请求）", async () => {
     let running = 0;
     let peak = 0;
@@ -460,7 +487,7 @@ describe("并行子代理（d.200）", () => {
     });
     expect(results[0]?.ok).toBe(true);
     expect(events.map((event) => event.phase)).toEqual(["start", "round", "tool", "round", "done"]);
-    expect(events[0]?.taskId).toBe("sub-1");
+    expect(events[0]?.taskId).toMatch(/^fg-\d+-1$/);
     expect(events[0]?.task).toBe("读 a.md");
     expect(events[2]?.tool).toBe("file_read");
     expect(events.at(-1)?.round).toBe(2);

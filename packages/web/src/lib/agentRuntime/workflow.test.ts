@@ -10,6 +10,7 @@ import type { ChatMessage } from "../llmClient.js";
 import {
   WORKFLOW_MAX_CONCURRENT,
   WORKFLOW_MAX_STEPS,
+  WORKFLOW_GOAL_MAX_CHARS,
   WORKFLOW_STEP_TASK_MAX_CHARS,
   WORKFLOW_TOOL,
   WORKFLOW_UPSTREAM_CONTEXT_MAX,
@@ -132,6 +133,22 @@ describe("parseWorkflowArgs（d.203.4.109）", () => {
       JSON.stringify({ goal: "g", steps: [{ id: "a", task: "x".repeat(WORKFLOW_STEP_TASK_MAX_CHARS + 1) }] }),
     );
     expect(longTask.ok).toBe(false);
+  });
+
+  it("goal / 步骤 task 的字数按码点计，不按 UTF-16 码元（A133）", () => {
+    const emoji = (n: number) => Array.from({ length: n }, () => "😀").join("");
+    const atLimit = parseWorkflowArgs(
+      JSON.stringify({
+        goal: emoji(WORKFLOW_GOAL_MAX_CHARS),
+        steps: [{ id: "a", task: emoji(WORKFLOW_STEP_TASK_MAX_CHARS) }],
+      }),
+    );
+    expect(atLimit.ok).toBe(true);
+    const overStep = parseWorkflowArgs(
+      JSON.stringify({ goal: "g", steps: [{ id: "a", task: emoji(WORKFLOW_STEP_TASK_MAX_CHARS + 1) }] }),
+    );
+    expect(overStep.ok).toBe(false);
+    if (!overStep.ok) expect(overStep.error).toContain(`${WORKFLOW_STEP_TASK_MAX_CHARS + 1} 字`);
   });
 
   it("拒绝不存在的依赖与自己依赖自己，但允许引用后面才定义的步骤", () => {

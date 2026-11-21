@@ -82,12 +82,15 @@ export const SUBAGENT_MAX_PARALLEL = 3;
 /** 并行子代理的默认并发数（模型不指定时）。 */
 export const SUBAGENT_PARALLEL_DEFAULT = 2;
 
+/** 前台派遣序号：同一条消息可以并行派两批 agent_task，taskId 必须跨批次唯一。 */
+let foregroundDispatchSeq = 0;
+
 /** 进度阶段：开始 / 一轮对话 / 一次工具 / 结束（done|failed 各一种）。 */
 export type SubagentProgressPhase = "start" | "round" | "tool" | "done" | "failed";
 
 /** 子代理进度事件：界面据此显示「哪个子代理在第几轮、正在读什么」。 */
 export interface SubagentProgressEvent {
-  /** 本次派遣内的任务 id（`sub-1` / `sub-2`），界面用来区分行。 */
+  /** 全局唯一的任务 id（`fg-<派遣序号>-<序号>`），界面用来区分行；跨并行派遣也不撞。 */
   taskId: string;
   task: string;
   phase: SubagentProgressPhase;
@@ -352,10 +355,11 @@ export function parseSubagentArgs(
           error: `agent_task 的 tasks 第 ${index + 1} 条不是非空字符串：每条都要写清要查什么。`,
         };
       }
-      if (text.length > SUBAGENT_TASK_MAX_CHARS) {
+      const taskChars = Array.from(text).length;
+      if (taskChars > SUBAGENT_TASK_MAX_CHARS) {
         return {
           ok: false,
-          error: `agent_task 的 tasks 第 ${index + 1} 条太长了（${text.length} 字，上限 ${SUBAGENT_TASK_MAX_CHARS}）：只写目标，不要把整段上下文倒过来。`,
+          error: `agent_task 的 tasks 第 ${index + 1} 条太长了（${taskChars} 字，上限 ${SUBAGENT_TASK_MAX_CHARS}）：只写目标，不要把整段上下文倒过来。`,
         };
       }
       tasks.push(text);
@@ -368,10 +372,11 @@ export function parseSubagentArgs(
         error: `agent_task 缺少任务：用 {"task":"要查什么"}，或 {"tasks":["第一件","第二件"]} 一次派 1–${SUBAGENT_MAX_PARALLEL} 个并行子代理（1 件也可以）（max_rounds 可选，1–${SUBAGENT_MAX_ROUNDS_LIMIT}）。`,
       };
     }
-    if (task.length > SUBAGENT_TASK_MAX_CHARS) {
+    const taskChars = Array.from(task).length;
+    if (taskChars > SUBAGENT_TASK_MAX_CHARS) {
       return {
         ok: false,
-        error: `agent_task 的 task 太长了（${task.length} 字，上限 ${SUBAGENT_TASK_MAX_CHARS}）：请只写目标，不要把整段上下文倒过来。`,
+        error: `agent_task 的 task 太长了（${taskChars} 字，上限 ${SUBAGENT_TASK_MAX_CHARS}）：请只写目标，不要把整段上下文倒过来。`,
       };
     }
     tasks.push(task);
@@ -633,6 +638,9 @@ export async function runSubagentBatch(
   if (list.length === 0) return [];
   const rounds = Math.max(1, Math.min(maxRounds, SUBAGENT_MAX_ROUNDS_LIMIT));
   const results: SubagentResult[] = new Array(list.length);
+  // 子代理进度面板按 taskId 记账：两批并行派遣若都用 sub-1，前一批的 done 会关掉
+  // 后一批的行（或反过来把两批合并），用户会在活还没干完时看到面板消失。
+  const dispatch = ++foregroundDispatchSeq;
   let next = 0;
   const workers = Math.max(1, Math.min(concurrency, list.length));
   await Promise.all(
@@ -643,7 +651,7 @@ export async function runSubagentBatch(
         if (index >= list.length) return;
         const task = list[index];
         if (task === undefined) return;
-        results[index] = await runOne(task, rounds, deps, `sub-${index + 1}`);
+        results[index] = await runOne(task, rounds, deps, `fg-${dispatch}-${index + 1}`);
       }
     }),
   );

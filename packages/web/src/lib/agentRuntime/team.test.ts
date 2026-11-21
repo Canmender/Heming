@@ -11,6 +11,7 @@ import {
   TEAM_MAX_CONCURRENT,
   TEAM_MAX_MEMBERS,
   TEAM_MAX_ROUNDS_LIMIT,
+  TEAM_GOAL_MAX_CHARS,
   TEAM_MEMBER_TASK_MAX_CHARS,
   TEAM_UPSTREAM_CONTEXT_MAX,
   TEAM_TOOL,
@@ -181,6 +182,31 @@ describe("parseTeamArgs（d.347）", () => {
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
     expect(parsed.error).toContain(String(TEAM_MEMBER_TASK_MAX_CHARS));
+  });
+
+  it("goal / 成员 task 的字数按码点计，不按 UTF-16 码元（A133）", () => {
+    const emoji = (n: number) => Array.from({ length: n }, () => "😀").join("");
+    const atLimit = parseTeamArgs(
+      JSON.stringify({
+        goal: emoji(TEAM_GOAL_MAX_CHARS),
+        members: [
+          { id: "a", task: emoji(TEAM_MEMBER_TASK_MAX_CHARS) },
+          { id: "b", task: "ok" },
+        ],
+      }),
+    );
+    expect(atLimit.ok).toBe(true);
+    const overGoal = parseTeamArgs(
+      JSON.stringify({
+        goal: emoji(TEAM_GOAL_MAX_CHARS + 1),
+        members: [
+          { id: "a", task: "ok" },
+          { id: "b", task: "ok" },
+        ],
+      }),
+    );
+    expect(overGoal.ok).toBe(false);
+    if (!overGoal.ok) expect(overGoal.error).toContain(`${TEAM_GOAL_MAX_CHARS + 1} 字`);
   });
 
   it("依赖不存在的成员时，列出可用的 id", () => {

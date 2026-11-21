@@ -123,10 +123,11 @@ export function parseWorkflowArgs(raw: string | undefined): WorkflowParseResult 
       error: "workflow_run 缺少 goal：用一句话写清这一串步骤最终要回答什么（例：\"弄清登录链路\"）。",
     };
   }
-  if (goal.length > WORKFLOW_GOAL_MAX_CHARS) {
+  const goalChars = Array.from(goal).length;
+  if (goalChars > WORKFLOW_GOAL_MAX_CHARS) {
     return {
       ok: false,
-      error: `workflow_run 的 goal 太长了（${goal.length} 字，上限 ${WORKFLOW_GOAL_MAX_CHARS}）：一句话说清终点即可，过程写进 steps。`,
+      error: `workflow_run 的 goal 太长了（${goalChars} 字，上限 ${WORKFLOW_GOAL_MAX_CHARS}）：一句话说清终点即可，过程写进 steps。`,
     };
   }
   if (!Array.isArray(obj.steps) || obj.steps.length === 0) {
@@ -163,10 +164,11 @@ export function parseWorkflowArgs(raw: string | undefined): WorkflowParseResult 
     if (!task) {
       return { ok: false, error: `workflow_run 的 steps 第 ${index + 1} 步（${id}）缺少 task：写清这一步要查什么、回答什么。` };
     }
-    if (task.length > WORKFLOW_STEP_TASK_MAX_CHARS) {
+    const taskChars = Array.from(task).length;
+    if (taskChars > WORKFLOW_STEP_TASK_MAX_CHARS) {
       return {
         ok: false,
-        error: `workflow_run 的步骤 ${id} 的 task 太长了（${task.length} 字，上限 ${WORKFLOW_STEP_TASK_MAX_CHARS}）：只写这一步的目标，上下文靠 needs 传。`,
+        error: `workflow_run 的步骤 ${id} 的 task 太长了（${taskChars} 字，上限 ${WORKFLOW_STEP_TASK_MAX_CHARS}）：只写这一步的目标，上下文靠 needs 传。`,
       };
     }
     steps.push({ id, task, needs: [] });
