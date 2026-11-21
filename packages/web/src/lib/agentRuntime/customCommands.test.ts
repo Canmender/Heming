@@ -107,6 +107,15 @@ describe("自定义命令：文件名即命令名（d.240）", () => {
     expect(commands.filter((c) => c.name === "b")).toHaveLength(1);
   });
 
+  it("整批排序按码元而非 locale，模型看到的清单跨机器一致（A114）", () => {
+    const commands = parseCustomCommands([
+      source(".heming/commands/a.md", "占位 A"),
+      source(".heming/commands/Z.md", "占位 Z"),
+    ]);
+    // 0x5A('Z') < 0x61('a')；常见 ICU 的 localeCompare 则把 a 排在 Z 前。
+    expect(commands.map((c) => c.name)).toEqual(["z", "a"]);
+  });
+
   it("精确匹配才展开；带参数/大小写不同都不算", () => {
     const commands = parseCustomCommands([
       source(".heming/commands/review.md", "先读 diff。"),

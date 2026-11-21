@@ -100,6 +100,14 @@ describe("自定义子代理：文件名即子代理名（d.287）", () => {
     expect(defs.find((def) => def.name === "b")?.instructions).toBe("占位 B");
   });
 
+  it("整批排序按码元而非 locale，agent_task 的枚举跨机器一致（A114）", () => {
+    const defs = parseSubagentDefs([
+      source(".heming/agents/a.md", "占位 A"),
+      source(".heming/agents/Z.md", "占位 Z"),
+    ]);
+    expect(defs.map((def) => def.name)).toEqual(["z", "a"]);
+  });
+
   it("按名字查找忽略大小写与空白；找不到返回 null", () => {
     const defs = parseSubagentDefs([REVIEW]);
     expect(findSubagentDef(defs, "review")?.title).toBe("安全审查");

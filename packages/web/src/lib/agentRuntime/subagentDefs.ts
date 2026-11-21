@@ -95,7 +95,9 @@ export function parseSubagentDef(source: SubagentDefSource): SubagentDef | null 
  * 上限只影响「agent_task 的 enum 里列几个」，不影响已经点名的那个——调用方看 `length`。
  */
 export function parseSubagentDefs(sources: readonly SubagentDefSource[]): SubagentDef[] {
-  const sorted = [...sources].sort((a, b) => a.rel.localeCompare(b.rel));
+  // 码元比较而非 localeCompare（A114）：defs 会写进 agent_task 的 enum，
+  // 同一份工作区在不同 ICU/locale 下不能换序；collect 阶段的截断也按同口径。
+  const sorted = [...sources].sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   const out: SubagentDef[] = [];
   const seen = new Set<string>();
   for (const source of sorted) {

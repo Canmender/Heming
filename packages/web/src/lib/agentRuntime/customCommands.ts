@@ -127,7 +127,9 @@ export function parseCustomCommand(source: CustomCommandSource): CustomCommand |
  * 解析整批命令：按路径排序保证结果稳定，同名取先读到的，超过上限的丢掉（不是静默——调用方可看 `length`）。
  */
 export function parseCustomCommands(sources: readonly CustomCommandSource[]): CustomCommand[] {
-  const sorted = [...sources].sort((a, b) => a.rel.localeCompare(b.rel));
+  // 码元比较而非 localeCompare（A114）：清单会进模型提示词，ICU/locale 差异
+  // 会让同一份工作区在不同机器上换序，损害确定性；collectCustomCommands 的截断也按同口径。
+  const sorted = [...sources].sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   const out: CustomCommand[] = [];
   const seen = new Set<string>();
   for (const source of sorted) {
