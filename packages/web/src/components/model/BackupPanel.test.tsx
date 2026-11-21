@@ -44,6 +44,8 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (window as unknown as { __heming_magpie?: unknown }).__heming_magpie;
+  delete (window as unknown as { heming?: unknown }).heming;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -82,6 +84,23 @@ describe("BackupPanel", () => {
     expect(args[1]).toMatch(/D:[\\/]backups[\\/]model-.+\.backup/);
     // 刷新由关闭面板触发：列表重新读一次
     await waitFor(() => expect(info.mock.calls.length).toBeGreaterThanOrEqual(before));
+  });
+
+  it("POSIX 平台把备份写进备份目录，而不是父目录里的反斜杠文件名（A76）", async () => {
+    const dir = "/Users/me/Library/Application Support/Heming/model-backups";
+    Object.defineProperty(window, "heming", { value: { platform: "darwin" }, configurable: true, writable: true });
+    const { begin } = installBridge({
+      backupInfo: async () => ({ dir, files: [] }),
+    });
+    render(<BackupPanel />);
+    const button = await screen.findByRole("button", { name: "新建备份" });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(begin).toHaveBeenCalledTimes(1));
+    const file = begin.mock.calls[0]![0].at(-1)!;
+    expect(file.startsWith(`${dir}/model-`)).toBe(true);
+    expect(file.endsWith(".backup")).toBe(true);
+    expect(file).not.toContain("\\");
   });
 
   it("同一时刻连点两次备份用不同文件名，不互相覆盖（d.412 回归）", async () => {

@@ -110,6 +110,23 @@ function flagsOf<K extends string>(parts: BackupPart<K>[], values: Record<K, boo
   return flags;
 }
 
+/**
+ * 把主进程给出的备份目录和文件名拼成完整路径（A76）。
+ *
+ * 不能写死反斜杠：主进程用 `path.join(app.getPath("userData"), "model-backups")`
+ * 生成目录，macOS/Linux 上返回的是正斜杠。写死 `\` 会在父目录里造出一个名字带
+ * 字面反斜杠的文件，而 listBackups() 只读备份目录——用户以为备份成功，却找不到文件。
+ * 平台由 preload 的 `window.heming.platform` 给出；浏览器里没有它时按目录形态兜底。
+ */
+export function backupFilePath(dir: string, fileName: string, platform?: string): string {
+  const separator = platform === "win32"
+    ? "\\"
+    : platform === "darwin" || platform === "linux"
+      ? "/"
+      : /^[A-Za-z]:[\\/]/.test(dir) ? "\\" : "/";
+  return `${dir.replace(/[\\/]+$/, "")}${separator}${fileName}`;
+}
+
 /** `magpie backup [flag…] <file>`。 */
 export function backupArgs(file: string, values: Record<BackupPartKey, boolean>): string[] {
   return ["backup", ...flagsOf(BACKUP_PARTS, values), file].filter((part) => part !== "");

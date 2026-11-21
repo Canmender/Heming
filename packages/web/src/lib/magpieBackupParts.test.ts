@@ -2,12 +2,23 @@ import {
   BACKUP_PARTS,
   RESTORE_PARTS,
   backupArgs,
+  backupFilePath,
   defaultBackupParts,
   defaultRestoreParts,
   describeBackupParts,
   describeRestoreParts,
   restoreArgs,
 } from "./magpieBackupParts.js";
+
+describe("backupFilePath", () => {
+  it("按平台分隔符拼接，POSIX 目录不会写进父目录里的反斜杠文件（A76）", () => {
+    expect(backupFilePath("/Users/me/backups", "m.backup", "darwin")).toBe("/Users/me/backups/m.backup");
+    expect(backupFilePath("D:\\backups", "m.backup", "win32")).toBe("D:\\backups\\m.backup");
+    // 目录自带尾分隔符时不产生双分隔符；浏览器里没有 platform 时按目录形态兜底。
+    expect(backupFilePath("/tmp/backups/", "m.backup")).toBe("/tmp/backups/m.backup");
+    expect(backupFilePath("D:/backups", "m.backup")).toBe("D:/backups\\m.backup");
+  });
+});
 
 describe("备份带上什么", () => {
   it("默认：带 Key、带技能库、不带登录", () => {

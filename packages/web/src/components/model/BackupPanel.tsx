@@ -4,6 +4,7 @@ import {
   BACKUP_PARTS,
   RESTORE_PARTS,
   backupArgs,
+  backupFilePath,
   defaultBackupParts,
   defaultRestoreParts,
   describeBackupParts,
@@ -65,7 +66,7 @@ export function BackupPanel() {
       .replace(/[-:T]/g, "")
       .slice(0, 14);
     const unique = Math.random().toString(36).slice(2, 6);
-    const path = `${dir}\\model-${stamp}-${unique}.backup`;
+    const path = backupFilePath(dir, `model-${stamp}-${unique}.backup`, window.heming?.platform);
     setPending({
       title: "新建备份",
       args: backupArgs(path, backupParts),
