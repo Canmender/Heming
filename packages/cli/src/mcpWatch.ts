@@ -138,6 +138,13 @@ export function createMcpCatalogWatcher(options: McpCatalogWatcherOptions): McpC
 
   const ensureWatchers = (): void => {
     if (closed) return;
+    // 订阅时目标目录可能还不存在（先订了还没建的 src/），当时 ensureTargetFor 只能跳过。
+    // 任何一次目录事件都借机重扫订阅表：目录建好后由根目录的事件触发补挂，
+    // 兑现「订阅的文件变了会通知」的承诺，而不是永远等下一次 subscribe。
+    for (const uri of uris) {
+      const rel = relOfResourceUri(uri);
+      if (rel !== null) ensureTargetFor(rel);
+    }
     for (const target of targets) {
       // 逐个补挂：基础三个目录在首次订阅时挂上，之后订阅子目录会追加新 target，
       // 这里要给未监听的目录也挂上，不能用 `watchers.size > 0` 提前整体返回。
@@ -155,6 +162,7 @@ export function createMcpCatalogWatcher(options: McpCatalogWatcherOptions): McpC
           const name = typeof filename === "string" ? filename : null;
           for (const uri of affected(target, name)) schedule(uri);
           if (target.prefix === ".heming/commands/") scheduleListChanged();
+          ensureWatchers(); // 目录刚建好的事件也能补挂此前跳过的子目录
         });
       } catch {
         // 监听挂不上（权限、句柄上限）不该影响服务本身：退化成「只有 list/read，没有推送」。

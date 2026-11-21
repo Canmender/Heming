@@ -219,3 +219,45 @@ describe("订阅后的变更推送（d.327）", () => {
     }
   });
 });
+
+describe("订阅的目录此刻还不存在（A60）", () => {
+  it("目录后来建好、收到目录事件后补挂 watcher，文件再变就能推送", async () => {
+    const cwd = "D:/work/heming";
+    const watched: string[] = [];
+    const emitters = new Map<string, (eventType: string, filename: string | null) => void>();
+    let srcExists = false;
+    const updated: string[] = [];
+    const watcher = createMcpCatalogWatcher({
+      cwd,
+      debounceMs: 5,
+      onUpdated: (uri) => updated.push(uri),
+      runtime: {
+        exists: (absolutePath) => absolutePath === cwd || (srcExists && absolutePath === `${cwd}/src`),
+        watchDir: (dir) => {
+          watched.push(dir);
+          return {
+            close() {},
+            on(_event: string, listener: (eventType: string, filename: string | null) => void) {
+              emitters.set(dir, listener);
+            },
+          };
+        },
+      },
+    });
+    try {
+      const uri = "heming://workspace/src/a.ts";
+      watcher.subscribe(uri);
+      expect(watched).toContain(cwd);
+      expect(watched).not.toContain(`${cwd}/src`);
+      // 目录创建后，工作区根的非递归 watcher 先报 "src"；此刻必须重试补挂。
+      srcExists = true;
+      emitters.get(cwd)?.("rename", "src");
+      expect(watched).toContain(`${cwd}/src`);
+      emitters.get(`${cwd}/src`)?.("change", "a.ts");
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(updated).toContain(uri);
+    } finally {
+      watcher.close();
+    }
+  });
+});
