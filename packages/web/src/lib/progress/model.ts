@@ -90,8 +90,19 @@ const DETAIL_MAX = 80;
 
 function clip(text: string, max = DETAIL_MAX): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  const chars = [...flat];
-  return chars.length <= max ? flat : `${chars.slice(0, max).join("")}…`;
+  // 进度面板每收到一个 token 都会重算（思考全文逐帧变长），若每次都把整段
+  // 摊成码点数组，长思考下整条流累计是 O(n²) 分配。改为只扫到 max 个码点
+  // 就早停：合法代理对算一个码点，孤立高低代理各算一个，与 Array.from 等价。
+  let end = 0;
+  let points = 0;
+  while (end < flat.length && points < max) {
+    const unit = flat.charCodeAt(end);
+    const next = end + 1 < flat.length ? flat.charCodeAt(end + 1) : 0;
+    const pair = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    end += pair ? 2 : 1;
+    points += 1;
+  }
+  return end >= flat.length ? flat : `${flat.slice(0, end)}…`;
 }
 
 /** 工具状态 → 步骤状态（同名字段，显式列出以免将来加状态时静默错位）。 */
