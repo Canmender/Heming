@@ -13,6 +13,12 @@ import {
 } from "./slashCommands.js";
 
 describe("输入框命令面板（d.184）", () => {
+  it("/help 文案点明自定义命令会发给模型（A130）", () => {
+    const help = SLASH_COMMANDS.find((item) => item.command === HELP_COMMAND);
+    expect(help?.hint).toContain("自定义命令");
+    expect(help?.hint).toContain("发给模型");
+  });
+
   it("只打了个 / 就把命令全列出来", () => {
     expect(slashQuery("/")).toBe("");
     const items = matchSlashCommands("/");
