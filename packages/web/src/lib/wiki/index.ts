@@ -207,12 +207,15 @@ export interface WikiGraph {
  * 解析不到的目标会被忽略——不凭空造节点，否则图谱里会出现一堆幽灵点。
  */
 export function buildGraph(pages: WikiPage[]): WikiGraph {
+  // 标题键按小写归一：与 vault 的链接解析口径一致（Obsidian 双链不区分大小写）。
+  // 否则 `[[llm]]` 找不到标题为 `LLM` 的页面，图谱会丢边并把它误判成孤儿页（A57）。
   const byTitle = new Map<string, string>();
   for (const page of pages) {
     const info = parsePagePath(page.path);
+    const key = page.title.toLowerCase();
     // 同名页面：先出现的那个胜出，后出现的重复标题不覆盖——
     // 与「同名页面时链接解析到先出现的那一个」的约定一致，稳定且与顺序无关地偏好首个。
-    if (info && !byTitle.has(page.title)) byTitle.set(page.title, page.path);
+    if (info && !byTitle.has(key)) byTitle.set(key, page.path);
   }
   const byPath = new Map(pages.map((p) => [p.path, p]));
   const degree = new Map<string, number>();
@@ -221,7 +224,7 @@ export function buildGraph(pages: WikiPage[]): WikiGraph {
 
   for (const page of pages) {
     for (const link of extractLinks(page.body)) {
-      const target = byTitle.get(link.target);
+      const target = byTitle.get(link.target.toLowerCase());
       if (!target || target === page.path) continue;
       // 去重：同一对页面可能有多处链接，图里只画一条
       const key = `${page.path}NUL${target}`;

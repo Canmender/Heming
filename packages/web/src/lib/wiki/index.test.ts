@@ -152,6 +152,15 @@ describe("buildGraph：由双链建图", () => {
     expect(g.edges[0].target).toBe("wiki/notes/first.md");
     expect(g.edges[0].source).toBe("wiki/notes/second.md");
   });
+
+  it("双链按标题匹配大小写不敏感，与 vault 链接解析口径一致（A59）", () => {
+    const g = buildGraph([
+      page({ path: "wiki/concepts/llm.md", title: "LLM", body: "关于 [[rag]] 的综述" }),
+      page({ path: "wiki/concepts/rag.md", title: "RAG", body: "" }),
+    ]);
+    expect(g.edges).toEqual([{ source: "wiki/concepts/llm.md", target: "wiki/concepts/rag.md" }]);
+    expect(g.nodes.find((n) => n.id === "wiki/concepts/rag.md")!.orphan).toBe(false);
+  });
 });
 
 describe("layoutGraph：确定性力导向布局", () => {
