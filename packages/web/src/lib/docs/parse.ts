@@ -269,7 +269,7 @@ export async function parseDocument(blob: Blob, name: string): Promise<ParsedDoc
       kind: "unsupported",
       chars: 0,
       truncated: false,
-      error: `暂不支持 .${ext || "未知"} 格式（支持 PDF、Word、Excel、PPT、RTF、EPUB 与文本类）`,
+      error: `暂不支持 .${ext || "未知"} 格式（支持 PDF、Word、Excel、PPT、OpenDocument（odt/odp/ods）、RTF、EPUB 与文本类）`,
     };
   }
 

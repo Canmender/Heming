@@ -68,6 +68,8 @@ describe("parseDocument：不支持的类型", () => {
     expect(doc.kind).toBe("unsupported");
     expect(doc.error).toContain("暂不支持");
     expect(doc.error).toContain("zip");
+    // 提示要与实际支持的格式一致：odt/odp/ods 走 Office 解析路径（A82）。
+    expect(doc.error).toContain("OpenDocument");
   });
 
   it("没有扩展名也不崩", async () => {
