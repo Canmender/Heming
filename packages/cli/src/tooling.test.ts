@@ -423,6 +423,61 @@ describe("交互式审批的许可消费（d.322）", () => {
     expect(approver.requests).toHaveLength(2);
   });
 
+  it("规则问询放行的写文件不会白送一次危险命令许可（A72）", async () => {
+    // 场景：仓库 ask 规则只命中 file_write。人对这次写答「允许这一次」后，
+    // 那张一次性许可必须随这次调用消费掉；不能留着给后面任何 run_command/MCP 用。
+    const dir = mkdtempSync(path.join(tmpdir(), "heming-rulewrite-"));
+    tmpDirs.push(dir);
+    const approver = createScriptedApprover(["allow-once"]);
+    const tooling = createCliTooling({
+      cwd: dir,
+      allowDanger: false,
+      conversationId: "rulewrite-test",
+      ask: approver,
+      rules: {
+        source: ".heming/permissions.json",
+        trusted: false,
+        allowActive: false,
+        config: { allow: [], deny: [], ask: [{ tool: "file_write", path: "src/**" }] },
+      } as never,
+    });
+
+    const writeCall = { name: "file_write", arguments: JSON.stringify({ path: "src/a.ts", content: "x" }) };
+    expect((await tooling.confirm([{ id: "c1", function: writeCall }]))[0]?.kind).toBe("allow");
+    expect(approver.requests).toHaveLength(1);
+    expect(approver.requests[0]?.kind).toBe("rule");
+
+    // 后续命令不命中写规则：应照常问人（队列空 → deny），不能因为刚才那次写而静默放行。
+    expect((await tooling.confirm([{ id: "c2", function: shellCall }]))[0]?.kind).toBe("deny");
+    expect(approver.requests).toHaveLength(2);
+    expect(approver.requests[1]?.kind).toBeUndefined();
+    expect((await tooling.toolBridge.execute(shellCall)).ok).toBe(false);
+  });
+
+  it("规则问询放行的命令仍拿到一次性许可，紧跟的那次命令能过桥（A66 对照）", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "heming-rulecmd-"));
+    tmpDirs.push(dir);
+    const approver = createScriptedApprover(["allow-once"]);
+    const tooling = createCliTooling({
+      cwd: dir,
+      allowDanger: false,
+      conversationId: "rulecmd-test",
+      ask: approver,
+      rules: {
+        source: ".heming/permissions.json",
+        trusted: false,
+        allowActive: false,
+        config: { allow: [], deny: [], ask: [{ tool: "run_command", command: "*hi*" }] },
+      } as never,
+    });
+
+    expect((await tooling.confirm([{ id: "c1", function: shellCall }]))[0]?.kind).toBe("allow");
+    expect((await tooling.toolBridge.execute(shellCall)).ok).toBe(true);
+    // 许可被消费，第二次必须重新问（队列空 → deny）。
+    expect((await tooling.confirm([{ id: "c2", function: shellCall }]))[0]?.kind).toBe("deny");
+    expect(approver.requests).toHaveLength(2);
+  });
+
   it("没有 --ask 也没有 --allow-danger 时命令工具根本不挂（老行为）", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "heming-noask-"));
     tmpDirs.push(dir);

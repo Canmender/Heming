@@ -790,22 +790,30 @@ export function createCliTooling(options: {
          * 规则问询已经对这条规则答过「本次运行都允许」：不再问人，但仍发一张一次性许可，
          * 让桥的 danger 二次检查通过。绝不写 sessionAllowed 总闸（d.412.4.210）。
          */
+        /*
+         * 只有真正要过桥二次检查的危险工具（命令 / MCP）才需要一次性许可。
+         * 规则命中写工具时 kind 也是 "rule"（d.412.4.210），此前不分工具发许可，
+         * 等于把「这次写可以」变成「下一次任意命令/MCP 可以」——写执行路径不消费
+         * permits，许可会留到下一次危险调用。写与规则命中的写都不发（A72）。
+         */
+        const needsDangerPermit =
+          request.kind === "rule" && (request.tool === SHELL_TOOL || mcpTargets.has(request.tool));
         if (request.kind === "rule" && request.ruleKey && ruleSessionAllowed.has(request.ruleKey)) {
-          permits += 1;
+          if (needsDangerPermit) permits += 1;
           return "allow-session";
         }
         const choice = await options.ask!(request);
         if (choice === "allow-session") {
           if (request.kind === "write") writesAllowed = true;
           else if (request.kind === "rule") {
-            // 只放行这条规则；一次性许可够当前这次过桥，后续同规则命中由上面的短路处理。
+            // 只放行这条规则；危险工具的一次性许可够当前这次过桥，后续同规则命中由上面的短路处理。
             if (request.ruleKey) ruleSessionAllowed.add(request.ruleKey);
-            permits += 1;
+            if (needsDangerPermit) permits += 1;
           } else sessionAllowed = true;
         } else if (choice === "allow-once") {
-          // 写不需要一次性许可：闸门放行后桥立刻执行，中间没有第二个门。
-          // 规则问询靠一次性许可过桥，但绝不记入 sessionAllowed。
-          if (request.kind !== "write") permits += 1;
+          // 写（含规则命中的写）不需要一次性许可：闸门放行后桥立刻执行，中间没有第二个门。
+          // 只有命令/MCP 的规则问询靠许可过桥，且绝不记入 sessionAllowed（A72）。
+          if (request.kind !== "write" && (request.kind !== "rule" || needsDangerPermit)) permits += 1;
         } else if (choice === "deny-all") stopped = true;
         return choice;
       }
