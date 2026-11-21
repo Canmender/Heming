@@ -33,6 +33,47 @@ const catalog = buildToolCatalog([
 
 const echoName = catalog.entries[0]?.openAiName as string;
 
+describe("truncateToolResult 等价性（A126）", () => {
+  /** 旧实现：整段折成码点数组后按头/尾切片；用作逐字对照的参考版。 */
+  function reference(text: string, maxChars: number): string {
+    const raw = String(text ?? "");
+    if (!Number.isFinite(maxChars) || maxChars <= 0) return raw;
+    if (raw.length <= maxChars) return raw;
+    const points = [...raw];
+    if (points.length <= maxChars) return raw;
+    const head = Math.floor(maxChars * (2 / 3));
+    const tail = maxChars - head;
+    const dropped = points.length - head - tail;
+    return `${points.slice(0, head).join("")}\n\n…（工具结果过长：共 ${points.length} 字符，中间省略 ${dropped} 字符；完整内容已保存为 （未保存），用 tool_output_read 按 offset/limit 分段读回，比重新调用一次工具更省）…\n\n${points.slice(points.length - tail).join("")}`;
+  }
+
+  it("跨越代理对边界的随机语料与旧实现逐字一致", () => {
+    const alphabet = ["a", "中", "😀", "\ud800", "\udc00", "\n", " "];
+    let seed = 987654321;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    };
+    const cases: string[] = [
+      "x".repeat(99),
+      `${"x".repeat(78)}😀${"y".repeat(40)}`,
+      `${"😀".repeat(80)}tail`,
+    ];
+    for (let round = 0; round < 60; round++) {
+      let text = "";
+      for (let i = 0; i < 180; i++) text += alphabet[next() % alphabet.length] ?? "";
+      cases.push(text);
+    }
+    for (const text of cases) {
+      for (const max of [1, 3, 10, 60, 100, 120]) {
+        expect(truncateToolResult(text, max, { spill: false }), `${max}/${text.slice(0, 12)}`).toBe(
+          reference(text, max),
+        );
+      }
+    }
+  });
+});
+
 describe("工具名近邻提示", () => {
   it("同分近邻按码元而非 locale 定序，模型看到的报错文案跨机器一致（A116）", () => {
     // x_tool 与两个候选各差一个字符，分数相同；只剩 tie-break 决定顺序。

@@ -203,20 +203,37 @@ export function truncateToolResult(
   // 但码点数不会多于码元数：长度已经不超上限时直接返回，避免为每条普通工具结果
   // 都建一个上万个元素的码点数组（工具结果是每轮热路径，长任务里调用几百次）。
   if (raw.length <= maxChars) return raw;
-  const points = [...raw];
-  if (points.length <= maxChars) return raw;
+  // 只需要头 tail 个码点与总码点数，不必把整段结果折成数组（A126）：
+  // 工具结果是每轮热路径，长 build/grep 结果可达数万字符，整段 [...raw] 是纯浪费。
   const head = Math.floor(maxChars * TRUNCATE_HEAD_RATIO);
   const tail = maxChars - head;
-  const dropped = points.length - head - tail;
+  let codePoints = 0;
+  let headEnd = 0;
+  for (let i = 0; i < raw.length; ) {
+    const unit = raw.charCodeAt(i);
+    const next = i + 1 < raw.length ? raw.charCodeAt(i + 1) : 0;
+    const step = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff ? 2 : 1;
+    codePoints += 1;
+    if (codePoints <= head) headEnd = i + step;
+    i += step;
+  }
+  if (codePoints <= maxChars) return raw;
+  let tailStart = raw.length;
+  for (let left = tail; left > 0 && tailStart > 0; left -= 1) {
+    const unit = raw.charCodeAt(tailStart - 1);
+    const before = tailStart >= 2 ? raw.charCodeAt(tailStart - 2) : 0;
+    tailStart -=
+      unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff ? 2 : 1;
+  }
+  const dropped = codePoints - head - tail;
   // d.181：超限不再「丢掉中间那一段」，而是整份留在溢出存储里，只把头尾 + handle 交给模型。
   // 长任务的失败大多发生在中段（一次 build 几千行日志、一次 grep 命中几百条），
   // 丢掉中段等于让模型只能凭头尾猜；有了 handle，它可以用 tool_output_read 精确读回。
   const spilled = options.spill === false ? { id: "（未保存）" } : spillText(raw);
-  // 按码点切头尾：slice 按 UTF-16 单元，边界落在 emoji/扩展汉字的代理对中间会留下
-  // 落单代理，回灌给模型时是乱码方块。points 已在上方折成码点数组。
-  const headText = points.slice(0, head).join("");
-  const tailText = points.slice(points.length - tail).join("");
-  return `${headText}\n\n…（工具结果过长：共 ${points.length} 字符，中间省略 ${dropped} 字符；完整内容已保存为 ${
+  // headEnd/tailStart 都落在码点边界：不会像 slice(0,N) 那样把 emoji 劈成落单代理。
+  const headText = raw.slice(0, headEnd);
+  const tailText = raw.slice(tailStart);
+  return `${headText}\n\n…（工具结果过长：共 ${codePoints} 字符，中间省略 ${dropped} 字符；完整内容已保存为 ${
     spilled.id
   }，用 tool_output_read 按 offset/limit 分段读回，比重新调用一次工具更省）…\n\n${tailText}`;
 }
