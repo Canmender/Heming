@@ -5,7 +5,7 @@ import { compactNow, countFoldedMessages, prepareHistory } from "./history.js";
 import { SUMMARY_HEADER } from "./summary.js";
 import { DEFAULT_CONTEXT_SETTINGS } from "./settings.js";
 import { SummaryCache } from "./store.js";
-import { clearManualSummaries } from "./manualCompact.js";
+import { clearManualSummaries, setManualSummary, takeManualSummary } from "./manualCompact.js";
 
 /**
  * 手动压缩（d.183）：`/compact` 走 `force` 分支——即使历史本来放得下也折叠，
@@ -71,6 +71,18 @@ describe("compactNow：手动压缩（d.183）", () => {
     expect(result.summary).toBe("");
     expect(result.messages).toEqual(rows);
     expect(result.afterTokens).toBe(result.beforeTokens);
+  });
+
+  it("不划算的 /compact 不吞掉上一轮留下的一次性摘要（A74）", async () => {
+    setManualSummary("c-pending", "上一轮手动压缩留下的有效摘要");
+    const result = await compactNow(conversation(2), {
+      settings: DEFAULT_CONTEXT_SETTINGS,
+      conversationId: "c-pending",
+    });
+
+    // 这次压缩得不偿失，结果被丢弃；但那是一次性摘要不是本次生成的，不能跟着丢。
+    expect(result.compacted).toBe(false);
+    expect(takeManualSummary("c-pending")).toBe("上一轮手动压缩留下的有效摘要");
   });
 
   it("空历史不炸、不产生空摘要消息", async () => {

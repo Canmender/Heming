@@ -4,7 +4,7 @@ import { estimateRowsTokens } from "./tokens.js";
 import { planTurnBudget } from "./turnBudget.js";
 import { SUMMARY_HEADER, SUMMARY_NOTICE, buildSummaryPrompt, deterministicSummary } from "./summary.js";
 import { normalizeContextSettings, type ContextSettings } from "./settings.js";
-import { setManualSummary, takeManualSummary } from "./manualCompact.js";
+import { peekManualSummary, setManualSummary, takeManualSummary } from "./manualCompact.js";
 import type { SummaryCache } from "./store.js";
 
 /**
@@ -222,6 +222,10 @@ export async function compactNow(
   deps: PrepareHistoryDeps = {},
 ): Promise<CompactResult> {
   const source = Array.isArray(rows) ? rows : [];
+  const conversationId = String(deps.conversationId ?? "").trim();
+  // prepareHistory 会取走上一轮留下的一次性摘要（用完即删）。若这次压缩得不划算，
+  // 摘要并没有被真正采纳，不能跟着一起消失：先记住原文，失败后放回（A74）。
+  const pendingManual = conversationId ? peekManualSummary(conversationId) : "";
   const messages = await prepareHistory(source, { ...deps, force: true });
   const head = messages[0];
   const compacted =
@@ -237,7 +241,6 @@ export async function compactNow(
    * 由界面告诉用户「这段还短，压了不划算」，而不是悄悄把他刚说的话换掉。
    */
   const worthwhile = compacted && afterTokens < beforeTokens;
-  const conversationId = String(deps.conversationId ?? "").trim();
   if (worthwhile && conversationId) {
     /**
      * 存**正文**而不是整条消息：`prepareHistory` 会重新加骨架标题与背景声明，
@@ -249,6 +252,10 @@ export async function compactNow(
       .join("\n")
       .trim();
     if (body) setManualSummary(conversationId, body);
+  } else if (conversationId && pendingManual && !takeManualSummary(conversationId)) {
+    // 这次没有采用摘要：若上一段一次性摘要已被 prepareHistory 取走，原样放回，
+    // 让下一轮真实请求仍能享用它（不然用户点一次「不划算的 /compact」就白压了一次）。
+    setManualSummary(conversationId, pendingManual);
   }
   return {
     messages: worthwhile ? messages : source,

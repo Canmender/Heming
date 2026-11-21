@@ -49,6 +49,13 @@ export function setManualSummary(conversationId: string, summary: string, storag
   writeJson(storageOrDefault(storage), MANUAL_SUMMARY_KEY, bucket);
 }
 
+/** 只看不取：给需要在「这次压缩最终没采用」时把摘要放回原位的调用方用。 */
+export function peekManualSummary(conversationId: string, storage?: StorageLike): string {
+  const id = String(conversationId ?? "").trim();
+  if (!id) return "";
+  return readBucket(storage)[id] ?? "";
+}
+
 /**
  * 取走一次性摘要：读出来并从存储里删掉。
  *
