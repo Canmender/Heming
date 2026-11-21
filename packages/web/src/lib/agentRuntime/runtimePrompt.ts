@@ -282,6 +282,45 @@ export function describePlatform(userAgent: string | undefined | null): string {
   return "未知系统";
 }
 
+/**
+ * 给定时区的格式化器缓存（A88）。`Intl.DateTimeFormat` 构造很贵，而运行时提示词
+ * 每次请求都要渲染一遍当前时间；同一会话的 timeZone 基本固定，复用同一实例。
+ * 值是 `null` 表示时区名非法——也缓存下来，避免每次对非法输入重复构造并抛错。
+ * 时区名来自配置，用 LRU 上限防止恶意/异常输入把 Map 撑大。
+ */
+const TIME_FORMATTER_CACHE_MAX = 16;
+const TIME_FORMATTERS = new Map<string, Intl.DateTimeFormat | null>();
+
+function formatterFor(timeZone: string): Intl.DateTimeFormat | null {
+  if (TIME_FORMATTERS.has(timeZone)) {
+    const hit = TIME_FORMATTERS.get(timeZone) ?? null;
+    // Map 不因 get 移动顺序：删后重插实现 LRU。
+    TIME_FORMATTERS.delete(timeZone);
+    TIME_FORMATTERS.set(timeZone, hit);
+    return hit;
+  }
+  let formatter: Intl.DateTimeFormat | null = null;
+  try {
+    formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  } catch {
+    // 时区名非法（老浏览器/异常输入）：留 null，下面回落到本地时间。
+  }
+  TIME_FORMATTERS.set(timeZone, formatter);
+  if (TIME_FORMATTERS.size > TIME_FORMATTER_CACHE_MAX) {
+    const oldest = TIME_FORMATTERS.keys().next().value;
+    if (oldest !== undefined) TIME_FORMATTERS.delete(oldest);
+  }
+  return formatter;
+}
+
 /** `YYYY-MM-DD HH:mm`，按给定时区渲染；时区非法/不传则用本地时区。 */
 export function formatLocalTime(now: Date, timeZone?: string): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -289,23 +328,18 @@ export function formatLocalTime(now: Date, timeZone?: string): string {
     try {
       // 年月日必须和时分秒取自同一时区的同一次格式化：只把时分换成目标时区、
       // 日期还用运行时本地 getFullYear/getDate，跨午夜时就会出现"04:00 却是昨天的日期"。
-      const parts = new Intl.DateTimeFormat("en-GB", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).formatToParts(now);
-      const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-      const y = Number(pick("year"));
-      const mo = Number(pick("month"));
-      const d = Number(pick("day"));
-      const h = Number(pick("hour"));
-      const m = Number(pick("minute"));
-      if ([y, mo, d, m].every(Number.isFinite) && Number.isFinite(h)) {
-        return `${y}-${pad(mo)}-${pad(d)} ${pad(h % 24)}:${pad(m)}`;
+      const formatter = formatterFor(timeZone);
+      if (formatter) {
+        const parts = formatter.formatToParts(now);
+        const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+        const y = Number(pick("year"));
+        const mo = Number(pick("month"));
+        const d = Number(pick("day"));
+        const h = Number(pick("hour"));
+        const m = Number(pick("minute"));
+        if ([y, mo, d, m].every(Number.isFinite) && Number.isFinite(h)) {
+          return `${y}-${pad(mo)}-${pad(d)} ${pad(h % 24)}:${pad(m)}`;
+        }
       }
     } catch {
       // 时区名非法（老浏览器/异常输入）：用本地时间，别为了时区把整段弄崩。

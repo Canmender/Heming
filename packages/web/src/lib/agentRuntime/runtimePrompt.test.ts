@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   CAPABILITY_SECTION_MAX_CHARS,
   MAX_LISTED_TOOLS,
@@ -52,6 +52,19 @@ describe("formatLocalTime", () => {
     // 在 TZ=UTC 的进程里会渲染成 "2026-01-01 04:00"（少一天）。
     expect(formatLocalTime(new Date("2026-01-01T20:00:00Z"), "Asia/Shanghai")).toBe("2026-01-02 04:00");
     expect(formatLocalTime(new Date("2026-01-01T20:00:00Z"), "UTC")).toBe("2026-01-01 20:00");
+  });
+
+  it("同一时区的格式化器只构造一次（A88）", () => {
+    // Intl.DateTimeFormat 构造昂贵，而运行时提示词每次请求都要渲染当前时间。
+    const zone = "Pacific/Kiritimati";
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    try {
+      const first = formatLocalTime(NOW, zone);
+      expect(formatLocalTime(NOW, zone)).toBe(first);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
