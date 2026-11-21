@@ -708,6 +708,9 @@ export const useUiStore = create<UiState>((set, get) => ({
       page: "team",
       pageView: null,
       teamFocusUserId: userId,
+      // 与 setPage 同口径：成员焦点与动向焦点互斥，残留的动向 id 会把
+      // 这次「定位成员」的意图串台（动向 feed 加载失败时它的消费会跳过）。
+      teamFocusActivityId: null,
       activeConversationId: null,
       pendingAttachment: null,
       taskDraft: null,

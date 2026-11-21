@@ -148,6 +148,16 @@ describe("团队动向定位：focusTeamActivity（d.90）", () => {
     expect(useUiStore.getState().teamFocusUserId).toBeNull();
     expect(useUiStore.getState().teamFocusActivityId).toBeNull();
   });
+
+  it("跳到成员（focusTeamMember）也要清掉残留的动向定位槽（A90）", () => {
+    // 动向 feed 加载失败时 consumeTeamActivityFocus 不会被调用（见 TeamPage 的兜底 effect），
+    // activity id 会滞留；随后跳到某成员的意图不能被旧动向串台。
+    useUiStore.getState().focusTeamActivity("act-9", "u1");
+    useUiStore.getState().focusTeamMember("u2");
+    const s = useUiStore.getState();
+    expect(s.teamFocusUserId).toBe("u2");
+    expect(s.teamFocusActivityId).toBeNull();
+  });
 });
 
 describe("d.67 页面合并：旧页面 id 折叠成宿主页 + 视图意图", () => {
