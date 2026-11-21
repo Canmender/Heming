@@ -35,6 +35,14 @@ describe("比较键（首 token + 200 token 用时）", () => {
   it("负数夹到 0：坏样本不翻转排序", () => {
     expect(metricOf({ ttftMs: -50, outputTokens: 10, elapsedMs: -10 })).toBe(0);
   });
+
+  it("NaN 样本不把账本里的比较键污染成 NaN（A122）", () => {
+    expect(metricOf({ ttftMs: Number.NaN, elapsedMs: Number.NaN })).toBe(0);
+    expect(Number.isFinite(metricOf({ ttftMs: 100, outputTokens: 10, elapsedMs: Number.NaN }))).toBe(true);
+    llmSpeed.record("p1", "m", { ttftMs: 100, outputTokens: 10, elapsedMs: 600 });
+    llmSpeed.record("p1", "m", { ttftMs: Number.NaN, elapsedMs: Number.NaN });
+    expect(Number.isFinite(llmSpeed.rankOf("p1", "m"))).toBe(true);
+  });
 });
 
 describe("记录与读取", () => {

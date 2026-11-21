@@ -58,8 +58,10 @@ export interface SpeedRecord {
  * - 负数一律夹到 0：坏样本不该翻转排序。
  */
 export function metricOf(sample: SpeedSample): number {
-  const ttft = Math.max(0, sample.ttftMs);
-  const elapsed = Math.max(ttft, sample.elapsedMs);
+  // NaN/Infinity 也是坏样本：Math.max(0, NaN) 仍是 NaN，一旦进账本，
+  // 加权平均会永久污染这个 profile×model 的比较键，让 fast 档排序失准（A122）。
+  const ttft = Number.isFinite(sample.ttftMs) ? Math.max(0, sample.ttftMs) : 0;
+  const elapsed = Number.isFinite(sample.elapsedMs) ? Math.max(ttft, sample.elapsedMs) : ttft;
   const out = sample.outputTokens ?? 0;
   if (!Number.isFinite(out) || out <= 0) return ttft;
   const genMs = Math.max(0, elapsed - ttft);
