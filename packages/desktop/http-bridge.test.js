@@ -129,6 +129,39 @@ test("createHttpBridge：非 2xx 也照常返回状态码与文本（由节点�
   assert.equal(result.body, "boom");
 });
 
+test("createHttpBridge：responseType=base64 真返回字节的 base64（A64）", async () => {
+  const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x80]);
+  const streamResponse = () => {
+    let sent = false;
+    return {
+      status: 200,
+      headers: headerMap({}),
+      body: {
+        getReader: () => ({
+          read: async () => {
+            if (sent) return { done: true };
+            sent = true;
+            return { done: false, value: bytes };
+          },
+          cancel: async () => {},
+        }),
+      },
+    };
+  };
+  const bridge = createHttpBridge({ fetchImpl: async () => streamResponse() });
+  const result = await bridge.request({ url: "https://example.com/bin", responseType: "base64" });
+  assert.equal(result.ok, true);
+  assert.equal(result.encoding, "base64");
+  assert.equal(result.body, bytes.toString("base64"));
+  assert.equal(result.size, bytes.length);
+
+  const capped = createHttpBridge({ fetchImpl: async () => streamResponse(), maxBytes: 2 });
+  const limited = await capped.request({ url: "https://example.com/bin", responseType: "base64" });
+  assert.equal(limited.truncated, true);
+  assert.equal(limited.size, 2);
+  assert.equal(limited.body, bytes.subarray(0, 2).toString("base64"));
+});
+
 test("createHttpBridge：超时/网络错误归一成可读中文且不夹带请求内容", async () => {
   const aborting = createHttpBridge({
     fetchImpl: async () => {

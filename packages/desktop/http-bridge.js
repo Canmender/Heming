@@ -106,8 +106,12 @@ function headersToObject(headers) {
   return result;
 }
 
-/** 把 fetch 响应读成受上限约束的文本；超出上限截断并返回 truncated。 */
-async function readBodyText(response, maxBytes) {
+/**
+ * 把 fetch 响应读成受上限约束的文本；超出上限截断并返回 truncated。
+ * encoding="base64" 时直接把原始字节编成 base64（不能先按 UTF-8 解码——那样
+ * 二进制字节会被替换字符破坏，再标成 base64 就是谎报，调用方永远还原不出原文）。
+ */
+async function readBodyText(response, maxBytes, encoding = "utf8") {
   // 测试注入的假响应可能只有 text()/arrayBuffer()，两种都兼容。
   if (response.body && typeof response.body.getReader === "function" && typeof Buffer !== "undefined") {
     const reader = response.body.getReader();
@@ -133,22 +137,23 @@ async function readBodyText(response, maxBytes) {
       chunks.push(chunk);
       received += chunk.length;
     }
-    return { text: Buffer.concat(chunks).toString("utf8"), truncated, size: received };
+    return { text: Buffer.concat(chunks).toString(encoding), truncated, size: received };
   }
   if (typeof response.text === "function") {
     const text = await response.text();
     const buffer = Buffer.from(text, "utf8");
     if (buffer.length > maxBytes) {
-      return { text: buffer.subarray(0, maxBytes).toString("utf8"), truncated: true, size: maxBytes };
+      return { text: buffer.subarray(0, maxBytes).toString(encoding), truncated: true, size: maxBytes };
     }
-    return { text, truncated: false, size: buffer.length };
+    // 默认文本路径原样返回 text（避免对孤立代理等做无损往返）；base64 才编码字节。
+    return { text: encoding === "base64" ? buffer.toString("base64") : text, truncated: false, size: buffer.length };
   }
   if (typeof response.arrayBuffer === "function") {
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length > maxBytes) {
-      return { text: buffer.subarray(0, maxBytes).toString("utf8"), truncated: true, size: maxBytes };
+      return { text: buffer.subarray(0, maxBytes).toString(encoding), truncated: true, size: maxBytes };
     }
-    return { text: buffer.toString("utf8"), truncated: false, size: buffer.length };
+    return { text: buffer.toString(encoding), truncated: false, size: buffer.length };
   }
   return { text: "", truncated: false, size: 0 };
 }
@@ -180,8 +185,8 @@ function createHttpBridge(options = {}) {
         redirect: built.followRedirects ? "follow" : "manual",
         signal: controller.signal,
       });
-      const { text, truncated, size } = await readBodyText(response, maxBytes);
       const encoding = built.responseType === "base64" ? "base64" : "utf8";
+      const { text, truncated, size } = await readBodyText(response, maxBytes, encoding);
       return {
         ok: true,
         statusCode: response.status,
