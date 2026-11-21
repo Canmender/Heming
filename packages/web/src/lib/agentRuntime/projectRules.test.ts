@@ -114,6 +114,21 @@ describe("项目约定文件（d.174）", () => {
     expect(got.section).toContain(".heming/rules.md"); // 读满上限后的文件也要点名，不静默丢
   });
 
+  it("读满上限后只点名真实存在的约定文件（A109）", async () => {
+    const got = await collectProjectRules({
+      ...base(),
+      bridge: fakeBridge({
+        "D:/项目/和鸣/AGENTS.md": "第一条",
+        "D:/项目/和鸣/HEMING.md": "第二条",
+        "D:/项目/和鸣/.heming/AGENTS.md": "第三条",
+        // .heming/rules.md 不存在：不该出现在「还有这些文件没展开」里。
+      }),
+    });
+    expect(got.files.map((f) => f.rel)).toEqual(["AGENTS.md", "HEMING.md"]);
+    expect(got.omitted).toEqual([".heming/AGENTS.md"]);
+    expect(got.section).not.toContain(".heming/rules.md");
+  });
+
   it("总量封顶：前面的文件吃满预算后，后面的只出现在「没展开」清单里", async () => {
     // 单文件上限 4000、总量上限 6000：第一个文件 4000 + 第二个 3000 会超总量。
     const got = await collectProjectRules({

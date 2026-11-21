@@ -120,8 +120,17 @@ export async function collectProjectRules(input: {
 
   for (const name of PROJECT_RULE_FILES) {
     if (files.length >= MAX_PROJECT_RULE_FILES) {
-      // 已经读够上限：剩下的文件名如果真实存在也只在段尾提示，不再读盘。
-      omitted.push(name);
+      // 已经读够上限：剩下的文件名如果真实存在也只在段尾提示。
+      // 必须先确认存在再点名，否则「没展开」清单会出现仓库里根本没有的文件（A109）。
+      const rel = located.prefix ? `${located.prefix}/${name}` : name;
+      const abs = resolveInsideRoot(located.root.path, rel);
+      if (!abs) continue;
+      try {
+        const res = await bridge.read({ roots: [...input.roots], path: abs });
+        if (res.ok && typeof res.content === "string") omitted.push(name);
+      } catch {
+        // 读失败 = 这一轮拿不到，按不存在处理，不写进提示词。
+      }
       continue;
     }
     const rel = located.prefix ? `${located.prefix}/${name}` : name;
