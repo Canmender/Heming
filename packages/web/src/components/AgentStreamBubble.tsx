@@ -636,8 +636,9 @@ function formatDuration(ms: number): string {
   const v = Math.max(0, ms);
   if (v < 1000) return `${v}ms`;
   if (v < 60_000) return `${(v / 1000).toFixed(1)}s`;
-  const m = Math.floor(v / 60_000);
-  const s = Math.round((v % 60_000) / 1000);
+  const totalSeconds = Math.round(v / 1000);
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
   return s > 0 ? `${m}m${s}s` : `${m}m`;
 }
 

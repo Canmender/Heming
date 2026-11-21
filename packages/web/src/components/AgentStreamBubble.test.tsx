@@ -481,6 +481,19 @@ describe("工具行的内联改动对照（d.239）", () => {
   });
 });
 
+describe("工具耗时显示（A65）", () => {
+  it("四舍五入跨分钟时进位，不显示 1m60s", () => {
+    render(
+      <MessageProcess
+        steps={[{ kind: "tool", toolId: "t-long" }]}
+        tools={[{ id: "t-long", name: "run_command", args: "{}", status: "ok", result: "好的", startedAt: 0, endedAt: 119_900 }]}
+      />,
+    );
+    expect(document.body.textContent).toContain("工具 2m");
+    expect(document.body.textContent).not.toContain("1m60s");
+  });
+});
+
 describe("工具行折叠（d.243：长任务不再把正文挤没）", () => {
   const many = (count: number, failures: number[] = []): ToolTrace[] =>
     Array.from({ length: count }, (_, i) => ({

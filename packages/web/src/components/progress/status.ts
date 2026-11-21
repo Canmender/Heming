@@ -70,8 +70,11 @@ export function formatDuration(ms: number): string {
   const v = Math.max(0, ms);
   if (v < 1000) return `${v}ms`;
   if (v < 60_000) return `${(v / 1000).toFixed(1)}s`;
-  const m = Math.floor(v / 60_000);
-  const s = Math.round((v % 60_000) / 1000);
+  // 先把总秒数四舍五入再拆分钟：先拆再对余秒取整会在 119900ms 这种边界
+  // 算出「1m60s」（进度面板/工具行都出现过），进位到「2m」才符合人读习惯。
+  const totalSeconds = Math.round(v / 1000);
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
   return s > 0 ? `${m}m${s}s` : `${m}m`;
 }
 
