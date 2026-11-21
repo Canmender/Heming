@@ -108,6 +108,18 @@ describe("run_command 工具（d.164）", () => {
     expect(bridge.calls).toHaveLength(0);
   });
 
+  it("命令长度按码点计：emoji 不会被算成两个字符（A134）", async () => {
+    const bridge = bridgeOf(ok());
+    const within = "😀".repeat(SHELL_MAX_COMMAND_CHARS);
+    expect((await run(bridge, { command: within })).ok).toBe(true);
+    expect(bridge.calls).toHaveLength(1);
+    const over = bridgeOf(ok());
+    const res = await run(over, { command: "😀".repeat(SHELL_MAX_COMMAND_CHARS + 1) });
+    expect(res.ok).toBe(false);
+    expect(res.text).toContain(String(SHELL_MAX_COMMAND_CHARS + 1));
+    expect(over.calls).toHaveLength(0);
+  });
+
   it("空命令/坏 JSON 都回可照做的错误", async () => {
     const bridge = bridgeOf(ok());
     expect((await run(bridge, { command: "   " })).error?.error_code).toBe("invalid-args");

@@ -180,12 +180,13 @@ function parseArgs(raw: unknown): ParsedArgs {
       }),
     };
   }
-  if (command.length > SHELL_MAX_COMMAND_CHARS) {
+  const commandChars = Array.from(command).length;
+  if (commandChars > SHELL_MAX_COMMAND_CHARS) {
     return {
       ok: false,
       failure: failureResult(
         "命令过长（invalid-command）",
-        `命令 ${command.length} 字符，超过上限 ${SHELL_MAX_COMMAND_CHARS}。很长的脚本请先用 file_write 写成 .ps1/.sh 文件再执行。`,
+        `命令 ${commandChars} 字符，超过上限 ${SHELL_MAX_COMMAND_CHARS}。很长的脚本请先用 file_write 写成 .ps1/.sh 文件再执行。`,
         { error_code: "invalid-command", retry_with: "把长命令写成脚本文件，再执行那个文件" },
       ),
     };
