@@ -519,8 +519,20 @@ function fileToolSummary(args: Record<string, unknown>): string | null {
 
 /** 按码点截断（带省略号），避免按 UTF-16 码元切在 emoji 代理对中间。 */
 function clipCodePoints(text: string, max: number): string {
-  const chars = [...text];
-  return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
+  // 摘要只在确认卡上显示前几十字（A128）：不必为整段命令/任务参数建码点数组，
+  // 数到第 max+1 个码点就能确定要截。保留「max 个码点 + 省略号」的原口径。
+  let points = 0;
+  let end = 0;
+  for (let i = 0; i < text.length; ) {
+    if (points >= max) return `${text.slice(0, end)}…`;
+    const unit = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+    const step = unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff ? 2 : 1;
+    points += 1;
+    if (points <= max) end = i + step;
+    i += step;
+  }
+  return text;
 }
 
 /**

@@ -301,6 +301,33 @@ describe("参数摘要", () => {
     expect(lone(summarizeArgs(JSON.stringify({ task: "x".repeat(59) + "😀" + "yz" })))).toBe(false);
   });
 
+  it("命令/子代理摘要与码点参考截断逐字一致（A128）", () => {
+    const reference = (text: string, max: number): string => {
+      const chars = Array.from(text);
+      return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
+    };
+    const alphabet = ["x", "中", "😀", "\ud800", "\udc00", " "];
+    let seed = 13572468;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    };
+    const cases = ["x".repeat(69) + "😀tail", "😀".repeat(90), "中".repeat(90)];
+    for (let round = 0; round < 60; round++) {
+      let text = "";
+      for (let i = 0; i < 150; i++) text += alphabet[next() % alphabet.length] ?? "";
+      cases.push(text);
+    }
+    for (const text of cases) {
+      expect(summarizeArgs(JSON.stringify({ command: text }), "run_command")).toBe(
+        "命令：" + reference(text.trim().replace(/\s+/g, " "), 70),
+      );
+      expect(summarizeArgs(JSON.stringify({ task: text }))).toBe(
+        "子代理任务：" + reference(text.trim(), 60),
+      );
+    }
+  });
+
   it("无已知字段时给截断 JSON", () => {
     const summary = summarizeArgs('{"foo":1,"bar":2}');
     expect(summary).toContain("foo");
