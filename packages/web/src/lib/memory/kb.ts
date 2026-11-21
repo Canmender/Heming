@@ -1,5 +1,6 @@
 import type { StorageLike } from "./types.js";
 import { createDefaultStorage, readJson, writeJson } from "./storage.js";
+import { clipCodePoints } from "./extract.js";
 
 /**
  * 个人知识库（`heming.kb.v1`）：本机条目 + 从云端共享库收进来的引用。
@@ -35,8 +36,8 @@ function pickKnowledge(raw: unknown): KnowledgeEntry[] {
     const createdAt = typeof row.createdAt === "string" ? row.createdAt : new Date(0).toISOString();
     out.push({
       id: row.id,
-      title: row.title.slice(0, 120),
-      content: row.content.slice(0, 2000),
+      title: clipCodePoints(row.title, 120),
+      content: clipCodePoints(row.content, 2000),
       tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === "string") : [],
       source,
       ...(source === "cloud" && typeof row.cloudId === "string" ? { cloudId: row.cloudId } : {}),
@@ -78,8 +79,8 @@ export class KnowledgeBase {
     const nowIso = new Date(this.now()).toISOString();
     const entry: KnowledgeEntry = {
       id: newId(this.now()),
-      title: String(input.title ?? "").trim().slice(0, 120),
-      content: String(input.content ?? "").trim().slice(0, 2000),
+      title: clipCodePoints(String(input.title ?? "").trim(), 120),
+      content: clipCodePoints(String(input.content ?? "").trim(), 2000),
       tags: (input.tags ?? []).map((tag) => tag.trim()).filter(Boolean),
       source: "manual",
       createdAt: nowIso,
@@ -101,8 +102,8 @@ export class KnowledgeBase {
     const nowIso = new Date(this.now()).toISOString();
     const entry: KnowledgeEntry = {
       id: newId(this.now()),
-      title: String(input.title ?? "").trim().slice(0, 120),
-      content: String(input.content ?? "").trim().slice(0, 2000),
+      title: clipCodePoints(String(input.title ?? "").trim(), 120),
+      content: clipCodePoints(String(input.content ?? "").trim(), 2000),
       tags: (input.tags ?? []).map((tag) => tag.trim()).filter(Boolean),
       source: "cloud",
       cloudId: input.cloudId,
