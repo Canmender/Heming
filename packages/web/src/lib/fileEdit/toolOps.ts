@@ -495,7 +495,9 @@ export async function runGrep(deps: FileOpsDeps, args: Record<string, unknown>):
   const hits = response.matches
     .map((match) => ({ rel: relFromRoot(root.path, match.path), line: match.line, text: match.text }))
     .filter((hit): hit is { rel: string; line: number; text: string } => !!hit.rel)
-    .sort((a, b) => (a.rel === b.rel ? a.line - b.line : a.rel.localeCompare(b.rel)));
+    // 码元比较：结果文本有字符预算（READ_MAX_CHARS），顺序漂移会改变哪些
+    // 命中被保留；工具结果也进入模型前缀，跨环境应一致（A89/A103 同口径）。
+    .sort((a, b) => (a.rel === b.rel ? a.line - b.line : a.rel < b.rel ? -1 : 1));
   const files = new Set(hits.map((hit) => hit.rel)).size;
   const header = [
     `根：${root.name}`,

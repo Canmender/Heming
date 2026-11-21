@@ -178,7 +178,9 @@ export function searchTools(
     .filter((tool) => !exclude.has(tool.name))
     .map((tool) => ({ tool, score: scoreOf(tool, tokens, raw) }))
     .filter((entry) => entry.score > 0)
-    .sort((a, b) => (b.score - a.score) || a.tool.name.localeCompare(b.tool.name))
+    // 同分并列用码元比较：工具清单会进入模型前缀，顺序随 ICU/locale 漂移
+    // 会打断上游缓存命中（与 capability/registry.ts 同口径）。
+    .sort((a, b) => (b.score - a.score) || (a.tool.name < b.tool.name ? -1 : a.tool.name > b.tool.name ? 1 : 0))
     .slice(0, limit)
     .map((entry) => entry.tool);
 }

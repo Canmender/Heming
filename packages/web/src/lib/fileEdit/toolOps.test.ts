@@ -245,6 +245,21 @@ describe("file_grep（按正则搜内容）", () => {
     expect(result.text).not.toContain("D:/库/");
   });
 
+  it("命中按码元定序，不随 ICU/locale 换序（A106）", async () => {
+    // 结果文本有字符预算，顺序漂移会改变哪些命中被保留；且工具结果进入
+    // 模型前缀，顺序也应跨环境一致（与 A89/A103 同口径）。
+    const bridge = fakeBridge({}, {
+      grepMatches: [
+        { path: "D:/库/a.ts", line: 1, text: "TODO a" },
+        { path: "D:/库/Z.ts", line: 1, text: "TODO Z" },
+      ],
+    });
+    const result = await runGrep(deps(bridge), { pattern: "TODO" });
+    expect(result.ok).toBe(true);
+    const text = String(result.text);
+    expect(text.indexOf("Z.ts:1:")).toBeLessThan(text.indexOf("a.ts:1:"));
+  });
+
   it("没有命中：提示换关键词或去 include", async () => {
     const bridge = fakeBridge();
     const result = await runGrep(deps(bridge), { pattern: "NOTHING" });

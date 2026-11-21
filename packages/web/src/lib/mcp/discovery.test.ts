@@ -53,6 +53,14 @@ describe("searchTools", () => {
     expect(hits[0]?.name).toBe("srv__search");
   });
 
+  it("同分工具按码元定序，不随 ICU/locale 换序（A107）", () => {
+    // 同分并列时 localeCompare 在不同机器上会把 a_tool 排在 Z_tool 前，
+    // 导致模型看到的工具清单顺序漂移（与 A103 的前缀缓存口径一致）。
+    const entries = discoverTools([spec("a_tool", "查询文件"), spec("Z_tool", "查询文件")]);
+    const names = searchTools(entries, "查询", { limit: 2 }).map((t) => t.name);
+    expect(names).toEqual(["Z_tool", "a_tool"]);
+  });
+
   it("空查询返回空数组：没有查询词就没有「相关」", () => {
     expect(searchTools(tools, "")).toEqual([]);
     expect(searchTools(tools, "   ")).toEqual([]);
