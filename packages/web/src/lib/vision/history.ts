@@ -145,7 +145,9 @@ export function visionImageDataUrl(file: VisionFile): Promise<string | null> {
   })()
     .catch(() => null) // 解密/下载失败不外抛：整轮回答不因一张坏图失败
     .then((data) => {
-      if (!data) imageCache.delete(file.id); // 失败不缓存，下一轮再试
+      // 失败不缓存，下一轮再试。但任务可能被清缓存/LRU 淘汰后以同 id 重建过——
+      // 只清掉「仍属于自己的」那条，否则旧任务会把新任务的缓存一起删了。
+      if (!data && imageCache.get(file.id) === task) imageCache.delete(file.id);
       return data;
     });
   imageCache.set(file.id, task);

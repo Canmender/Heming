@@ -221,6 +221,28 @@ describe("visionImageDataUrl", () => {
     expect(revoke).toHaveBeenCalledWith("blob:old-1");
   });
 
+  it("旧任务晚到的失败不会把同 id 的新任务踢出缓存（A83）", async () => {
+    let fail!: (reason: Error) => void;
+    let succeed!: (blob: Blob) => void;
+    download.mockImplementationOnce(
+      () => new Promise<Blob>((_, reject) => { fail = reject; }),
+    );
+    const first = visionImageDataUrl(png); // pending
+    clearVisionImageCache(); // 模拟换会话：旧任务还在飞，缓存已清空
+    download.mockImplementationOnce(
+      () => new Promise<Blob>((resolve) => { succeed = resolve; }),
+    );
+    const second = visionImageDataUrl(png); // 同 id 的新任务
+
+    fail(new Error("旧任务失败"));
+    await expect(first).resolves.toBeNull();
+    succeed(new Blob(["img"]));
+    await expect(second).resolves.toBe("aW1n");
+    // 新任务仍应留在缓存里：旧任务的失败清理不能误删它。
+    await expect(visionImageDataUrl(png)).resolves.toBe("aW1n");
+    expect(download).toHaveBeenCalledTimes(2);
+  });
+
   it("缓存条数超上限时丢最旧的，不让图片把内存吃满", async () => {
     download.mockResolvedValue(new Blob(["img"]));
     for (let i = 0; i < VISION_MAX_IMAGES * 2 + 1; i++) {
