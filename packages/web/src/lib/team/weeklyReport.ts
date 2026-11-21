@@ -1,4 +1,5 @@
 import type { TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
+import { clipCodePoints } from "../memory/extract.js";
 import { blockingTask } from "./digest.js";
 import { isOverdue } from "./findTasks.js";
 import { memberLoads } from "./load.js";
@@ -37,7 +38,9 @@ const PRIORITY_MARK: Record<string, string> = { high: "【高】", normal: "", l
 function oneLine(text: string | undefined | null, max = 60): string {
   const flat = (text ?? "").replace(/\s+/g, " ").trim();
   if (flat === "") return "";
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  // 按码点截断：slice 按 UTF-16 码元切，emoji 边界会劈出孤立代理，复制出去的周报出现乱码方块。
+  // 与同目录 digest.ts 的 oneLine 口径一致。
+  return [...flat].length > max ? `${clipCodePoints(flat, max)}…` : flat;
 }
 
 function dateText(iso: string | null | undefined): string {

@@ -56,6 +56,15 @@ function report(over: Partial<TeamWorkspaceSnapshot> = {}, now = NOW): string {
 }
 
 describe("周报成稿的结构（d.269）", () => {
+  it("长结论按码点截断，不劈开 emoji（A101）", () => {
+    const emoji = "😀";
+    const result = "x".repeat(79) + emoji + "tail";
+    const text = report({ tasks: [task({ result, status: "done", completedAt: "2026-11-17T09:00:00.000Z" })] });
+    const line = text.split("\n").find((l) => l.includes("结论：")) ?? "";
+    expect(line).toContain(emoji);
+    expect(line).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("标题带团队名，元信息带时间窗与生成时间，团队目标单列一行", () => {
     const text = report();
     expect(text.startsWith("# 团队周报 · 增长小组\n")).toBe(true);
