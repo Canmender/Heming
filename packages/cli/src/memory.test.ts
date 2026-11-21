@@ -104,10 +104,21 @@ describe("parseCliMemory", () => {
 
   it("跳过空文本、按 id 去重、只留最新 200 条", () => {
     const many = Array.from({ length: CLI_MEMORY_MAX_ENTRIES + 5 }, (_, index) => entryOf(`m-${index}`, `第 ${index} 条`));
-    const parsed = parseCliMemory({ version: 1, entries: [{ id: "m-x", at: "2026-01-01T00:00:00.000Z", text: "  " }, ...many, many[0]] });
+    const parsed = parseCliMemory({ version: 1, entries: [{ id: "m-x", at: "2026-01-01T00:00:00.000Z", text: "  " }, ...many] });
     expect(parsed).not.toBeNull();
     expect(parsed!).toHaveLength(CLI_MEMORY_MAX_ENTRIES);
     expect(parsed![parsed!.length - 1]!.text).toBe(`第 ${CLI_MEMORY_MAX_ENTRIES + 4} 条`);
+  });
+
+  it("超出上限时，末尾重复 id 的最新版本不被当作旧条目丢掉（A75）", () => {
+    // Map.set 覆盖已有键时保留原插入位置；只 slice(-200) 会把刚更新过的老 id 误删。
+    const many = Array.from({ length: CLI_MEMORY_MAX_ENTRIES + 2 }, (_, index) => entryOf(`m-${index}`, `第 ${index} 条`));
+    const latest = { id: "m-0", at: "2026-02-01T00:00:00.000Z", text: "刚改过的最新偏好" };
+    const parsed = parseCliMemory({ version: 1, entries: [...many, latest] });
+    expect(parsed).not.toBeNull();
+    expect(parsed).toHaveLength(CLI_MEMORY_MAX_ENTRIES);
+    expect(parsed!.some((item) => item.id === "m-0" && item.text === "刚改过的最新偏好")).toBe(true);
+    expect(parsed!.some((item) => item.id === "m-0" && item.text === "第 0 条")).toBe(false);
   });
 
   it("同一 id 重复时保留更新的那条，不是先出现的旧版本（d.412 回归）", () => {

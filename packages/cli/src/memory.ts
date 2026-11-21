@@ -97,6 +97,9 @@ export function parseCliMemory(value: unknown): CliMemoryEntry[] | null {
     if (!isEntry(item)) return null;
     const text = normalizeMemoryText(item.text);
     if (!text) continue;
+    // Map.set 覆盖已有键不会改变插入顺序：先删再插，让更新过的老 id 真正排到末尾，
+    // 否则超出上限时 slice(-MAX) 会把刚更新的最新版本当旧条目丢掉（A75）。
+    byId.delete(item.id);
     byId.set(item.id, { id: item.id, at: item.at, text });
   }
   // 超出上限时保留最新的（数组是老 → 新）。
