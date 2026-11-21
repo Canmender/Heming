@@ -150,10 +150,28 @@ export function maskText(text: string): { text: string; hits: number } {
       return hold(m, shape.reason);
     });
   }
-  for (const word of maskWords()) {
-    out = out.replace(new RegExp(escapeRe(word), "gi"), (m) => {
+  const words = maskWords();
+  if (words.length > 0) {
+    // 自定义词必须先保护前面已生成的占位符：词表里出现「隐去」或序号数字时，
+    // 逐词扫整串会把 〔隐去-xxxxxx-1〕 自己再打一次码，得到嵌套占位符，
+    // 对照表与出站文本从此错位（用户图例里看到的是「隐去」而不是真凭据）。
+    // 用私有区哨兵临时占位，所有词都扫完再统一还原，避免后面的词命中前面新生成的占位符。
+    const stash: Array<{ text: string; word: boolean }> = [];
+    const tokenOf = (i: number) => `\uE000${i.toString(36)}\uE001`;
+    out = out.replace(/〔隐去-[a-z0-9]{6}-\d+〕/g, (ph) => {
+      stash.push({ text: ph, word: false });
+      return tokenOf(stash.length - 1);
+    });
+    const wordRe = new RegExp(words.map(escapeRe).join("|"), "gi");
+    out = out.replace(wordRe, (m) => {
       hits++;
-      return hold(m, "word");
+      stash.push({ text: m, word: true });
+      return tokenOf(stash.length - 1);
+    });
+    out = out.replace(/\uE000([0-9a-z]+)\uE001/g, (_, index: string) => {
+      const item = stash[Number.parseInt(index, 36)];
+      if (!item) return "";
+      return item.word ? hold(item.text, "word") : item.text;
     });
   }
 

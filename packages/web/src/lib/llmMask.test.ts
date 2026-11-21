@@ -120,6 +120,26 @@ describe("maskText：自定义词表（magpie redactWords）", () => {
     expect(r.hits).toBe(1);
     expect(r.text).toContain("axxxb");
   });
+
+  it("自定义词不会把已生成的占位符再打一次码（A94）", () => {
+    // 「隐去」是占位符文案的一部分；逐词扫描时若不保护既有占位符，
+    // 第二个循环会把刚生成的 〔隐去-tag-1〕 改写成嵌套占位符，对照表与出站文本错位。
+    setMaskWords(["隐去"]);
+    const r = maskText(`key ${SK}`);
+    expect(r.hits).toBe(1);
+    expect(r.text).toMatch(/^key 〔隐去-[a-z0-9]{6}-1〕$/);
+    expect(maskLedger().map((x) => x.original)).toEqual([SK]);
+    expect(maskLedger().map((x) => x.reason)).toEqual(["credential"]);
+  });
+
+  it("多个自定义词并存时先出的占位符也不被后出的词命中（A94）", () => {
+    setMaskWords(["Apollo", "隐去"]);
+    const r = maskText(`Apollo 的 ${SK}`);
+    expect(r.hits).toBe(2);
+    expect(r.text).not.toContain("〔〔");
+    expect(r.text).not.toContain("\uE000");
+    expect(maskLedger().map((x) => x.reason).sort()).toEqual(["credential", "word"]);
+  });
 });
 
 describe("maskMessages：只换出站副本", () => {
