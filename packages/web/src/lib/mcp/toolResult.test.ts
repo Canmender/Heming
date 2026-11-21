@@ -59,6 +59,14 @@ describe("truncateToolResult", () => {
     expect(/[\uD800-\uDFFF]/.test(withoutPairs)).toBe(false);
   });
 
+  it("上限按码点计：emoji 的 UTF-16 长度超上限但码点数没超时不截断（A91）", () => {
+    // 60 个emoji = 60 码点 / 120 UTF-16 码元；上限 100 应按码点视为未超限。
+    const text = "\u{1F600}".repeat(60);
+    const out = truncateToolResult(text, 100, { spill: false });
+    expect(out).toBe(text);
+    expect(out).not.toContain("省略");
+  });
+
   it("超限时把完整内容留在溢出存储里，并给出可读回的 handle（d.181）", () => {
     const middle = "NEEDLE-42";
     const text = "A".repeat(5000) + middle + "Z".repeat(5000);

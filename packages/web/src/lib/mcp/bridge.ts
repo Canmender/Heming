@@ -198,17 +198,19 @@ export function truncateToolResult(
 ): string {
   const raw = String(text ?? "");
   if (maxChars === undefined || !Number.isFinite(maxChars) || maxChars <= 0) return raw;
-  if (raw.length <= maxChars) return raw;
+  // 上限一律按码点计：raw.length 是 UTF-16 码元数，遇到 emoji/扩展汉字会翻倍，
+  // 既会把 60 个 emoji 误判成 120 字符而截断，还会算出「省略 -40 字符」这种负数。
+  const points = [...raw];
+  if (points.length <= maxChars) return raw;
   const head = Math.floor(maxChars * TRUNCATE_HEAD_RATIO);
   const tail = maxChars - head;
-  const dropped = [...raw].length - head - tail;
+  const dropped = points.length - head - tail;
   // d.181：超限不再「丢掉中间那一段」，而是整份留在溢出存储里，只把头尾 + handle 交给模型。
   // 长任务的失败大多发生在中段（一次 build 几千行日志、一次 grep 命中几百条），
   // 丢掉中段等于让模型只能凭头尾猜；有了 handle，它可以用 tool_output_read 精确读回。
   const spilled = options.spill === false ? { id: "（未保存）" } : spillText(raw);
   // 按码点切头尾：slice 按 UTF-16 单元，边界落在 emoji/扩展汉字的代理对中间会留下
-  // 落单代理，回灌给模型时是乱码方块。先把 raw 折成码点数组再切。
-  const points = [...raw];
+  // 落单代理，回灌给模型时是乱码方块。points 已在上方折成码点数组。
   const headText = points.slice(0, head).join("");
   const tailText = points.slice(points.length - tail).join("");
   return `${headText}\n\n…（工具结果过长：共 ${points.length} 字符，中间省略 ${dropped} 字符；完整内容已保存为 ${
