@@ -161,7 +161,9 @@ function relOf(cwd: string, absolute: string): string | null {
   const root = path.resolve(cwd);
   const abs = path.resolve(absolute);
   const rel = path.relative(root, abs);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  // 按「路径段」判断越界：startsWith("..") 会把 ..draft/..notes.md
+  // 这种完全在工作区内的合法文件也判成根外，与 isSafeRelativePath 的口径冲突（A111）。
+  if (!rel || !isSafeRelativePath(rel)) return null;
   return rel.replace(/\\/g, "/");
 }
 

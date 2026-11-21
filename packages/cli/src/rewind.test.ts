@@ -153,6 +153,17 @@ describe("抓取（journal）", () => {
     ]);
   });
 
+  it("文件名以两个点开头但位于工作区内也要抓（A111）", async () => {
+    const cwd = tmpDir();
+    const journal = createCliRewindJournal({ cwd, random: () => 0 });
+    await journal.note({
+      name: "file_write",
+      arguments: JSON.stringify({ path: "..draft/..notes.md", content: "新内容" }),
+    });
+    const run = await journal.close();
+    expect(run?.files).toEqual([{ path: "..draft/..notes.md", before: null }]);
+  });
+
   it("工作区外的目标不进日志（闸门本来也会拒）", async () => {
     const cwd = tmpDir();
     const journal = createCliRewindJournal({ cwd, random: () => 0 });
