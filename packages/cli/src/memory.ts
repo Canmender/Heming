@@ -21,6 +21,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { clipCodePoints } from "../../../packages/web/src/lib/memory/extract.js";
 import { tokenize } from "../../../packages/web/src/lib/memory/tokenize.js";
 
 /** 记忆文件：跟着仓库走，位置与 `.heming/*` 其余配置一致。 */
@@ -61,14 +62,12 @@ export function memoryPath(cwd: string): string {
 /** 归一正文：多行压成一行（记忆是「一句话」，不是文档）、去首尾空白、超长截断。 */
 export function normalizeMemoryText(raw: string): string {
   const oneLine = raw.replace(/\s+/g, " ").trim();
-  if (oneLine.length <= CLI_MEMORY_MAX_TEXT) return oneLine;
-  // 按 UTF-16 码元硬切会把 emoji / 扩展汉字（代理对）劈成孤立的半截，
-  // 写进 memory.json 后注入系统提示词就是非法 Unicode。截断点若落在高代理上，
-  // 退一格再拼省略号，保证结果仍是完整码点串。
-  let end = CLI_MEMORY_MAX_TEXT - 1;
-  const last = oneLine.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return `${oneLine.slice(0, end)}…`;
+  const points = Array.from(oneLine);
+  if (points.length <= CLI_MEMORY_MAX_TEXT) return oneLine;
+  // 上限是「400 字」，所以按码点计：emoji / 扩展汉字在 UTF-16 里占两个码元，
+  // 按码元计会把 399 个 emoji 误判超长并砍掉一半。给省略号留一位，
+  // 输出连同省略号仍是 400 个完整码点。
+  return `${clipCodePoints(oneLine, CLI_MEMORY_MAX_TEXT - 1)}…`;
 }
 
 function isEntry(value: unknown): value is CliMemoryEntry {

@@ -143,15 +143,21 @@ describe("normalizeMemoryText", () => {
   it("超长截断不劈开 emoji 的代理对，也不留孤立半截", () => {
     // 长度压到上限时截断点正好落在 emoji 的高/低代理之间：旧的按码元硬切会留下
     // 一个孤立高代理（0xd83d），写进 memory.json 再注入提示词就是非法 Unicode。
-    // 修复后退一格、把没截完整的 emoji 整个丢掉。
+    // 上限按码点计后，这个 emoji 正好落在第 399 位，可以完整保留；
+    // 旧实现按码元计会把切点落在代理对中间、退一格把它整个丢掉。
     const text = "a".repeat(CLI_MEMORY_MAX_TEXT - 2) + "😀" + "b".repeat(10);
     const out = normalizeMemoryText(text);
     expect(out.endsWith("…")).toBe(true);
-    // 省略号之前必须是完整码点：既不是孤立高代理，也不是孤立低代理。
-    const before = out.slice(0, -1).at(-1)!;
-    const cp = before.charCodeAt(0);
-    expect(cp >= 0xd800 && cp <= 0xdfff).toBe(false);
-    expect(out).toBe("a".repeat(CLI_MEMORY_MAX_TEXT - 2) + "…");
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(out)).toBe(false);
+    expect(out).toBe("a".repeat(CLI_MEMORY_MAX_TEXT - 2) + "😀…");
+  });
+
+  it("单条 400 字上限按码点计：399 个 emoji 不该被砍一半（A135）", () => {
+    const out = normalizeMemoryText("😀".repeat(CLI_MEMORY_MAX_TEXT + 1));
+    expect(Array.from(out)).toHaveLength(CLI_MEMORY_MAX_TEXT);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out).toContain("😀");
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(out)).toBe(false);
   });
 
   it("边界恰好落在 emoji 前的普通字符上时正常截断", () => {
