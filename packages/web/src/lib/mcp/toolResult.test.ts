@@ -5,6 +5,7 @@ import {
   buildToolCatalog,
   executeToolCall,
   imagesFromContent,
+  nearestToolNames,
   sanitizeSchema,
   toOpenAiTools,
   truncateToolResult,
@@ -31,6 +32,13 @@ const catalog = buildToolCatalog([
 ]);
 
 const echoName = catalog.entries[0]?.openAiName as string;
+
+describe("工具名近邻提示", () => {
+  it("同分近邻按码元而非 locale 定序，模型看到的报错文案跨机器一致（A116）", () => {
+    // x_tool 与两个候选各差一个字符，分数相同；只剩 tie-break 决定顺序。
+    expect(nearestToolNames("x_tool", ["a_tool", "Z_tool"])).toEqual(["Z_tool", "a_tool"]);
+  });
+});
 
 describe("truncateToolResult", () => {
   it("未超上限时逐字返回（不做任何加工）", () => {

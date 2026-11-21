@@ -200,6 +200,9 @@ export function truncateToolResult(
   if (maxChars === undefined || !Number.isFinite(maxChars) || maxChars <= 0) return raw;
   // 上限一律按码点计：raw.length 是 UTF-16 码元数，遇到 emoji/扩展汉字会翻倍，
   // 既会把 60 个 emoji 误判成 120 字符而截断，还会算出「省略 -40 字符」这种负数。
+  // 但码点数不会多于码元数：长度已经不超上限时直接返回，避免为每条普通工具结果
+  // 都建一个上万个元素的码点数组（工具结果是每轮热路径，长任务里调用几百次）。
+  if (raw.length <= maxChars) return raw;
   const points = [...raw];
   if (points.length <= maxChars) return raw;
   const head = Math.floor(maxChars * TRUNCATE_HEAD_RATIO);
@@ -268,7 +271,11 @@ export function nearestToolNames(name: string, names: string[], limit = 3): stri
     }
     if (best >= 0.5) scored.push({ name: full, score: best });
   }
-  scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  // 同分时用码元定序（A116）：这份近邻列表会写进给模型的错误文案，
+  // localeCompare 在不同 ICU/locale 下会换序，破坏同一输入的可复现性。
+  scored.sort(
+    (a, b) => b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
   return scored.slice(0, limit).map((item) => item.name);
 }
 
