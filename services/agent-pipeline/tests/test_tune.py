@@ -120,6 +120,16 @@ def test_tune_skips_registration_when_no_improvement(tmp_path: Path) -> None:
     store.close()
 
 
+def test_cancelled_runs_are_not_used_as_few_shot_examples() -> None:
+    # 用户主动取消的 run 不是成功样本：comment 说 few-shot 从成功样本里挑，
+    # 但 classify() 把 cancelled 映射为 None，老的 `is not None: continue` 会把它当成成功。
+    cancelled = _row(run_id="r-cancel", stop_reason="cancelled", goal="取消掉的任务描述足够长吗", answer="这段答案足够长但用户中途点了停止，不该成为下一版提示词的示例。")
+    good = _row(run_id="r-good", goal="正常完成的任务描述足够长", answer="这段答案是真正跑完以后给出的结果，可以安全地当作下一版的示例。")
+    modes, candidates, few_shots = build_candidates([cancelled, good])
+    assert modes == {} and candidates == []
+    assert few_shots == [{"input": good["task"]["goal"], "output": good["answer"]}]
+
+
 def test_tune_uses_deterministic_few_shot_candidates() -> None:
     rows = [
         {**_row(run_id="r1", goal="写一个 CSV 解析工具并补测试"), "answer": "已实现 csv 解析，覆盖引号与换行两种边界。"},

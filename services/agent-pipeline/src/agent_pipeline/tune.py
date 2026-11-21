@@ -125,6 +125,10 @@ def build_candidates(rows: list[dict[str, Any]]) -> tuple[dict[str, int], list[d
     # few-shot 从成功样本里挑「描述清楚、工具调用少」的，作为下一版示例。
     few_shots: list[dict[str, str]] = []
     for row in rows:
+        # classify() 对 cancelled 返回 None 是为了别把用户点停止当成提示词的失败，
+        # 但在这里 None 也长得像「成功」，会把半途而废的 answer 收进示例；显式排除。
+        if str(row.get("stop_reason") or "") == "cancelled":
+            continue
         if classify(row) is not None:
             continue
         observations = row.get("observations") or []
