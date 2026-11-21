@@ -299,6 +299,10 @@ function compileGlob(pattern: string, segmentAware: boolean): RegExp {
         if (pattern[i + 1] === "/") {
           out += "(?:.*/)?";
           i += 1;
+        } else if (i + 1 === pattern.length && out.endsWith("/")) {
+          // 结尾的 `src/**`：既匹配 `src/a.ts`，也匹配 `src` 本身（目录参数很常见）。
+          // 此前生成 `^src/.*$`，目录参数静默绕过规则；hooks.globToRegExp 的口径是 `(?:/.*)?`。
+          out = `${out.slice(0, -1)}(?:/.*)?`;
         } else {
           out += ".*";
         }

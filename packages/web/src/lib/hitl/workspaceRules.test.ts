@@ -186,6 +186,16 @@ describe("matchWorkspaceRules：path glob", () => {
     expect(match(config, makeCall("file_write", { path: "a/b/c.lock.txt" })).verdict).toBeNull();
   });
 
+  it("结尾的 `src/**` 同时匹配目录本身，与 hooks.globToRegExp 同口径（A73）", () => {
+    const { config } = parseOk('{"deny":[{"tool":"file_write","path":"src/**"}]}');
+    // 工具参数常常直接给目录（如 src/、D:/项目/src），规则应覆盖「这个目录及其内容」。
+    expect(match(config, makeCall("file_write", { path: "src" })).verdict).toBe("deny");
+    expect(match(config, makeCall("file_write", { path: "src/" })).verdict).toBe("deny");
+    expect(match(config, makeCall("file_write", { path: "D:/项目/src" })).verdict).toBe("deny");
+    expect(match(config, makeCall("file_write", { path: "src/a.ts" })).verdict).toBe("deny");
+    expect(match(config, makeCall("file_write", { path: "src2/a.ts" })).verdict).toBeNull();
+  });
+
   it("绝对路径先按根算相对路径；根内命中，根外不命中", () => {
     const { config } = parseOk('{"deny":[{"tool":"file_write","path":"src/**"}]}');
     expect(match(config, makeCall("file_write", { path: "D:/项目/src/a.ts" })).verdict).toBe("deny");
