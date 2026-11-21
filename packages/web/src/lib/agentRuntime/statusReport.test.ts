@@ -74,6 +74,14 @@ describe("环境自检 `/status`（d.193）", () => {
     expect(text).toContain("tail.txt");
   });
 
+  it("长路径中间省略不劈开 emoji（A124）", () => {
+    // 让表情正好落在 head 的码元切点：3 + 24 个 a 后是高位代理。
+    const workspace = `D:/${"a".repeat(24)}😀${"b".repeat(27)}/tail.txt`;
+    const text = buildStatusReport({ workspace });
+    expect(text).toContain("😀");
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("空清单与无作业如实写「空 / 无」，不编造进度", () => {
     const text = buildStatusReport({ todos: [], jobs: null, writes: 0 });
     expect(text).toContain("任务清单：空");

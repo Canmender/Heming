@@ -136,9 +136,12 @@ export interface StatusInput {
 
 /** 路径太长时中间省略，自检行不该被一条长路径撑爆。 */
 function shortPath(path: string, max = 58): string {
-  if (path.length <= max) return path;
+  // 路径里可以有 emoji/扩展汉字：按 UTF-16 码元切会把落单代理写进自检行，
+  // 模型看到的就是乱码方块（A124）。改为按码点计长与截取。
+  const chars = [...path];
+  if (chars.length <= max) return path;
   const keep = Math.floor((max - 1) / 2);
-  return `${path.slice(0, keep)}…${path.slice(path.length - keep)}`;
+  return `${chars.slice(0, keep).join("")}…${chars.slice(chars.length - keep).join("")}`;
 }
 
 function yesNo(value: boolean | undefined, when: string, otherwise: string): string {
