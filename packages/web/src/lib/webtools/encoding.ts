@@ -129,6 +129,11 @@ export function convertText(
 
   if (direction === "encode") return { ok: true, text: bytesToHex(utf8Encode(text)) };
   const bytes = hexToBytes(text);
-  if (!bytes) return { ok: false, error: "不是合法的十六进制（只能是 0-9a-f 且位数为偶数）" };
+  if (!bytes) {
+    return {
+      ok: false,
+      error: "不是合法的十六进制（去掉 0x 前缀和空白后，只能是 0-9/a-f/A-F 且位数为偶数）",
+    };
+  }
   return utf8Decode(bytes);
 }

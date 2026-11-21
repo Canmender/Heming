@@ -45,6 +45,17 @@ describe("convertText", () => {
     expect(convertText("E5 92 8C", "hex", "decode")).toEqual({ ok: true, text: "和" });
   });
 
+  it("十六进制错误提示不把合法的大写、空白与 0x 前缀说成非法（A118）", () => {
+    const bad = convertText("abc", "hex", "decode");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.error).toContain("A-F");
+      expect(bad.error).toContain("0x");
+    }
+    // 这三种写法都是实际接受的，错误提示不能否认它们。
+    expect(convertText("0xE5 92 8C", "hex", "decode")).toEqual({ ok: true, text: "和" });
+  });
+
   it("坏输入返回中文错误而不是抛", () => {
     const badBase64 = convertText("!!!", "base64", "decode");
     expect(badBase64.ok).toBe(false);

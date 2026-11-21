@@ -263,7 +263,7 @@ export function subagentSpec(writable = false, agents: readonly SubagentDef[] = 
             items: { type: "string", description: "一条自包含的子任务：写清查哪里、答什么、结论格式" },
             minItems: 1,
             maxItems: SUBAGENT_MAX_PARALLEL,
-            description: `要并行查的 2–${SUBAGENT_MAX_PARALLEL} 件事，每件都写清目标；与 task 二选一`,
+            description: `要并行查的 1–${SUBAGENT_MAX_PARALLEL} 件事，每件都写清目标；与 task 二选一`,
           },
           max_rounds: {
             type: "integer",
@@ -365,7 +365,7 @@ export function parseSubagentArgs(
     if (!task) {
       return {
         ok: false,
-        error: `agent_task 缺少任务：用 {"task":"要查什么"}，或 {"tasks":["第一件","第二件"]} 一次派 ${SUBAGENT_PARALLEL_DEFAULT}–${SUBAGENT_MAX_PARALLEL} 个并行子代理（max_rounds 可选，1–${SUBAGENT_MAX_ROUNDS_LIMIT}）。`,
+        error: `agent_task 缺少任务：用 {"task":"要查什么"}，或 {"tasks":["第一件","第二件"]} 一次派 1–${SUBAGENT_MAX_PARALLEL} 个并行子代理（1 件也可以）（max_rounds 可选，1–${SUBAGENT_MAX_ROUNDS_LIMIT}）。`,
       };
     }
     if (task.length > SUBAGENT_TASK_MAX_CHARS) {

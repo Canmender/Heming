@@ -35,6 +35,19 @@ describe("NetworkPolicyCard 网络访问", () => {
     expect(screen.getByTestId("net-policy-empty")).toHaveTextContent("任何网页都读不了");
   });
 
+  it("有输入被拒时，错误提示不把合法的路径写法说成非法（A118）", () => {
+    render(<NetworkPolicyCard />);
+    fireEvent.change(screen.getByLabelText("添加域名"), {
+      target: { value: "example.com/docs, localhost" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    const message = screen.getByTestId("net-policy-message");
+    expect(getNetPolicy().allow).toEqual(["example.com"]);
+    expect(message).toHaveTextContent("已加入：example.com");
+    expect(message).not.toHaveTextContent("带路径都不行");
+    expect(message).toHaveTextContent("路径/端口会被忽略");
+  });
+
   it("添加域名：归一化后进列表、清空输入框、给出提示", () => {
     render(<NetworkPolicyCard />);
     const input = screen.getByLabelText("添加域名");

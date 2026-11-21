@@ -42,7 +42,7 @@ export function NetworkPolicyCard() {
       const accepted = result.added.length > 0 ? `已加入：${result.added.join("、")}；` : "";
       setMessage({
         kind: "error",
-        text: `${accepted}这些写法用不了：${result.rejected.join("、")}（只认域名，例如 example.com 或 *.example.com；IP 地址、只写 *、带路径都不行）`,
+        text: `${accepted}这些写法用不了：${result.rejected.join("、")}（只认域名，路径/端口会被忽略并归一，例如 example.com 或 *.example.com；IP 地址、只写 *、单段主机名如 localhost 都不行）`,
       });
       return;
     }

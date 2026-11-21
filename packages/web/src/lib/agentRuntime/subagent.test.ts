@@ -99,6 +99,14 @@ describe("parseSubagentArgs", () => {
     expect(parseSubagentArgs('"查一下"').ok).toBe(false);
   });
 
+  it("缺任务时的错误文案不排除合法的 1 件（A118）", () => {
+    const bad = parseSubagentArgs("{}");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toContain("1–3");
+    // 只派一件是合法用法（单元素 tasks 与单人 task 都可以）。
+    expect(parseSubagentArgs('{"tasks":["只查这一件"]}').ok).toBe(true);
+  });
+
   it("task 为空或只有空白时拒绝（空任务会让子代理空转）", () => {
     expect(parseSubagentArgs('{"task":"   "}').ok).toBe(false);
     expect(parseSubagentArgs('{"task":123}').ok).toBe(false);
