@@ -3,6 +3,38 @@ import { summarizeToolArgs, toolArgPath } from "./toolArgsSummary.js";
 
 const json = (value: unknown) => JSON.stringify(value);
 
+describe("工具参数摘要截断等价性（A129）", () => {
+  const refClip = (text: string, max: number): string => {
+    const chars = Array.from(text);
+    return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
+  };
+  const refShortPath = (value: string): string => {
+    const raw = value.replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/\/$/, "");
+    const chars = Array.from(raw);
+    return chars.length > 64 ? `…${chars.slice(-(64 - 1)).join("")}` : raw;
+  };
+
+  it("长命令与长路径与码点参考实现逐字一致", () => {
+    const alphabet = ["x", "中", "😀", "\ud800", "\udc00"];
+    let seed = 975318642;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    };
+    const cases: string[] = ["x".repeat(59) + "😀tail", "😀".repeat(80), "中".repeat(80)];
+    for (let round = 0; round < 60; round++) {
+      let text = "";
+      for (let i = 0; i < 140; i++) text += alphabet[next() % alphabet.length] ?? "";
+      cases.push(text);
+    }
+    for (const text of cases) {
+      expect(summarizeToolArgs("run_command", json({ command: text }))).toBe(refClip(text, 60));
+      const path = `d:/${text}`;
+      expect(summarizeToolArgs("file_read", json({ path }))).toBe(refShortPath(path));
+    }
+  });
+});
+
 describe("工具参数的人话摘要（d.216）", () => {
   it("写文件：路径 + 新增行数", () => {
     expect(summarizeToolArgs("file_write", json({ path: "notes/新.md", content: "一行\n两行\n三行" }))).toBe(

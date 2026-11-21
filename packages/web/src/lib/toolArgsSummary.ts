@@ -21,11 +21,26 @@ function oneLine(value: unknown): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-/** 截断（按码点，避免把代理对切一半）。 */
+/** 一个码点的 UTF-16 长度：合法代理对 2，其余（含孤立代理）1。 */
+function pointStep(text: string, at: number): number {
+  const unit = text.charCodeAt(at);
+  const next = at + 1 < text.length ? text.charCodeAt(at + 1) : 0;
+  return unit >= 0xd800 && unit <= 0xdbff && next >= 0xdc00 && next <= 0xdfff ? 2 : 1;
+}
+
+/** 截断（按码点，避免把代理对切一半）。A129：摘要只要前 60 字，别为整段参数建数组。 */
 function clip(text: string, max: number): string {
-  const chars = Array.from(text);
-  if (chars.length <= max) return text;
-  return `${chars.slice(0, max - 1).join("")}…`;
+  const keep = Math.max(0, max - 1);
+  let points = 0;
+  let end = 0;
+  for (let i = 0; i < text.length; ) {
+    if (points >= max) return `${text.slice(0, end)}…`;
+    const step = pointStep(text, i);
+    points += 1;
+    if (points <= keep) end = i + step;
+    i += step;
+  }
+  return text;
 }
 
 /** 路径：压掉多余分隔符与首尾斜杠，过长时保留末尾（末尾才是文件名）。 */
@@ -34,8 +49,20 @@ function shortPath(value: unknown): string {
   if (!raw) return "";
   // 路径长时保留末尾：深层目录层层相似、截掉没有信息损失，文件名才是用户关心的。
   // 按码点切，避免把代理对（emoji）切一半——与 clip() 同一口径。
-  const chars = Array.from(raw);
-  return chars.length > MAX_PATH ? `…${chars.slice(-(MAX_PATH - 1)).join("")}` : raw;
+  // 只需判断是否超过上限，随后反向数出末尾 MAX_PATH-1 个码点即可（A129）。
+  let total = 0;
+  for (let i = 0; i < raw.length && total <= MAX_PATH; ) {
+    i += pointStep(raw, i);
+    total += 1;
+  }
+  if (total <= MAX_PATH) return raw;
+  let start = raw.length;
+  for (let left = MAX_PATH - 1; left > 0 && start > 0; left -= 1) {
+    const unit = raw.charCodeAt(start - 1);
+    const before = start >= 2 ? raw.charCodeAt(start - 2) : 0;
+    start -= unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff ? 2 : 1;
+  }
+  return `…${raw.slice(start)}`;
 }
 
 /** 行数：只数换行，末尾没有换行也算一行（与编辑器行号口径一致）。 */
