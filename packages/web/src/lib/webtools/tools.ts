@@ -192,8 +192,11 @@ function numberOr(raw: unknown, fallback: number): number {
 }
 
 function truncateWithNote(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max)}\n…（内容过长，已截断）`;
+  // 用码点计上限并按码点截：slice(0, max) 按 UTF-16 码元切，边界 emoji 会
+  // 劈出落单代理，回灌给模型的正文就成了乱码方块（A123）。
+  const chars = [...text];
+  if (chars.length <= max) return text;
+  return `${chars.slice(0, max).join("")}\n…（内容过长，已截断）`;
 }
 
 function formatSearchResults(query: string, results: SearchResult[]): string {

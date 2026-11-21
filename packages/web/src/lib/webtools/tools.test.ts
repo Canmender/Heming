@@ -142,6 +142,18 @@ describe("web_read", () => {
     expect(result.text).not.toContain("<script");
   });
 
+  it("正文截断不劈开 emoji 代理对（A123）", async () => {
+    const html = `<html><head><title>T</title></head><body><p>${"a".repeat(299)}😀尾巴</p></body></html>`;
+    const bridge = bridgeWith(async () => ok(html));
+    const result = await run(bridge, WEB_READ_TOOL, {
+      url: "https://example.com/page",
+      maxChars: 300,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.text).toContain("😀");
+    expect(result.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("网页正文里的大写十六进制实体 &#X...; 也能解码", async () => {
     const html = `<html><head><title>T</title></head><body><p>大写 &#X41; 与 &#X1F600;，小写 &#x42;</p></body></html>`;
     const bridge = bridgeWith(async () => ok(html));
