@@ -267,15 +267,30 @@ function prefersAsync(b: SecretBridge | undefined): boolean {
 }
 
 /** 后台异步补解密（纯异步环境缓存未命中时用）：失败才标「解不开」。 */
-function scheduleAsyncFill(key: string, data: string, base: StorageLike = browserStorage()): void {
+function scheduleAsyncFill(
+  key: string,
+  data: string,
+  base: StorageLike = browserStorage(),
+  expectedRaw?: string | null,
+): void {
   const b = bridge();
   if (!b || typeof b.decryptAsync !== "function") return;
   if (asyncFillInFlight.has(key)) return;
   asyncFillInFlight.add(key);
+  // 迟到的结果必须与「发起解密那一次的磁盘内容」核对；否则旧明文会被配上新
+  // 密文的 raw 写进写穿缓存（命中条件正是 raw 相等），表现为「改了又变回去」。
+  const stillCurrent = (): boolean => {
+    try {
+      return base.getItem(key) === expectedRaw;
+    } catch {
+      return false;
+    }
+  };
   void b
     .decryptAsync(data)
     .then((plain) => {
       asyncFillInFlight.delete(key);
+      if (!stillCurrent()) return;
       if (typeof plain !== "string") {
         undecryptableKeys.add(key);
         return;
@@ -287,6 +302,7 @@ function scheduleAsyncFill(key: string, data: string, base: StorageLike = browse
     })
     .catch(() => {
       asyncFillInFlight.delete(key);
+      if (!stillCurrent()) return;
       undecryptableKeys.add(key);
     });
 }
@@ -467,7 +483,7 @@ export function secureGetItem(key: string, base: StorageLike = browserStorage())
       return cached;
     }
     if (b && prefersAsync(b)) {
-      scheduleAsyncFill(key, shape.data);
+      scheduleAsyncFill(key, shape.data, browserStorage(), raw);
       return null; // 异步补取是后台的：本次同步读拿不到值（调用方走 ensure/重试）
     }
     if (canSyncCrypto(b)) {
@@ -481,7 +497,7 @@ export function secureGetItem(key: string, base: StorageLike = browserStorage())
       plaintextKeys.delete(key);
       return plain;
     }
-    scheduleAsyncFill(key, shape.data);
+    scheduleAsyncFill(key, shape.data, browserStorage(), raw);
     undecryptableKeys.add(key);
     return null;
   }
@@ -780,7 +796,7 @@ export function readSecureValue(key: string, base: StorageLike = browserStorage(
     }
     if (b && prefersAsync(b)) {
       // 默认异步：本次同步读拿不到值；调用方应先用 `readSecureValueAsync` 预热。
-      scheduleAsyncFill(key, shape.data);
+      scheduleAsyncFill(key, shape.data, browserStorage(), raw);
       return { kind: "unreadable", reason: "async-pending" };
     }
     if (!canSyncCrypto(b)) {
@@ -858,6 +874,14 @@ export async function readSecureValueAsync(
       undecryptableKeys.add(key);
       return { kind: "unreadable", reason: "decrypt-failed" };
     }
+    // 解密在途期间磁盘可能已被新值覆盖；旧明文绝不能回写缓存，直接重读新值。
+    let rawNow: string | null;
+    try {
+      rawNow = base.getItem(key);
+    } catch {
+      rawNow = null;
+    }
+    if (rawNow !== raw) return readSecureValueAsync(key, base);
     b.cacheSet?.(key, value);
     cachePlainAfterWrite(key, value, base);
     undecryptableKeys.delete(key);

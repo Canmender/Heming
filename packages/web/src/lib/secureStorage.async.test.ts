@@ -130,6 +130,80 @@ describe("异步写（默认路径）", () => {
     expect(secureStorageStatus().plaintextKeys).toContain(KEY);
   });
 
+  it("异步补解密与新写入竞态：迟到的旧明文不能回写缓存（A105）", async () => {
+    const oldResolvers: Array<(v: string | null) => void> = [];
+    const cached = new Map<string, string | null>();
+    const bridge = {
+      available: false,
+      mode: "async" as const,
+      asyncAvailable: true,
+      encrypt: () => null,
+      decrypt: () => null,
+      encryptAsync: async (plain: string) => `enc:${plain}`,
+      // 只延迟旧密文的补解密；新值写入时的解密自校验必须立即完成。
+      decryptAsync: (cipher: string) =>
+        cipher === "enc:OLD"
+          ? new Promise<string | null>((resolve) => oldResolvers.push(resolve))
+          : Promise.resolve(cipher.startsWith("enc:") ? cipher.slice(4) : null),
+      encryptManyAsync: async (plains: string[]) => plains.map((p) => `enc:${p}`),
+      decryptManyAsync: async (ciphers: string[]) => ciphers.map((c) => c.slice(4)),
+      cachedRead: (key: string) => (cached.has(key) ? cached.get(key) : undefined),
+      cacheSet: (key: string, plain: string) => void cached.set(key, plain),
+      cacheDelete: (key: string) => void cached.delete(key),
+    };
+    (window as unknown as { __heming_secrets?: unknown }).__heming_secrets = bridge;
+
+    localStorage.setItem(KEY, envelopeOf("enc:OLD"));
+    // 同步读触发后台补解密（对 enc:OLD 的 decryptAsync 挂起）。
+    expect(secureGetItem(KEY)).toBeNull();
+    expect(oldResolvers).toHaveLength(1);
+
+    // 期间用户改了值：新信封落盘且写穿缓存写入 NEW。
+    await secureSetItemAsync(KEY, "NEW");
+    expect(localStorage.getItem(KEY)).toBe(envelopeOf("enc:NEW"));
+    expect(secureGetItem(KEY)).toBe("NEW");
+
+    // 迟到的旧解密完成：既不能污染桥缓存，也不能让后续读回退到旧值。
+    oldResolvers[0]("OLD");
+    await Promise.resolve();
+    expect(cached.get(KEY)).toBe("NEW");
+    expect(secureGetItem(KEY)).toBe("NEW");
+  });
+
+  it("异步读的迟到解密结果也不能把新值盖回旧值（A105）", async () => {
+    const oldResolvers: Array<(v: string | null) => void> = [];
+    const cached = new Map<string, string | null>();
+    const bridge = {
+      available: false,
+      mode: "async" as const,
+      asyncAvailable: true,
+      encrypt: () => null,
+      decrypt: () => null,
+      encryptAsync: async (plain: string) => `enc:${plain}`,
+      decryptAsync: (cipher: string) =>
+        cipher === "enc:OLD"
+          ? new Promise<string | null>((resolve) => oldResolvers.push(resolve))
+          : Promise.resolve(cipher.startsWith("enc:") ? cipher.slice(4) : null),
+      encryptManyAsync: async (plains: string[]) => plains.map((p) => `enc:${p}`),
+      decryptManyAsync: async (ciphers: string[]) => ciphers.map((c) => c.slice(4)),
+      cachedRead: (key: string) => (cached.has(key) ? cached.get(key) : undefined),
+      cacheSet: (key: string, plain: string) => void cached.set(key, plain),
+      cacheDelete: (key: string) => void cached.delete(key),
+    };
+    (window as unknown as { __heming_secrets?: unknown }).__heming_secrets = bridge;
+
+    localStorage.setItem(KEY, envelopeOf("enc:OLD"));
+    const pending = readSecureValueAsync(KEY);
+    expect(oldResolvers).toHaveLength(1);
+
+    await secureSetItemAsync(KEY, "NEW");
+    oldResolvers[0]("OLD");
+    const result = await pending;
+    expect(result).toEqual({ kind: "envelope", value: "NEW" });
+    expect(cached.get(KEY)).toBe("NEW");
+    expect(secureGetItem(KEY)).toBe("NEW");
+  });
+
   it("明文懒迁移与新写入竞态：迟到的迁移不能把新值盖回旧值（d.412 回归）", async () => {
     // 可控的异步桥：encryptAsync 由测试手动 resolve，精确制造「新值先落盘、旧迁移后完成」。
     const resolvers: Array<(v: string | null) => void> = [];
