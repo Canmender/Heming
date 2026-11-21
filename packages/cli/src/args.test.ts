@@ -538,6 +538,15 @@ describe("parseArgs：工作区记忆（d.329）", () => {
     if (forget.ok && forget.action === "memory") expect(forget.options.forget).toBe("2");
   });
 
+  it("memory list 显式写出等价于省略子命令（A57）", () => {
+    const listed = parseArgs(["memory", "list"]);
+    expect(listed.ok && listed.action).toBe("memory");
+    if (listed.ok && listed.action === "memory") {
+      expect(listed.options.add).toBeUndefined();
+      expect(listed.options.forget).toBeUndefined();
+    }
+  });
+
   it("memory 子命令的用法错误说清怎么改", () => {
     const emptyAdd = parseArgs(["memory", "add"]);
     expect(emptyAdd.ok).toBe(false);

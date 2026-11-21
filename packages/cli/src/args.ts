@@ -501,7 +501,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
       };
     }
     const base = { json, ...(cwd !== undefined ? { cwd } : {}) };
-    if (sub === undefined) return { ok: true, action: "memory", options: base };
+    // 省略子命令与显式 `memory list` 是同一件事——错误文案也把 list 列成支持值（A55）。
+    if (sub === undefined || sub === "list") return { ok: true, action: "memory", options: base };
     if (sub === "add") {
       if (!rest) return { ok: false, error: "memory add 需要一句话（heming memory add \"以后都用中文回答\"）" };
       return { ok: true, action: "memory", options: { ...base, add: rest } };

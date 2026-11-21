@@ -110,6 +110,20 @@ describe("createCliHistoryPrep", () => {
     expect(describeCliContext(prep.stats)).toContain("折叠了");
   });
 
+  it("最后一次请求没折叠时 folded 归零，folds 保持累计（A58）", async () => {
+    const prep = createCliHistoryPrep({ budgetTokens: 2000, keepRecentTurns: 2 });
+    await prep.prepare(turns(12), "cli");
+    expect(prep.stats.folded).toBeGreaterThan(0);
+
+    await prep.prepare([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "ok" },
+    ], "cli");
+    expect(prep.stats.folded).toBe(0);
+    expect(prep.stats.folds).toBe(1);
+    expect(describeCliContext(prep.stats)).toContain("没有折叠");
+  });
+
   it("--no-compact 时一条都不折，统计如实为 0", async () => {
     const prep = createCliHistoryPrep({ budgetTokens: 500, enabled: false });
     const rows = turns(12);

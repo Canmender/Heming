@@ -147,10 +147,9 @@ export function createCliHistoryPrep(options: CliContextOptions = {}): CliHistor
         ...(aggressive ? { aggressive } : {}),
       });
       const folded = countFoldedMessages(rows, prepared);
-      if (folded > 0) {
-        stats.folded = folded;
-        stats.folds += 1;
-      }
+      // folded 反映「本次请求」，每次都要写；folds 才是累计次数（A56）。
+      stats.folded = folded;
+      if (folded > 0) stats.folds += 1;
       // 收紧级别按「这次请求实际用的预算」记：aggressive 只影响这一次调用。
       stats.aggressive = aggressive ?? 0;
       stats.budgetTokens =
