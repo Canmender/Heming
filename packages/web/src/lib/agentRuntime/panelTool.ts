@@ -70,7 +70,8 @@ export function buildPanelToolBridge(deps: PanelToolDeps): ToolBridge {
       try {
         const parsed: unknown = JSON.parse(call.arguments || "{}");
         const raw = parsed && typeof parsed === "object" ? (parsed as { reason?: unknown }).reason : undefined;
-        if (typeof raw === "string") reason = raw.trim().slice(0, PANEL_REASON_MAX);
+        // 理由会显示在面板头的一行小字里：按码点截，避免把 emoji 劈成乱码方块（A131）。
+        if (typeof raw === "string") reason = Array.from(raw.trim()).slice(0, PANEL_REASON_MAX).join("");
       } catch {
         // 参数坏了照样打开：开栏这个动作本身不依赖参数，没必要因此失败。
         reason = "";

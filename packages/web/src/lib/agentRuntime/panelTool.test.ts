@@ -22,6 +22,17 @@ describe("panelTool · panel_show 的工具契约", () => {
     expect(bridge.meta?.(PANEL_TOOL)).toMatchObject({ risk: "read", displayName: "打开会话进度栏" });
   });
 
+  it("理由截断不劈开 emoji（A131）", async () => {
+    const onOpen = vi.fn();
+    const bridge = buildPanelToolBridge({ onOpen });
+    const reason = `${"x".repeat(PANEL_REASON_MAX - 1)}😀tail`;
+    await bridge.execute({ name: PANEL_TOOL, arguments: JSON.stringify({ reason }) });
+    const delivered = onOpen.mock.calls[0]?.[0] as string;
+    expect(Array.from(delivered)).toHaveLength(PANEL_REASON_MAX);
+    expect(delivered).toContain("😀");
+    expect(delivered).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("调用后把 trim 过的理由交给打开回调，并回一句可读的结果", async () => {
     const onOpen = vi.fn();
     const bridge = buildPanelToolBridge({ onOpen });
