@@ -152,13 +152,17 @@ export async function collectFileRefs(input: {
       missing.push(located.rel); // 空文件没有可读内容，按「读不到」处理更诚实
       continue;
     }
-    const truncated = text.length > MAX_FILE_REF_CHARS;
-    const clipped = truncated ? text.slice(0, MAX_FILE_REF_CHARS).trimEnd() : text;
-    if (used + clipped.length > MAX_FILE_REFS_TOTAL_CHARS) {
+    // 「字数」按码点计：slice(0, N) 走 UTF-16 码元，emoji 落在第 N 个位置会把代理对劈开，
+    // 用户引用进来的文件正文带乱码方块比截断本身更糟（与 clipCodePoints 家族同口径）。
+    const chars = Array.from(text);
+    const truncated = chars.length > MAX_FILE_REF_CHARS;
+    const clipped = truncated ? chars.slice(0, MAX_FILE_REF_CHARS).join("").trimEnd() : text;
+    const clippedChars = Array.from(clipped).length;
+    if (used + clippedChars > MAX_FILE_REFS_TOTAL_CHARS) {
       missing.push(located.rel); // 总量不够了：不进正文，但要在末尾说出来
       continue;
     }
-    used += clipped.length;
+    used += clippedChars;
     files.push({ rel: located.rel, path: abs, text: clipped, truncated });
   }
 

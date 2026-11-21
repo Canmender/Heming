@@ -98,6 +98,19 @@ describe("引用工作区文件（d.175）", () => {
     expect(got.section).toContain("file_read");
   });
 
+  it("单文件截断按码点计，不劈开 emoji（A137）", async () => {
+    const long = "x".repeat(MAX_FILE_REF_CHARS - 1) + "😀" + "-tail";
+    const got = await collectFileRefs({
+      ...base(),
+      bridge: fakeBridge({ "D:/项目/和鸣/长.txt": long }),
+      paths: ["D:/项目/和鸣/长.txt"],
+    });
+    expect(got.files[0]!.truncated).toBe(true);
+    expect(Array.from(got.files[0]!.text)).toHaveLength(MAX_FILE_REF_CHARS);
+    expect(got.files[0]!.text.endsWith("😀")).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(got.files[0]!.text)).toBe(false);
+  });
+
   it("根外路径不读盘：引用不等于授权", async () => {
     const read: string[] = [];
     const got = await collectFileRefs({
