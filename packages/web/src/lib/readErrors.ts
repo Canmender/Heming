@@ -1,4 +1,5 @@
 import { engineText } from "./engineText.js";
+import { clipCodePoints } from "./memory/extract.js";
 import { stripAnsi } from "./magpieCli.js";
 
 /**
@@ -36,7 +37,8 @@ export function readFailureDetail(stderr: string, error?: string): string {
   const last = lines.length > 0 ? lines[lines.length - 1]! : "";
   const said = engineText(last).replace(/\s+/g, " ").trim();
   if (said === "") return "没有说明原因";
-  return said.length <= 120 ? said : `${said.slice(0, 119)}…`;
+  // 按码点截：错误信息里的 emoji 若被按 UTF-16 码元切开，提示条上会出现一个落单代理方块。
+  return Array.from(said).length <= 120 ? said : `${clipCodePoints(said, 119)}…`;
 }
 
 /** 失败时记下原因；成功时把这一段的旧原因抹掉。 */

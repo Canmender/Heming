@@ -29,6 +29,13 @@ describe("readFailureDetail", () => {
     expect(detail.endsWith("…")).toBe(true);
   });
 
+  it("截到上限时不劈开 emoji 的代理对（A78）", () => {
+    const detail = readFailureDetail(`${"x".repeat(118)}🚨后面还有话`);
+    expect(Array.from(detail).length).toBe(120);
+    expect(detail.endsWith("🚨…")).toBe(true);
+    expect(detail).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("外部引擎名不会漏到界面上", () => {
     const detail = readFailureDetail("magpie: cannot read the sign-ins");
     expect(detail).not.toMatch(/magpie/i);
