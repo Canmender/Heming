@@ -271,6 +271,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     semaphore = threading.BoundedSemaphore(settings.max_concurrent_runs)
     app.state.runtime = runtime
     app.state.runs = runs
+    app.state.requests = requests
     app.state.cancels = cancels
     app.state.threads = threads
     app.state.tuner = tuner
@@ -289,7 +290,9 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
         for key in list(runs):
             if overflow <= 0:
                 break
-            if runs.get(key, {}).get("status") == "running":
+            # cancelling 的线程还在跑（_drain_runs 也把两种状态都视为在途）；
+            # 清掉它会让客户端轮询突然 404，且丢掉幂等指纹后同 id 可换个目标重提。
+            if runs.get(key, {}).get("status") in {"running", "cancelling"}:
                 continue
             del runs[key]
             requests.pop(key, None)
@@ -417,9 +420,11 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
                         "它会在这个 run 的 cwd 里执行；否则「覆盖率达标」无法验证。"
                     ),
                 )
-            requests[run_id] = fingerprint
             if not semaphore.acquire(blocking=False):
+                # 只在真正接下这个 run 后才登记指纹：被 429 拒绝的请求没有对应
+                # runs 条目，而清理逻辑只遍历 runs，提前登记会永久留在内存里。
                 raise HTTPException(status_code=429, detail="并发已满，请稍后重试", headers={"Retry-After": "5"})
+            requests[run_id] = fingerprint
             cancels[run_id] = threading.Event()
             runs[run_id] = {"run_id": run_id, "status": "running", "started_at": time.time()}
         task = TaskSpec(

@@ -24,7 +24,7 @@ describe("盯后台作业（d.182）", () => {
     expect(result.jobs[0]).toMatchObject({ jobId: "job-1", running: false, exitCode: 0, stdout: "done" });
   });
 
-  it("还在跑就继续读，直到结束（并保留最后一段输出）", async () => {
+  it("还在跑就继续读，直到结束（累计输出，别让 jobOutput 的消费把前面几段吞掉）", async () => {
     let calls = 0;
     const jobOutput = vi.fn(async () => {
       calls += 1;
@@ -35,7 +35,24 @@ describe("盯后台作业（d.182）", () => {
     expect(jobOutput).toHaveBeenCalledTimes(3);
     expect(result.allFinished).toBe(true);
     expect(result.jobs[0]!.exitCode).toBe(1);
-    expect(result.jobs[0]!.stdout).toBe("boom");
+    expect(result.jobs[0]!.stdout).toBe("building…building…boom");
+  });
+
+  it("续写口令带上盯到的输出：模型不必再读已被消费的增量缓冲", async () => {
+    let calls = 0;
+    const jobOutput = vi.fn(async () => {
+      calls += 1;
+      return calls < 3
+        ? output("job-1", true, null, "编译开始\n")
+        : output("job-1", false, 2, "error: 编译失败\n");
+    });
+    const result = await watchJobs({ bridge: { jobOutput }, jobIds: ["job-1"], pollMs: 1 });
+    const prompt = jobContinuePrompt(result.jobs);
+
+    expect(prompt).toContain("编译开始");
+    expect(prompt).toContain("error: 编译失败");
+    expect(prompt).toContain("job-1 的输出");
+    expect(prompt).not.toContain("需要看完整输出时用 `command_output` 再读");
   });
 
   it("读失败不算完成：不把「状态未知」写成「跑完了」", async () => {

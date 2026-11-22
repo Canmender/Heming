@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from agent_pipeline.config import Settings
 from agent_pipeline.protocol import TaskSpec
-from agent_pipeline.runtime import run_once
+from agent_pipeline.runtime import build_runtime, run_once
 from agent_pipeline.service import create_app
 
 
@@ -59,6 +59,52 @@ def test_run_history_is_capped(runtime_factory) -> None:
             assert client.get(f"/v1/runs/{run_id}").status_code == 404
         for run_id in run_ids[3:]:
             assert client.get(f"/v1/runs/{run_id}").status_code == 200
+
+
+def test_cancelling_run_is_not_evicted_while_worker_alive(runtime_factory) -> None:
+    """取消中的 run 线程还在跑：不能被历史上限清理掉，指纹也不能丢。"""
+    import threading
+    import time
+
+    from agent_pipeline.llm import LLMResponse
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    class BlockingLLM:
+        def chat(self, messages, *, tools=None, temperature=0.2, max_tokens=2000):
+            body = "\n".join(str(m.get("content", "")) for m in messages)
+            if "慢慢做" in body:
+                entered.set()
+                release.wait(timeout=10)
+            system = str(messages[0]["content"])
+            if "规划者" in system:
+                payload = {"steps": [{"goal": "做事", "done_when": "有结果"}]}
+            elif "评审者" in system:
+                payload = {"score": 0.9, "blocking_issues": []}
+            elif "总结者" in system or "汇总" in system:
+                payload = {"answer": "做完了", "citations": []}
+            else:
+                payload = {"text": "做完了"}
+            return LLMResponse(text=json.dumps(payload, ensure_ascii=False))
+
+    settings = Settings(log_path=":memory:", db_path=":memory:", run_history_limit=1, max_concurrent_runs=4)
+    runtime = build_runtime(settings, llm=BlockingLLM())
+    try:
+        with TestClient(create_app(settings=settings, runtime=runtime)) as client:
+            assert client.post("/v1/runs", json={"goal": "慢慢做", "mode": "react", "run_id": "A"}).status_code == 202
+            assert entered.wait(timeout=10)
+            assert client.post("/v1/runs/A/cancel").status_code == 202
+
+            # 第二条 run 跑完触发 _evict_locked；A 此时是 cancelling，不该被清掉。
+            assert client.post("/v1/runs", json={"goal": "快跑完", "mode": "react", "run_id": "B"}).status_code == 202
+            _wait_done(client, "B")
+
+            assert client.get("/v1/runs/A").status_code == 200
+            conflict = client.post("/v1/runs", json={"goal": "另一个目标", "mode": "react", "run_id": "A"})
+            assert conflict.status_code == 409
+    finally:
+        release.set()
 
 
 def test_jsonl_log_rotates_when_too_big(runtime_factory, tmp_path) -> None:

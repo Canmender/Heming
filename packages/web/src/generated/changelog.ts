@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.413.4.198.14",
+    "date": "2026-11-22",
+    "title": "本体功能、性能与安全修复累积",
+    "bullets": [
+      "**安全**：HITL 钩子失败改为 fail-closed（非零退出码不再被 stdout 的 allow 翻盘）；自编辑与审批卡片的密钥扫描改为递归，嵌套 headers/配置里的密钥不再明文显示；MCP CSP 网络白名单严格校验，堵住分号注入 `object-src`；桌面 will-navigate 拒绝 opaque origin，避免带着 preload 桥跳出应用；安装器/发版脚本按 cmd.exe 规则引用参数，避免空格路径与元字符注入；本地知识库增加符号链接逃逸防护。",
+      "**功能补齐与回归**：MCP `tools/list` 支持分页与游标去重；团队动向在达到上限后仍保持幂等重传语义（新条目返回 429）；并行 agent_task/团队进度按 taskId 精确归位；子代理提示补齐交付约定；模型/配额/用量等与内核解析口径对齐；信息中枢日期语义覆盖「中午 11 点 / 晚上 24 点 / 中文数字时辰 / 三点一刻 / 零点」；安装器键盘操作与 Windows env 大小写清理等。",
+      "**性能与稳定性**：上下文规划单次 tokenize，工具结果/任务摘要截断早停；通知订阅者逐个隔离，单个 UI 订阅抛错不再中断上报链；SQLite busy_timeout 5 秒；连接池与取消中的运行不再被误回收；正则回溯防护覆盖嵌套分组与分支重叠。",
+      "**质量**：每处修复先写回归测试确认红灯；全量自检 CLI / web / shared / server / desktop / setup / agent-pipeline / infohub 通过（个别失败为环境 DNS/网络与 worker fork 抖动，已复核）。",
+      "CLI 532、web 7095、shared 126、server 541（单 worker）、desktop、setup 78、agent-pipeline、infohub 分片 195+2 子测试全部通过。",
+      "发版门禁、安装器打包与证据清单见 `release/` 产物目录。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "继续「先学习再动手、只做本体」：对照参考项目并沿跨项目共性线索（码点截断、通知订阅隔离、密钥脱敏、命令注入、持久化/回归、日期语义）逐轮审计，修复用户可见的缺陷并补齐与参考项目的功能差距。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.413.4.197.14",
     "date": "2026-11-21",
     "title": "团队页只留三个页签",

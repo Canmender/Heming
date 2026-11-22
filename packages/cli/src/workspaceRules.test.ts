@@ -77,6 +77,20 @@ describe("loadCliWorkspaceRules", () => {
     expect(trusted.rules.allowActive).toBe(true);
   });
 
+  it("非法规则被丢弃的数量带进启动说明，不让失效的 deny 静默", async () => {
+    const dir = workspaceWith(
+      JSON.stringify({
+        deny: [{ tool: "file_write", path: "docs/**" }, { tool: "run_*cmd" }],
+      }),
+    );
+    const loaded = await loadCliWorkspaceRules(dir, false);
+    if (!loaded || !loaded.ok) throw new Error("单条非法规则不应让整份文件失败");
+    expect(loaded.rules.config.deny).toHaveLength(1);
+    expect(loaded.rules.invalid).toBe(1);
+    expect(describeCliWorkspaceRules(loaded.rules)).toContain("1 条非法规则已丢弃");
+    expect(describeCliWorkspaceRules(loaded.rules)).not.toContain("2 条非法规则已丢弃");
+  });
+
   it("内容坏了 = ok:false（调用方要全拒，不能当没有规则）", async () => {
     const dir = workspaceWith("{ 这不是 JSON");
     const loaded = await loadCliWorkspaceRules(dir, false);
@@ -133,6 +147,7 @@ describe("describeCliWorkspaceRules", () => {
     expect(untrusted).toContain("deny 1 / ask 1 / allow 2");
     expect(untrusted).toContain("allow 未生效");
     expect(untrusted).toContain(".heming/permissions.json");
+    expect(untrusted).not.toContain("非法规则已丢弃");
 
     const trusted = describeCliWorkspaceRules({ ...base, trusted: true, allowActive: true });
     expect(trusted).toContain("allow 已生效");

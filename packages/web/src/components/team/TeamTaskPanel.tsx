@@ -44,6 +44,40 @@ import { describeTaskAge, taskAge } from "../../lib/team/taskAge.js";
 const PRIORITY_LABEL: Record<TeamTaskPriority, string> = { low: "低", normal: "普通", high: "高" };
 const PRIORITIES: TeamTaskPriority[] = ["low", "normal", "high"];
 
+/** 交付物上传：隐藏 input 不能 Tab，给一个真正的按钮触发文件选择器。 */
+function TaskUploadControl({
+  title,
+  disabled,
+  onFile,
+}: {
+  title: string;
+  disabled: boolean;
+  onFile: (file: File | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="ui-link"
+        disabled={disabled}
+        aria-label={`上传交付物 ${title}`}
+        onClick={() => inputRef.current?.click()}
+      >
+        上传
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        className="hidden"
+        tabIndex={-1}
+        disabled={disabled}
+        onChange={(e) => onFile(e.target.files?.[0] ?? null)}
+      />
+    </>
+  );
+}
+
 /** 验收状态（d.272）：只有已完成的任务才有意义；老任务缺省 pending。 */
 const REVIEW_LABEL: Record<string, string> = {
   pending: "待验收",
@@ -601,11 +635,11 @@ export function TeamTaskPanel({
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="ui-block-title">任务</h2>
         <span className="ui-micro">{tasks.length}</span>
-        <div className="ml-auto flex items-center gap-1" role="group" aria-label="任务筛选">
+        <div className="ui-segment-group ml-auto" role="group" aria-label="任务筛选">
           {(
             [
               ["open", "未完成"],
-    ["review", "待验收"],
+              ["review", "待验收"],
               ["all", "全部"],
               ["done", "已完成"],
             ] as [TaskFilter, string][]
@@ -615,21 +649,19 @@ export function TeamTaskPanel({
               type="button"
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className={`rounded-md px-2 py-0.5 text-ui-xs ${
-                filter === key ? "bg-subtle-4 text-ink" : "text-muted hover:bg-subtle-2"
-              }`}
+              className="ui-segment"
             >
               {label}
             </button>
           ))}
-          <button
-            type="button"
-            className="ui-link ml-2"
-            onClick={() => setAdding((v) => !v)}
-          >
-            {adding ? "取消" : "派任务"}
-          </button>
         </div>
+        <button
+          type="button"
+          className="ui-link"
+          onClick={() => setAdding((v) => !v)}
+        >
+          {adding ? "取消" : "派任务"}
+        </button>
       </div>
 
       {groups.length > 0 && (
@@ -649,14 +681,11 @@ export function TeamTaskPanel({
                 aria-pressed={active}
                 data-testid={`task-assignee-${group.role}`}
                 onClick={() => setAssigneeFilter(active ? null : group.key)}
-                className={`rounded-full border px-2 py-0.5 text-ui-xs ${
-                  active
-                    ? "border-accent-line bg-accent-soft text-accent"
-                    : group.overdueCount > 0
-                      ? "border-danger-line bg-danger-soft text-danger"
-                      : "border-line text-muted hover:bg-subtle-2"
-                }`}
+                className="ui-filter-chip"
               >
+                {group.overdueCount > 0 ? (
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
+                ) : null}
                 {assigneeFilterLabel(group)}
               </button>
             );
@@ -1145,16 +1174,11 @@ export function TeamTaskPanel({
                   {task.attachmentFileId ? (
                     <span className="truncate">已上传</span>
                   ) : (
-                    <label className="cursor-pointer text-muted underline-offset-2 hover:underline">
-                      上传
-                      <input
-                        type="file"
-                        aria-label={`上传交付物 ${task.title}`}
-                        className="hidden"
-                        disabled={isPending(task.id) || uploading || !canTouch(task)}
-                        onChange={(e) => void attach(task, e.target.files?.[0] ?? null)}
-                      />
-                    </label>
+                    <TaskUploadControl
+                      title={task.title}
+                      disabled={isPending(task.id) || uploading || !canTouch(task)}
+                      onFile={(file) => void attach(task, file)}
+                    />
                   )}
                 </span>
               </div>

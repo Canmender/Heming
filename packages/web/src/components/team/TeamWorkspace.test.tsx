@@ -490,7 +490,10 @@ describe("团队工作台（d.92）", () => {
     vi.mocked(deleteWorkspaceTeam).mockResolvedValue(undefined);
     const confirmSpy = vi.spyOn(window, "confirm");
 
-    fireEvent.click(screen.getByRole("button", { name: "删除团队" }));
+    const deleteButton = screen.getByRole("button", { name: "删除团队" });
+    // 破坏性操作要有区别于「刷新 / 生成周报」的视觉警示。
+    expect(deleteButton.className).toContain("ui-btn-danger");
+    fireEvent.click(deleteButton);
     let dialog = await screen.findByRole("dialog", { name: "删除团队？" });
     // 初始焦点在「取消」：误按回车不会删掉团队。
     expect(within(dialog).getByRole("button", { name: "取消" })).toHaveFocus();

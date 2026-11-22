@@ -206,7 +206,10 @@ export function memoryFileKey(key: string): string {
     .replace(/[\s/\\:*?"<>|#%]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
-  return (cleaned || "未命名").slice(0, 40);
+  // 按码点限长：slice(0, 40) 按 UTF-16 码元切，emoji 边界会留下孤立代理，
+  // 拼进 `inbox/memory-<key>-<日期>.md` 就是写不进去/显示乱码的文件名。
+  const chars = Array.from(cleaned || "未命名");
+  return chars.length <= 40 ? chars.join("") : chars.slice(0, 40).join("");
 }
 
 /** 写入日期：`yyyy-MM-dd` 与文件名用的 `yyyymmdd`。 */

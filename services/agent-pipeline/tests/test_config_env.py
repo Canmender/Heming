@@ -116,6 +116,13 @@ def test_nonsense_numbers_are_clamped_instead_of_poisoning_every_run() -> None:
     assert settings.budget.step_tool_budget == 1
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("50", 200), ("3000", 3000), ("abc", 2000)])
+def test_from_env_honors_max_observation_chars(monkeypatch, raw: str, expected: int) -> None:
+    """README 与 __post_init__ 都承诺这个 env 生效（过小钳到 200）。"""
+    monkeypatch.setenv("AGENT_MAX_OBSERVATION_CHARS", raw)
+    assert Settings.from_env().max_observation_chars == expected
+
+
 def test_sane_values_are_left_untouched() -> None:
     settings = Settings(tool_timeout_s=20.0, critic_threshold=0.6, coverage_target=0.9, budget=Budget())
     assert settings.tool_timeout_s == 20.0

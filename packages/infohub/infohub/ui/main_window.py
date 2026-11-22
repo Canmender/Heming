@@ -1191,7 +1191,18 @@ class MainWindow(QMainWindow):
             f"{row['message_count']} 条 · 最近 {fmt_time(row['last_ts'])}"
         )
         messages = self.store.get_messages(conv_id, limit=self.page_size)
-        if highlight_ts and (not messages or int(messages[0]["ts"]) > highlight_ts):
+        # 只比 ts 不够：同秒导入的一批消息里，搜索点开的那条 id 可能比最后一页最早的还小，
+        # 此时 messages[0]["ts"] == highlight_ts，旧判断以为它已经在页里，高亮就落空了。
+        # 有 id 时直接看它是否在已加载的消息里；没有 id 才退回时间判断。
+        if highlight_id is not None:
+            wanted_id = int(highlight_id)
+            if not any(int(row["id"]) == wanted_id for row in messages):
+                around_ts = (
+                    highlight_ts if highlight_ts is not None else self.store.message_ts(wanted_id)
+                )
+                if around_ts is not None:
+                    messages = self.store.messages_around(conv_id, int(around_ts))
+        elif highlight_ts and (not messages or int(messages[0]["ts"]) > highlight_ts):
             messages = self.store.messages_around(conv_id, highlight_ts)
         self.loaded_messages = messages
         self.loaded_count = len(messages)
@@ -1205,8 +1216,13 @@ class MainWindow(QMainWindow):
         if not self.current_conv_id or not self.oldest_ts:
             return
         boundary_id = self.loaded_messages[0]["id"] if self.loaded_messages else None
+        # 游标必须带 id：同一秒导入的批次里 ts 会重复，只按 ts < 会把更早的消息永久跳过
+        # （store.get_messages 里的复合游标与 bridge.py 的 beforeId 口径一致）。
         older = self.store.get_messages(
-            self.current_conv_id, limit=self.page_size, before_ts=self.oldest_ts
+            self.current_conv_id,
+            limit=self.page_size,
+            before_ts=self.oldest_ts,
+            before_id=boundary_id,
         )
         if not older:
             self.earlier_btn.setVisible(False)

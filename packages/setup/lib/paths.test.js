@@ -46,6 +46,24 @@ test("findLocalPayload 排除自身并按版本段取最大", () => {
   assert.equal(findLocalPayload(["notes.txt"]), null);
 });
 
+test("findLocalPayload 同数值版本优先正式版，不受目录枚举顺序影响", () => {
+  const stable = "和鸣 Setup d.412.4.185.14.exe";
+  const dev = "和鸣 Setup d.412.4.185.14-dev.3.exe";
+  // 同一组文件换顺序，结果必须一致；dev 低于同数值的正式版。
+  assert.equal(findLocalPayload([stable, dev]), stable);
+  assert.equal(findLocalPayload([dev, stable]), stable);
+  // 两个 dev 之间按后缀数字取大。
+  assert.equal(
+    findLocalPayload([dev, "和鸣 Setup d.412.4.185.14-dev.4.exe"]),
+    "和鸣 Setup d.412.4.185.14-dev.4.exe",
+  );
+  // 数字段仍优先：更高的 dev 胜过更低的正式版。
+  assert.equal(
+    findLocalPayload([stable, "和鸣 Setup d.413.4.185.14-dev.1.exe"]),
+    "和鸣 Setup d.413.4.185.14-dev.1.exe",
+  );
+});
+
 test("installedExe 指向 Heming.exe", () => {
   assert.equal(installedExe("D:\\Programs\\Heming"), path.join("D:\\Programs\\Heming", EXE_NAME));
 });

@@ -30,11 +30,6 @@ export const MAX_SUBAGENT_DEFS = 20;
 /** 单个定义的字符上限：定义是「一段角色要求」，不是长文档。 */
 export const MAX_SUBAGENT_DEF_CHARS = 3000;
 
-/** 按码点截断（d.412 回归）：指令会进子代理提示词，不能在 emoji 中间劈出落单代理。 */
-function clipByPoints(text: string, max: number): string {
-  const points = Array.from(text);
-  return points.length > max ? points.slice(0, max).join("") : text;
-}
 /** 子代理名（来自文件名，不含 `.md`）。 */
 export const SUBAGENT_NAME_RE = /^[a-z][a-z0-9-]{0,29}$/;
 
@@ -75,9 +70,13 @@ export function parseSubagentDef(source: SubagentDefSource): SubagentDef | null 
   const { title, hint, body } = splitCommandFile(source.text);
   // 只有标题、没有要求 = 这份定义什么也没说，把它当成「不存在」比让子代理空转更诚实。
   if (body === "") return null;
-  const truncated = body.length > MAX_SUBAGENT_DEF_CHARS;
+  // 判定与裁剪必须用同一把尺子：都按码点（d.412 的截断回归）。
+  // 若判定用 body.length（UTF-16 码元），2500 个 emoji（5000 码元）在没被裁的情况下
+  // 也会被判「只发了前面这些」，诱导子代理去重复读已完整给出的定义。
+  const points = Array.from(body);
+  const truncated = points.length > MAX_SUBAGENT_DEF_CHARS;
   const instructions = truncated
-    ? `${clipByPoints(body, MAX_SUBAGENT_DEF_CHARS)}\n\n（这份定义超过 ${MAX_SUBAGENT_DEF_CHARS} 字，只发了前面这些；需要完整内容请用 file_read 读 \`${source.rel}\`。）`
+    ? `${points.slice(0, MAX_SUBAGENT_DEF_CHARS).join("")}\n\n（这份定义超过 ${MAX_SUBAGENT_DEF_CHARS} 字，只发了前面这些；需要完整内容请用 file_read 读 \`${source.rel}\`。）`
     : body;
   return {
     name,

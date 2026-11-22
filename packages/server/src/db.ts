@@ -13,9 +13,16 @@ export function resolveDbPath(): string {
   return process.env.HEMING_DB_PATH?.trim() || "./data/heming.db";
 }
 
+/** 连接级锁等待宽限期（对齐参考实现 codex state/sqlite.rs 的 5s 默认值）。 */
+export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
+
 export function openDb(dbPath: string): DatabaseSyncType {
   if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
+  // node:sqlite 默认 busy_timeout=0：热重启新旧进程短暂重叠或外部工具持锁时，
+  // 启动期的 DDL / 运行期写请求会立刻抛 "database is locked"。必须先于
+  // journal_mode 设置，否则这行 pragma 自己就可能抢锁失败。连接级设置，每次开库都要给。
+  db.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS};`);
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   initSchema(db);

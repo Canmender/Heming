@@ -112,7 +112,9 @@ export function relOfResourceUri(uri: string): string | null {
   // 只挡真正的 `..` 路径段，不挡文件名里恰巧带两个点的（如 docs/a..b.md）——
   // 后者是合法文件，`rel.includes("..")` 会把它连同越界访问一起误杀，
   // 结果资源模板读不到、订阅也订不上。
-  if (!rel || rel.startsWith("/") || rel.split(/[\\/]/).includes("..")) return null;
+  // 反斜杠也要挡：path.join 在 Windows 上能读它，但 watcher 的 URI 判定不收反斜杠，
+  // 放过去就是「读得到、订阅返回成功、却永远收不到变更通知」（与 mcpWatch 同口径）。
+  if (!rel || rel.startsWith("/") || rel.includes("\\") || rel.split(/[\\/]/).includes("..")) return null;
   return rel;
 }
 
@@ -137,9 +139,12 @@ export function normalizeCatalogText(text: string): string {
 
 /** 截到上限，并在末尾说明「要看全的请用 file_read 读哪一份」。 */
 function clip(text: string, rel: string): string {
-  if (text.length <= MCP_CATALOG_MAX_FILE_CHARS) return text;
+  const chars = Array.from(text);
+  if (chars.length <= MCP_CATALOG_MAX_FILE_CHARS) return text;
+  // 按码点截断：slice(0,N) 按 UTF-16 码元切，边界 emoji 会被劈成孤立代理，
+  // 客户端拿到的提示词/资源正文就成了乱码（与 sessions/charts 同族口径）。
   return (
-    text.slice(0, MCP_CATALOG_MAX_FILE_CHARS) +
+    chars.slice(0, MCP_CATALOG_MAX_FILE_CHARS).join("") +
     `\n\n（这份文件超过 ${MCP_CATALOG_MAX_FILE_CHARS} 字，这里只给了前面这些；要看全的请用 file_read 读 ${rel}。）`
   );
 }

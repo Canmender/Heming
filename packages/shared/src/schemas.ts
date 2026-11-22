@@ -163,7 +163,8 @@ const WsClientEventUnion = z.discriminatedUnion("type", [
 /**
  * send_message 信封跨字段约束（superRefine 挂在联合体上：Zod 3 的 discriminatedUnion
  * 不接受 ZodEffects 成员，且 superRefine 需看到 enc 的 default 结果）：
- *   enc="e2e" → cipher 必带且非空（空串按缺处理）；
+ *   enc="e2e" → cipher 必带且非空（空串按缺处理），且必须同时带 chainKid/n；
+ *               否则服务端会存下无法解密的密封消息（其它 agent_* 密封分支同口径）。
  *   enc="plain" → 必不带 cipher（明文路径不得夹带信封字段）。
  * agent 流式信封（Task 4，设计 §5.3）同口径：
  *   agent_chunk 无 cipher → text min(1)（明文 legacy 路径，成员级已放宽）；
@@ -178,6 +179,14 @@ export const WsClientEventSchema = WsClientEventUnion.superRefine((ev, ctx) => {
           code: z.ZodIssueCode.custom,
           path: ["cipher"],
           message: "e2e message requires cipher",
+        });
+      }
+      // 只带 cipher 不足以解密：openMessage 缺少 chainKid/n 会永久 defer。
+      if (ev.chainKid === undefined || ev.n === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["chainKid"],
+          message: "sealed send_message requires chainKid and n",
         });
       }
     } else if (ev.cipher !== undefined) {

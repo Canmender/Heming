@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import request from "supertest";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +54,22 @@ describe("startServer 环境变量播种接线", () => {
     });
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "registration disabled" });
+  });
+});
+
+describe("startServer 启动失败要可捕获（d.412 回归）", () => {
+  it("端口被占用时 reject EADDRINUSE，而不是抛未捕获的 error 事件", async () => {
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+    const address = blocker.address();
+    if (!address || typeof address === "string") throw new Error("blocker 未监听 TCP");
+    try {
+      await expect(
+        startServer(address.port, "127.0.0.1", join(dbDir, "occupied.db")),
+      ).rejects.toThrow(/EADDRINUSE/);
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
   });
 });
 

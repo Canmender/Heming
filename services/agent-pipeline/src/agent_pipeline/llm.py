@@ -90,6 +90,32 @@ class FakeLLM:
         return len(self.script)
 
 
+# 重试等待上限：服务端的 Retry-After 优先，但不能让一次限流把整轮任务按住一小时。
+MAX_RETRY_DELAY_S = 60.0
+
+
+def _retry_delay(response: Any | None, attempt: int) -> float:
+    """优先遵守服务的 Retry-After（429/503 常见），否则退回本地线性退避。
+
+    参考 claude-code `getRetryDelay` 与 codex `responses_retry`：Retry-After 是服务指令，
+    比本地估算更准；但异常大的值（如 3600）视为不可信，回落本地退避，避免把
+    pipeline 的 wall-clock 预算全耗在一次等待上。非数字头同样回落。
+    """
+    raw = None
+    if response is not None:
+        headers = getattr(response, "headers", None)
+        if headers:
+            raw = headers.get("Retry-After")
+    if raw:
+        try:
+            seconds = float(str(raw).strip())
+        except ValueError:
+            seconds = 0.0
+        if 0 < seconds <= MAX_RETRY_DELAY_S:
+            return seconds
+    return 0.5 * (attempt + 1)
+
+
 class OpenAICompatClient:
     """OpenAI 兼容的 /chat/completions 客户端（DeepSeek、Moonshot、vLLM 都适用）。"""
 
@@ -143,13 +169,15 @@ class OpenAICompatClient:
                 )
             except Exception as exc:  # noqa: BLE001 - 网络异常统一包装
                 last_error = exc
-                time.sleep(0.5 * (attempt + 1))
+                if attempt < self.max_retries:
+                    time.sleep(_retry_delay(None, attempt))
                 continue
             if response.status_code == 200:
                 return _parse_response(response.json(), self.model)
             if response.status_code in (429, 500, 502, 503, 504):
                 last_error = LLMError(f"HTTP {response.status_code}: {response.text[:300]}")
-                time.sleep(0.5 * (attempt + 1))
+                if attempt < self.max_retries:
+                    time.sleep(_retry_delay(response, attempt))
                 continue
             raise LLMError(f"HTTP {response.status_code}: {response.text[:300]}")
         raise LLMError(f"模型调用失败：{last_error}")

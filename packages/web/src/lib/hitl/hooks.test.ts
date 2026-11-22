@@ -199,12 +199,16 @@ describe("interpretHookResult", () => {
     expect(out.reason).toContain("超时");
   });
 
-  it("stdout JSON 优先于退出码：allow 覆盖退出码 2，deny 覆盖退出码 0", () => {
-    expect(interpretHookResult(2, '{"decision":"allow"}', "", false)).toEqual({ decision: "allow" });
+  it("机器判定只在干净退出时生效：非零退出的 allow JSON 不能翻盘", () => {
+    for (const exitCode of [2, 1, 127]) {
+      const out = interpretHookResult(exitCode, '{"decision":"allow"}', "", false);
+      expect(out.decision, `exit ${exitCode}`).toBe("deny");
+    }
     expect(interpretHookResult(0, '{"decision":"deny","reason":"缺测试"}', "", false)).toEqual({
       decision: "deny",
       reason: "缺测试",
     });
+    expect(interpretHookResult(0, '{"decision":"allow"}', "", false)).toEqual({ decision: "allow" });
   });
 
   it("不是合法判定 JSON 的 stdout 忽略（打日志不会改变退出码语义）", () => {

@@ -22,6 +22,33 @@ def test_parse_json_object_accepts_plain_fence_and_chatter() -> None:
     assert parse_json_object('{"a": 1}') == {"a": 1}
     assert parse_json_object('```json\n{"a": 2}\n```') == {"a": 2}
     assert parse_json_object('好的，结果如下：{"a": 3} 完毕') == {"a": 3}
+    # JSON 在最前面时同样要容忍尾随闲聊：现在只在「不是以 { 开头」时才截取。
+    assert parse_json_object('{"a": 4} 完毕') == {"a": 4}
+    assert parse_json_object('```json\n{"a": 5}\n```\n以上') == {"a": 5}
+    assert parse_json_object('{"a": 6, "nested": {"b": 1}} 完毕') == {
+        "a": 6,
+        "nested": {"b": 1},
+    }
+
+
+def test_parse_json_object_ignores_non_json_code_examples() -> None:
+    # 模型先举例再给结论：示例里的 {…} 不能被当成答案，否则整轮会静默空转。
+    answer = {"verdict": "done", "reasons": ["ok"]}
+    assert parse_json_object(
+        '我先举个例子：```python\ncfg = {"debug": true}\n```\n最终结论：'
+        '{"verdict":"done","reasons":["ok"]}'
+    ) == answer
+    assert parse_json_object(
+        '举个例子：```\n{"debug": true}\n```\n最终结论：'
+        '{"verdict":"done","reasons":["ok"]}'
+    ) == answer
+    # 多个代码块：`json` 标记的才是答案，哪怕示例排在前面。
+    assert parse_json_object(
+        '示例：```python\n{"debug": true}\n```\n答案：```json\n'
+        '{"verdict":"done","reasons":["ok"]}\n```'
+    ) == answer
+    # 兼容老行为：整个输出只有一个无标记代码块且里面就是 JSON。
+    assert parse_json_object('```\n{"a": 7}\n```') == {"a": 7}
 
 
 @pytest.mark.parametrize("text", ["", "没有 json", "[1,2,3]", "{坏掉的"])

@@ -225,7 +225,10 @@ function pickSkillMd(entries: Array<{ path: string; size: number; data: Buffer }
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => {
     const depth = a.path.split("/").length - b.path.split("/").length;
-    return depth !== 0 ? depth : a.path.localeCompare(b.path);
+    if (depth !== 0) return depth;
+    // 同深度时按码元比较，不用 localeCompare：土耳其语/丹麦语等区域设置会把大写排在前面，
+    // 同一份 zip 在不同机器上会装出不同的说明和名称。与 vault/wiki 的排序口径一致。
+    return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
   });
   return candidates[0];
 }

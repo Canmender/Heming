@@ -294,6 +294,20 @@ describe("参数摘要", () => {
     expect(summarizeArgs('{"job_id":"job-1"}', "command_output")).toBe("读作业 job-1 的输出");
   });
 
+  it("嵌套字段里的密钥也不能漏：对象/数组任一叶子命中就整条退化 ***", () => {
+    // 回归：敏感扫描只看顶层原始值，{"config":{"api_key":...}} 这类嵌套结构
+    // 会原样进兜底 JSON 摘要，直接显示在确认卡上。
+    expect(summarizeArgs(JSON.stringify({ config: { api_key: "sk-abcdefghijklmnop" } }))).toBe("***");
+    expect(
+      summarizeArgs(JSON.stringify({ options: { headers: { Authorization: "Bearer abcdefghijklmnopqrst" } } })),
+    ).toBe("***");
+    expect(summarizeArgs(JSON.stringify({ data: [{ secret: "supersecretvalue123" }] }))).toBe("***");
+    // 早返回分支也不能绕过嵌套扫描
+    expect(summarizeArgs(JSON.stringify({ task: "查一下", meta: { password: "hunter2000" } }))).toBe("***");
+    // 良性嵌套仍正常渲染
+    expect(summarizeArgs(JSON.stringify({ config: { theme: "dark" } }))).toContain("dark");
+  });
+
   it("命令/任务摘要截断不劈 emoji 代理对", () => {
     const lone = (s: string): boolean =>
       /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);

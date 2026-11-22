@@ -572,10 +572,17 @@ def reflect_node(runtime: Runtime, state: dict[str, Any]) -> dict[str, Any]:
         if skipped:
             updates["skipped_steps"] = int(state.get("skipped_steps", 0)) + skipped
     elif verdict == "replan":
-        updates["replans"] = int(state.get("replans", 0)) + 1
+        new_replans = int(state.get("replans", 0)) + 1
+        updates["replans"] = new_replans
         updates["plan"] = []
         updates["step_index"] = 0
         updates["step_tool_calls"] = 0
+        # 次数用尽的 stop_reason 必须写在节点返回值里：条件边对 state 的改动
+        # 不保证进图状态（LangGraph 只提交节点返回值）。以前只在
+        # route_after_reflect 里写，结果多跑一轮 plan→execute→reflect，
+        # 最终 stop_reason 还丢了，收口被误记成 ok。
+        if new_replans >= runtime.settings.budget.max_replans:
+            updates["stop_reason"] = "max_replans"
     elif verdict == "abort":
         updates["status"] = "aborted"
         updates["stop_reason"] = "reflect_abort"

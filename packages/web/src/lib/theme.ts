@@ -58,9 +58,16 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** 在该底色上该用什么字：亮底用近黑，暗底用纯白。 */
+/**
+ * 在该底色上该用什么字：比较黑/白两种前景色的 WCAG 对比度，取更高的那个。
+ * 不能简单用亮度 > 0.45：黑/白对比度交叉点在 L≈0.179，中间调（如 #b0b0b0）
+ * 白字只有 2.17:1，黑字有 9.7:1，旧阈值会把最需要黑字的颜色配成白字。
+ */
 export function readableOn(hex: string): string {
-  return relativeLuminance(hex) > 0.45 ? "#101010" : "#ffffff";
+  const luminance = relativeLuminance(hex);
+  const contrastWithBlack = (luminance + 0.05) / 0.05;
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  return contrastWithBlack >= contrastWithWhite ? "#101010" : "#ffffff";
 }
 
 /** 把主题色写进 CSS 变量（`.bg-ink` 在 index.css 里跟随这两个变量）。 */

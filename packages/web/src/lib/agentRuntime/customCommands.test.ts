@@ -92,6 +92,21 @@ describe("自定义命令：文件名即命令名（d.240）", () => {
     expect(Array.from(prompt.split("\n")[0]!)).toHaveLength(MAX_CUSTOM_COMMAND_CHARS);
   });
 
+  it("截断标记按码点算：emoji 正文没超上限就不该有「只发了前面这些」", () => {
+    // 2001 个 emoji = 2001 码点（未超 4000），但 4002 UTF-16 码元（超过 4000）。
+    const under = "😀".repeat(2001);
+    const cmd = parseCustomCommand(source(".heming/commands/emo.md", under));
+    expect(cmd?.truncated).toBe(false);
+    expect(cmd?.prompt).toBe(under);
+    expect(cmd?.prompt).not.toContain("只发了前面这些");
+
+    const over = "😀".repeat(4001);
+    const clipped = parseCustomCommand(source(".heming/commands/emo.md", over));
+    expect(clipped?.truncated).toBe(true);
+    expect(Array.from(clipped?.prompt.split("\n")[0] ?? "")).toHaveLength(MAX_CUSTOM_COMMAND_CHARS);
+    expect(clipped?.prompt).toContain("只发了前面这些");
+  });
+
   it("整批：按路径排序、同名取先读到的、超过上限就停", () => {
     const sources = [
       source(".heming/commands/b.md", "占位 B"),

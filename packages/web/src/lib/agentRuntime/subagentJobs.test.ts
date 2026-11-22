@@ -15,6 +15,7 @@ import {
   resetSubagentJobs,
   restoreInterruptedJobs,
   setSubagentJobDelivery,
+  subscribeSubagentJobs,
   subagentDeliveryText,
   takeUndeliveredJobs,
   undeliveredJobsOf,
@@ -47,6 +48,20 @@ function start(index: number, run = () => deferred().promise) {
 describe("subagentJobs · 调度（d.349）", () => {
   beforeEach(() => {
     resetSubagentJobs();
+  });
+
+  it("单个订阅者抛错不影响其他订阅者，也不打断调度", () => {
+    const boom = vi.fn(() => {
+      throw new Error("UI 崩了");
+    });
+    const other = vi.fn();
+    const unBoom = subscribeSubagentJobs(boom);
+    const unOther = subscribeSubagentJobs(other);
+    expect(() => start(1)).not.toThrow();
+    expect(other).toHaveBeenCalled();
+    expect(activeSubagentJobCount()).toBe(1);
+    unBoom();
+    unOther();
   });
 
   it("同时最多跑 5 个，其余排队；一个收口就补上", async () => {

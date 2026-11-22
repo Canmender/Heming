@@ -97,6 +97,16 @@ describe("memoryFileKey（文件名安全化）", () => {
     expect(memoryFileKey("   ")).toBe("未命名");
     expect(memoryFileKey("很长的键".repeat(20)).length).toBeLessThanOrEqual(40);
   });
+
+  it("限长按码点截断，不把 emoji 劈成半对写进文件名", () => {
+    const key = `${"a".repeat(39)}📈尾巴`;
+    const name = memoryFileKey(key);
+    expect(name).not.toMatch(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    );
+    expect(Array.from(name)).toHaveLength(40);
+    expect(name).toContain("📈");
+  });
 });
 
 describe("writeBackMemory（单条写回）", () => {

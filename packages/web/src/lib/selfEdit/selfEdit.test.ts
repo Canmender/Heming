@@ -73,8 +73,21 @@ describe("敏感信息检测（与复盘分身共用同一份判据）", () => {
   it("anySensitive 返回命中的字段名，供提示指明改哪里", () => {
     expect(anySensitive({ name: "ok", url: "https://x.com" })).toBeNull();
     expect(anySensitive({ name: "ok", headers: { auth: "bearer abcdefghijklmnop" } })).toBe(
-      "headers",
+      "headers.auth",
     );
+  });
+
+  it("嵌套 headers 里的裸密钥不能靠 JSON 序列化绕过护栏", () => {
+    // 旧实现把整个 headers 对象 JSON.stringify 后跑正则；JSON 里 `X-API-Key":"xxx`
+    // 的引号让 `key\s*[:=]` 永远匹配不上，裸 Base64/字母数字值又没有 sk-/ghp_ 前缀。
+    expect(anySensitive({ name: "s", headers: { "X-API-Key": "a1b2c3d4e5f6a7b8" } })).toBe(
+      "headers.X-API-Key",
+    );
+    expect(anySensitive({ name: "s", headers: { Authorization: "dGhpcyBpcyBhIHNlY3JldA" } })).toBe(
+      "headers.Authorization",
+    );
+    // 字段名不敏感、取值也不像密钥的正常请求头必须放行。
+    expect(anySensitive({ name: "s", headers: { Accept: "application/json" } })).toBeNull();
   });
 });
 
@@ -420,6 +433,32 @@ describe("self.* 工具：MCP（用户授权完全放开，含 stdio）", () => 
     });
     expect(r.ok).toBe(false);
     expect(mcp.servers().map((s) => s.name)).not.toContain("带密钥");
+  });
+
+  it("裸 API Key 写在 headers 对象里也被拒绝，且不会落盘", async () => {
+    const { call, mcp } = setup();
+    const r = await call("self_mcp_add_server", {
+      name: "带裸密钥",
+      transport: "http",
+      url: "https://x.com",
+      headers: { "X-API-Key": "a1b2c3d4e5f6a7b8" },
+    });
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain("密钥");
+    expect(mcp.servers().map((s) => s.name)).not.toContain("带裸密钥");
+  });
+
+  it("更新已有服务的 headers 塞裸密钥同样被拒绝", async () => {
+    const { call, mcp } = setup();
+    await call("self_mcp_add_server", { name: "干净服务", transport: "http", url: "https://x.com" });
+    const id = mcp.servers()[0]!.id;
+    const r = await call("self_mcp_update_server", {
+      id,
+      headers: { Authorization: "dGhpcyBpcyBhIHNlY3JldA" },
+    });
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain("密钥");
+    expect(mcp.servers()[0]!.headers).toBeUndefined();
   });
 
   it("启用工具需要该服务确实暴露了它", async () => {

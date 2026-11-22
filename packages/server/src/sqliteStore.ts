@@ -213,6 +213,16 @@ export function createSqliteStore(dbPath: string): SqliteStore {
     }
   }
 
+  /**
+   * FTS5 trigram 的短语匹配对空白**敏感**：索引里的 "hello\nworld" 不会被
+   * `"hello world"` 命中；而 snippet 与线性回退都会把连续空白折叠成单空格。
+   * 工具输出/日志/代码块里换行和缩进极常见，两边口径不一致会让「明明有」的消息搜不到。
+   * 索引与查询统一按这里归一化，空白序列在搜索语义上等价。
+   */
+  function normalizeFtsText(text: string): string {
+    return text.replace(/\s+/g, " ").trim();
+  }
+
   /** 索引一条消息；rowid 与 messages.rowid 相同，删除/重建都按它定位。 */
   function indexMessage(
     rowid: number | bigint,
@@ -224,7 +234,7 @@ export function createSqliteStore(dbPath: string): SqliteStore {
     try {
       db.prepare(
         "INSERT OR REPLACE INTO messages_fts(rowid, message_id, conv_id, text) VALUES (?, ?, ?, ?)",
-      ).run(rowid, messageId, conversationId, text);
+      ).run(rowid, messageId, conversationId, normalizeFtsText(text));
     } catch (err) {
       disableFts(err);
     }
@@ -342,7 +352,28 @@ export function createSqliteStore(dbPath: string): SqliteStore {
    * 这样用户输入永远不会变成 FTS 操作符，也不会抛 MATCH 语法错。
    */
   function ftsPhrase(query: string): string {
-    return `"${query.replace(/"/g, '""')}"`;
+    return `"${normalizeFtsText(query).replace(/"/g, '""')}"`;
+  }
+
+  /**
+   * 一次性迁移：老库的 messages_fts 里存的是未归一化原文，光改写入口径救不了存量消息。
+   * 用独立 marker 表记录「索引已按空白归一化语义重建过」；首次启动时清空 FTS，让
+   * backfillFts 的全量回填重建（行数从 0 开始，快速路径不会误跳过）。
+   */
+  function migrateFtsWhitespace(): void {
+    if (!ftsReady) return;
+    try {
+      db.exec("CREATE TABLE IF NOT EXISTS fts_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+      const marker = db
+        .prepare("SELECT value FROM fts_meta WHERE key = 'messages_ws_normalized'")
+        .get() as { value: string } | undefined;
+      if (!marker) {
+        db.exec("DELETE FROM messages_fts");
+        db.exec("INSERT INTO fts_meta(key, value) VALUES ('messages_ws_normalized', '1')");
+      }
+    } catch (err) {
+      disableFts(err);
+    }
   }
 
   /**
@@ -661,6 +692,8 @@ export function createSqliteStore(dbPath: string): SqliteStore {
   };
   // 构造即完成单智能体化：直接 new store 的测试/调用方同样得到「名册恒一条」的不变量。
   ensureSystemAgentRows();
+  // 老库索引按原文建过：先一次性清空并打标，再回填成归一化文本（幂等）。
+  migrateFtsWhitespace();
   // 存量消息回填 FTS（幂等；FTS 不可用时内部直接跳过）。
   backfillFts();
 

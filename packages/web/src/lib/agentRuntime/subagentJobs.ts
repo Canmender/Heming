@@ -229,7 +229,15 @@ export function restoreInterruptedJobs(now = Date.now()): SubagentJob[] {
 }
 
 function notify(): void {
-  for (const listener of listeners) listener();
+  for (const listener of [...listeners]) {
+    // 与 goal.ts / turnProgress.ts / teamRuns.ts 同一口径：单个面板订阅者抛错
+    // 不能阻断其它订阅，也不能把错误抛回入队/收口流程（状态已先更新）。
+    try {
+      listener();
+    } catch {
+      // 订阅者自负其责，这里只保证通知链继续。
+    }
+  }
 }
 
 /** 跑着的数量（排队的不算）。 */

@@ -112,6 +112,19 @@ describe("命令拼装", () => {
     expect(syncOnArgs("webdav", "   ")).toBeNull();
   });
 
+  it("切到 S3/GitHub 后不沿用 WebDAV 账号（内核只认 webdav 的 user=）", () => {
+    expect(syncOnArgs("s3", "s3://bucket/magpie", "me@example.com")).toEqual([
+      "s3",
+      "on",
+      "s3://bucket/magpie",
+    ]);
+    expect(syncOnArgs("github", "github://me/settings", "me@example.com")).toEqual([
+      "github",
+      "on",
+      "github://me/settings",
+    ]);
+  });
+
   it("自动同步的说法：没读到就不说，0 是只在手动时", () => {
     expect(describeAuto(null)).toBe("");
     expect(describeAuto(0)).toBe("只在点「现在同步一次」时");

@@ -59,6 +59,114 @@ class AgendaExtractTest(unittest.TestCase):
             "2026-10-27 12:00",
         )
 
+    def test_noon_hour_near_twelve_stays_noon(self):
+        # 「中午」指 11:00–13:00：11 点不该按下午规则 +12 变成 23:00，
+        # 而中午 1 点则应读作 13:00（现有 12 点用例只覆盖了不分支的情况）。
+        for text, expected in (
+            ("明天中午11点集合", "2026-10-27 11:00"),
+            ("明天中午1点集合", "2026-10-27 13:00"),
+        ):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                expected,
+                text,
+            )
+
+    def test_late_night_twelve_rolls_to_next_day_midnight(self):
+        # 「晚上/明晚/今晚 12 点」是次日 00:00，不是当天中午 12:00；
+        # 否则提醒会早半天触发，且和「中午12点」撞成同一时刻。
+        for text, expected in (
+            ("明天晚上12点集合", "2026-10-28 00:00"),
+            ("明晚12点集合", "2026-10-28 00:00"),
+            ("今晚12点集合", "2026-10-27 00:00"),
+        ):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                expected,
+                text,
+            )
+
+    def test_evening_relative_day_keeps_pm_hour(self):
+        # 日期词「今晚/明晚」被掩掉后，时点正则看不到「晚」；必须把时段补回去，
+        # 否则「今晚八点」会被当成早上 08:00。
+        for text, expected in (
+            ("今晚八点集合", "2026-10-26 20:00"),
+            ("明晚十点集合", "2026-10-27 22:00"),
+        ):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                expected,
+                text,
+            )
+
+    def test_chinese_quarter_hours_are_recognized(self):
+        # 「一刻 / 三刻」是 15 / 45 分；旧实现静默按整点记，提醒早 15/45 分钟。
+        cases = [
+            ("明天下午三点一刻集合", "15:15"),
+            ("明天下午两点三刻集合", "14:45"),
+        ]
+        for text, expected in cases:
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%H:%M"), expected, text
+            )
+
+    def test_24_oclock_rolls_to_next_day(self):
+        # 「24 点」是当天结束的 00:00，不是当天开头的 00:00；带「晚上」也一样。
+        for text in ("明天24点截止", "明天晚上24点截止"):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                "2026-10-28 00:00",
+                text,
+            )
+
+    def test_chinese_numeral_hours_are_recognized(self):
+        for text, expected in (
+            ("明天下午三点集合", "2026-10-27 15:00"),
+            ("明天上午十点集合", "2026-10-27 10:00"),
+            ("明天中午十二点集合", "2026-10-27 12:00"),
+            ("明天下午两点半开会", "2026-10-27 14:30"),
+        ):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                expected,
+                text,
+            )
+
+    def test_zero_oclock_is_recognized_as_a_time(self):
+        # 「零点」是 00:00 的常见说法；漏掉时段会让整条相对日期提醒被丢掉。
+        events = extract("明天零点集合", ts("2026-10-26 09:00"))
+        self.assertEqual(len(events), 1)
+        self.assertEqual(
+            datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+            "2026-10-27 00:00",
+        )
+
+    def test_midnight_wording_parses_as_zero_hour(self):
+        # 「午夜/凌晨 12 点」是 00:00，不该和中午 12:00 混成同一个提醒时刻。
+        for text, expected in (
+            ("明天午夜12点集合", "2026-10-27 00:00"),
+            ("明天凌晨12点集合", "2026-10-27 00:00"),
+        ):
+            events = extract(text, ts("2026-10-26 09:00"))
+            self.assertEqual(len(events), 1, text)
+            self.assertEqual(
+                datetime.fromtimestamp(events[0].due_ts).strftime("%Y-%m-%d %H:%M"),
+                expected,
+                text,
+            )
+
     def test_year_rollover(self):
         events = extract("1月5日前交材料", ts("2026-12-28 10:00"))
         self.assertEqual(len(events), 1)

@@ -250,6 +250,14 @@ test("redact 盖住常见凭据形态，但不动普通内容", () => {
   assert.equal(redact("普通的中文报错信息"), "普通的中文报错信息");
 });
 
+test("sanitizeExtra 超长文本按码点截断，不把 emoji 写成半对", () => {
+  const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  const line = sanitizeExtra({ note: "a".repeat(3999) + "📈尾巴" })[0];
+  assert.ok(line.includes("📈"));
+  assert.equal(loneSurrogate.test(line), false);
+  assert.match(line, /^note=a{3999}📈…（已截断，共 4002 字符）$/);
+});
+
 test("sanitizeExtra 拒收敏感字段名", () => {
   const lines = sanitizeExtra({
     reason: "crashed",

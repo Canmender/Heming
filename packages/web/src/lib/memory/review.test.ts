@@ -152,6 +152,27 @@ describe("parseReviewOutput", () => {
     expect(out.skill?.instructions).toContain("读 git log");
   });
 
+  it("超长字段按码点截断，不把 emoji 切成半对写进记忆/技能", () => {
+    const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const raw = JSON.stringify({
+      memories: [{ key: "k", value: "a".repeat(499) + "📈尾巴" }],
+      skill: {
+        name: "n",
+        instructions: "b".repeat(3999) + "📈尾巴",
+        description: "d".repeat(199) + "📈尾巴",
+      },
+    });
+    const out = parseReviewOutput(raw);
+    expect(out.memories[0]!.value).toContain("📈");
+    expect(out.memories[0]!.value).not.toMatch(loneSurrogate);
+    expect(Array.from(out.memories[0]!.value)).toHaveLength(500);
+    expect(out.skill!.instructions).toContain("📈");
+    expect(out.skill!.instructions).not.toMatch(loneSurrogate);
+    expect(Array.from(out.skill!.instructions)).toHaveLength(4000);
+    expect(out.skill!.description).toContain("📈");
+    expect(out.skill!.description).not.toMatch(loneSurrogate);
+  });
+
   it("模型在 JSON 字符串里吐裸换行时也能救回来", () => {
     const raw = '{"memories":[{"key":"k","value":"第一行\n第二行"}],"skill":null}'.replace(
       /"第一行\n第二行"/,

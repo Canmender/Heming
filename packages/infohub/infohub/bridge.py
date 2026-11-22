@@ -319,13 +319,15 @@ class Bridge:
         before_ts = None
         if before not in (None, "", 0):
             before_ts = _int_param(params, "beforeTs", 0, 1, 2**31 - 1)
+        raw_id = params.get("beforeId")
+        before_id = _int_param(params, "beforeId", 0, 1, 2**63 - 1) if raw_id not in (None, "", 0) else None
         store = self._store_read()
         if store is None:
             return {"dbMissing": True, "conversation": None, "items": []}
         conv = store.get_conversation(conv_id)
         if conv is None:
             raise ValueError("会话不存在")
-        rows = store.get_messages(conv_id, limit=limit, before_ts=before_ts)
+        rows = store.get_messages(conv_id, limit=limit, before_ts=before_ts, before_id=before_id)
         media = store.media_for([row["id"] for row in rows])
         items = []
         for row in rows:
@@ -338,6 +340,7 @@ class Bridge:
             "items": items,
             "hasMore": len(rows) >= limit,
             "beforeTs": rows[0]["ts"] if rows else before_ts,
+            "beforeId": rows[0]["id"] if rows else before_id,
         }
 
     def search(self, params: dict) -> dict:

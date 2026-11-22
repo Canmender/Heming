@@ -146,11 +146,14 @@ const SEARCH_MESSAGES_PER_CONVERSATION = 200;
  */
 export function searchSnippet(text: string, query: string, pad = 30): string | null {
   const flat = text.replace(/\s+/g, " ").trim();
-  if (!flat) return null;
-  const at = flat.toLowerCase().indexOf(query.toLowerCase());
+  // FTS 索引与查询都已按空白折叠；这里同样折叠查询，避免用户手打多个空格/换行时
+  // MATCH 命中了、snippet 却因字面不一致把结果丢掉（两条路径口径必须一致）。
+  const needle = query.replace(/\s+/g, " ").trim();
+  if (!flat || !needle) return null;
+  const at = flat.toLowerCase().indexOf(needle.toLowerCase());
   if (at < 0) return null;
   const start = Math.max(0, at - pad);
-  const end = Math.min(flat.length, at + query.length + pad * 2);
+  const end = Math.min(flat.length, at + needle.length + pad * 2);
   return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
 }
 
@@ -807,10 +810,10 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       res.status(429).json({ error: "上报太频繁，请稍后再试" });
       return;
     }
-    if (store.countTeamActivities(userId(req)) >= ACTIVITY_MAX_PER_ACTOR) {
-      res.status(429).json({ error: "动向摘要已达上限，请先清除" });
-      return;
-    }
+    // 满额时区分两种请求：断线后的**纯幂等重传**（sourceId 全都在库里）必须仍回
+    // 200 {inserted:0,skipped:N}，否则客户端会误以为上报失败反复重试；但混进**新条目**
+    // 时仍按既有契约 429 拒绝（团队动向上限测试 T2-12 的承诺），不能静默 skipped
+    // 让调用方以为写进去了。下面的 remaining 循环继续兜住批量提交时的真实空位。
     const actorId = userId(req);
     // T2-03：清除水位。挡住的是「清除前就已经存在的事件」——另一台设备/清了 localStorage
     // 的同一浏览器会用**相同 sourceId** 把它们原样重传，撤回会被无声撤销。
@@ -821,6 +824,35 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     // 幂等命中（addTeamActivity 返回 false）与清除水位跳过的都不占额度，只有真插入才扣。
     // 这样一批既能补满空位、又不多占，超限的条目计入 skipped 告知调用方。
     let remaining = ACTIVITY_MAX_PER_ACTOR - store.countTeamActivities(actorId);
+    if (remaining <= 0) {
+      // listTeamActivities 的 limit 被内部夹到 100，必须翻页才能收齐 500 个幂等键；
+      // 同刻事件要用 (occurredAt,id) 复合游标，否则会漏读、把重传误判成新条目。
+      const existing = new Set<string>();
+      let pageBefore: string | undefined;
+      let pageBeforeId: string | undefined;
+      for (;;) {
+        const page = store.listTeamActivities({
+          actorId,
+          limit: 100,
+          before: pageBefore,
+          beforeId: pageBeforeId,
+        });
+        for (const row of page) existing.add(row.sourceId);
+        if (page.length < 100) break;
+        const last = page[page.length - 1]!;
+        pageBefore = last.occurredAt;
+        pageBeforeId = last.id;
+      }
+      const fresh = parsed.data.items.some(
+        (item) =>
+          !(clearedAt !== null && Date.parse(item.occurredAt) <= clearedAt) &&
+          !existing.has(item.sourceId),
+      );
+      if (fresh) {
+        res.status(429).json({ error: "动向摘要已达上限，请先清除" });
+        return;
+      }
+    }
     let inserted = 0;
     let skipped = 0;
     for (const item of parsed.data.items) {
@@ -969,8 +1001,12 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
    * 快照回答「现在是什么样」，动态回答「为什么会变成这样」；
    * 写入点放在路由层：内存实现与 SQLite 实现共用同一段拼句逻辑，不会两边说法不一致。
    */
-  const clipEventText = (text: string, max = 60): string =>
-    text.length > max ? `${text.slice(0, max)}…` : text;
+  const clipEventText = (text: string, max = 60): string => {
+    // 按码点截断：slice(0,max) 按 UTF-16 码元切，emoji 落在边界会留下孤立代理，
+    // 写进 team_events 后在 JSON 里变 \ud83d、UI 显示成方块（与 textClip.ts 同一口径）。
+    const chars = Array.from(text);
+    return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
+  };
 
   /**
    * 成员离开后，名下未完成的任务会被解绑成「待认领」（store 里保证）。
@@ -1932,7 +1968,13 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     let truncated = false;
 
     outer: for (const conv of conversations) {
-      const messages = store.listMessages(conv.id, SEARCH_MESSAGES_PER_CONVERSATION);
+      // 多取一条用来判断「这个会话还有更老的消息没扫到」：只靠全局 scanned > 4000
+      // 会漏掉单会话超 200 条的情况，前端就会把「只搜了最近的部分」误显示成「没有结果」。
+      const messages = store.listMessages(conv.id, SEARCH_MESSAGES_PER_CONVERSATION + 1);
+      if (messages.length > SEARCH_MESSAGES_PER_CONVERSATION) {
+        truncated = true;
+        messages.shift(); // 保持与原来完全相同的「最近 200 条」扫描窗口
+      }
       // 会话内从新往旧找：同一会话里只回一条（最新那条），列表上一行一个会话才不重复。
       for (let i = messages.length - 1; i >= 0; i -= 1) {
         scanned += 1;

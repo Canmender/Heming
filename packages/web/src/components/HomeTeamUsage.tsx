@@ -106,7 +106,7 @@ export function HomeTeamUsage() {
           compact
           className="px-0 py-2"
           title="还没有排行数据"
-          desc="共享已开启，但近 30 天还没有可统计的调用。在「团队」页点一次同步后，这里会出现前 5 名。"
+          desc="近 30 天还没有可统计的调用。"
         />
       ) : (
         <ol className="mt-1.5 space-y-1">

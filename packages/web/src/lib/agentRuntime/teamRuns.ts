@@ -27,6 +27,8 @@ export type TeamMemberStatus = "pending" | "running" | "done" | "failed";
 /** 一位成员在界面上的状态。 */
 export interface TeamRunMember {
   id: string;
+  /** 该成员的首条进度事件携带的 taskId（含派遣前缀）：并行队伍连成员 id 相同时靠它归位。 */
+  taskId?: string;
   /** 角色名（自定义子代理标题，或「通用成员」）。 */
   role: string;
   task: string;
@@ -55,7 +57,15 @@ let seq = 0;
 const listeners = new Set<() => void>();
 
 function emit(): void {
-  for (const listener of [...listeners]) listener();
+  for (const listener of [...listeners]) {
+    // 与 turnProgress / subagentRuns 同一口径：一个面板订阅者抛错不能阻断
+    // 其他面板，更不能让团队进度上报本身失败（状态在 emit 前已提交）。
+    try {
+      listener();
+    } catch {
+      // 订阅者自负其责，这里只保证通知链继续。
+    }
+  }
 }
 
 export function subscribeTeamRuns(listener: () => void): () => void {
@@ -100,13 +110,29 @@ export function activeTeamRun(conversationId?: string): TeamRunRecord | null {
  * 没有一条命中（成员 id 全不认识、或空结果）时回落到最后一条 running，
  * 保持单队派遣与既有行为不变。
  */
-function runForMemberIds(memberIds: readonly string[]): TeamRunRecord | null {
+function runForMemberIds(memberIds: readonly string[], taskId?: string): TeamRunRecord | null {
   if (!memberIds.length) return activeTeamRun();
   const want = new Set(memberIds);
+  const candidates = runs.filter(
+    (run) => run.status === "running" && run.members.some((member) => want.has(member.id)),
+  );
+  if (!candidates.length) return activeTeamRun();
+  if (taskId !== undefined) {
+    // 两队并行时成员 id 可能都叫 a/b。progress 事件的 taskId 带派遣前缀，是唯一
+    // 能区分它们的线索：先认领还没绑定 taskId 的行，其次才认领已经绑定的同一 taskId。
+    // （老调用方给两队发相同 taskId 时，未绑定的那队优先，既有行为不变。）
+    const unbound = candidates.find((run) =>
+      run.members.some((member) => want.has(member.id) && !member.taskId),
+    );
+    if (unbound) return unbound;
+    const bound = candidates.find((run) =>
+      run.members.some((member) => want.has(member.id) && member.taskId === taskId),
+    );
+    if (bound) return bound;
+  }
   let best: TeamRunRecord | null = null;
   let bestScore = 0;
-  for (const run of runs) {
-    if (run.status !== "running") continue;
+  for (const run of candidates) {
     let score = 0;
     for (const member of run.members) if (want.has(member.id)) score += 1;
     if (score > bestScore) {
@@ -163,6 +189,7 @@ function sanitizeRecord(value: unknown): TeamRunRecord | null {
       m.status === "running" || m.status === "done" || m.status === "failed" ? m.status : "pending";
     members.push({
       id: m.id,
+      ...(typeof m.taskId === "string" ? { taskId: m.taskId } : {}),
       role: m.role,
       task: m.task,
       status,
@@ -231,7 +258,7 @@ export function beginTeamRun(input: {
 
 /** 把一条团队进度落到当前这次派遣上（按 memberId 认人，重复事件幂等）。 */
 export function applyTeamProgress(event: TeamProgressEvent, now = Date.now()): void {
-  const run = runForMemberIds([event.memberId]);
+  const run = runForMemberIds([event.memberId], event.taskId);
   if (!run) return;
   const index = run.members.findIndex((member) => member.id === event.memberId);
   if (index < 0) return;
@@ -246,7 +273,9 @@ export function applyTeamProgress(event: TeamProgressEvent, now = Date.now()): v
   const rounds = Math.max(member.rounds, event.round);
   const toolCalls = event.phase === "tool" ? member.toolCalls + 1 : member.toolCalls;
   const members = run.members.map((item, i) =>
-    i === index ? { ...item, status, rounds, toolCalls, note } : item,
+    i === index
+      ? { ...item, ...(item.taskId ? {} : { taskId: event.taskId }), status, rounds, toolCalls, note }
+      : item,
   );
   runs = runs.map((item) => (item.id === run.id ? { ...item, members } : item));
   emit();

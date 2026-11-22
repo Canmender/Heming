@@ -200,8 +200,15 @@ export function reloadTurnSummaries(): void {
   emit();
 }
 
+/** 单个订阅者出错不影响别人，更不能把进度上报本身打断（与 goal/resumePoint 的订阅口径一致）。 */
 function emit(): void {
-  for (const listener of listeners) listener();
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch {
+      // 进度已经写进内存快照了：UI 订阅者崩了也照常显示，本轮任务不该因此失败。
+    }
+  }
 }
 
 function validRound(round: unknown): number | null {

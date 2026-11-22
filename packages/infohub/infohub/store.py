@@ -151,6 +151,7 @@ class Store:
             return False
 
     def _setup_fts(self) -> bool:
+        existed = self._detect_fts()
         for tokenizer in ("trigram", "unicode61"):
             try:
                 self.conn.execute(
@@ -158,6 +159,11 @@ class Store:
                     "content, content='messages', content_rowid='id', tokenize='%s')" % tokenizer
                 )
                 self.conn.executescript(_FTS_TRIGGERS)
+                if not existed:
+                    # 外部内容 FTS 只索引建表后写入的行。老库/恢复的库里已有消息时
+                    # 必须回填一次：否则 MATCH 合法返回 0 行，LIKE 兜底（只在
+                    # OperationalError 时触发）永远不执行，历史消息静默搜不到。
+                    self.conn.execute("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")
                 self.conn.commit()
                 self.fts_tokenizer = tokenizer
                 return True
@@ -599,12 +605,24 @@ class Store:
     def event_count(self) -> int:
         return int(self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0])
 
-    def get_messages(self, conv_id: int, limit: int = 800, before_ts: int | None = None) -> list[sqlite3.Row]:
+    def get_messages(
+        self,
+        conv_id: int,
+        limit: int = 800,
+        before_ts: int | None = None,
+        before_id: int | None = None,
+    ) -> list[sqlite3.Row]:
         sql = "SELECT * FROM messages WHERE conversation_id = ?"
         args: list = [conv_id]
         if before_ts is not None:
-            sql += " AND ts < ?"
-            args.append(int(before_ts))
+            # 只按 ts 翻页会在同一秒的批次里把更早的消息永久漏掉；游标必须带上 id。
+            # before_id 缺省时保留旧口径，兼容老的调用者。
+            if before_id is not None:
+                sql += " AND (ts < ? OR (ts = ? AND id < ?))"
+                args.extend([int(before_ts), int(before_ts), int(before_id)])
+            else:
+                sql += " AND ts < ?"
+                args.append(int(before_ts))
         sql += " ORDER BY ts DESC, id DESC LIMIT ?"
         args.append(int(limit))
         rows = self.conn.execute(sql, args).fetchall()

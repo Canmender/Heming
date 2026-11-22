@@ -37,6 +37,32 @@ const payloadDir = join(setupDir, "payload");
 const generatedPath = join(setupDir, "config", "generated.json");
 const releaseDir = join(setupDir, "release");
 
+/**
+ * Node 在 `spawn(file, args, { shell: true })` 下会把 args 用空格裸拼成命令字符串
+ * （DEP0190）；checkout 路径或 releaseDir 含空格时 electron-builder 根本收不到完整
+ * 参数。Windows 上必须自己构造 cmd.exe 命令并逐字传入，口径与 release.mjs A132 一致。
+ */
+function cmdArg(value) {
+  const text = String(value);
+  if (text.includes("%")) {
+    throw new Error(`cmdArg: cmd.exe 无法安全引用含 % 的值：${text}`);
+  }
+  let safe = text.replaceAll('"', "");
+  const trailing = safe.match(/\\+$/)?.[0].length ?? 0;
+  if (trailing) safe += "\\".repeat(trailing);
+  return `"${safe}"`;
+}
+
+function builderSpawnSpec(binPath, args, isWindows = process.platform === "win32") {
+  if (!isWindows) return { file: binPath, args, options: {} };
+  const cmd = [binPath, ...args].map(cmdArg).join(" ");
+  return {
+    file: process.env.ComSpec || "cmd.exe",
+    args: ["/d", "/s", "/c", cmd],
+    options: { windowsVerbatimArguments: true },
+  };
+}
+
 const rootPkg = readJson(join(root, "package.json"));
 const setupPkg = readJson(join(setupDir, "package.json"));
 const version = rootPkg.hemingVersion;
@@ -233,11 +259,12 @@ if (electronDist) {
   console.warn("[build-setup] 未找到本地 electron 解包目录，将尝试联网下载（可能很慢或失败）");
 }
 
-const child = spawn(binPath, builderArgs, {
+const spec = builderSpawnSpec(binPath, builderArgs);
+const child = spawn(spec.file, spec.args, {
   cwd: setupDir,
   stdio: "inherit",
-  shell: process.platform === "win32",
   env: { ...process.env, HEMING_APP_VERSION: version },
+  ...spec.options,
 });
 
 child.on("error", (error) => fail(`启动 electron-builder 失败：${error.message}`));

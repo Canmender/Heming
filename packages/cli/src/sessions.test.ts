@@ -361,6 +361,18 @@ describe("summarize / describeSession", () => {
     expect(summary.lastPrompt).toBe("第二问");
   });
 
+  it("摘要预览按码点截断，不劈开 emoji 代理对", () => {
+    // 第 80 个码元正好落在 emoji 的低位代理上：slice 会留下落单的高位代理，
+    // `heming sessions` 列表里显示成乱码/替换符。
+    const text = `${"字".repeat(79)}📈后面的内容`;
+    const summary = summarize(recordOf("20261118-144230-ab13", {
+      turns: [{ role: "user", text, at: 1 }],
+    }));
+    expect(hasLoneSurrogate(summary.lastPrompt)).toBe(false);
+    expect(Array.from(summary.lastPrompt)).toHaveLength(80);
+    expect(summary.lastPrompt.endsWith("📈")).toBe(true);
+  });
+
   it("一行里能看出 id / 时间 / 条数 / 最后一句", () => {
     const line = describeSession(recordOf("20261118-144230-ab12", {
       updatedAt: new Date(2026, 10, 18, 14, 42, 30).getTime(),

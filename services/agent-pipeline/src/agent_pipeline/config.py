@@ -245,6 +245,7 @@ class Settings:
             latency_threshold_s=_env_float("AGENT_LATENCY_THRESHOLD_S", cls.latency_threshold_s),
             min_samples_for_rollback=_env_int("AGENT_MIN_SAMPLES", cls.min_samples_for_rollback),
             tool_timeout_s=_env_float("AGENT_TOOL_TIMEOUT_S", cls.tool_timeout_s),
+            max_observation_chars=_env_int("AGENT_MAX_OBSERVATION_CHARS", cls.max_observation_chars),
             idempotency_max_entries=_env_int("AGENT_IDEMPOTENCY_MAX_ENTRIES", cls.idempotency_max_entries),
             approval_mode=os.environ.get("AGENT_APPROVAL_MODE", cls.approval_mode),
             allow_private_hosts=_env_bool("AGENT_ALLOW_PRIVATE_HOSTS", cls.allow_private_hosts),

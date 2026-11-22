@@ -2,7 +2,8 @@
  * 把同一个智能体的几个账号读成一行：一个窗口一份结论。
  *
  * 口径照内核 GUI 的合并（`internal/gui/assets/quotaall.js` 的 mergeQuotas）：
- * - 只有读得到的账号参与（`error` 的、以及读数过期到重置之后的，算「读不到」并单独计数）；
+ * - 只有读得到的账号参与（`error`/`lapsed` 的、以及读数过期到重置之后的，算「读不到」并单独计数）；
+ *   登录失效的账号即使还留着上次读到的窗口也不能平均——否则界面会假装还有额度；
  * - 计数窗口（有 limit 的点数）把用量与上限分别相加，剩下的按合计算；
  * - 钱包（只有 balance）把余额相加；
  * - 只按份额说的窗口，只在**同一个计划**的账号之间求平均（同计划的窗口一样大，平均才是他们一起的份额）；
@@ -64,7 +65,11 @@ export function mergeAccounts(rows: readonly AccountRow[], now: number): MergedA
 
   const merged: MergedAgent[] = [];
   for (const [agent, list] of byAgent) {
-    const read = list.filter((row) => !row.error && (row.windows.length > 0 || row.balance));
+    // 与其他额度聚合器（agentQuota.usable / swapAccount / quotaRank / accountFilter）同口径：
+    // 登录失效的账号不是「读不到」，而是「现在用不了」，缓存的窗口不能拿来假装还有额度。
+    const read = list.filter(
+      (row) => !row.error && !row.lapsed && (row.windows.length > 0 || row.balance),
+    );
     if (read.length < 2) continue;
     const buckets = new Map<string, Bucket>();
     for (const row of read) {

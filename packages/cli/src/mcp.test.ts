@@ -700,6 +700,26 @@ describe("资源订阅（d.327）", () => {
     expect(calls).toEqual(["sub:heming://workspace/AGENTS.md"]);
   });
 
+  it("订阅满了明确报错，不再回成功却什么都没订上", async () => {
+    const { bridge } = readBridge(async () => ({ text: "", ok: true }));
+    const calls: string[] = [];
+    const response = await handleMcpRequest(
+      { jsonrpc: "2.0", id: 11, method: "resources/subscribe", params: { uri: "heming://workspace/AGENTS.md" } },
+      ctxOf(bridge, {
+        catalog: async () => catalog,
+        subscriptions: {
+          subscribe: (uri: string) => calls.push(`sub:${uri}`),
+          unsubscribe: (uri: string) => calls.push(`unsub:${uri}`),
+          canSubscribe: () => false,
+        },
+      }),
+    );
+    if (!response || !("error" in response)) throw new Error("期望错误响应：订阅上限不能回成功");
+    expect(response.error.code).toBe(MCP_ERROR.internal);
+    expect(response.error.message).toContain("订阅数已达上限");
+    expect(calls).toEqual([]);
+  });
+
   it("资源模板 uri（能读、watcher 会跟）也能订阅，不再读得到却订不上", async () => {
     const { bridge } = readBridge(async () => ({ text: "", ok: true }));
     const { calls, watch } = watchStub();
@@ -714,6 +734,22 @@ describe("资源订阅（d.327）", () => {
     if (!response || !("result" in response)) throw new Error("期望成功响应：模板 uri 应可订阅");
     expect(response.result).toEqual({});
     expect(calls).toEqual(["sub:heming://workspace/src/a.ts"]);
+  });
+
+  it("带反斜杠的模板 uri 订不上：watcher 不跟，就不能假装订阅成功", async () => {
+    const { bridge } = readBridge(async () => ({ text: "", ok: true }));
+    const { calls, watch } = watchStub();
+    const response = await handleMcpRequest(
+      { jsonrpc: "2.0", id: 11, method: "resources/subscribe", params: { uri: "heming://workspace/src\\a.ts" } },
+      ctxOf(bridge, {
+        catalog: async () => catalog,
+        subscriptions: watch,
+        readResource: async (uri) => ({ ok: true as const, uri, mimeType: "text/plain", text: "export const a = 1;" }),
+      }),
+    );
+    if (!response || !("error" in response)) throw new Error("期望错误响应");
+    expect(response.error.code).toBe(MCP_ERROR.invalidParams);
+    expect(calls).toEqual([]);
   });
 
   it("名单外的 uri 订阅不了，并列出这个工作区有哪些", async () => {

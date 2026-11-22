@@ -105,11 +105,30 @@ const MAX_PATTERN_CHARS = 1000;
  * @returns {boolean} 命中灾难性结构时 true
  */
 function hasCatastrophicPattern(pattern) {
-  const stack = []; // 每个打开的组：{ hasQuant, branches }
+  const stack = []; // 打开的组：{ hasQuant, branches: string[][], parentPrefixes: string[] }
   let prevGroup = null; // 刚闭合的组（供其后的量词判断）
   let prevWasGroup = false;
   let classDepth = 0; // 字符类 [...] 内部不当量词/组处理
-  let branchStart = null; // 当前分支的首个字符
+  let classBuf = ""; // 字符类内容，收尾时归一成一段前缀
+  let branchPrefixes = [""]; // 当前分支可能的起始片段（不是单个字符）
+
+  const append = (token) => {
+    branchPrefixes = branchPrefixes.map((p) => (p + token).slice(0, 32));
+    if (branchPrefixes.length > 16) branchPrefixes = branchPrefixes.slice(0, 16);
+  };
+  // 同一位置的两个分支互为前缀（`a`/`aa`、`[a]`/`[ab]`）同样会指数回溯。
+  const overlapping = (branches) => {
+    for (let i = 0; i < branches.length; i += 1) {
+      for (let j = i + 1; j < branches.length; j += 1) {
+        for (const a of branches[i]) {
+          for (const b of branches[j]) {
+            if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
 
   for (let i = 0; i < pattern.length; i += 1) {
     const c = pattern[i];
@@ -119,17 +138,24 @@ function hasCatastrophicPattern(pattern) {
     }
     if (c === "[") {
       classDepth += 1;
-      branchStart = null;
+      classBuf = "";
       continue;
     }
     if (c === "]") {
-      if (classDepth > 0) classDepth -= 1;
+      if (classDepth > 0) {
+        classDepth -= 1;
+        append([...new Set(classBuf)].sort().join("") || "[]");
+        classBuf = "";
+      }
       continue;
     }
-    if (classDepth > 0) continue;
+    if (classDepth > 0) {
+      classBuf += c;
+      continue;
+    }
 
     if (c === "(") {
-      stack.push({ hasQuant: false, branches: [] });
+      stack.push({ hasQuant: false, branches: [], parentPrefixes: branchPrefixes });
       // 跳过组前缀 (? : / ?= / ?! / ?<= / ?<! / ?<name>)——其中的 ? 不是量词
       if (pattern[i + 1] === "?") {
         let j = i + 2;
@@ -148,24 +174,42 @@ function hasCatastrophicPattern(pattern) {
         }
         i = j - 1;
       }
-      branchStart = null;
+      branchPrefixes = [""];
       prevWasGroup = false;
       continue;
     }
     if (c === "|") {
-      if (stack.length) stack[stack.length - 1].branches.push(branchStart);
-      branchStart = null;
+      if (stack.length) stack[stack.length - 1].branches.push(branchPrefixes);
+      branchPrefixes = [""];
       continue;
     }
     if (c === ")") {
       const group = stack.pop();
       if (group) {
         // 收尾分支也要计入（`(a|aa)` 的最后一段 `aa` 在 `)` 之前没有 `|`）
-        if (branchStart !== null) group.branches.push(branchStart);
+        group.branches.push(branchPrefixes);
         prevGroup = group;
         prevWasGroup = true;
+        // 关键：内层组的信号必须冒泡到外层，否则 `((a+))+$` 看不出外层已含量词；
+        // 分支前缀也要接回外层，否则 `((?:a)|(?:aa))+` 的 `a`/`aa` 重叠会漏掉。
+        if (stack.length) {
+          const parent = stack[stack.length - 1];
+          if (group.hasQuant) parent.hasQuant = true;
+          const combos = [];
+          for (const before of group.parentPrefixes) {
+            for (const branch of group.branches) {
+              for (const after of branch) {
+                const joined = (before + after).slice(0, 32);
+                if (!combos.includes(joined)) combos.push(joined);
+                if (combos.length >= 16) break;
+              }
+              if (combos.length >= 16) break;
+            }
+            if (combos.length >= 16) break;
+          }
+          branchPrefixes = combos.length ? combos : group.parentPrefixes;
+        }
       }
-      branchStart = null;
       continue;
     }
 
@@ -173,11 +217,10 @@ function hasCatastrophicPattern(pattern) {
     if (isQuant) {
       if (c !== "?") {
         if (prevWasGroup && prevGroup) {
-          // (a+)+ / (a*)* / (a{2,})+ —— 组内有量词，组本身又被量化
+          // (a+)+ / ((a+))+ / (a*)* / (a{2,})+ —— 组内有量词，组本身又被量化
           if (prevGroup.hasQuant) return true;
-          // (a|aa)+ —— 量化组内两个分支同首字符，重叠分支也可指数爆炸
-          const starts = prevGroup.branches.filter((b) => b !== null);
-          if (starts.length >= 2 && new Set(starts).size < starts.length) return true;
+          // (a|aa)+ / ([a]|[aa])+ —— 重叠分支也可指数爆炸
+          if (overlapping(prevGroup.branches)) return true;
         }
         if (stack.length) stack[stack.length - 1].hasQuant = true;
       } else {
@@ -193,7 +236,7 @@ function hasCatastrophicPattern(pattern) {
       continue;
     }
 
-    if (branchStart === null) branchStart = c;
+    append(c);
     prevWasGroup = false;
   }
   return false;

@@ -305,3 +305,32 @@ def test_bridge_config_detect_returns_sources_and_summary(
     # 不得泄露任何口令/密钥字段
     assert "smtp_pass" not in json.dumps(result, ensure_ascii=False)
     assert "api_key" not in json.dumps(result, ensure_ascii=False)
+
+
+# ---------------------------------------------------------------- 配置兜底
+@pytest.mark.parametrize("bad", ["[1]", '"oops"', "123"])
+def test_load_config_survives_non_object_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, bad: str
+) -> None:
+    """设置页鼓励手改 config.json；合法 JSON 但不是对象也应回退默认值而不是启动崩溃。"""
+    path = tmp_path / "config.json"
+    path.write_text(bad, encoding="utf-8")
+    monkeypatch.setattr(config_mod, "CONFIG_PATH", path)
+
+    cfg = config_mod.load_config()
+
+    assert cfg.raw["push"]["channel"] == DEFAULTS["push"]["channel"]
+    assert cfg.raw["wechat"]["db_dir"] == DEFAULTS["wechat"]["db_dir"]
+
+
+def test_load_config_still_deep_merges_partial_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"push": {"enabled": True}}), encoding="utf-8")
+    monkeypatch.setattr(config_mod, "CONFIG_PATH", path)
+
+    cfg = config_mod.load_config()
+
+    assert cfg.raw["push"]["enabled"] is True
+    assert cfg.raw["push"]["channel"] == DEFAULTS["push"]["channel"]

@@ -29,6 +29,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { firstRegressedDigit } from "./versionGuard.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopPkgPath = join(root, "packages", "desktop", "package.json");
@@ -139,6 +140,17 @@ if (currentRaw !== "d.0.0.0.0" && compareParts(next, cur) <= 0) {
   console.error(`  当前 ${currentRaw} → 目标 ${arg}`);
   console.error(`  当前版本只能往大的方向走。要重出同一版请用 auto build，要新增功能用 auto feature。`);
   process.exit(1);
+}
+// compareParts 是字典序：feature 一涨就会掩盖低位归零（d.5.1.2.5 → d.5.1.3.0）。
+// 顶部硬规则是每一位都只增不减，因此再逐位查一次；首次发布（0.0.0.0）例外。
+if (currentRaw !== "d.0.0.0.0") {
+  const regressed = firstRegressedDigit(cur, next);
+  if (regressed) {
+    console.error(`拒绝：${regressed} 位只能增不能减（当前 ${cur[regressed]} → 目标 ${next[regressed]}）。`);
+    console.error(`  当前 ${currentRaw} → 目标 ${arg}`);
+    console.error(`  其余位必须原样保留或用 auto <kind> 自动递增。`);
+    process.exit(1);
+  }
 }
 
 if (next.channel !== "d") {

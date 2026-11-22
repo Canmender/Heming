@@ -24,6 +24,7 @@ import {
   parseSubagentArgs,
   subagentResultText,
   subagentSpec,
+  subagentSystemPrompt,
 } from "./subagent.js";
 import { createCliTooling } from "./tooling.js";
 
@@ -98,6 +99,16 @@ function scriptedChat(turns: Turn[]) {
   };
   return { chat, seen, turns: () => index };
 }
+
+describe("subagentSystemPrompt", () => {
+  it("与桌面端同口径：结论自包含、权限固定、被拒工具交回主对话", () => {
+    const prompt = subagentSystemPrompt();
+    expect(prompt).toContain("主对话只会收到你的最终答复");
+    expect(prompt).toContain("需要主对话处理");
+    expect(prompt).toContain("工具被拒绝");
+    expect(prompt).toContain("不要换参数反复试");
+  });
+});
 
 describe("parseSubagentArgs", () => {
   it("只给 task：一个任务，默认轮次", () => {

@@ -2,7 +2,7 @@
  * 网络代理（d.402）：和鸣自己去问模型服务时走哪条线。
  *
  * 内核把这个放在设置里（`settings` 的 `proxy` 键），空值＝跟着环境变量走，
- * `direct` ＝直连不走代理，其余按地址走（`http://`、`https://`、`socks5://`；
+ * `direct` ＝直连不走代理，其余按地址走（`http://`、`https://`、`socks5://`、`socks5h://`；
  * 只写 `host:port` 时内核当 http 用）。页面只负责三选一与把地址发过去，
  * 地址是否合法先在这里挡一道，免得发出去才被内核拒。
  */
@@ -27,7 +27,9 @@ export function proxyProblem(address: string): string {
   const text = address.trim();
   if (text === "") return "还没填地址";
   if (/\s/.test(text)) return "地址里不能有空格";
-  const withScheme = /^(https?|socks5):\/\/[^\s/]+/i.test(text);
+  // 内核 settings.go CheckProxy 明确接受 socks5h（域名交给代理侧解析，Clash/Surge 常用）；
+  // 这里漏掉会让页面把合法地址判红、保存按钮一直禁用。
+  const withScheme = /^(https?|socks5h?):\/\/[^\s/]+/i.test(text);
   const bare = /^[^\s/:]+:\d+$/.test(text);
   if (!withScheme && !bare) return "写成 host:port，或者带 http:// / socks5://";
   return "";

@@ -836,9 +836,13 @@ export async function uploadEncryptedFile(file: File): Promise<{
   const sealed = new Uint8Array(iv.length + ct.length);
   sealed.set(iv, 0);
   sealed.set(ct, iv.length);
-  // CreateFileBody.name 上限 255：前缀后超长截断（原名尾段丢失属极端边界，服务端契约优先）
+  // CreateFileBody.name 上限 255：前缀后超长截断（原名尾段丢失属极端边界，服务端契约优先）。
+  // 按码点截断：slice(0,255) 按 UTF-16 码元切，文件名第 251 字是 emoji 时会留下孤立代理，
+  // 服务端 zod 只看 length 会放行，落到磁盘却是非法文件名。
+  const fullName = ".enc" + file.name;
+  const nameChars = Array.from(fullName);
   const meta = await postFileJson({
-    name: (".enc" + file.name).slice(0, 255),
+    name: nameChars.length <= 255 ? fullName : nameChars.slice(0, 255).join(""),
     mime: "application/octet-stream",
     contentBase64: btoaBytes(sealed),
   });

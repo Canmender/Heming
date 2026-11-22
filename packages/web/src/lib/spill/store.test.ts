@@ -36,6 +36,39 @@ describe("溢出存储（spill）", () => {
     expect(rest.hasMore).toBe(false);
   });
 
+  it("读回窗口不劈开 emoji 的代理对，翻页拼起来仍是原文", () => {
+    const text = "A😀B😀C";
+    const { id } = spillText(text);
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+    // offset 落在高位代理上：结束边界要吞进低位代理，不能只回半个 emoji
+    const first = readSpill(id, 1, 1);
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.text).toBe("😀");
+    expect(first.text).not.toMatch(lone);
+
+    // offset 落在低位代理上：跳过这半截，从下一个完整字符开始
+    const second = readSpill(id, 2, 1);
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.text).toBe("B");
+    expect(second.text).not.toMatch(lone);
+
+    let joined = "";
+    let offset = 0;
+    for (;;) {
+      const page = readSpill(id, offset, 2);
+      expect(page.ok).toBe(true);
+      if (!page.ok) break;
+      expect(page.text).not.toMatch(lone);
+      joined += page.text;
+      if (!page.hasMore) break;
+      offset = page.offset + page.limit;
+    }
+    expect(joined).toBe(text);
+  });
+
   it("默认窗口是 8000，超过上限会被压到 40000", () => {
     const id = spillText("x".repeat(SPILL_READ_MAX + 5000)).id;
     const def = readSpill(id);

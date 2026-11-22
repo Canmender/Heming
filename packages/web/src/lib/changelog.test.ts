@@ -3,9 +3,11 @@ import {
   CHANGELOG,
   entriesUpTo,
   latestUserUpdates,
+  logOpenState,
   parseInline,
   RELEASE_NOTES,
   stripInline,
+  toggleLog,
   userNotesFor,
 } from "./changelog.js";
 // 解析器是 node 侧脚本（.mjs），直接从仓库路径引入同一份实现
@@ -13,6 +15,22 @@ import {
 import { parseChangelog } from "../../../../scripts/changelog-parser.mjs";
 // @ts-expect-error 同上
 import { renderChangelogModule } from "../../../../scripts/changelog-parser.mjs";
+
+describe("logOpenState / toggleLog", () => {
+  it("其它条目动没动过，都不该改变当前版本的默认展开", () => {
+    expect(logOpenState({}, "v2", true)).toBe(true);
+    expect(logOpenState({ v1: true }, "v2", true)).toBe(true);
+    expect(logOpenState({ v1: false }, "v2", true)).toBe(true);
+    expect(logOpenState({ v2: false }, "v2", true)).toBe(false);
+    expect(logOpenState({}, "v1", false)).toBe(false);
+    expect(logOpenState({ v1: true }, "v1", false)).toBe(true);
+  });
+
+  it("切换某条只改该条，保留其它条目的显式状态", () => {
+    expect(toggleLog({}, "v2", true)).toEqual({ v2: false });
+    expect(toggleLog({ v1: true, v2: false }, "v2", true)).toEqual({ v1: true, v2: true });
+  });
+});
 
 const SAMPLE = [
   "# 更新日志 / Changelog",

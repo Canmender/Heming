@@ -82,7 +82,10 @@ def route_after_reflect(state: dict[str, Any], runtime: Runtime) -> str:
     if state.get("status") in ("aborted", "budget") or state.get("stop_reason"):
         return "summarize"
     if not state.get("plan"):
-        if int(state.get("replans", 0)) > runtime.settings.budget.max_replans:
+        # reflect_node 在次数用尽时已经把 stop_reason 写进图状态（条件边里的
+        # state 改动不保证被提交）；这里保留边上的判断作为兜底，且与节点的
+        # >= 同一口径，避免旧行为那样多跑一轮才停。
+        if int(state.get("replans", 0)) >= runtime.settings.budget.max_replans:
             state["stop_reason"] = "max_replans"
             return "summarize"
         return "plan"

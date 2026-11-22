@@ -26,7 +26,18 @@ export type CliEvent =
   /** 工具开始执行。`args` 是**摘要**（路径/命令/模式），不是完整参数（写文件时是整份正文）。 */
   | { type: "tool_start"; name: string; args: string }
   /** 工具结束：`ok` 为假或被拒都算没成功；`denied` 单独标出「策略拒绝，而非工具坏了」。 */
-  | { type: "tool_end"; name: string; ok: boolean; denied: boolean }
+  | {
+      type: "tool_end";
+      name: string;
+      ok: boolean;
+      denied: boolean;
+      /** 工具输出（按 TOOL_TEXT_LIMIT 码点截断）；长输出只进 exec --json，不灌进事件流。 */
+      result?: string;
+      /** 工具失败契约里的稳定错误码（仅失败时带，消费方按它归因，不解析中文）。 */
+      errorCode?: string;
+      /** 被拒原因（user/rule/gate/hook），与 denied 一起区分「策略拒绝」和「工具坏了」。 */
+      denyCause?: string;
+    }
   /** 上游瞬时错误，正在退避重试。 */
   | { type: "retry"; attempt: number; max: number; delayMs: number; reason: string }
   /** 运行收尾（正常与失败都发），`result` 与 `exec --json` 的对象同构。 */

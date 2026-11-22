@@ -105,6 +105,25 @@ describe("MCP 客户端 · HTTP 传输（d.339）", () => {
     expect(recorded.every((item) => item.authorization === "Bearer t")).toBe(true);
   });
 
+  it("tools/list 分页：带上 nextCursor 指向的后续页，重复游标立刻停", async () => {
+    const { url, recorded } = await serve((message, response) => {
+      if (message.method === "tools/list") {
+        const params = message.params as { cursor?: string } | undefined;
+        const result =
+          params?.cursor === "page2"
+            ? { tools: [{ name: "page2-tool" }], nextCursor: "page2" }
+            : { tools: [{ name: "echo" }], nextCursor: "page2" };
+        json(response, { jsonrpc: "2.0", id: message.id, result });
+        return;
+      }
+      minimal(message, response);
+    });
+    const connected = await connectMcpServer(entryOf(url), { version: "338.4.121" });
+    if (!connected.ok) throw new Error(connected.error);
+    expect(connected.connection.tools.map((tool) => tool.name)).toEqual(["echo", "page2-tool"]);
+    expect(recorded.filter((item) => item.method === "tools/list").length).toBe(2);
+  });
+
   it("SSE 回应：只取 id 对得上的那一条，忽略通知", async () => {
     let url = "";
     const started = await serve((message, response) => {

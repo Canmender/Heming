@@ -66,6 +66,48 @@ describe("SQLite FTS5 会话搜索（d.236）", () => {
     expect(en.body.hits[0].snippet).toContain("evals");
   });
 
+  it("多词搜索跨换行/多空格仍能命中（索引与查询都归一化空白）", async () => {
+    store.addMessage(conv, "user", userId, { text: "连接已断开\n请重试" });
+    store.addMessage(conv, "user", userId, { text: "error   timeout" });
+
+    const zh = await search("连接已断开 请重试");
+    expect(zh.status).toBe(200);
+    expect(zh.body.hits).toHaveLength(1);
+    expect(zh.body.hits[0].snippet).toContain("连接已断开 请重试");
+
+    const en = await search("error timeout");
+    expect(en.status).toBe(200);
+    expect(en.body.hits).toHaveLength(1);
+    expect(en.body.hits[0].snippet).toContain("error timeout");
+  });
+
+  it("查询里手打多个空格也按空白等价命中", async () => {
+    store.addMessage(conv, "user", userId, { text: "错误 超时 已重试" });
+    const res = await search("错误   超时");
+    expect(res.status).toBe(200);
+    expect(res.body.hits).toHaveLength(1);
+    expect(res.body.hits[0].snippet).toContain("错误 超时");
+  });
+
+  it("老库存量索引按原文建过：重开时清空并重建", async () => {
+    store.addMessage(conv, "user", userId, { text: "旧库\n也换行" });
+    expect((await search("旧库 也换行")).body.hits).toHaveLength(1);
+
+    // 模拟升级前留下的未归一化索引：原文带换行，且没有迁移标记。
+    const raw = new DatabaseSync(dbPath);
+    raw.prepare("UPDATE messages_fts SET text = ?").run("旧库\n也换行");
+    raw.exec("DROP TABLE IF EXISTS fts_meta");
+    raw.close();
+    store.close();
+
+    store = createSqliteStore(dbPath);
+    app = createApp(store, { allowRegister: true });
+    const after = await search("旧库 也换行");
+    expect(after.status).toBe(200);
+    expect(after.body.hits).toHaveLength(1);
+    expect(after.body.hits[0].snippet).toContain("旧库 也换行");
+  });
+
   it("短词（<3 字符）回退线性扫描仍能命中", async () => {
     store.addMessage(conv, "user", userId, { text: "ab 是短词" });
     // 证明 SQLite 实现确实放弃 FTS 快路径（trigram 最少 3 字符）

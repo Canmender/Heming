@@ -84,6 +84,43 @@ def test_replan_resets_plan_and_keeps_going(runtime_factory) -> None:
     assert result.reflections[0].verdict == "replan"
 
 
+def test_replan_exhaustion_stops_in_node_and_keeps_stop_reason(runtime_factory, tmp_path) -> None:
+    """Reflect 打回次数用尽时，收口原因必须由节点写进图状态。
+
+    条件边对 state 的改动不保证进图状态（LangGraph 只提交节点返回值）；
+    以前只在 route_after_reflect 里写 stop_reason，结果多跑一整轮
+    plan→execute→reflect，而且最终 stop_reason 丢了、状态被误报成 ok。
+    """
+    # 第 4 条同时带 steps 和 answer：旧路径会拿它当第二轮计划继续跑，
+    # 新路径拿它当收口答复；这样一条脚本能同时验证「不多跑一轮」。
+    script = [
+        _json({"steps": [{"goal": "反复打回", "done_when": "拿不到"}]}),
+        {"text": "执行完了"},
+        _json({"verdict": "replan", "reasons": ["再来一轮"]}),
+        _json(
+            {
+                "steps": [{"goal": "不该跑到的第二轮", "done_when": "用尽后不该再规划"}],
+                "answer": "按重规划预算收口",
+                "citations": [],
+            }
+        ),
+        {"text": "不该跑到的执行"},
+        _json({"verdict": "replan", "reasons": ["又来一轮"]}),
+        _json({"answer": "旧行为的多跑一轮答复", "citations": []}),
+    ]
+    settings = Settings(log_path=str(tmp_path / "runs.jsonl"), db_path=":memory:").with_budget(
+        max_replans=1
+    )
+    runtime = runtime_factory(script, settings=settings)
+
+    result, row = run_once(runtime, TaskSpec(goal="重规划到上限", cwd="."))
+
+    assert row["replans"] == 1
+    assert row["stop_reason"] == "max_replans"
+    assert result.stop_reason == "max_replans"
+    assert len(runtime.llm.calls) == 4, "用尽后不应再跑一轮 plan→execute→reflect"
+
+
 def test_adversarial_loop_uses_real_coverage(runtime_factory) -> None:
     reports = [
         {"coverage": 0.5, "output": "TOTAL 50%", "ok": True},

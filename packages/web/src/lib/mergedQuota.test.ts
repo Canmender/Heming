@@ -80,6 +80,22 @@ describe("mergeAccounts", () => {
     expect(group.windows[0].text).toBe("平均剩 60%");
   });
 
+  it("登录失效的账号不参与合并（失效后不假装还有额度）", () => {
+    const rows = [
+      account({ agent: "claude", plan: "Max", lapsed: "token expired", windows: [window("5 hours", 100)] }),
+      account({ agent: "claude", plan: "Max", lapsed: "token expired", windows: [window("5 hours", 80)] }),
+    ];
+    expect(mergeAccounts(rows, now)).toEqual([]);
+  });
+
+  it("一个失效一个正常时也不合并成两个账号", () => {
+    const rows = [
+      account({ agent: "claude", plan: "Max", lapsed: "token expired", windows: [window("5 hours", 100)] }),
+      account({ agent: "claude", plan: "Max", windows: [window("5 hours", 80)] }),
+    ];
+    expect(mergeAccounts(rows, now)).toEqual([]);
+  });
+
   it("读数是重置之前的旧数：算读不到，不参与平均", () => {
     const rows = [
       account({ agent: "claude", plan: "Max", windows: [window("5 hours", 80)] }),

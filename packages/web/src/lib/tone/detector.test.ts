@@ -86,6 +86,20 @@ describe("去 AI 味检测器", () => {
     expect(hasRule("团队完成了对流程的优化。", 8)).toBe(false);
   });
 
+  it("规则 3：只比较真正相邻的长句，被短句隔开的两句不算同款", () => {
+    const separated =
+      "我们先看第一个方案，它成本低而且好维护。好。再看第二个方案，它成本也低而且也好维护。";
+    // 两句长句中间夹了「好。」：它们不是连续两句，不该授权改写。
+    expect(hasRule(separated, 3)).toBe(false);
+
+    const adjacent =
+      "我们先看第一个方案，它成本低而且好维护。再看第二个方案，它成本也低而且也好维护。";
+    const hit = detectAiTone(adjacent).hits.find((h) => h.rule === 3);
+    expect(hit).toBeDefined();
+    expect(hit?.index).toBe(0);
+    expect(hit?.line).toBe(0); // lineOf 用 0 起行号
+  });
+
   it("【重要】不查的：比喻、正文设问、句长参差、句内排比", () => {
     // 比喻：人类用得比 AI 多（2.4 倍），不该报
     expect(hasRule("时间像一位沉默的保管员，替我们收好那些被忽略的细节。", 7)).toBe(false);

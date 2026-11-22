@@ -26,7 +26,7 @@ const USER_AGENT = "HemingSetup/1.0 (Windows)";
 /**
  * 打开一个 URL 的响应流，自动跟随重定向。
  * @param {string} url
- * @param {{signal?: AbortSignal, redirectsLeft?: number, timeoutMs?: number}} [options]
+ * @param {{signal?: AbortSignal, redirectsLeft?: number, timeoutMs?: number, responseTimeoutMs?: number}} [options]
  * @returns {Promise<import("node:http").IncomingMessage>}
  */
 function openStream(url, options = {}) {
@@ -34,9 +34,13 @@ function openStream(url, options = {}) {
     signal,
     redirectsLeft = MAX_REDIRECTS,
     timeoutMs = CONNECT_TIMEOUT_MS,
+    responseTimeoutMs = timeoutMs,
     headers = {},
     acceptPartial = false,
   } = options;
+  // 建连超时只管「等到 headers」这一段。headers 到了以后由调用方接管：
+  // 大文件下载有自己的 armIdle 卡住判定，小文本读取用 responseTimeoutMs。
+  let responseStarted = false;
   return new Promise((resolve, reject) => {
     let parsed;
     try {
@@ -58,6 +62,10 @@ function openStream(url, options = {}) {
         timeout: timeoutMs,
       },
       (response) => {
+        responseStarted = true;
+        if (responseTimeoutMs > 0) {
+          response.setTimeout(responseTimeoutMs, () => response.destroy(new Error("连接超时")));
+        }
         const status = response.statusCode ?? 0;
         if (status >= 300 && status < 400 && response.headers.location) {
           response.resume();
@@ -66,7 +74,16 @@ function openStream(url, options = {}) {
             return;
           }
           const next = new URL(response.headers.location, parsed).toString();
-          resolve(openStream(next, { signal, redirectsLeft: redirectsLeft - 1, timeoutMs, headers, acceptPartial }));
+          resolve(
+            openStream(next, {
+              signal,
+              redirectsLeft: redirectsLeft - 1,
+              timeoutMs,
+              responseTimeoutMs,
+              headers,
+              acceptPartial,
+            }),
+          );
           return;
         }
         const acceptable = status === 200 || (acceptPartial && status === 206);
@@ -84,7 +101,12 @@ function openStream(url, options = {}) {
         resolve(response);
       },
     );
-    request.on("timeout", () => request.destroy(new Error("连接超时")));
+    // 关键：request 的 timeout 是 socket 级 inactivity，headers 到了也会触发。
+    // 若不区分阶段，20s 的「连接超时」会在 300MB 下载的中途掐断数据流，
+    // 并让 armIdle 的「下载卡住」错误码永远走不到。
+    request.on("timeout", () => {
+      if (!responseStarted) request.destroy(new Error("连接超时"));
+    });
     request.on("error", (error) => {
       // 用户点「取消」时 signal 会 abort，此时要把错误标成 AbortError，
       // 否则上层会把它当成网络故障，取消就变成了报错。
@@ -149,6 +171,7 @@ async function downloadFile(url, dest, options = {}) {
     signal,
     expectedSize = null,
     idleTimeoutMs = IDLE_TIMEOUT_MS,
+    connectTimeoutMs = CONNECT_TIMEOUT_MS,
     onProgress,
     resume = false,
   } = options;
@@ -166,6 +189,9 @@ async function downloadFile(url, dest, options = {}) {
     signal,
     headers: start > 0 ? { Range: `bytes=${start}-` } : {},
     acceptPartial: start > 0,
+    timeoutMs: connectTimeoutMs,
+    // 响应阶段的兜底要比 armIdle 宽松，卡住判定交由 armIdle 给出专用错误码。
+    responseTimeoutMs: idleTimeoutMs + 5000,
   });
   // 服务器不认 Range 会直接回 200 全量；这时只能从零开始写，否则文件会拼错。
   if (start > 0 && response.statusCode !== 206) start = 0;

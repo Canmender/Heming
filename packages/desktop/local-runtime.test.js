@@ -109,6 +109,33 @@ test("probeLocalRuntime · 类 Unix 上 PATH 里有 npx 即可", () => {
   assert.equal(status.npx, P("/usr", "bin", "npx"));
 });
 
+test("probeLocalRuntime 与 planStdioSpawn · 类 Unix 上只有 node + npx-cli.js 时口径一致", () => {
+  const node = P("/opt", "node", "bin", "node");
+  const npxCli = P("/opt", "node", "lib", "node_modules", "npm", "bin", "npx-cli.js");
+  const npmCli = P("/opt", "node", "lib", "node_modules", "npm", "bin", "npm-cli.js");
+  // PATH 里有 node（能解析）但没有 npx/npm 可执行文件；npx-cli.js 靠 execPath 找到
+  const env = { PATH: PATHS(P("/usr", "bin"), P("/opt", "node", "bin")) };
+  const deps = { platform: "linux", execPath: node, env, exists: makeExists([node, npxCli, npmCli]) };
+
+  const status = probeLocalRuntime(deps);
+  assert.equal(status.npm, true);
+  assert.equal(status.npx, null);
+
+  const planned = planStdioSpawn(
+    { command: "npx", args: ["-y", "pkg"], env },
+    { platform: deps.platform, execPath: deps.execPath, exists: deps.exists },
+  );
+  assert.equal(planned.command, node);
+  assert.deepEqual(planned.args, [npxCli, "-y", "pkg"]);
+
+  const npmPlanned = planStdioSpawn(
+    { command: "npm", args: ["run", "build"], env },
+    { platform: deps.platform, execPath: deps.execPath, exists: deps.exists },
+  );
+  assert.equal(npmPlanned.command, node);
+  assert.deepEqual(npmPlanned.args, [npmCli, "run", "build"]);
+});
+
 test("probeLocalRuntime · uv（而不是 uvx）也算 pypi 可用", () => {
   const dir = P("C:", "Users", "me", ".local", "bin");
   const status = probeLocalRuntime({

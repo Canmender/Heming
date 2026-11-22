@@ -155,27 +155,34 @@ def _ai_input(rows, since: int, until: int, excludes, budget: int = AI_INPUT_CHA
             if used >= share:
                 skipped += len(conv["rows"])
                 continue
-            body = []
             rows_sorted = sorted(conv["rows"], key=lambda r: int(r["ts"]))
             older = max(0, len(rows_sorted) - AI_PER_CONV)
+            head = f"### {conv['name']}（{len(rows_sorted)} 条）"
+            note = f"…（更早 {older} 条略）" if older else ""
+            # 预留标题和「更早略」标记的字符：下面的逐行预算必须和最终
+            # `cost = sum(len(x)+1 ...)` 用同一单位（字符），否则逐行永远
+            # 不裁剪，整块超支后这段会话会被整段丢掉。
+            overhead = len(head) + 1 + (len(note) + 1 if note else 0)
+            body = []
+            body_used = 0
             for row in rows_sorted[-AI_PER_CONV:]:
                 text = mask_phone(_clip(row["content"], 160))
                 if not text:
                     continue
                 who = "我" if row["is_self"] else mask_phone(row["sender_name"] or "未知")
                 line = f"{_fmt_hm(row['ts'])} {who}：{text}"
-                room = share - used - len(body) - 1
+                room = share - used - overhead - body_used - 1
                 if len(line) + 1 > room:
                     skipped += 1
                     continue
                 body.append(line)
+                body_used += len(line) + 1
             if not body:
                 skipped += len(rows_sorted)
                 continue
-            head = f"### {conv['name']}（{len(rows_sorted)} 条）"
             block = [head]
-            if older:
-                block.append(f"…（更早 {older} 条略）")
+            if note:
+                block.append(note)
             block.extend(body)
             cost = sum(len(x) + 1 for x in block)
             if used + cost > share:

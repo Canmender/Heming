@@ -22,7 +22,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
-const { resolveInsideRoot } = require("./path-guard");
+const { resolveInsideRoot, assertNoSymlinkAncestor } = require("./path-guard");
 
 /** 根目录：环境变量优先，其次 %USERPROFILE%\Heming\wiki。 */
 function wikiRoot() {
@@ -47,6 +47,12 @@ const MAX_WIKI_BYTES = 2 * 1024 * 1024;
 const LOG_KIND_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 const LOG_TITLE_MAX = 120;
 const LOG_EXTRA_MAX = 4000;
+
+/** 按码点截断：按 UTF-16 码元切会在 emoji 边界留下孤立代理，写进 log.md 变成乱码方块。 */
+function clipByCodePoints(value, max) {
+  const chars = Array.from(value);
+  return chars.length <= max ? value : chars.slice(0, max).join("");
+}
 
 /**
  * 把相对路径解析成根目录内的绝对路径；越界返回 null。
@@ -83,9 +89,16 @@ async function ensureDir(dir) {
   await fsp.mkdir(dir, { recursive: true });
 }
 
+/** 与 file-fs/vault-fs 同口径：词法夹取不够，父目录里的软链/junction 也要拦。 */
+function assertNoWikiSymlink(abs) {
+  const check = assertNoSymlinkAncestor(wikiRoot(), abs);
+  if (!check.ok) throw new Error(check.error);
+}
+
 async function writeFileSafe(rel, content) {
   const abs = resolveInside(rel);
   if (!abs || !isAllowedRel(rel)) throw new Error("forbidden path");
+  assertNoWikiSymlink(abs);
   const text = String(content ?? "");
   if (text.includes("\0")) throw new Error("content contains NUL");
   if (Buffer.byteLength(text, "utf8") > MAX_WIKI_BYTES) throw new Error("wiki file too large");
@@ -97,6 +110,7 @@ async function writeFileSafe(rel, content) {
 async function readFileSafe(rel) {
   const abs = resolveInside(rel);
   if (!abs || !isAllowedRel(rel)) throw new Error("forbidden path");
+  assertNoWikiSymlink(abs);
   try {
     return await fsp.readFile(abs, "utf8");
   } catch (e) {
@@ -108,6 +122,7 @@ async function readFileSafe(rel) {
 async function removeFileSafe(rel) {
   const abs = resolveInside(rel);
   if (!abs || !isAllowedRel(rel)) throw new Error("forbidden path");
+  assertNoWikiSymlink(abs);
   // 只删文件、且必须是 .md：不做递归删除，避免误删整棵 wiki
   if (!abs.endsWith(".md")) throw new Error("only markdown files");
   await fsp.rm(abs, { force: true });
@@ -146,13 +161,12 @@ async function appendLog(kind, title, extra) {
   // kind 是模型/渲染层给的标识，只接受短小写标识；不合法就写成 note，避免
   // 它变成任意文本（含换行）插进标题行、破坏 log.md 的 grep 契约。
   const safeKind = typeof kind === "string" && LOG_KIND_PATTERN.test(kind) ? kind : "note";
-  const safeTitle = String(title ?? "")
-    .replace(/\n/g, " ")
-    .slice(0, LOG_TITLE_MAX);
-  const safeExtra = extra == null ? "" : String(extra).slice(0, LOG_EXTRA_MAX);
+  const safeTitle = clipByCodePoints(String(title ?? "").replace(/\n/g, " "), LOG_TITLE_MAX);
+  const safeExtra = extra == null ? "" : clipByCodePoints(String(extra), LOG_EXTRA_MAX);
   const line = `\n## [${today}] ${safeKind} | ${safeTitle}\n${safeExtra ? `\n${safeExtra}\n` : ""}`;
   const abs = resolveInside("log.md");
   if (!abs) throw new Error("forbidden path");
+  assertNoWikiSymlink(abs);
   await ensureDir(path.dirname(abs));
   await fsp.appendFile(abs, line, "utf8");
   return true;

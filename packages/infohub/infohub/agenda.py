@@ -29,8 +29,8 @@ _MD = re.compile(r"(?<![\d/])(?P<m>\d{1,2})/(?P<d>\d{1,2})(?![\d/])")
 _WEEKDAY = re.compile(r"(?P<rel>下下|下个|下|本|这|这个)?\s*(?:周|星期|礼拜)\s*(?P<w>[一二三四五六日天])")
 _REL_DAY = re.compile(r"(?P<w>今天|今日|今晚|今早|明天|明日|明早|明晚|后天|大后天)")
 _TIME = re.compile(
-    r"(?P<period>上午|早上|早晨|中午|下午|傍晚|晚上|晚|凌晨)?\s*"
-    r"(?P<h>\d{1,2})\s*(?:[:：]\s*(?P<mi>\d{1,2})|点\s*(?:(?P<mi2>\d{1,2})\s*分?|(?P<half>半)|多)?)"
+    r"(?P<period>上午|早上|早晨|中午|下午|傍晚|晚上|晚|凌晨|午夜)?\s*"
+    r"(?P<h>\d{1,2}|零|十[一二]?|[两一二三四五六七八九])\s*(?:[:：]\s*(?P<mi>\d{1,2})|点\s*(?:(?P<mi2>\d{1,2})\s*分?|(?P<half>半)|(?P<quarter>[一三]刻)|多)?)"
 )
 
 _ACTION = re.compile(
@@ -63,6 +63,11 @@ _EMOJI_NOISE = re.compile(r"^[\W_]+")
 _LEAD_VERB = re.compile(r"^(?:各位同学|请|需要|需|须|务必|记得|大家|各位|同学们|所有人|全体成员|之前|前|截止到|截止|截至)[\s，,]*")
 _PAREN_WEEKDAY = re.compile(r"[（(]\s*(?:周|星期)[一二三四五六日天]\s*[)）]")
 _QQ_EMOJI = re.compile(r"\s+(?:/[\u4e00-\u9fa5A-Za-z]{1,4})+$")
+# 「晚上/明晚/今晚/夜里 12 点」是次日 00:00（口语的 24 点），不是当天 12:00。
+# 日期词（今晚/明晚）会被掩掉再交给 _parse_time，所以要从原句里认这个口径。
+_LATE_MIDNIGHT = re.compile(r"(?:晚上|晚|夜里|半夜)\s*12\s*(?:点|时|[:：]|\d)")
+# 24 点 = 当天 24:00 = 次日 00:00（与「晚上12点」同样要滚日期）。
+_DAY_END_24 = re.compile(r"(?<!\d)24\s*(?:点|时|[:：])")
 
 _SENTENCE_SPLIT = re.compile(r"[\n。；;]+")
 
@@ -105,16 +110,46 @@ def _resolve_weekday(anchor: date, rel: str | None, name: str) -> date:
     return anchor + timedelta(days=offset)
 
 
+_CN_HOUR = {
+    "零": 0,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+    "十": 10,
+    "十一": 11,
+    "十二": 12,
+}
+
+
 def _parse_time(segment: str) -> dtime | None:
     for m in _TIME.finditer(segment):
-        hour = int(m.group("h"))
-        minute = int(m.group("mi") or m.group("mi2") or (30 if m.group("half") else 0))
+        raw_hour = m.group("h")
+        hour = _CN_HOUR.get(raw_hour, int(raw_hour) if raw_hour.isdigit() else -1)
+        quarter = m.group("quarter")
+        minute = int(
+            m.group("mi")
+            or m.group("mi2")
+            or (30 if m.group("half") else (15 if quarter == "一刻" else 45 if quarter else 0))
+        )
         period = m.group("period") or ""
         if period in ("下午", "傍晚", "晚上", "晚") and hour < 12:
             hour += 12
-        elif period == "中午" and hour < 12:
+        elif period == "中午" and hour < 11:
+            # 中午是 11:00–13:00：11、12 点照原样，1 点之类的上午写法才 +12。
+            # 原先 hour < 12 会把「中午11点」读成 23:00，提醒在半夜触发。
             hour += 12
-        elif period == "凌晨" and hour == 12:
+        elif period in ("凌晨", "午夜") and hour == 12:
+            hour = 0
+        if hour == 24:
+            # 24:00 在时点上就是 00:00；必须在「下午/晚上 +12」之后归一，
+            # 否则「晚上24点」会先被 +12 规则改成 12:00。日期滚动交给调用方。
             hour = 0
         if 0 <= hour <= 23 and 0 <= minute <= 59:
             return dtime(hour, minute)
@@ -265,26 +300,40 @@ def extract(text: str, anchor_ts: int) -> list[EventDraft]:
             if (day - anchor).days < -60 or (day - anchor).days > 400:
                 continue
             has_deadline = _is_deadline_near(sentence, start, end)
-            if not has_deadline and not _STRONG.search(sentence):
+            raw_window = sentence[max(0, start - 10) : end + 32]
+            masked_window = masked[max(0, start - 10) : end + 32]
+            # 日期词「今晚/明晚/明早」被掩掉后，时点正则看不到时段；把时段补回去，
+            # 否则「今晚八点」会被读成早上 08:00。
+            period_hint = "晚上" if "晚" in phrase else "早上" if "早" in phrase else ""
+            clock = _parse_time(period_hint + masked_window if period_hint else masked_window)
+            # 「开会/讨论」等动作不在 _STRONG 里，但给了明确时点就该当日程收下。
+            if not has_deadline and not _STRONG.search(sentence) and clock is None:
                 continue
             if (day - anchor).days < -2 and not has_deadline:
                 continue
-            clock = _parse_time(masked[max(0, start - 10) : end + 32])
+            due_day = day
+            if clock is not None and clock.hour == 12 and _LATE_MIDNIGHT.search(raw_window):
+                # 「明晚12点集合」落到次日 00:00；不及时滚日期就会和「中午12点」撞车。
+                clock = dtime(0, clock.minute)
+                due_day = day + timedelta(days=1)
+            elif clock is not None and clock.hour == 0 and _DAY_END_24.search(raw_window):
+                # 「明天24点截止」= 次日 00:00，不滚日期会早整整一天。
+                due_day = day + timedelta(days=1)
             period_near = bool(
-                re.search(r"上午|早上|早晨|中午|下午|傍晚|晚上|晚|凌晨", masked[max(0, start - 6) : end + 20])
+                re.search(r"上午|早上|早晨|中午|下午|傍晚|晚上|晚|凌晨|午夜", masked[max(0, start - 6) : end + 20])
             )
             if kind == "weekday" and (
-                not _STRONG.search(sentence) or not (clock or has_deadline or period_near)
+                not (clock or _STRONG.search(sentence)) or not (clock or has_deadline or period_near)
             ):
                 continue
             if kind == "rel" and clock is None and not has_deadline:
                 continue
-            due_ts = int(datetime.combine(day, clock or dtime(0, 0)).timestamp())
+            due_ts = int(datetime.combine(due_day, clock or dtime(0, 0)).timestamp())
             title = _title_for(sentence, start, end)
             event_kind = _kind_of(sentence)
-            if any(d == day and k == event_kind and _same_task(title, t) for d, k, t in seen):
+            if any(d == due_day and k == event_kind and _same_task(title, t) for d, k, t in seen):
                 continue
-            seen.append((day, event_kind, title))
+            seen.append((due_day, event_kind, title))
             drafts.append(
                 EventDraft(
                     title=title,

@@ -11,7 +11,10 @@ import type { TeamKnowledgeDoc } from "@heming/shared";
 /** Windows/常见文件系统非法文件名字符 → 下划线，限长，避免收藏路径写不进去。 */
 export function safeFileName(input: string): string {
   const cleaned = input.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").trim();
-  const base = cleaned.slice(0, 80) || "未命名";
+  // 按码点截断：slice(0, 80) 按 UTF-16 码元切，长标题里遇到 emoji 会留下孤立代理，
+  // 收藏路径写到磁盘就变成乱码或失败（与 lib/palette/search.ts 的口径一致）。
+  const chars = Array.from(cleaned);
+  const base = (chars.length <= 80 ? cleaned : chars.slice(0, 80).join("")) || "未命名";
   return base.endsWith(".md") ? base : `${base}.md`;
 }
 

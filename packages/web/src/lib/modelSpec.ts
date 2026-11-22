@@ -37,16 +37,26 @@ const LABELS: Record<string, keyof ModelSpec> = {
   reasoning: "reasoning",
 };
 
-/** 解析 `model spec <p/m>` 的四项；只认带两个以上空格缩进、且有值列的规格行。 */
+/**
+ * 解析 `model spec <p/m>` 的四项；只认带两个以上空格缩进、且有值列的规格行。
+ *
+ * 值列与来源列之间不能要求「两个以上空格」：内核用 `pad(value, 18)` 排版，
+ * 档位列表（如 `low,medium,high,xhigh,max`）超过 18 字符时补零空格，`fmt.Println`
+ * 只插一个空格，老正则会把整行丢掉——读回草稿的 efforts 变成空，保存时静默重置。
+ * 改为把来源列锚定到内核会输出的前缀，值本身惰性匹配，顺带支持含空格的值。
+ */
 export function parseModelSpec(raw: string): ModelSpec {
   const text = raw.replace(ANSI, "");
   const spec: ModelSpec = {};
   for (const line of text.split(/\r?\n/)) {
-    const match = /^\s{2,}(context|max output|vision|reasoning)\s+(\S+)\s{2,}(.*)$/.exec(line);
+    const match =
+      /^\s{2,}(context|max output|vision|reasoning)\s+(.+?)\s+(yours\b|neither\b|the vendor's list\b)/i.exec(
+        line,
+      );
     if (!match) continue;
-    const key = LABELS[match[1]!];
+    const key = LABELS[match[1]!.toLowerCase()];
     if (!key) continue;
-    spec[key] = { value: match[2]!, yours: /^yours\b/i.test(match[3]!.trim()) };
+    spec[key] = { value: match[2]!.trim(), yours: /^yours\b/i.test(match[3]!) };
   }
   return spec;
 }

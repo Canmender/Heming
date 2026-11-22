@@ -22,6 +22,15 @@ describe("团队知识 → 个人库收藏（纯函数）", () => {
     expect(safeFileName("already.md")).toBe("already.md");
   });
 
+  it("长标题按码点截断，不劈开 emoji 代理对", () => {
+    const title = "a".repeat(79) + "📈尾部";
+    const name = safeFileName(title);
+    expect(name).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(Array.from(name)).toHaveLength(83); // 80 个标题字符 + ".md"
+    expect(name).toContain("📈");
+    expect(favoriteRel("产品组", title)).toContain("📈");
+  });
+
   it("收藏路径落在 _team/{团队}/{标题}.md，与个人笔记隔离", () => {
     expect(favoriteRel("产品组", "预算 / 结论")).toBe("_team/产品组/预算 _ 结论.md");
   });

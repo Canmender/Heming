@@ -132,11 +132,17 @@ export function parseProviders(raw: string): ProviderRow[] {
       if (previous) previous.fallback = chain;
       continue;
     }
-    // 上游按列对齐输出：id 与类型之间可能只有一个空格，列与列之间是多个空格。
+    // 内核 `providers_cli.go` 的列顺序是 pad(name), pad(id), pad(host), ...：
+    // 第一列是**显示名**（Kimi / DeepSeek），第二列才是用于 `provider off|rm|key` 的真 id
+    // （moonshot / deepseek）。列内可有单空格，列之间是 2+ 空格，所以只能按列拆。
+    // 旧实现按单个空白切词把显示名当 id，显示名≠id 的预设会让来源页每一项操作打错对象，
+    // 连停用状态都认不出来（offHint 比的是内核写出的真 id）。
+    const cols = trimmed.split(/\s{2,}/).map((col) => col.trim());
+    if (cols.length < 3) continue;
+    const id = cols[1]!;
+    // kind 只用于头像与角标：内核给自建来源的名字末尾追加 faint("custom")。
+    const kind = /\bcustom\b/i.test(cols[0]!) ? "custom" : "preset";
     const tokens = trimmed.split(/\s+/);
-    if (tokens.length < 2) continue;
-    const id = tokens[0]!;
-    const kind = tokens[1]!;
     const hostToken = tokens.find(
       (token) =>
         token !== id && (/^([a-z0-9-]+\.)+[a-z0-9-]+(:\d+)?$/i.test(token) || /^[a-z0-9-]+:\d+$/i.test(token)),

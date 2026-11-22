@@ -229,6 +229,13 @@ export interface AgentRunHandle {
 /** 工具结果文本进 JSON 前的截断长度：契约要求 500。 */
 export const TOOL_TEXT_LIMIT = 500;
 
+/** 事件流里的工具结果按码点截断：slice 按 UTF-16 码元切会劈开 emoji 代理对。 */
+function clipToolEventText(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  const chars = Array.from(text);
+  return chars.length <= TOOL_TEXT_LIMIT ? text : chars.slice(0, TOOL_TEXT_LIMIT).join("");
+}
+
 // 拒绝文案与闸门都在 `tooling.ts`（MCP 模式复用同一份，避免两个入口的安全口径分叉）。
 export { shellDeniedText };
 
@@ -481,7 +488,18 @@ export function startAgentRun(options: AgentRunOptions): AgentRunHandle {
       const denied = event.denied === true || (event.name === SHELL_TOOL && !options.allowDanger && !options.ask);
       const state = event.denied ? "已拒绝" : event.ok ? "完成" : "失败";
       progress(`工具 ${event.name} ${state}`);
-      options.onEvent?.({ type: "tool_end", name: event.name, ok: event.ok === true && !denied, denied });
+      const result = clipToolEventText(event.result);
+      options.onEvent?.({
+        type: "tool_end",
+        name: event.name,
+        ok: event.ok === true && !denied,
+        denied,
+        // stream-json 是给 CI 实时读的：结果与失败码跟 end 一起发，
+        // 不必等 final 里再翻 toolCalls（对应 codex 的 CommandExecutionItem / McpToolCallItem）。
+        ...(result !== undefined ? { result } : {}),
+        ...(event.errorCode ? { errorCode: event.errorCode } : {}),
+        ...(event.denyCause ? { denyCause: event.denyCause } : {}),
+      });
     },
     onUpstreamRetry: (info) => {
       progress(
@@ -502,7 +520,7 @@ export function startAgentRun(options: AgentRunOptions): AgentRunHandle {
           ok: item.ok,
           // 命令工具在未授权时由桥回「未执行」：这不是工具坏了，是策略拒绝。
           denied: item.denied === true || (item.name === SHELL_TOOL && !options.allowDanger && !options.ask),
-          ...(item.text ? { text: item.text.slice(0, TOOL_TEXT_LIMIT) } : {}),
+          ...(item.text ? { text: clipToolEventText(item.text) } : {}),
         });
         return;
       }

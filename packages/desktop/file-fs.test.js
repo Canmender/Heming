@@ -782,7 +782,22 @@ test("IPC file:glob：正常返回；非可信来源被拒绝（fail-closed）",
 
 test("hasCatastrophicPattern：嵌套量词/重叠分支判为危险，普通正则放行（d.412 回归）", () => {
   // 指数级回溯的经典结构必须拦下
-  for (const bad of ["(a+)+$", "(a*)*", "(\\w+)+", "(a{2,})+", "(?:a+)+b", "(a|aa)+x", "(ab|ab)*"]) {
+  for (const bad of [
+    "(a+)+$",
+    "(a*)*",
+    "(\\w+)+",
+    "(a{2,})+",
+    "(?:a+)+b",
+    "(a|aa)+x",
+    "(ab|ab)*",
+    // 多套一层括号、字符类写法都是同一类指数回溯，不能绕过守卫
+    "((a+))+$",
+    "(((a+)))+",
+    "((?:a+))+$",
+    "([a]|[aa])+$",
+    "(a|[a])+$",
+    "((?:a)|(?:aa))+$",
+  ]) {
     assert.equal(hasCatastrophicPattern(bad), true, `应判危险：${bad}`);
   }
   // 普通正则不能误伤
@@ -795,6 +810,18 @@ test("grepFiles：灾难性回溯模式在编译前被拒，不进匹配循环�
   withWorkspace(async (ws) => {
     fs.writeFileSync(path.join(ws.writeRoot, "a.md"), "needle\n");
     const result = await grepFiles({ roots: ws.roots, pattern: "(a+)+$" });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "invalid-pattern");
+    assert.match(result.error, /灾难性回溯/);
+  }));
+
+test("grepFiles：多套括号的指数回溯模式同样在编译前被拒（回归）", () =>
+  withWorkspace(async (ws) => {
+    fs.writeFileSync(path.join(ws.writeRoot, "a.md"), `${"a".repeat(2000)}b\n`);
+    const result = await Promise.race([
+      grepFiles({ roots: ws.roots, pattern: "((a+))+$" }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("grep 未及时拒绝灾难性模式")), 2000)),
+    ]);
     assert.equal(result.ok, false);
     assert.equal(result.code, "invalid-pattern");
     assert.match(result.error, /灾难性回溯/);

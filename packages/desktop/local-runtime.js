@@ -155,8 +155,16 @@ function planStdioSpawn(spec, deps = {}) {
     }
     // 类 Unix：`npx`/`npm` 本身是带 shebang 的脚本，绝对路径直接可执行
     const runner = command === "npx" ? r.npx : r.npmBin;
-    if (!runner) throw new Error("本机未找到 npx/npm（需先安装 Node.js），无法运行该服务");
-    return { command: runner, args };
+    if (runner) return { command: runner, args };
+    // PATH 里没有 npx/npm 但有 node + 全局 npm 入口时，probe 已判定 npm 可用，
+    // 启动方案必须走同一条路（Windows 一直如此），否则 UI 说能装、点开却报缺运行时。
+    if (r.node && r.npxCli) {
+      const cli = command === "npm" ? r.npxCli.replace(/npx-cli\.js$/, "npm-cli.js") : r.npxCli;
+      if (cli === r.npxCli || r.exists(cli)) {
+        return { command: r.node, args: [cli, ...args], note: "node + npm CLI（绕开 PATH 中缺失的 npx/npm）" };
+      }
+    }
+    throw new Error("本机未找到 npx/npm（需先安装 Node.js），无法运行该服务");
   }
 
   if (command === "uvx" || command === "uv") {

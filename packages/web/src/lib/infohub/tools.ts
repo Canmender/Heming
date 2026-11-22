@@ -77,6 +77,11 @@ export const INFOHUB_TOOLS = [
         description: `返回最近多少条，默认 ${CONVERSATION_LIMIT_DEFAULT}。`,
       },
       beforeTs: { type: "integer", minimum: 1, description: "只取早于此 Unix 秒时间戳的消息（翻页用）。" },
+      beforeId: {
+        type: "integer",
+        minimum: 1,
+        description: "与 beforeTs 一起传回的上一页最小消息 id；同一秒有多条消息时必须带它才不漏。",
+      },
     },
     ["conversation"],
   ),
@@ -212,6 +217,7 @@ async function browseTool(name: string, args: Record<string, unknown>) {
       if (!ref) return { text: "conversation 不能为空（会话名或 id）。", ok: false };
       const limit = intArg(args.limit, CONVERSATION_LIMIT_DEFAULT, 1, CONVERSATION_LIMIT_MAX);
       const beforeTs = intArg(args.beforeTs, 0, 0, 2 ** 31 - 1);
+      const beforeId = intArg(args.beforeId, 0, 0, 2 ** 53 - 1);
 
       let conversationId = /^\d+$/.test(ref) ? Number(ref) : 0;
       let note = "";
@@ -242,7 +248,12 @@ async function browseTool(name: string, args: Record<string, unknown>) {
 
       const data = await callInfohub<InfohubMessagesResult>(
         "messages",
-        { conversationId, limit, ...(beforeTs > 0 ? { beforeTs } : {}) },
+        {
+          conversationId,
+          limit,
+          ...(beforeTs > 0 ? { beforeTs } : {}),
+          ...(beforeId > 0 ? { beforeId } : {}),
+        },
         cfg,
       );
       if (data.dbMissing) {
@@ -262,7 +273,7 @@ async function browseTool(name: string, args: Record<string, unknown>) {
         text: [
           `会话「${conv.name}」（${sourceLabel(conv.source)}）最近 ${items.length} 条消息${note}，按时间正序：`,
           ...lines,
-          data.hasMore ? "（更早的消息可用 beforeTs 继续翻页。）" : "",
+          data.hasMore ? "（更早的消息可用 beforeTs 和 beforeId 继续翻页。）" : "",
         ]
           .filter(Boolean)
           .join("\n"),

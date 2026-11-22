@@ -46,6 +46,8 @@ export interface McpCatalogWatcherOptions {
 export interface McpCatalogWatcher {
   subscribe(uri: string): void;
   unsubscribe(uri: string): void;
+  /** 协议层用它在回「订阅成功」之前确认真的收得下（满了就明确报错）。 */
+  canSubscribe(uri: string): boolean;
   subscribed(): string[];
   close(): void;
 }
@@ -201,6 +203,11 @@ export function createMcpCatalogWatcher(options: McpCatalogWatcherOptions): McpC
   };
 
   return {
+    canSubscribe(uri: string): boolean {
+      if (closed || relOfResourceUri(uri) === null) return false;
+      // 重复订阅是幂等的，不该被上限挡住；真正的新订阅才受 MAX 约束。
+      return uris.has(uri) || uris.size < MCP_WATCH_MAX_URIS;
+    },
     subscribe(uri: string): void {
       if (closed) return;
       const rel = relOfResourceUri(uri);

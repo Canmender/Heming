@@ -44,7 +44,23 @@ export async function startServer(
   // 事件退订，从不 close 就永久泄漏（热重启/测试反复 start 会堆积指向旧 store 的监听器）；
   // (2) 活动 WS 连接会吊住 http server.close()，ctx.close() 永远不 resolve。
   const wss = attachWs(server, store);
-  await new Promise<void>((resolve) => server.listen(port, host, resolve));
+  try {
+    // net.Server 的 bind 失败是 'error' **事件**，不是 listen 回调的参数：没有监听器
+    // 就会变成未捕获异常，下面直接运行入口的 errorHandler（d.412）永远收不到，
+    // 而且 promise 永远悬着。转成 rejection，并把刚打开的库/WS 一起收掉。
+    await new Promise<void>((resolve, reject) => {
+      const onError = (error: Error) => reject(error);
+      server.once("error", onError);
+      server.listen(port, host, () => {
+        server.off("error", onError);
+        resolve();
+      });
+    });
+  } catch (error) {
+    wss.close();
+    store.close();
+    throw error;
+  }
   const address = server.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   return {

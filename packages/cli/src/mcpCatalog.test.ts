@@ -56,6 +56,9 @@ describe("资源 URI（d.325）", () => {
     expect(relOfResourceUri(`${MCP_RESOURCE_PREFIX}/abs.md`)).toBeNull();
     expect(relOfResourceUri(`${MCP_RESOURCE_PREFIX}../secrets.md`)).toBeNull();
     expect(relOfResourceUri(`${MCP_RESOURCE_PREFIX}a/../../secrets.md`)).toBeNull();
+    // 与 watcher 同口径：反斜杠 uri 虽能被 path.join 解析，却永远等不到变更通知，
+    // 读得到订不上比直接拒绝更糟（mcpWatch.relOfResourceUri 也拒绝它）。
+    expect(relOfResourceUri(`${MCP_RESOURCE_PREFIX}src\\a.ts`)).toBeNull();
   });
 
   it("文件名里带两个点（a..b.md）是合法文件，不被当成 .. 越界误杀", () => {
@@ -128,6 +131,18 @@ describe("采集工作区内容（d.325）", () => {
     expect(agents.text.length).toBeGreaterThan(MCP_CATALOG_MAX_FILE_CHARS);
     expect(agents.text).toContain(`超过 ${MCP_CATALOG_MAX_FILE_CHARS} 字`);
     expect(agents.text).toContain("file_read 读 AGENTS.md");
+  });
+
+  it("超长文件截断不劈开 emoji 代理对", async () => {
+    const dir = await tmpDir();
+    // 让第 MCP_CATALOG_MAX_FILE_CHARS 个码元正好落在 emoji 的低位代理上：
+    // 旧的 slice 会留下孤立高位代理，MCP 客户端拿到的提示词/资源正文就成了乱码。
+    const text = `${"字".repeat(MCP_CATALOG_MAX_FILE_CHARS - 1)}📈后面的内容`;
+    await put(dir, "AGENTS.md", text);
+    const catalog = await collectCliMcpCatalog({ cwd: dir });
+    const agents = catalog.resources.find((r) => r.rel === "AGENTS.md")!;
+    expect(agents.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(agents.text).toContain("📈");
   });
 
   it("桥抛错就当这个工作区什么都没有", async () => {

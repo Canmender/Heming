@@ -192,7 +192,9 @@ export function syncOnArgs(kind: SyncKind, address: string, user = ""): string[]
   if (url === "") return null;
   const args = [kind, "on", url];
   const who = user.trim();
-  if (who !== "") args.push(`user=${who}`);
+  // 「账号」输入框只在 WebDAV 下出现；切到 S3/GitHub 时旧值仍留在 state 里，
+  // 内核 webdav_cli.go 只接受 webdav 的 user=，s3/github 带上会直接 unknown field。
+  if (kind === "webdav" && who !== "") args.push(`user=${who}`);
   return args;
 }
 

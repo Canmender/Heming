@@ -251,6 +251,27 @@ describe("connectMcpServer（真起子进程）", () => {
     connection.close();
   });
 
+  it("tools/list 分页：带 nextCursor 的后续页也要收进来", async () => {
+    const dir = tmpDir();
+    const script = path.join(dir, "paged.mjs");
+    const source = SERVER_SOURCE.replace(
+      `send({ jsonrpc: "2.0", id: message.id, result: { tools: TOOLS } });`,
+      `if (!message.params?.cursor) {
+       send({ jsonrpc: "2.0", id: message.id, result: { tools: TOOLS, nextCursor: "page2" } });
+     } else {
+       send({ jsonrpc: "2.0", id: message.id, result: { tools: [{ name: "page2-tool", description: "第二页工具" }] } });
+     }`,
+    );
+    writeFileSync(script, source, "utf8");
+    const connected = await connectMcpServer(
+      { name: "paged", config: { command: process.execPath, args: [script] } },
+      { cwd: dir, version: "test" },
+    );
+    if (!connected.ok) throw new Error(`应当连上：${connected.error}`);
+    expect(connected.connection.tools.map((tool) => tool.name)).toEqual(["echo", "page2-tool"]);
+    connected.connection.close();
+  });
+
   it("服务启动就退出：报错里带退出码与 stderr 尾巴", async () => {
     const dir = tmpDir();
     const script = path.join(dir, "boom.mjs");

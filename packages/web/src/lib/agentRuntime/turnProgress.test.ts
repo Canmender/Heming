@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   TURN_PROGRESS_MAX_ROUND,
@@ -97,6 +97,19 @@ describe("主对话进度（d.214）", () => {
     subscribeTurnProgress(listener)();
     recordTurnProgress("c9", { round: 1, phase: "round" }, BASE);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("单个订阅者抛错不影响其他订阅者，也不打断上报", () => {
+    const good = vi.fn();
+    const bad = vi.fn(() => {
+      throw new Error("UI 崩了");
+    });
+    subscribeTurnProgress(bad);
+    subscribeTurnProgress(good);
+    expect(() => recordTurnProgress("c1", { round: 1, phase: "round" }, BASE)).not.toThrow();
+    expect(bad).toHaveBeenCalledTimes(1);
+    expect(good).toHaveBeenCalledTimes(1);
+    expect(getTurnProgress("c1")).toEqual(make());
   });
 
   it("reset 清干净（含订阅者）", () => {

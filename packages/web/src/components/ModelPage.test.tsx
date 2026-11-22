@@ -1522,7 +1522,7 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
       "heming.modelpage.v2.providers",
       JSON.stringify({
         at: Date.now(),
-        text: "  cached custom  mock  https://cache.example  ● •••••••  2 models  ",
+        text: "  cached custom  cached  https://cache.example  ● •••••••  2 models  ",
       }),
     );
     const calls: string[][] = [];
@@ -1832,9 +1832,9 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
     fireEvent.click(screen.getByText("更多设置（可选）：资源库与搜索、网关密钥、会话与启动器、高级命令").closest("summary") as HTMLElement);
     fireEvent.click(screen.getByText("网页搜索用谁（可选）").closest("summary") as HTMLElement);
 
-    // 没设置过时，一句话说清「和鸣自己挑、先问谁由它决定、思考档用默认」。
+    // 没设置过时，一句话说清「和鸣自己挑、先问来源自己的搜索、思考档用默认」。
     expect(
-      screen.getByText(/现在：和鸣自己挑一个会搜网的模型；先问谁由和鸣决定；思考档按它自己的默认。/),
+      screen.getByText(/现在：和鸣自己挑一个会搜网的模型；先问来源自己的搜索；思考档按它自己的默认。/),
     ).toBeTruthy();
 
     // 先问谁：先问搜索 API。
@@ -2286,7 +2286,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
         providers: {
           ok: true,
           stdout:
-            "  mock  custom  mock  127.0.0.1:39001  ● •••••••  1 models  \n" +
+            "  mock custom  mock  127.0.0.1:39001  ● •••••••  1 models  \n" +
             "  ⤷ openrouter/deepseek-v3 → moonshot/kimi-k2  \n",
           stderr: "",
         },
@@ -2635,7 +2635,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
           ok: true,
           stdout:
             "  deepseek  deepseek  api.deepseek.com  ● sk-…  2 models\n" +
-            "  relay     custom    relay.test        ● sk-…  1 models\n",
+            "  relay custom  relay  relay.test        ● sk-…  1 models\n",
           stderr: "",
         },
         visible: {
@@ -2712,7 +2712,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
           ok: true,
           stdout:
             "  deepseek  deepseek  api.deepseek.com  ● sk-…  2 models\n" +
-            "  relay     custom    relay.test        ● sk-…  1 models\n",
+            "  relay custom  relay  relay.test        ● sk-…  1 models\n",
           stderr: "",
         },
         visible: {
@@ -2860,7 +2860,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     // 服务起来之后点「重新读一次」，那一行自己换成真来源。
     replies.providers = {
       ok: true,
-      stdout: "  relay custom  mock  127.0.0.1:39001  ● •••••••  1 models  ",
+      stdout: "  relay custom  relay  127.0.0.1:39001  ● •••••••  1 models  ",
       stderr: "",
     };
     fireEvent.click(screen.getByRole("button", { name: "重新读一次" }));
@@ -3162,7 +3162,7 @@ describe("ModelPage · 智能体改模型", () => {
           ok: true,
           stdout:
             "  deepseek  deepseek  api.deepseek.com  ● sk-…  2 models\n" +
-            "  relay     custom    relay.test        ● sk-…  1 models\n",
+            "  relay custom  relay  relay.test        ● sk-…  1 models\n",
           stderr: "",
         },
         visible: {
@@ -3202,7 +3202,7 @@ describe("ModelPage · 智能体改模型", () => {
           ok: true,
           stdout:
             "  deepseek  deepseek  api.deepseek.com  ● sk-…  2 models\n" +
-            "  relay     custom    relay.test        ● sk-…  1 models\n",
+            "  relay custom  relay  relay.test        ● sk-…  1 models\n",
           stderr: "",
         },
         visible: {
@@ -3237,7 +3237,7 @@ describe("ModelPage · 智能体改模型", () => {
           ok: true,
           stdout:
             "  deepseek  deepseek  api.deepseek.com  ● sk-…  2 models\n" +
-            "  relay     custom    relay.test        ● sk-…  1 models\n",
+            "  relay custom  relay  relay.test        ● sk-…  1 models\n",
           stderr: "",
         },
         visible: {

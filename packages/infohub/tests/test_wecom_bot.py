@@ -63,6 +63,17 @@ def test_state_roundtrip_and_stable_token(cfg):
     assert wecom_bot.state_path(cfg).name == "wecom_bot.json"
 
 
+def test_welcomed_chats_are_not_forgotten(cfg):
+    service = wecom_bot.BotService(cfg)
+    for i in range(6):
+        service._on_message({"body": {"chattype": "single", "from": {"userid": f"u{i}"}}})
+    state = wecom_bot.load_state(cfg)
+    assert set(state["welcomed"]) == {f"u{i}" for i in range(6)}
+    # u0 被 5 条上限挤掉后再次发消息，会被当成新会话重发欢迎语。
+    service._on_message({"body": {"chattype": "single", "from": {"userid": "u0"}}})
+    assert len(wecom_bot.load_state(cfg)["welcomed"]) == 6
+
+
 def test_status_reports_unready(cfg, server):
     _, _ = server
     data = _request(cfg, "/status")

@@ -36,6 +36,7 @@ import {
   type McpResourceTemplate,
   type WorkspaceResourceRead,
 } from "./mcpCatalog.js";
+import { MCP_WATCH_MAX_URIS } from "./mcpWatch.js";
 
 /** 报错文案里点名的命令目录（与桌面端同一份口径）。 */
 const CUSTOM_COMMANDS_HINT = ".heming/commands/*.md";
@@ -151,6 +152,8 @@ export interface McpNotification {
 export interface McpResourceSubscriptions {
   subscribe(uri: string): void;
   unsubscribe(uri: string): void;
+  /** 可选：订阅已达上限时返回 false，协议层据此报错而不是回成功。 */
+  canSubscribe?(uri: string): boolean;
 }
 
 /** 从 OpenAI 风格的 tools 数组里取出 `{type:"function", function:{...}}` 的 name/描述/参数。 */
@@ -484,6 +487,15 @@ export async function handleMcpRequest(request: McpRequest, ctx: McpContext): Pr
           id,
           MCP_ERROR.invalidParams,
           `未知资源：${uri}（只能订阅 resources/list 里有的；这个工作区有：${available}）`,
+        );
+      }
+      // 上限检查必须在回成功之前：watcher 满了会静默丢弃新订阅，回 ok 等于答应
+      // 一件不会发生的通知（和 A81 的假订阅成功同一类问题）。
+      if (ctx.subscriptions.canSubscribe?.(uri) === false) {
+        return errorResponse(
+          id,
+          MCP_ERROR.internal,
+          `资源订阅数已达上限 ${MCP_WATCH_MAX_URIS}，请先取消不用的订阅`,
         );
       }
       ctx.subscriptions.subscribe(uri);

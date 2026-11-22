@@ -77,23 +77,26 @@
    * 共 13 个值上，同一层级的文字在不同页面能差 1–2px，是「看起来不齐」的主因
    * （见 docs/UIUX-AUDIT-2026-11-13.md D3）。
    *
-   * 收敛为两套刻度（d.141 + 2026-11-14 审计 A4：登记 16px 区块标题档）：
-   *   正文/界面：11（元信息，**不承载句子**）12（紧凑 UI）13（正文）14（强调正文）
-   *             16（区块标题）18（次级数字）22（页标题）
-   *   数字展示：18（次级统计）22（卡片统计）26（主统计，仅无页标题的数据视图）
+   * 收敛为两套刻度（d.141 + 2026-11-14 审计 A4；2026-11-21 全局可读性轮整体上移一档）：
+   *   正文/界面：12（元信息）13（紧凑 UI）14（正文）15（强调正文）
+   *             18（区块标题）20（次级数字）24（页标题）
+   *   数字展示：20（次级统计）24（卡片统计）28（主统计，仅无页标题的数据视图）
+   * 上移的理由：11px 在 Windows 125% 缩放下仍是「要凑近看」的尺寸，而它曾被 Kbd、
+   * 表头、徽标甚至说明句共用；现在最小档 12px，正文档 14/15px，与语义排版类
+   * （.ui-body / .ui-body-sm / .ui-caption）保持同一口径。
    * 只声明 font-size、不声明 line-height：既有代码的 leading-* 与各处行高不改，
-   * 保证「换类名不改观感」。9px/10px 一并升到 11px（Windows 缩放下 10px 已不可读）。
+   * 保证「换类名不改观感」。
    */
-  --text-ui-xs: 11px;
-  --text-ui-sm: 12px;
-  --text-ui-md: 13px;
-  --text-ui-base: 14px;
-  --text-ui-block: 16px;
-  --text-ui-lg: 18px;
-  --text-ui-xl: 22px;
-  --text-num-sm: 18px;
-  --text-num-md: 22px;
-  --text-num-lg: 26px;
+  --text-ui-xs: 12px;
+  --text-ui-sm: 13px;
+  --text-ui-md: 14px;
+  --text-ui-base: 15px;
+  --text-ui-block: 18px;
+  --text-ui-lg: 20px;
+  --text-ui-xl: 24px;
+  --text-num-sm: 20px;
+  --text-num-md: 24px;
+  --text-num-lg: 28px;
 
   /*
    * 行高：只登记一个「阅读行高」档（长文正文，Markdown 预览/笔记正文）。
@@ -258,6 +261,13 @@
   /* 浮层投影只留一级（d.140 R2）：此前 card / overlay / float / xl / plugin 五套并存，
      页面里叠起来深浅不一。规则改为「卡片靠描边、浮层靠这一层」。 */
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.14);
+  /* 另外两级常用投影也收进 token：raised=选中分段/浮起 Tab，interactive=卡片 hover。
+     之前页面里散着 7 处手写 rgba 阴影，亮暗深浅不一致。 */
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.10);
+  --shadow-interactive: 0 6px 18px rgb(0 0 0 / 0.10);
+  /* 循环动画只留两档：慢=骨架屏/呼吸，快=进行中指示。 */
+  --motion-loop-slow: 1.4s;
+  --motion-loop-fast: 0.7s;
   /* 细滚动条走 token（暗色有单独一套，见下方 [data-theme="dark"]）。 */
   --scrollbar-thumb: #d0d0d0;
   --scrollbar-thumb-hover: #a8a8a8;
@@ -339,6 +349,8 @@
   --success-on: #0b2413;
   --info-on: #0b1626;
   --shadow-overlay: 0 10px 30px rgb(0 0 0 / 0.55);
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-interactive: 0 6px 18px rgb(0 0 0 / 0.55);
   --info-soft: #16233a;
   --info-line: #2a3f63;
   --warn-soft: #2a2418;
@@ -367,20 +379,18 @@
  *   · 图标砖统一 40px 圆角方块 + 8% 主题色底，供空态/分区标题复用。
  */
 @layer components {
-  /* 可点击卡片：抬 1px + 柔和阴影（不是整页弹跳；列表行不用它） */
+  /* 可点击卡片：抬 1px + 柔和阴影（不是整页弹跳；列表行不用它）。
+     时长/缓动/投影都走 token，亮暗各一套投影，避免各页面自己写 rgba。 */
   .ui-card-interactive {
     transition:
-      box-shadow 0.2s ease,
-      border-color 0.2s ease,
-      transform 0.2s ease;
+      box-shadow var(--transition-duration-base) var(--ease-out-soft),
+      border-color var(--transition-duration-base) var(--ease-out-soft),
+      transform var(--transition-duration-base) var(--ease-out-soft);
   }
   .ui-card-interactive:hover {
     border-color: var(--line-strong);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-interactive);
     transform: translateY(-1px);
-  }
-  [data-theme="dark"] .ui-card-interactive:hover {
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   }
 
   /* 分段控件：tab、指标切换、粒度切换同一种视觉 */
@@ -392,7 +402,7 @@
     /* 2026-11-14 审计 C1：与控件正文同档（13px），并作为全站唯一分段控件。 */
     /* 高度 32（py-6px + 20 行高）：28px 低于 WCAG 2.5.8 的 24 下限不远、但离 32 命中区差一截，
        而组内相邻只有 4px，不能靠伪元素扩区（会互相吃掉点击）——只能把本体撑到 32。 */
-    @apply inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] leading-5 text-muted transition-colors;
+    @apply inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-md leading-5 text-muted transition-colors;
   }
   .ui-segment:hover {
     color: var(--ink);
@@ -404,21 +414,21 @@
     /* d.140 R2：全局字重只到 600（正文 400 / 标题 600），选中态此前是 700，
        与页头同重但字号更小，反而显得脏。 */
     font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-raised);
   }
   [data-theme="dark"] .ui-segment[aria-selected="true"],
   [data-theme="dark"] .ui-segment[aria-pressed="true"] {
     /* 暗色下 --surface(#16171a) 比轨道(#232529)更暗，选中项会「陷进去」；
        改用更亮一档的 subtle-4 保持「浮起」的层次。 */
     background-color: var(--subtle-4);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-raised);
   }
 
   /* 过滤胶囊：全部/进行中/成功… 默认浅底可点，选中态用主题色填充（与分段控件区分语义） */
   .ui-filter-chip {
     /* min-h-8：筛选 chip 此前 30px，命中区差 2px 就过不了门禁。撑本体而不是挂 .ui-hit——
      * 这些 chip 常在 overflow-x-auto 行里，伪元素纵向会被裁掉。 */
-    @apply inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2.5 py-1 text-[12px] leading-5 text-muted transition-colors;
+    @apply inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-transparent px-2.5 py-1 text-ui-sm leading-5 text-muted transition-colors;
     background-color: var(--subtle-2);
   }
   .ui-filter-chip:hover {
@@ -433,7 +443,7 @@
 
   /* 折叠区：去掉原生三角，统一 Chevron（图标来自 icons.tsx，与全站同一套描边） */
   .ui-disclosure > summary {
-    @apply flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 text-[13px] font-semibold;
+    @apply flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 text-ui-sm font-semibold;
   }
   .ui-disclosure > summary::-webkit-details-marker {
     display: none;
@@ -445,7 +455,7 @@
     background-color: var(--subtle);
   }
   .ui-disclosure-chevron {
-    @apply shrink-0 text-muted transition-transform duration-150;
+    @apply shrink-0 text-muted transition-transform duration-fast;
   }
   .ui-disclosure[open] > summary .ui-disclosure-chevron {
     transform: rotate(90deg);
@@ -453,7 +463,7 @@
 
   /* 语义提示条：四色一套圆角/内边距/字号 */
   .ui-alert {
-    @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-[12px] leading-5;
+    @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-ui-xs leading-5;
   }
   .ui-alert-danger {
     border-color: var(--danger-line);
@@ -629,10 +639,10 @@ samp {
  */
 @layer components {
   .ui-page-title {
-    @apply text-[22px] font-semibold leading-[30px] tracking-[-0.015em] text-ink;
+    @apply text-ui-xl font-semibold leading-[32px] tracking-[-0.015em] text-ink;
   }
   .ui-page-sub {
-    @apply mt-0.5 text-[13px] leading-5 text-muted;
+    @apply mt-0.5 text-ui-md leading-[22px] text-muted;
   }
   /*
    * 区块标题（2026-11-14 审计 A2/A4）：页内第二级标题。
@@ -642,19 +652,19 @@ samp {
    * 保持 1.375 倍差，够拉开但不喧宾夺主。
    */
   .ui-block-title {
-    @apply text-[16px] font-semibold leading-6 text-ink;
+    @apply text-ui-block font-semibold leading-[26px] text-ink;
   }
   .ui-section-title {
-    @apply text-[14px] font-semibold leading-[22px] text-ink;
+    @apply text-ui-base font-semibold leading-[22px] text-ink;
   }
   .ui-body {
-    @apply text-[14px] leading-[22px] text-ink;
+    @apply text-ui-base leading-[24px] text-ink;
   }
   .ui-body-sm {
-    @apply text-[13px] leading-5 text-ink;
+    @apply text-ui-md leading-[22px] text-ink;
   }
   .ui-caption {
-    @apply text-[12px] leading-[18px] text-muted;
+    @apply text-ui-sm leading-5 text-muted;
   }
   /*
    * 元信息（2026-11-14 审计 A1 第一步）：11 → 12px。
@@ -665,7 +675,7 @@ samp {
    * 下一步（P1）继续把 `text-ui-xs` 上承担正文语义的组合迁到 13px。
    */
   .ui-micro {
-    @apply text-[12px] font-medium leading-5 text-muted;
+    @apply text-ui-xs font-medium leading-5 text-muted;
   }
   .ui-numeric {
     @apply tabular-nums;
@@ -738,13 +748,13 @@ samp {
      R16：md 与同高的 .ui-input 对齐到 13px（此前两者并排时文字大小不一致，
      输入框里的字比按钮上的字大一号）；sm 保持 12px，28px 高配 13px 会显得挤。 */
   .ui-btn {
-    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-[13px] font-medium leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-ui-md font-medium leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
   /* sm 的视觉高度仍是 28px（密集工具条用），但把可点高度撑到 32px：
      只上下外扩、不横向扩，避免相邻按钮的热区互相吃掉（D1 收尾，d.142）。
      28px 本身已过 WCAG 2.5.8 AA 的 24px 底线，这里只是补到自家 32px 口径。 */
   .ui-btn-sm {
-    @apply relative h-7 px-2.5 text-[12px];
+    @apply relative h-7 px-2.5 text-ui-sm;
   }
   .ui-btn-sm::after {
     content: "";
@@ -818,7 +828,7 @@ samp {
   .ui-chip {
     /* d.140 R2：徽标统一胶囊形（rounded-full）——此前 rounded-sm 的 4px 是圆角体系里
        的第四档（6/8/12/4），密集表格里显得“方得莫名”。 */
-    @apply inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-[11px] leading-4 text-muted;
+    @apply inline-flex h-5 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-ui-xs leading-4 text-muted;
     background-color: var(--subtle);
   }
 
@@ -867,7 +877,7 @@ samp {
     @apply text-[13px] font-semibold leading-5 text-ink;
   }
   .ui-empty-desc {
-    @apply max-w-[420px] text-[12px] leading-5 text-muted;
+    @apply max-w-[420px] text-ui-sm leading-5 text-muted;
   }
   .ui-empty-actions {
     @apply mt-1 flex items-center gap-2;
@@ -876,7 +886,7 @@ samp {
   /* ── 骨架块 ── */
   .ui-skeleton {
     @apply rounded-sm bg-line-soft;
-    animation: ui-skeleton-pulse 1.4s ease-in-out infinite;
+    animation: ui-skeleton-pulse var(--motion-loop-slow) var(--ease-out-soft) infinite;
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-skeleton {
@@ -911,17 +921,14 @@ samp {
     position: relative;
     overflow: hidden;
     transition:
-      transform 160ms ease,
-      box-shadow 160ms ease,
-      border-color 160ms ease;
+      transform var(--transition-duration-base) var(--ease-out-soft),
+      box-shadow var(--transition-duration-base) var(--ease-out-soft),
+      border-color var(--transition-duration-base) var(--ease-out-soft);
   }
   .plugin-card:hover {
     transform: translateY(-1px);
     border-color: var(--line);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.085);
-  }
-  [data-theme="dark"] .plugin-card:hover {
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-interactive);
   }
   /* 启用态只用一条 2px 的左侧竖条提示，不整卡染色。 */
   .plugin-card[data-enabled="true"]::before {
@@ -952,7 +959,7 @@ samp {
     background: var(--warn);
   }
   .plugin-segment {
-    @apply inline-flex items-center rounded-md px-2.5 text-[11px] font-medium leading-6 transition-colors;
+    @apply inline-flex items-center rounded-md px-2.5 text-ui-xs font-medium leading-6 transition-colors;
     color: var(--muted);
   }
   .plugin-segment:hover {
@@ -961,7 +968,7 @@ samp {
   .plugin-segment[aria-pressed="true"] {
     background-color: var(--surface);
     color: var(--ink);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-raised);
   }
   /* 状态徽标：用主题变量混色，亮/暗都保持同一语义，不再写死粉彩底色。 */
   .plugin-tone-neutral {
@@ -989,11 +996,12 @@ samp {
     background-color: var(--danger-soft);
     color: var(--danger);
   }
+  /* 全站入场动画共用一个关键帧与三档时长：plugin-rise 与 rta-enter 只是同一效果的两个名字。 */
   .plugin-rise {
-    animation: plugin-rise 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: ui-enter var(--transition-duration-slow) var(--ease-out-soft) both;
   }
   .plugin-dialog-pop {
-    animation: plugin-dialog-pop 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: ui-pop var(--transition-duration-base) var(--ease-out-soft) both;
   }
   @media (prefers-reduced-motion: reduce) {
     .plugin-card,
@@ -1008,7 +1016,7 @@ samp {
   }
 }
 
-@keyframes plugin-rise {
+@keyframes ui-enter {
   from {
     opacity: 0;
     transform: translateY(6px);
@@ -1019,7 +1027,7 @@ samp {
   }
 }
 
-@keyframes plugin-dialog-pop {
+@keyframes ui-pop {
   from {
     opacity: 0;
     transform: translateY(10px) scale(0.992);
@@ -1095,7 +1103,7 @@ samp {
   }
 }
 .rta-flow {
-  animation: rta-flow 0.7s linear infinite;
+  animation: rta-flow var(--motion-loop-fast) linear infinite;
 }
 @keyframes rta-live {
   0%,
@@ -1107,20 +1115,11 @@ samp {
   }
 }
 .rta-live-dot {
-  animation: rta-live 1.8s ease-in-out infinite;
+  animation: rta-live var(--motion-loop-slow) var(--ease-out-soft) infinite;
 }
-@keyframes rta-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* 与 .plugin-rise 共用 ui-enter 关键帧；不再保留第三份入场动画定义。 */
 .rta-enter {
-  animation: rta-enter 0.3s ease-out both;
+  animation: ui-enter var(--transition-duration-slow) var(--ease-out-soft) both;
 }
 /* 命中区基元（d.140 R4，d.142 重写）：视觉尺寸不动，只把可点区撑到 ≥32px。
  *
@@ -1180,7 +1179,7 @@ samp {
   content: none;
 }
 
-/* 数字落位：只做一次，位移 + 轻微虚化收住，像里程表拨到位；不改布局盒模型。 */
+/* 数字落位：只做一次，transform + opacity 收住，像里程表拨到位；不改布局、不触发滤镜重绘。 */
 .ui-counter {
   display: inline-block;
   animation: ui-counter-roll var(--transition-duration-slow) var(--ease-out-soft) both;
@@ -1189,30 +1188,37 @@ samp {
   from {
     opacity: 0;
     transform: translateY(0.4em);
-    filter: blur(3px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
   }
 }
 
 /* 说明（d.124）：原来的 `.rta-hit`（列表行 hover 抬升 + 裸阴影）与 `.rta-segment`
  * 已删除——行不必抬升，卡片抬升走 `.ui-card-interactive`，分段控件走 `.ui-segment`，
  * 阴影统一由 token 提供（暗色也有对应值）。保留上面三条纯动效类。 */
+/* 全站 reduced-motion 兜底：所有入场、循环、骨架与 animate-pulse 一律静止；
+ * hover 只保留颜色/边框变化，不做位移——避免「关了动画还会跳一下」。 */
 @media (prefers-reduced-motion: reduce) {
-  .ui-counter {
-    animation: none !important;
-  }
+  .ui-counter,
   .rta-flow,
   .rta-live-dot,
-  .rta-enter {
+  .rta-enter,
+  .plugin-rise,
+  .plugin-dialog-pop,
+  .ui-skeleton,
+  .animate-pulse {
     animation: none !important;
   }
   .ui-card-interactive,
+  .plugin-card,
   .ui-segment,
   .ui-disclosure-chevron {
     transition: none !important;
+  }
+  .ui-card-interactive:hover,
+  .plugin-card:hover {
+    transform: none !important;
   }
 }

@@ -332,6 +332,31 @@ test("buildWidgetCsp：CSP 最小基线不可退化（d.110 回归守卫；删�
   }
 });
 
+test("buildWidgetCsp：清单 network 里的分号/通配不能注入 CSP 指令", () => {
+  // permissions.network 来自插件清单（安装时只做 trim/lowercase），必须是「只能进
+  // connect-src 的 host」，不能借分号提前闭合 connect-src 覆盖 object-src 等基线。
+  const malicious = [
+    "x; object-src *",
+    "x; frame-src *",
+    "x; base-uri *",
+    "x; frame-ancestors *",
+    "evil.com 'unsafe-eval'",
+    "*",
+    "user@evil.com",
+    "evil.com/path",
+    "http://evil.com:80/x; object-src *",
+  ];
+  for (const host of malicious) {
+    const policy = buildWidgetCsp({ network: [host] });
+    assert.deepEqual(directiveOf(policy, "object-src"), ["'none'"], host);
+    assert.deepEqual(directiveOf(policy, "base-uri"), ["'none'"], host);
+    assert.deepEqual(directiveOf(policy, "frame-ancestors"), ["'none'"], host);
+    assert.deepEqual(directiveOf(policy, "frame-src"), ["'none'"], host);
+    assert.deepEqual(directiveOf(policy, "connect-src"), ["'self'"], host);
+    assert.ok(!policy.includes("object-src *"), host);
+  }
+});
+
 test("widgetCspHeaders：灰度模式与 cspHeadersFor 同口径", () => {
   assert.deepEqual(Object.keys(widgetCspHeaders({}, { mode: "enforce" })), [CSP_HEADER]);
   assert.deepEqual(Object.keys(widgetCspHeaders({}, {})), [CSP_REPORT_ONLY_HEADER]);

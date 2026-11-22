@@ -44,7 +44,28 @@ def idempotency_key(tool: str, arguments: dict[str, Any]) -> str:
     return f"{tool}:{digest[:32]}"
 
 
-_JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
+_JSON_FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.S | re.I)
+_ANY_FENCE = re.compile(r"```([^\n`]*)\r?\n(.*?)```", re.S)
+
+
+def _without_code_examples(candidate: str) -> str:
+    """丢掉 ```python/裸 ``` 里的 {…} 示例；它们是说明文字，不是模型的结构化答案。
+
+    只有整段输出里再无别的 `{` 时，才保留裸代码块（兼容旧的输出格式：整份回答就是
+    一个未标语言的代码块）。带 json 标记的代码块由 _JSON_FENCE 单独处理。
+    """
+    kept: list[str] = []
+    last = 0
+    for match in _ANY_FENCE.finditer(candidate):
+        kept.append(candidate[last : match.start()])
+        rest = candidate[: match.start()] + candidate[match.end() :]
+        if match.group(1).strip().lower() not in {"", "json"} or "{" in rest:
+            kept.append(" ")
+        else:
+            kept.append(match.group(0))
+        last = match.end()
+    kept.append(candidate[last:])
+    return "".join(kept)
 
 
 def parse_json_object(text: str) -> dict[str, Any]:
@@ -54,13 +75,15 @@ def parse_json_object(text: str) -> dict[str, Any]:
     match = _JSON_FENCE.search(candidate)
     if match:
         candidate = match.group(1).strip()
-    if not candidate.startswith("{"):
-        start = candidate.find("{")
-        end = candidate.rfind("}")
-        _require(start >= 0 and end > start, f"模型输出里没有 JSON 对象：{text[:200]}")
-        candidate = candidate[start : end + 1]
+    else:
+        candidate = _without_code_examples(candidate)
+    # 不管 JSON 在开头还是藏在闲聊后面，都从第一个 { 开始做一次 raw_decode：
+    # 之前的 rfind("}") + json.loads 只在 JSON 不在开头时才走，遇到 `{"a":1} 完毕`
+    # 会因为 Extra data 直接失败；rfind 也会被尾随的 } 骗到。
+    start = candidate.find("{")
+    _require(start >= 0, f"模型输出里没有 JSON 对象：{text[:200]}")
     try:
-        data = json.loads(candidate)
+        data, _ = json.JSONDecoder().raw_decode(candidate[start:])
     except json.JSONDecodeError as exc:  # pragma: no cover - 错误路径靠测试覆盖
         raise ProtocolError(f"JSON 解析失败：{exc}；原文：{text[:200]}") from exc
     _require(isinstance(data, dict), "模型输出的 JSON 顶层必须是对象")

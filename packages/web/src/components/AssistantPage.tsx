@@ -60,7 +60,7 @@ export function AssistantPage() {
             className="max-w-[440px]"
             titleAs="h2"
             title="开始新会话"
-            desc="每段会话彼此独立保存；点「新建会话」可以先选落进哪个文件夹，也可以从左侧继续历史会话。"
+            desc="每段会话彼此独立保存。"
             actions={
               <Button
                 type="button"

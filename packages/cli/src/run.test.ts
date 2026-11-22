@@ -219,6 +219,66 @@ describe("startAgentRun", () => {
     expect(end).toMatchObject({ type: "tool_end", name: "file_read", ok: true, denied: false });
   });
 
+  it("tool_end 带上截断后的工具结果与结构化错误码（stream-json 消费者不必等 final）", async () => {
+    const dir = await makeSandbox();
+    await writeFile(path.join(dir, "long.txt"), "长".repeat(700), "utf8");
+
+    const chat = createScriptedChat([
+      { tool_calls: [{ name: "file_read", arguments: { path: "long.txt" } }] },
+      { tool_calls: [{ name: "file_read", arguments: { path: "does-not-exist.txt" } }] },
+      { text: "两条都试过了" },
+    ]);
+
+    const events: CliEvent[] = [];
+    await startAgentRun({
+      prompt: "读长文件和不存在的文件",
+      cwd: dir,
+      profile,
+      allowDanger: false,
+      streamChat: chat,
+      onEvent: (event) => events.push(event),
+    }).done;
+
+    const ends = events.filter((event) => event.type === "tool_end");
+    expect(ends).toHaveLength(2);
+    // 成功调用：带结果，且按 TOOL_TEXT_LIMIT 截断，避免把整份文件倒进事件流。
+    const okEnd = ends[0] as unknown as { result?: string };
+    expect(okEnd.result).toEqual(expect.stringContaining("长"));
+    expect(okEnd.result?.length).toBeLessThanOrEqual(500);
+    // 失败调用：带稳定的结构化错误码，CI 可实时归因而不去解析中文文案。
+    const failEnd = ends[1] as unknown as { errorCode?: string };
+    expect(failEnd.errorCode).toEqual(expect.any(String));
+    expect(failEnd.errorCode).not.toBe("");
+  });
+
+  it("JSON 输出的 toolCalls.text 按码点截断，不把 emoji 切成半对", async () => {
+    const dir = await makeSandbox();
+    const readEmojiFile = async (content: string) => {
+      await writeFile(path.join(dir, "emoji.txt"), content, "utf8");
+      const chat = createScriptedChat([
+        { tool_calls: [{ name: "file_read", arguments: { path: "emoji.txt" } }] },
+        { text: "读完了" },
+      ]);
+      const outcome = await startAgentRun({
+        prompt: "读 emoji 文件",
+        cwd: dir,
+        profile,
+        allowDanger: false,
+        streamChat: chat,
+      }).done;
+      return outcome.json.toolCalls[0]?.text ?? "";
+    };
+
+    // 先量出工具结果的前缀长度，再让 emoji 恰好落在第 500 个码元边界上：
+    // 旧实现 `slice(0, 500)` 会只留下高位代理，新实现按码点应完整保留 📈。
+    const prefixLength = (await readEmojiFile("Q")).indexOf("Q");
+    expect(prefixLength).toBeGreaterThan(0);
+    const record = await readEmojiFile("a".repeat(499 - prefixLength) + "📈尾巴");
+    expect(record).toContain("📈");
+    expect(record).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(Array.from(record)).toHaveLength(500);
+  });
+
   it("撞 --max-rounds 时 ok 仍为真，但 stopReason 明确写 max-rounds（CI 不必自己推断）", async () => {
     const dir = await makeSandbox();
     // 每轮都要调工具：第 2 轮就会被上限收口。

@@ -30,6 +30,21 @@ describe("parseProviderModels", () => {
     ]);
   });
 
+  it("内核的「… N more」提示行不能被当成模型", () => {
+    // vendor/magpie-core/internal/cli/providers_cli.go:967 只列前 12 个模型，
+    // 后面那行「… N more」是分页提示，不是模型 id（删它会生成错误的 provider models -… 3 more）。
+    const lines = ["  models     15 exposed of 15 from openrouter.ai"];
+    for (let i = 0; i < 12; i += 1) {
+      lines.push(`             openrouter/m-${String(i).padStart(2, "0")}  Model ${i}`);
+    }
+    lines.push("             … 3 more", "  keys       https://openrouter.ai/keys");
+    const block = parseProviderModels(lines.join("\n"));
+    expect(block.models).toHaveLength(12);
+    expect(block.models[11]?.id).toBe("openrouter/m-11");
+    expect(block.models.some((model) => /more/i.test(model.id))).toBe(false);
+    expect(block.note).toContain("15 exposed of 15");
+  });
+
   it("没有 models 段时是空清单", () => {
     expect(parseProviderModels("  DeepSeek  deepseek\n  key sk-x\n")).toEqual({
       models: [],

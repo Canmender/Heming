@@ -55,12 +55,75 @@ export function containsSensitive(text: unknown): boolean {
   return SENSITIVE_PATTERNS.some((re) => re.test(raw));
 }
 
-/** 多字段一次性检查（技能有 name+instructions，MCP 服务有 name+url+headers）。 */
-export function anySensitive(fields: Record<string, unknown>): string | null {
+/**
+ * 字段名本身像敏感信息时，光看取值形状会漏。
+ *
+ * 必须与 `lib/hitl/classify.ts` 的 `isSensitive()` 保持同一口径：HITL 会把
+ * `X-API-Key` / `Authorization` 这样的参数值掩码成 `***`，自我修改护栏却放行，
+ * 用户就会以为密钥被保护着，实际上它已被明文写进 MCP 配置并随每次请求外发。
+ *
+ * `key` 单独出现不算（记忆的主题键就叫 key），但 `api_key` / `accessKey` 算。
+ */
+const SENSITIVE_KEY_TOKENS = new Set([
+  "token",
+  "secret",
+  "password",
+  "passwd",
+  "pwd",
+  "passcode",
+  "passphrase",
+  "credential",
+  "credentials",
+  "cookie",
+  "authorization",
+  "auth",
+  "apikey",
+]);
+const KEY_CONTEXT_TOKENS = new Set(["api", "access", "private", "secret"]);
+
+function sensitiveFieldName(name: string): boolean {
+  const tokens = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((t) => t.toLowerCase());
+  if (tokens.some((t) => SENSITIVE_KEY_TOKENS.has(t))) return true;
+  return tokens.includes("key") && tokens.some((t) => KEY_CONTEXT_TOKENS.has(t));
+}
+
+/**
+ * 多字段一次性检查（技能有 name+instructions，MCP 服务有 name+url+headers）。
+ *
+ * ★ 不能把整个对象 `JSON.stringify` 后跑正则：JSON 里 `X-API-Key":"abc...`
+ *   的引号让 `key\s*[:=]` 永远匹配不上，裸字母数字值又没有 sk-/ghp_ 前缀，
+ *   于是「不要把密钥写在 headers 里」的承诺形同虚设。改为逐层走到叶子，
+ *   同时检查叶子字段名与取值。返回带路径的字段名，方便提示指明改哪里。
+ */
+export function anySensitive(fields: Record<string, unknown>, path = ""): string | null {
   for (const [key, value] of Object.entries(fields)) {
     if (value == null) continue;
-    if (containsSensitive(typeof value === "string" ? value : JSON.stringify(value))) {
-      return key;
+    const here = path ? `${path}.${key}` : key;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i += 1) {
+        const item = value[i];
+        if (item == null) continue;
+        if (typeof item === "object") {
+          const nested = anySensitive(item as Record<string, unknown>, `${here}[${i}]`);
+          if (nested) return nested;
+        } else if (containsSensitive(item)) {
+          return `${here}[${i}]`;
+        }
+      }
+      continue;
+    }
+    if (typeof value === "object") {
+      const nested = anySensitive(value as Record<string, unknown>, here);
+      if (nested) return nested;
+      continue;
+    }
+    const text = String(value);
+    if (containsSensitive(text) || (sensitiveFieldName(key) && text.trim() !== "")) {
+      return here;
     }
   }
   return null;

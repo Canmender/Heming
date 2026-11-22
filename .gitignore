@@ -101,3 +101,13 @@ evals/fixtures/bench-git-leak-recovery/
 !evals/fixtures/**/*.log
 !evals/fixtures/**/.env
 
+# 会话级调研/规划笔记与下载的技能包：不是产品文件，不进版本库，也不进安装包
+/.heming-core-opt/
+/.heming-cleanup-plan/
+/.taste-skill/
+/task_plan.md
+/findings.md
+/progress.md
+/DESKTOP-RELAY-HANDOFF.md
+/comtypes-gen-*.lock
+

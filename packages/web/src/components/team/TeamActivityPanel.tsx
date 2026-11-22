@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { TeamEvent, TeamWorkspaceSnapshot } from "@heming/shared";
 import { fetchTeamEvents } from "../../lib/api.js";
 import { fmtLocalDateTime } from "../../lib/format/datetime.js";
@@ -59,6 +59,7 @@ export function TeamActivityPanel({
   teamId: string;
   members: TeamWorkspaceSnapshot["members"];
 }) {
+  const eventsPanelId = useId();
   const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<TeamEvent[]>([]);
   const [loading, setLoading] = useState(false);
@@ -120,6 +121,7 @@ export function TeamActivityPanel({
           variant="ghost"
           className="ml-auto"
           aria-expanded={open}
+          aria-controls={eventsPanelId}
           onClick={() => {
             const next = !open;
             setOpen(next);
@@ -131,7 +133,7 @@ export function TeamActivityPanel({
       </div>
 
       {open ? (
-        <div className="mt-2" data-testid="team-events">
+        <div id={eventsPanelId} className="mt-2" data-testid="team-events">
           {loading ? <p className="ui-caption">正在拉动态…</p> : null}
           {error ? (
             <div className="flex items-center gap-2">
@@ -157,18 +159,17 @@ export function TeamActivityPanel({
             />
           ) : null}
           {events.length > 0 ? (
-            <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label="动态筛选">
+            <div className="ui-segment-group mb-2 flex-wrap" role="group" aria-label="动态筛选">
               {(["all", "task", "plan", "member", "knowledge"] as EventScope[]).map((key) => (
-                <Button
+                <button
                   key={key}
                   type="button"
-                  size="sm"
-                  variant={scope === key ? "primary" : "ghost"}
                   aria-pressed={scope === key}
                   onClick={() => setScope(key)}
+                  className="ui-segment"
                 >
                   {SCOPE_LABEL[key]}
-                </Button>
+                </button>
               ))}
             </div>
           ) : null}

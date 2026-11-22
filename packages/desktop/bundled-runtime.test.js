@@ -231,6 +231,26 @@ test("bundledEnv：原有 PATH 顺序不变，追加内置解释器目录与 run
   }
 });
 
+test("bundledEnv 清理任意大小写的 PYTHONHOME / VIRTUAL_ENV", (t) => {
+  // Windows 环境变量名大小写不敏感：pythonhome 与 PYTHONHOME 对 CPython 是同一个变量。
+  // 开发态没有构建 runtime/，临时让内置解释器“存在”，只测环境变量清理这一段。
+  const originalExistsSync = fs.existsSync;
+  fs.existsSync = (target) => target === RUNTIME_PYTHON || originalExistsSync(target);
+  t.after(() => {
+    fs.existsSync = originalExistsSync;
+  });
+
+  const merged = bundledEnv({
+    PATH: "C:\\x",
+    pythonhome: "C:\\wrong",
+    Virtual_Env: "C:\\venv",
+  });
+  const lowerKeys = Object.keys(merged).map((key) => key.toLowerCase());
+  assert.equal(lowerKeys.includes("pythonhome"), false, "小写 pythonhome 也必须删掉");
+  assert.equal(lowerKeys.includes("virtual_env"), false, "混合大小写的 Virtual_Env 也必须删掉");
+  assert.equal(merged.HEMING_RUNTIME, runtimeDir());
+});
+
 test("bundledEnv 处理小写 path 键", () => {
   const merged = bundledEnv({ path: "C:\\x" });
   const key = Object.keys(merged).find((k) => k.toLowerCase() === "path");

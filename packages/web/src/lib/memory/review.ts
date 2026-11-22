@@ -177,8 +177,8 @@ export function parseReviewOutput(raw: string): ReviewOutput {
   for (const item of rawMemories) {
     if (!item || typeof item !== "object") continue;
     const m = item as Record<string, unknown>;
-    const key = typeof m.key === "string" ? m.key.trim().slice(0, 24) : "";
-    const value = typeof m.value === "string" ? m.value.trim().slice(0, 500) : "";
+    const key = typeof m.key === "string" ? clipByCodePoints(m.key.trim(), 24) : "";
+    const value = typeof m.value === "string" ? clipByCodePoints(m.value.trim(), 500) : "";
     if (!key || !value) continue;
     const scope = m.scope === "agent" ? "agent" : "user";
     const confidence = Number(m.confidence);
@@ -194,12 +194,12 @@ export function parseReviewOutput(raw: string): ReviewOutput {
   const s = r.skill;
   if (s && typeof s === "object") {
     const sk = s as Record<string, unknown>;
-    const name = typeof sk.name === "string" ? sk.name.trim().slice(0, 32) : "";
-    const instructions = typeof sk.instructions === "string" ? sk.instructions.trim().slice(0, 4000) : "";
+    const name = typeof sk.name === "string" ? clipByCodePoints(sk.name.trim(), 32) : "";
+    const instructions = typeof sk.instructions === "string" ? clipByCodePoints(sk.instructions.trim(), 4000) : "";
     if (name && instructions.length >= 20) {
       skill = {
         name,
-        description: typeof sk.description === "string" ? sk.description.trim().slice(0, 200) : "",
+        description: typeof sk.description === "string" ? clipByCodePoints(sk.description.trim(), 200) : "",
         instructions,
         triggers: Array.isArray(sk.triggers)
           ? sk.triggers.filter((t): t is string => typeof t === "string").slice(0, 8)

@@ -282,22 +282,26 @@ export function detectAiTone(text: string): ToneReport {
 
   // —— 规则 3：相邻句结构同款（连续两句：逗号数相同 + 长度接近）——
   {
-    const sentences = source
-      .split(/(?<=[。！？；])/)
-      .map((s) => s.trim())
-      .filter((s) => s.length >= 6);
-    let offset = 0;
+    // 先在原文里记下每一段的起点，长度门槛放到配对之后：
+    // 过滤掉短句再配对会把「长句 + 好。+ 长句」误判成连续两句同款；
+    // indexOf 配手写 offset 也会因为 trim 过的长度而让行号漂移。
+    let cursor = 0;
+    const sentences = source.split(/(?<=[。！？；])/).map((s) => {
+      const start = cursor + (s.length - s.trimStart().length);
+      cursor += s.length;
+      return { text: s.trim(), start };
+    });
     for (let i = 0; i < sentences.length - 1; i++) {
       const a = sentences[i];
       const b = sentences[i + 1];
-      const commasA = (a.match(/[，,]/g) ?? []).length;
-      const commasB = (b.match(/[，,]/g) ?? []).length;
-      const lenDiff = Math.abs(a.length - b.length);
+      if (a.text.length < 6 || b.text.length < 6) continue; // 两句都得是长句，且必须真的相邻
+      const commasA = (a.text.match(/[，,]/g) ?? []).length;
+      const commasB = (b.text.match(/[，,]/g) ?? []).length;
+      const lenDiff = Math.abs(a.text.length - b.text.length);
       // 逗号数相同、长度接近、且都不是短句
-      if (commasA > 0 && commasA === commasB && lenDiff <= Math.max(6, a.length * 0.25)) {
-        push(3, source.indexOf(a, offset), a.length);
+      if (commasA > 0 && commasA === commasB && lenDiff <= Math.max(6, a.text.length * 0.25)) {
+        push(3, a.start, a.text.length);
       }
-      offset += a.length;
     }
   }
 

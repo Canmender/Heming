@@ -42,6 +42,29 @@ class StoreTest(unittest.TestCase):
         two_char = self.store.search("免检")
         self.assertGreaterEqual(len(two_char), 1)
 
+    def test_search_backfills_preexisting_messages(self):
+        # 老库先有消息、后有 FTS 表：首次建表必须回填存量索引，
+        # 否则 MATCH 成功但零命中，历史消息在搜索里静默消失。
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "legacy.db"
+            legacy = Store(path)
+            cid = legacy.upsert_conversation(
+                Conversation(source="wechat", account="wxid_self", external_id="wxid_peer", name="叶老师")
+            )
+            legacy.add_messages(
+                cid,
+                [Message(external_id="legacy:1", ts=4000, sender_name="我", content="自习免检单已经提交")],
+            )
+            legacy.conn.execute("DROP TABLE messages_fts")
+            legacy.close()
+
+            reopened = Store(path)
+            try:
+                rows = reopened.search("自习免检")
+                self.assertGreaterEqual(len(rows), 1)
+            finally:
+                reopened.close()
+
     def test_content_keys(self):
         self.store.add_messages(
             self.conv_id, [Message(external_id="y:1", ts=3000, sender_name="我", content="收到")]

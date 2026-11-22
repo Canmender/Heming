@@ -6,6 +6,7 @@ import {
   breakdownOf,
   bucketLabel,
   chartBars,
+  describeRequestStatus,
   describeRequestTries,
   describeRequestWait,
   fetchUsage,
@@ -396,7 +397,7 @@ export function ModelUsageView({
                           </td>
                           <td className="ui-numeric">{row.ms ? `${row.ms}ms` : "—"}</td>
                           <td className="text-muted" title={row.err ?? ""}>
-                            {row.status || "—"}
+                            {describeRequestStatus(row)}
                             {tries && <span className="ui-micro ml-2 text-warn">{tries}</span>}
                           </td>
                         </tr>

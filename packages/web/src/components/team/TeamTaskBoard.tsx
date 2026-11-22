@@ -25,12 +25,13 @@ import { Button } from "../ui/Button.js";
 
 type ColumnKey = "todo" | "doing" | "blocked" | "review" | "done";
 
-const COLUMNS: { key: ColumnKey; label: string; hint: string }[] = [
-  { key: "todo", label: "待开始", hint: "还没人动手" },
-  { key: "doing", label: "进行中", hint: "正在做" },
-  { key: "blocked", label: "有卡点", hint: "被前置或问题卡住" },
-  { key: "review", label: "待验收", hint: "交上来了，等组长验收" },
-  { key: "done", label: "已完成", hint: "组长验收通过" },
+/** accent 是列的语义色：扫一眼就知道卡点/待验收在哪，不靠读文字。 */
+const COLUMNS: { key: ColumnKey; label: string; hint: string; accent: string }[] = [
+  { key: "todo", label: "待开始", hint: "还没人动手", accent: "bg-line-strong" },
+  { key: "doing", label: "进行中", hint: "正在做", accent: "bg-info" },
+  { key: "blocked", label: "有卡点", hint: "被前置或问题卡住", accent: "bg-danger" },
+  { key: "review", label: "待验收", hint: "交上来了，等组长验收", accent: "bg-warn" },
+  { key: "done", label: "已完成", hint: "组长验收通过", accent: "bg-success" },
 ];
 
 const PRIORITY_LABEL: Record<TeamTaskPriority, string> = {
@@ -218,74 +219,74 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-line-soft bg-subtle px-6 py-2.5">
-        <div className="flex flex-wrap items-center gap-2 ui-caption">
-          <input
-            aria-label="搜索任务看板"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索任务…"
-            className="w-[200px] rounded-md border border-line-strong px-2 py-1 ui-caption outline-hidden focus:border-ink"
-          />
-          <select
-            aria-label="按负责人筛选看板"
-            value={memberFilter}
-            onChange={(e) => setMemberFilter(e.target.value)}
-            className="rounded-md border border-line-strong bg-surface px-2 py-1 ui-caption"
-          >
-            <option value="">全部负责人</option>
-            {members.map((m) => (
-              <option key={m.user.id} value={m.user.id}>
-                {m.user.displayName}
-              </option>
-            ))}
-          </select>
-          <div className="ui-segment-group" role="group" aria-label="优先级筛选">
-            {(["all", "high", "normal", "low"] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={priorityFilter === p}
-                onClick={() => setPriorityFilter(p)}
-                className="ui-segment"
-              >
-                {p === "all" ? "全部优先级" : PRIORITY_LABEL[p]}
-              </button>
-            ))}
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* 筛选归左、动作归右：同一行里不再让「刷新」被挤到换行末尾。 */}
+          <div className="flex flex-wrap items-center gap-2 ui-caption">
+            <input
+              aria-label="搜索任务看板"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索任务…"
+              className="ui-input h-8 w-[200px] py-0 ui-caption"
+            />
+            <select
+              aria-label="按负责人筛选看板"
+              value={memberFilter}
+              onChange={(e) => setMemberFilter(e.target.value)}
+              className="ui-input h-8 py-0 ui-caption"
+            >
+              <option value="">全部负责人</option>
+              {members.map((m) => (
+                <option key={m.user.id} value={m.user.id}>
+                  {m.user.displayName}
+                </option>
+              ))}
+            </select>
+            <div className="ui-segment-group" role="group" aria-label="优先级筛选">
+              {(["all", "high", "normal", "low"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={priorityFilter === p}
+                  onClick={() => setPriorityFilter(p)}
+                  className="ui-segment"
+                >
+                  {p === "all" ? "全部优先级" : PRIORITY_LABEL[p]}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="按方案筛选看板"
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+              className="ui-input h-8 py-0 ui-caption"
+            >
+              <option value="">全部方案</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+              <option value="__none__">独立任务</option>
+            </select>
           </div>
-          <select
-            aria-label="按方案筛选看板"
-            value={planFilter}
-            onChange={(e) => setPlanFilter(e.target.value)}
-            className="rounded-md border border-line-strong bg-surface px-2 py-1 ui-caption"
-          >
-            <option value="">全部方案</option>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-            <option value="__none__">独立任务</option>
-          </select>
-          <button
-            type="button"
-            aria-pressed={overdueOnly}
-            onClick={() => setOverdueOnly((v) => !v)}
-            className={`ui-hit inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 ui-caption ${
-              overdueOnly ? "border-danger bg-danger-soft text-danger" : "border-line bg-surface hover:bg-subtle-2"
-            }`}
-          >
-            只看逾期
-          </button>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="ui-hit inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-2.5 py-1 ui-caption hover:bg-subtle-2"
-          >
-            刷新
-          </button>
+          <div className="flex items-center gap-2 ui-caption">
+            <span className="text-muted">共 {filtered.length} 项</span>
+            <button
+              type="button"
+              aria-pressed={overdueOnly}
+              onClick={() => setOverdueOnly((v) => !v)}
+              className="ui-filter-chip"
+            >
+              只看逾期
+            </button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
+              刷新
+            </Button>
+          </div>
         </div>
         <p className="mt-2 ui-micro">
-          读真正的任务（与团队列表同一份），拖动卡片改状态 · 交活拖到「待验收」，验收由组长做
+          拖动卡片即可改状态 · 交活拖到「待验收」，验收由组长完成
         </p>
         {notice ? (
           <p role="status" className="mt-1 ui-caption text-warn">
@@ -294,49 +295,52 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
         ) : null}
       </div>
 
+      {/* 看板是横向工作流：窄屏让列保持可读宽度并整体横滚，而不是把五列压成五条缝。 */}
       <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
-        <AsyncBoundary
-          status={!ready ? "loading" : error ? "error" : "ready"}
-          loadingLabel="正在加载任务"
-          loadingClassName="grid gap-3 md:grid-cols-3 lg:grid-cols-5"
-          loadingFallback={
-            <>
-              {[0, 1, 2].map((i) => (
-                <SkeletonCard key={i} lines={3} className="h-40" />
-              ))}
-            </>
-          }
-          errorTitle={<>任务看板加载失败：{error}</>}
-          onRetry={() => void load()}
-          errorClassName="py-10"
-        >
-          {filtered.length === 0 ? (
-            <EmptyState
-              className="py-10"
-              title={tasks.length === 0 ? "还没有任务。去团队列表把目标拆成能派出去的一件事。" : "没有任务命中筛选。"}
-            />
-          ) : (
-            <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-5">
-              {COLUMNS.map((col) => {
-                const cards = byColumn[col.key];
-                return (
-                  <section
-                    key={col.key}
-                    aria-label={col.label}
-                    className="flex min-h-[160px] flex-col rounded-lg border border-line-soft bg-subtle p-2"
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const id = e.dataTransfer.getData("text/plain");
-                      if (id) void dropOn(id, col.key);
-                    }}
-                  >
-                    <h2 className="mb-2 flex items-center justify-between px-1 ui-section-title">
-                      <span>{col.label}</span>
-                      <span className="ui-micro font-normal">{cards.length}</span>
-                    </h2>
-                    <p className="mb-2 px-1 ui-micro text-muted">{col.hint}</p>
-                    <div className="flex flex-1 flex-col gap-1.5">
+        <div className="flex min-h-full min-w-max flex-col">
+          <AsyncBoundary
+            status={!ready ? "loading" : error ? "error" : "ready"}
+            loadingLabel="正在加载任务"
+            loadingClassName="grid gap-3 md:grid-cols-3 lg:grid-cols-5"
+            loadingFallback={
+              <>
+                {[0, 1, 2].map((i) => (
+                  <SkeletonCard key={i} lines={3} className="h-40" />
+                ))}
+              </>
+            }
+            errorTitle={<>任务看板加载失败：{error}</>}
+            onRetry={() => void load()}
+            errorClassName="py-10"
+          >
+            {filtered.length === 0 ? (
+              <EmptyState
+                className="py-10"
+                title={tasks.length === 0 ? "还没有任务。去团队列表把目标拆成能派出去的一件事。" : "没有任务命中筛选。"}
+              />
+            ) : (
+              <div className="flex items-stretch gap-3">
+                {COLUMNS.map((col) => {
+                  const cards = byColumn[col.key];
+                  return (
+                    <section
+                      key={col.key}
+                      aria-label={col.label}
+                      className="flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle/60 p-2"
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const id = e.dataTransfer.getData("text/plain");
+                        if (id) void dropOn(id, col.key);
+                      }}
+                    >
+                      <h2 className="mb-1 flex items-center gap-2 px-1 ui-section-title">
+                        <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${col.accent}`} />
+                        <span className="min-w-0 flex-1 truncate">{col.label}</span>
+                        <span className="ui-micro font-normal text-muted">{cards.length}</span>
+                      </h2>
+                      <p className="mb-2 px-1 ui-caption text-muted">{col.hint}</p>
+                      <div className="flex flex-1 flex-col gap-1.5">
                       {cards.map((task) => {
                         const editable = canEdit(task);
                         const assignee = members.find((m) => m.user.id === task.assigneeId);
@@ -409,7 +413,8 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               })}
             </div>
           )}
-        </AsyncBoundary>
+          </AsyncBoundary>
+        </div>
       </div>
 
       {detailTask ? (

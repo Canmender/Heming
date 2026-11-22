@@ -118,6 +118,35 @@ describe("connectWs", () => {
     handle.close();
   });
 
+  it("onOpen 晚于 auth 与队列冲刷：回调里同步 send 也排在首帧之后", () => {
+    let handle: ReturnType<typeof connectWs> | undefined;
+    const onOpen = vi.fn(() => {
+      handle?.send({ type: "send_message", conversationId: "c2", payload: { text: "later" } });
+    });
+    handle = connectWs({ onEvent: () => {}, onOpen });
+    handle.send({ type: "send_message", conversationId: "c1", payload: { text: "queued" } });
+
+    FakeWebSocket.instances[0].open();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    const frames = FakeWebSocket.instances[0].sent.map((frame) => JSON.parse(frame));
+    expect(frames[0]).toEqual({ type: "auth", token: "t1" });
+    expect(frames[1]).toMatchObject({ conversationId: "c1" });
+    expect(frames[2]).toMatchObject({ conversationId: "c2" });
+    handle.close();
+  });
+
+  it("onOpen 抛错不影响鉴权帧与离线队列", () => {
+    connectWs({
+      onEvent: () => {},
+      onOpen: () => {
+        throw new Error("上层状态更新失败");
+      },
+    });
+    expect(() => FakeWebSocket.instances[0].open()).not.toThrow();
+    const frames = FakeWebSocket.instances[0].sent.map((frame) => JSON.parse(frame));
+    expect(frames).toEqual([{ type: "auth", token: "t1" }]);
+  });
+
   it("已连接时 send 直发（不入队）", () => {
     const handle = connectWs({ onEvent: () => {} });
     FakeWebSocket.instances[0].open();

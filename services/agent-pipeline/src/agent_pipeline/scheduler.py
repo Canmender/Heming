@@ -132,18 +132,24 @@ def _shadow_runtime(runtime: Runtime) -> Runtime:
     指标、记忆都要隔离，否则「调优」本身会改变被调优的对象。
     """
     from .memory import MemoryStore  # 局部导入，避免模块级循环
+    from .runtime import build_runtime
 
-    return Runtime(
-        settings=runtime.settings,
+    # 工具层必须重建：ToolRuntime 自带幂等缓存、熔断器和统计，复用线上实例会让
+    # baseline 先「暖」缓存、candidate 直接吃命中结果，A/B 的成功率就是假的；
+    # 覆盖率命令同理，不能在后台调优时真的在业务目录跑一遍。审批策略则要沿用线上，
+    # 否则评测会绕过 HITL 直接执行非只读工具。
+    shadow = build_runtime(
+        runtime.settings,
         llm=runtime.llm,
-        tools=runtime.tools,
         memory=MemoryStore(":memory:"),
         metrics=Metrics(),
         prompts=dict(PROMPTS),
         config_store=ConfigStore(":memory:"),
-        coverage_runner=runtime.coverage_runner,
+        coverage_runner=None,
         log_sink=lambda row: None,
     )
+    shadow.approval = runtime.approval
+    return shadow
 
 
 def _prompts_with_proposal(proposal: dict[str, Any]) -> dict[str, str]:

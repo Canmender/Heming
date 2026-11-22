@@ -154,6 +154,28 @@ class QqParserTest(unittest.TestCase):
         self.assertEqual(parsed.messages[0].content, "@全体成员")
         self.assertEqual(parsed.messages[0].type_code, 1)
 
+    def test_empty_text_bubble_keeps_dates_typed_by_user(self):
+        # 导出时间在外层消息块，_content_block 只取消息气泡；气泡里的日期是正文。
+        html_path = self.root / "friend_叶老师_123456_20261028_130940377.html"
+        html_path.write_text(
+            build_html(
+                [
+                    {"id": "m1", "ts": TS * 1000, "uid": "u_peer", "name": "叶老师",
+                     "text": "", "html": (
+                         '<div class="message-block"><div class="message-bubble"><div class="content">'
+                         '截止 2026/10/31 18:00 前提交，会议定在2026-10-26 周一讨论'
+                         '</div></div></div>'
+                     )},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        parsed = parse_html(html_path)
+        self.assertEqual(
+            parsed.messages[0].content,
+            "截止 2026/10/31 18:00 前提交，会议定在2026-10-26 周一讨论",
+        )
+
     def test_empty_text_image_keeps_resource_name(self):
         html_path = self.root / "friend_叶老师_123456_20261028_130940377.html"
         html_path.write_text(

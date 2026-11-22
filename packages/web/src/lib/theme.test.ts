@@ -43,6 +43,17 @@ describe("readableOn", () => {
     expect(readableOn("#1a1a1a")).toBe("#ffffff");
     expect(readableOn("#2f5bd7")).toBe("#ffffff");
   });
+
+  it("中间调用对比度选色，不再错误地配白字", () => {
+    // 0.45 的亮度阈值高于 WCAG 黑/白对比度交叉点（≈0.179）：
+    // #b0b0b0 上白字仅 2.17:1，黑字却有 9.7:1。
+    expect(readableOn("#b0b0b0")).toBe("#101010");
+    expect(readableOn("#808080")).toBe("#101010");
+    expect(readableOn("#666666")).toBe("#ffffff");
+    for (const preset of ACCENT_PRESETS) {
+      expect(readableOn(preset.color)).toBe("#ffffff");
+    }
+  });
 });
 
 describe("applyAccent / clearAccent", () => {

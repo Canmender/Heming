@@ -88,6 +88,8 @@ export interface UsageRequestRow {
   tries?: number;
   /** 这一试失败后把请求交给了下一试：它是过程中的一条，不是最终结果。 */
   handedOn?: boolean;
+  /** 内核说这条被自己的 Agent 取消了（499/agent_canceled），既不算成功也不算失败。 */
+  canceled?: boolean;
   /** 失败时上游给的原因（被截短过）。 */
   err?: string;
   /** 上游给这个错误起的类型名。 */
@@ -215,6 +217,7 @@ export async function fetchUsageRequests(
         flow: num(row.flow_ms) || undefined,
         tries: num(row.tries) || undefined,
         handedOn: row.handed_on === true,
+        canceled: row.canceled === true,
         err: typeof row.err === "string" && row.err ? row.err : undefined,
         errType: typeof row.err_type === "string" && row.err_type ? row.err_type : undefined,
         stop: typeof row.stop === "string" && row.stop ? row.stop : undefined,
@@ -277,12 +280,24 @@ export function describeRequestTries(row: UsageRequestRow): string {
   return "";
 }
 
+/** 状态栏文案：内核把取消单独记账，这里也别把 499 显示成普通失败（对齐内核用量页）。 */
+export function describeRequestStatus(row: UsageRequestRow): string {
+  if (!row.status) return "—";
+  const status = String(row.status);
+  return row.canceled ? `${status} · 已取消` : status;
+}
+
 /**
  * 「没成的」是哪些：状态码到 400 以上、重试过、或者是一试失败交出去的那条。
- * 用法是「最近请求」里夹一个开关——出问题的这几条才值得逐条看。
+ * 内核自己取消的请求（canceled/499）不算失败：它只是被停掉了，别让它混进
+ * 问题清单，与汇总卡片里「N 次失败」（内核已排除取消）对不上。
  */
 export function problemRequests(rows: UsageRequestRow[]): UsageRequestRow[] {
-  return rows.filter((row) => (row.status ?? 0) >= 400 || (row.tries ?? 0) > 1 || Boolean(row.handedOn));
+  return rows.filter(
+    (row) =>
+      !row.canceled &&
+      ((row.status ?? 0) >= 400 || (row.tries ?? 0) > 1 || Boolean(row.handedOn)),
+  );
 }
 
 /**

@@ -32,6 +32,9 @@ export function parseProviderModels(showText: string): ProviderModelsBlock {
   const models: ProviderModel[] = [];
   for (const line of lines.slice(index + 1)) {
     if (!line.trim()) continue;
+    // kernel providers_cli.go 只列前 12 个模型，再打一行「… N more」。
+    // 它是分页提示而不是模型；否则来源页会多出一个假 id，点 × 会发出 `provider models <id> -… 3 more`。
+    if (/^(?:…|\.\.\.)\s*\d+\s+more$/i.test(line.trim())) continue;
     const indent = line.length - line.trimStart().length;
     if (indent <= baseIndent) break;
     const parts = line.trim().split(/\s{2,}/);

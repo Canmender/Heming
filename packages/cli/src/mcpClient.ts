@@ -34,6 +34,35 @@ export const MAX_MCP_TOOLS_PER_SERVER = 64;
 /** 一次 JSON-RPC 请求的默认超时。 */
 export const MCP_CLIENT_TIMEOUT_MS = 10_000;
 
+/** `tools/list` 分页的最多页数与原始条目上限（与 codex 的 pagination 守卫同口径）。 */
+const MAX_MCP_LIST_PAGES = 100;
+const MAX_MCP_LIST_ITEMS = MAX_MCP_TOOLS_PER_SERVER * 4;
+
+/**
+ * 按 MCP 的 `nextCursor` 把 `tools/list` 的后续页也拉完。
+ *
+ * 之前两种传输都只发一次 `tools/list`，服务端一旦分页，第二页起的工具就静默消失——
+ * 工具总数远低于 64 上限也一样丢。页数/条目数/重复游标三道守卫防止恶意服务让我们
+ * 无限翻页；最终仍由 normalizeTools 去重并裁到每服务上限。
+ */
+async function listAllTools(request: (method: string, params: unknown, waitMs?: number) => Promise<unknown>): Promise<unknown[]> {
+  const all: unknown[] = [];
+  const seenCursors = new Set<string>();
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_MCP_LIST_PAGES; page += 1) {
+    const listed = (await request("tools/list", cursor ? { cursor } : {})) as
+      | { tools?: unknown; nextCursor?: unknown }
+      | undefined;
+    if (Array.isArray(listed?.tools)) all.push(...listed.tools);
+    if (all.length >= MAX_MCP_LIST_ITEMS) break;
+    const next = listed?.nextCursor;
+    if (typeof next !== "string" || !next || seenCursors.has(next)) break;
+    seenCursors.add(next);
+    cursor = next;
+  }
+  return all;
+}
+
 /** 工具名前缀：`mcp__<服务>__<工具>`，与其它工具在同一张表里不冲突。 */
 export const MCP_TOOL_PREFIX = "mcp__";
 
@@ -358,8 +387,7 @@ export async function connectMcpServer(
       clientInfo: { name: "heming-cli", version: options.version },
     })) as { protocolVersion?: string } | undefined;
     notify("notifications/initialized", {});
-    const listed = (await request("tools/list", {})) as { tools?: unknown } | undefined;
-    tools = normalizeTools(listed?.tools);
+    tools = normalizeTools(await listAllTools(request));
   } catch (error) {
     try {
       child.kill();
@@ -519,8 +547,7 @@ async function connectHttpMcpServer(
       clientInfo: { name: "heming-cli", version: options.version },
     });
     await notify("notifications/initialized", {});
-    const listed = (await request("tools/list", {})) as { tools?: unknown } | undefined;
-    tools = normalizeTools(listed?.tools);
+    tools = normalizeTools(await listAllTools(request));
   } catch (error) {
     return { ok: false, error: messageOf(error) };
   }

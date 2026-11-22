@@ -42,13 +42,13 @@ const REQUEST = {
 
 describe("parseApprovalAnswer", () => {
   it("认「允许这一次」的各种写法", () => {
-    for (const raw of ["y", "Y", " yes ", "ok", "allow", "是", "好", "允许", "1"]) {
+    for (const raw of ["y", "Y", " yes ", "ok", "allow", "是", "好", "允许", "1", "允许这一次"]) {
       expect(parseApprovalAnswer(raw)).toBe("allow-once");
     }
   });
 
   it("认「本次运行都允许」", () => {
-    for (const raw of ["a", "all", "always", "都允许", "全部", "本次都允许"]) {
+    for (const raw of ["a", "all", "always", "都允许", "全部", "本次都允许", "本次运行都允许"]) {
       expect(parseApprovalAnswer(raw)).toBe("allow-session");
     }
   });
@@ -60,7 +60,7 @@ describe("parseApprovalAnswer", () => {
   });
 
   it("认「停下」", () => {
-    for (const raw of ["q", "quit", "stop", "停", "停下", "3"]) {
+    for (const raw of ["q", "quit", "stop", "停", "停下", "停下（后面不再问）", "3"]) {
       expect(parseApprovalAnswer(raw)).toBe("deny-all");
     }
   });
@@ -182,6 +182,15 @@ describe("createTerminalApprover", () => {
     await expect(t.approver.ask(REQUEST)).resolves.toBe("deny");
     // 没有再写一遍审批框。
     expect(t.text().length).toBe(before);
+    t.approver.close();
+  });
+
+  it("照提示里的中文全称回答，不会被判「没看懂」", async () => {
+    const t = terminal(["本次运行都允许", "允许这一次", "停下（后面不再问）"]);
+    await expect(t.approver.ask(REQUEST)).resolves.toBe("allow-session");
+    await expect(t.approver.ask(REQUEST)).resolves.toBe("allow-once");
+    await expect(t.approver.ask(REQUEST)).resolves.toBe("deny-all");
+    expect(t.text()).not.toContain("没看懂");
     t.approver.close();
   });
 

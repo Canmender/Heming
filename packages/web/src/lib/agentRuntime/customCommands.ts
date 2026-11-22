@@ -108,7 +108,9 @@ export function parseCustomCommand(source: CustomCommandSource): CustomCommand |
   if (name === null) return null;
   const { title, hint, body } = splitCommandFile(source.text);
   if (body === "") return null;
-  const truncated = body.length > MAX_CUSTOM_COMMAND_CHARS;
+  // 截断标记必须和实际裁剪用同一口径（码点）：body.length 数的是 UTF-16 码元，
+  // emoji 多的命令会出现「没裁一字却提示只发了前半段」的假截断。
+  const truncated = Array.from(body).length > MAX_CUSTOM_COMMAND_CHARS;
   const prompt = truncated
     ? `${clipByPoints(body, MAX_CUSTOM_COMMAND_CHARS)}\n\n（这条命令超过 ${MAX_CUSTOM_COMMAND_CHARS} 字，只发了前面这些；需要完整内容请用 file_read 读 \`${source.rel}\`。）`
     : body;

@@ -17,7 +17,7 @@ import { collectCliProjectRules, describeCliProjectRules } from "./projectRules.
 import { outcomeExitCode, startAgentRun } from "./run.js";
 import { describeCliWorkspaceRules, loadCliWorkspaceRules } from "./workspaceRules.js";
 import { describeCliContext } from "./contextBudget.js";
-import { createCliHookRunner, createCliPostHookRunner, describeCliHooks, loadCliHooks } from "./toolHooks.js";
+import { createCliHookPair, describeCliHooks, loadCliHooks } from "./toolHooks.js";
 import { APPROVAL_ANSWER_HINTS, createTerminalApprover } from "./approvals.js";
 import { describeCliCommandUse, describeCliCommands, loadCliCommands, parseCliCommandInvocation, resolveCliCommand, summarizeCliCommands } from "./commands.js";
 import { applyCliRewind, describeCliRewindResult, describeCliRewinds, dropCliRewindRuns, listCliRewinds, planCliRewind } from "./rewind.js";
@@ -520,13 +520,12 @@ async function main(argv: string[]): Promise<number> {
     return failEarly(`工作区钩子配置有问题：${hooksLoad.error}（${hooksLoad.source}）`);
   }
   const hookSet = hooksLoad && hooksLoad.ok ? hooksLoad.set : null;
-  const hookRunner = hookSet
-    ? createCliHookRunner(hookSet, { cwd, streamId: `cli-${Date.now().toString(36)}` })
-    : null;
+  // pre / post 属于同一次工具调用，必须共用同一个 streamId，外部脚本才能把两相配对。
+  // 与 mcpServe.ts 的 conversationId 一致：整次运行只生成一次（工厂内保证）。
+  const hookPair = hookSet ? createCliHookPair(hookSet, { cwd }) : null;
+  const hookRunner = hookPair?.pre ?? null;
   // 执行后的检查（d.345）：同一份配置里 `on: "post"` 的规则，跑完工具之后补一段说明。
-  const postHookRunner = hookSet
-    ? createCliPostHookRunner(hookSet, { cwd, streamId: `cli-${Date.now().toString(36)}` })
-    : null;
+  const postHookRunner = hookPair?.post ?? null;
   if (hookSet) {
     const line = describeCliHooks(hookSet);
     if (line) writeErr(`[heming] ${line}\n`);

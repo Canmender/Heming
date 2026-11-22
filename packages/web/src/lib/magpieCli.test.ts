@@ -54,6 +54,18 @@ describe("parseProviders", () => {
     expect(rows[1]).toMatchObject({ id: "deepseek", models: 6 });
   });
 
+  it("内核首列是显示名：id 必须取第二列，显示名≠id 的预设仍能正确停用", () => {
+    const raw = [
+      "  Kimi         moonshot      api.moonshot.cn   ● sk-…  4 models  magpie provider on moonshot",
+      "  DeepSeek     deepseek      api.deepseek.com  ● sk-…  6 models",
+    ].join("\n");
+    const rows = parseProviders(raw);
+    expect(rows.map((row) => row.id)).toEqual(["moonshot", "deepseek"]);
+    expect(rows[0].host).toBe("api.moonshot.cn");
+    expect(rows[0].off).toBe(true);
+    expect(rows[1].off).toBe(false);
+  });
+
   it("「N of M models」取已暴露的 N，不因「of」而丢掉模型数（d.412 回归）", () => {
     const [row] = parseProviders(
       "  deepseek preset  deepseek  api.deepseek.com  ● •••••••  6 of 10 models · fetched 2 hours ago  ← Claude Code",
@@ -76,9 +88,9 @@ describe("parseProviders", () => {
 
   it("`⤷` 那行是上一家的备用链：不算新来源，链条挂在前一行上", () => {
     const raw = [
-      "  deepseek  preset  deepseek  api.deepseek.com  ● •••••••  6 models  ",
+      "  deepseek preset  deepseek  api.deepseek.com  ● •••••••  6 models  ",
       "  ⤷ openrouter/deepseek-v3 → moonshot/kimi-k2  ",
-      "  moonshot  preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ",
+      "  moonshot preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ",
     ].join("\n");
     const rows = parseProviders(raw);
     expect(rows.map((row) => row.id)).toEqual(["deepseek", "moonshot"]);
@@ -93,8 +105,8 @@ describe("parseProviders", () => {
 
   it("停用的那家：说明里的 `magpie provider on <id>` 认成 off，别家提到不算", () => {
     const raw = [
-      "  deepseek  preset  deepseek  api.deepseek.com  ● •••••••  6 models  magpie provider on deepseek  ← Claude Code",
-      "  moonshot  preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ← Codex",
+      "  deepseek preset  deepseek  api.deepseek.com  ● •••••••  6 models  magpie provider on deepseek  ← Claude Code",
+      "  moonshot preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ← Codex",
     ].join("\n");
     const rows = parseProviders(raw);
     expect(rows[0].off).toBe(true);
@@ -103,8 +115,8 @@ describe("parseProviders", () => {
 
   it("谁在用：`← Claude Code, Codex` 拆成数组，没有就是空数组", () => {
     const raw = [
-      "  deepseek  preset  deepseek  api.deepseek.com  ● •••••••  6 models  ← Claude Code, Codex",
-      "  moonshot  preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ",
+      "  deepseek preset  deepseek  api.deepseek.com  ● •••••••  6 models  ← Claude Code, Codex",
+      "  moonshot preset  moonshot  api.moonshot.cn  ● •••••••  4 models  ",
     ].join("\n");
     const rows = parseProviders(raw);
     expect(rows[0].usedBy).toEqual(["Claude Code", "Codex"]);
@@ -113,7 +125,7 @@ describe("parseProviders", () => {
 
   it("在用的那几家后面还跟着备用链：箭头之后的部分不算「在用」", () => {
     const raw = [
-      "  deepseek  preset  deepseek  api.deepseek.com  ● •••••••  6 models  ← Claude Code",
+      "  deepseek preset  deepseek  api.deepseek.com  ● •••••••  6 models  ← Claude Code",
       "  ⤷ openrouter/x  ",
     ].join("\n");
     const [row] = parseProviders(raw);

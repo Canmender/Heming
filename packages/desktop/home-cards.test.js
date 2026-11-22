@@ -158,6 +158,34 @@ test("applyPatch：cardId / patch / 字段类型 / 体积都有硬校验", () =>
   assert.match(overflow.error, new RegExp(`超过 ${CARD_MAX_BYTES} 字节`));
 });
 
+test("applyPatch：超长文案按码点截断，不把 emoji 劈成孤立代理", () => {
+  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  const patched = applyPatch({}, "brief", { text: "x" + "😀".repeat(201) });
+  assert.equal(patched.ok, true);
+  const text = patched.next.brief.text;
+  assert.equal(lone.test(text), false);
+  assert.ok(Array.from(text).length <= 200);
+  assert.equal(text, "x" + "😀".repeat(199));
+
+  const itemPatch = applyPatch({}, "brief", { items: ["x" + "😀".repeat(41)] });
+  assert.equal(itemPatch.ok, true);
+  const item = itemPatch.next.brief.items[0];
+  assert.equal(lone.test(item), false);
+  assert.equal(Array.from(item).length, 40);
+
+  // 读回写盘的值也走同一归一化，不会把已经坏掉的字符串再次落盘
+  const reread = readOverrides(() => itemPatch.next, "acme.plugin");
+  assert.equal(lone.test(reread.brief.items[0]), false);
+
+  // 旧版本写坏的孤立代理在读回时修掉，不再继续往盘里复制乱码
+  const legacy = readOverrides(
+    () => ({ brief: { text: "x" + "😀".repeat(199) + "\uD83D" } }),
+    "acme.plugin",
+  );
+  assert.equal(lone.test(legacy.brief.text), false);
+});
+
 test("applyPatch：不改入参（写盘失败时调用方保持原状）", () => {
   const current = { brief: { text: "旧" } };
   const result = applyPatch(current, "brief", { text: "新" });

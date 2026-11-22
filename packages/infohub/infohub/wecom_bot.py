@@ -226,7 +226,9 @@ class BotService:
             if chat_type == 1 or not self.state.get("chat_id"):
                 self.state.update(chat_id=chat_id, chat_type=chat_type, user_id=from_user)
             self.state["last_seen"] = int(time.time())
-            self.state["welcomed"] = (seen + [chat_id])[-5:]
+            # 欢迎语按会话「只发一次」：留最近 5 个会让第 6 个会话一来就把最早
+            # 的忘掉，对方下次发消息又收到一遍欢迎语。这里只去重、不裁剪。
+            self.state["welcomed"] = list(dict.fromkeys([*seen, chat_id]))
             self.state.setdefault("token", secrets.token_hex(16))
             save_state(self.cfg, self.state)
         _log(self.cfg, f"收到消息 type={body.get('msgtype')} chat_type={chat_type} 欢迎语={welcome}")

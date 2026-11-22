@@ -14,6 +14,7 @@ import {
   CLI_HOOKS_MAX_BYTES,
   cliHookDeniedText,
   cliHooksConfigPath,
+  createCliHookPair,
   createCliHookRunner,
   createCliPostHookRunner,
   describeCliHooks,
@@ -188,7 +189,7 @@ describe("createCliHookRunner", () => {
     expect(verdict.reason).toBe("generated 不许手改");
   });
 
-  it("stdout 里的 JSON 决定放行时，退出码非 0 也放行", async () => {
+  it("机器判定只认干净退出：非零退出的 allow JSON 不能翻盘", async () => {
     const dir = tmpDir();
     const fake = fakeProcess({ exitCode: 7, stdout: '{"decision":"allow"}', stderr: "warn", timedOut: false });
     const run = createCliHookRunner(hookSetOf([{ tool: "*", command: "node check.js" }]), {
@@ -196,7 +197,9 @@ describe("createCliHookRunner", () => {
       streamId: "s",
       runtime: { runProcess: fake.run as never },
     });
-    expect((await run!({ name: "file_write", arguments: "{}" })).decision).toBe("allow");
+    const verdict = await run!({ name: "file_write", arguments: "{}" });
+    expect(verdict.decision).toBe("deny");
+    expect(verdict.reason).toContain("warn");
   });
 
   it("超时一律拒绝（就算进程前面打了 allow）", async () => {
@@ -420,6 +423,31 @@ describe("执行后的检查（d.345）", () => {
     const runner = createCliPostHookRunner({ ...set, hooks: [...set.hooks, { phase: "post" as const, tool: ["file_read"], command: "node other.js", timeoutMs: 10_000 }] }, { ...ctx(dir), runtime: { runProcess: run.run } });
     expect(await runner!({ name: "file_write", arguments: "{}" }, { ok: true, text: "ok" })).toEqual([]);
     expect(run.calls).toHaveLength(0);
+  });
+});
+
+describe("createCliHookPair（一次运行一个 streamId）", () => {
+  it("pre / post 两相的 payload 共用同一个 streamId", async () => {
+    const dir = tmpDir();
+    const set = hookSetOf([
+      { tool: "file_write", command: "node pre.js" },
+      { tool: "file_write", command: "node post.js", on: "post" },
+    ]);
+    const captured: string[] = [];
+    const fake = fakeProcess((command) => {
+      const payloadPath = command.slice(command.indexOf('"') + 1, -1);
+      const payload = JSON.parse(readFileSync(payloadPath, "utf8")) as { streamId: string };
+      captured.push(payload.streamId);
+      return ALLOW;
+    });
+    const pair = createCliHookPair(set, { cwd: dir, runtime: { runProcess: fake.run as never } });
+    expect(pair.pre).not.toBeNull();
+    expect(pair.post).not.toBeNull();
+    expect(await pair.pre!({ name: "file_write", arguments: "{}" })).toMatchObject({ decision: "allow" });
+    expect(await pair.post!({ name: "file_write", arguments: "{}" }, { ok: true, text: "ok" })).toEqual([]);
+    expect(captured).toHaveLength(2);
+    expect(captured[0]).toMatch(/^cli-/);
+    expect(captured[1]).toBe(captured[0]);
   });
 });
 

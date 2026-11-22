@@ -316,6 +316,39 @@ describe("planContext：预算切分", () => {
     // 与对外报数口径一致：recent 的估算成本真的在预算内
     expect(estimateRowsTokens(result.recent)).toBeLessThanOrEqual(20);
   });
+
+  it("两侧报数在工具参数/图片/轮数截断混排下仍与逐条估算相等", () => {
+    // 单次估算优化（A87）把所有口径收敛到一份逐条成本：这里用多组形状
+    // （纯文本、超长 tool_calls、contentParts、tool_call_id/name、原子组、轮数上限）
+    // 交叉验证返回值，防止「切点与报数用不同成本」的旧类回归。
+    const heavy = msg("assistant", "好的");
+    heavy.tool_calls = [
+      {
+        id: "call_1",
+        type: "function" as const,
+        function: { name: "write_file", arguments: "x".repeat(1200) },
+      },
+    ];
+    const image = msg("user", "看图");
+    image.contentParts = [
+      { type: "text", text: "这张图" },
+      { type: "image", data: "AAA", mime: "image/png" },
+    ];
+    const withId = msg("assistant", "调用完成");
+    withId.tool_call_id = "call_1";
+    withId.name = "writer";
+    const rows = [...conversation(3), heavy, withId, image, ...conversation(2)];
+
+    for (const budget of [1, 30, 200, 1000, 100_000]) {
+      for (const keep of [1, 2, 8, 99]) {
+        const out = planContext(rows, { budgetTokens: budget, keepRecentTurns: keep });
+        expect(out.recent).toEqual(rows.slice(rows.length - out.recent.length));
+        expect(out.older).toEqual(rows.slice(0, rows.length - out.recent.length));
+        expect(out.usedTokens).toBe(estimateRowsTokens(out.recent));
+        expect(out.overflowTokens).toBe(estimateRowsTokens(out.older));
+      }
+    }
+  });
 });
 
 describe("planContext：keepRecentTurns 轮数上限", () => {

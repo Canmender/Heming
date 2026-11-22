@@ -80,10 +80,12 @@ export const APPROVAL_ANSWER_HINTS = "[y] 允许这一次 / [a] 本次运行都�
 export function parseApprovalAnswer(raw: string): ApprovalChoice | null {
   const text = raw.trim().toLowerCase();
   if (!text) return null;
-  if (["y", "yes", "ok", "allow", "是", "好", "允许", "1"].includes(text)) return "allow-once";
-  if (["a", "all", "always", "都允许", "全部", "本次都允许"].includes(text)) return "allow-session";
+  // 提示行原词必须也能照抄回来，否则用户按提示输入会被判「没看懂」，
+  // 三次后直接进入 deny-all，后续危险调用全部静默拒绝（与 ACP 的 name/optionId 配对同理）。
+  if (["y", "yes", "ok", "allow", "是", "好", "允许", "允许这一次", "1"].includes(text)) return "allow-once";
+  if (["a", "all", "always", "都允许", "全部", "本次都允许", "本次运行都允许"].includes(text)) return "allow-session";
   if (["n", "no", "deny", "不要", "否", "拒绝", "2"].includes(text)) return "deny";
-  if (["q", "quit", "stop", "停", "停下", "3"].includes(text)) return "deny-all";
+  if (["q", "quit", "stop", "停", "停下", "停下（后面不再问）", "3"].includes(text)) return "deny-all";
   return null;
 }
 

@@ -716,10 +716,20 @@ const SNAPSHOT_DETAIL_MAX = 200;
 /** 快照最多列多少条任务：超出部分用明确提示代替（而不是让截断悄悄发生）。 */
 const SNAPSHOT_TASK_MAX = 20;
 
+/**
+ * 按码点截断后加省略号。
+ * 说明/留言/动态摘要会原样进入模型提示词；slice(0,N) 按 UTF-16 码元切会在 emoji
+ * 边界留下孤立代理（与 A95 服务端 clipEventText 同类），下游序列化/展示都会出错。
+ */
+function clipText(text: string, max: number): string {
+  const points = Array.from(text);
+  return points.length > max ? `${points.slice(0, max).join("")}…` : text;
+}
+
 /** 单行说明截断：压成一行、超长加省略号，模型仍知道「还有内容没显示」。 */
 function clipDetail(text: string): string {
   const flat = text.trim().replace(/\s*\r?\n\s*/g, " ");
-  return flat.length > SNAPSHOT_DETAIL_MAX ? `${flat.slice(0, SNAPSHOT_DETAIL_MAX)}…` : flat;
+  return clipText(flat, SNAPSHOT_DETAIL_MAX);
 }
 
 /** 讨论时间：本地「MM-DD HH:mm」，面板与工具结果同一套写法。 */
@@ -743,7 +753,7 @@ function describeTaskComments(
   const lines = shown.map((comment) => {
     const name =
       members.find((m) => m.user.id === comment.authorId)?.user.displayName ?? comment.authorId;
-    const text = comment.text.length > COMMENT_CLIP ? `${comment.text.slice(0, COMMENT_CLIP)}…` : comment.text;
+    const text = clipText(comment.text, COMMENT_CLIP);
     return `- ${name}（${commentTime(comment.createdAt)}）：${text}`;
   });
   const more = comments.length > shown.length ? `\n（还有 ${comments.length - shown.length} 条更早的没展开）` : "";
@@ -785,7 +795,7 @@ function describeTeamEvents(
   }
   const lines = events.map((event) => {
     const name = members.find((m) => m.user.id === event.actorId)?.user.displayName ?? event.actorId;
-    const text = event.summary.length > EVENT_CLIP ? `${event.summary.slice(0, EVENT_CLIP)}…` : event.summary;
+    const text = clipText(event.summary, EVENT_CLIP);
     return `- ${commentTime(event.createdAt)} · ${name}【${EVENT_KIND_LABEL[event.kind]}】${text}`;
   });
   return `团队动态（最近 ${events.length} 条，新的在前）：\n${lines.join("\n")}`;
@@ -802,7 +812,7 @@ function describeTaskHistory(
   }
   const lines = events.map((event) => {
     const name = members.find((m) => m.user.id === event.actorId)?.user.displayName ?? event.actorId;
-    const text = event.summary.length > EVENT_CLIP ? `${event.summary.slice(0, EVENT_CLIP)}…` : event.summary;
+    const text = clipText(event.summary, EVENT_CLIP);
     return `- ${commentTime(event.createdAt)} · ${name}【${EVENT_KIND_LABEL[event.kind]}】${text}`;
   });
   return `「${taskTitle}」的历史（最近 ${events.length} 条，新的在前）：\n${lines.join("\n")}`;

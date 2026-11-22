@@ -36,6 +36,14 @@ export interface CliWorkspaceRuleSet {
   trusted: boolean;
   /** allow 规则当前是否生效（现阶段等于 `trusted`）。 */
   allowActive: boolean;
+  /**
+   * 单条非法/超额被解析层丢弃的规则数。
+   *
+   * 桌面端会把这个数 warn 出来；CLI 必须同样带进启动说明——一条被静默丢掉的
+   * deny 会让团队以为仓库受保护，实际上没有（与 hitl/workspaceRules.ts 的
+   * 「加载结果里要能看出没有完整采用」契约一致）。可选只为兼容旧建造者。
+   */
+  invalid?: number;
 }
 
 /**
@@ -105,6 +113,7 @@ export async function loadCliWorkspaceRules(
       source,
       trusted,
       allowActive: trusted,
+      invalid: parsed.invalid,
     },
   };
 }
@@ -117,8 +126,9 @@ export function describeCliWorkspaceRules(rules: CliWorkspaceRuleSet): string {
   const allowNote = rules.allowActive
     ? "；allow 已生效（--trust-workspace）"
     : "；allow 未生效（加 --trust-workspace 才放宽）";
+  const dropped = rules.invalid ? `；有 ${rules.invalid} 条非法规则已丢弃` : "";
   const source = rules.source;
-  return `工作区权限规则：${counts}${emergency}${allowNote}（来自 ${source}）`;
+  return `工作区权限规则：${counts}${emergency}${allowNote}${dropped}（来自 ${source}）`;
 }
 
 function messageOf(error: unknown): string {

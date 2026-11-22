@@ -31,38 +31,12 @@ export function fmtBytes(bytes: number): string {
   return `约 ${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function Switch({
-  label,
-  checked,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={`relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors duration-fast ${
-        checked ? "bg-ink" : "bg-[color:var(--switch-off)]"
-      } disabled:cursor-not-allowed disabled:opacity-40`}
-    >
-      <span
-        style={{ backgroundColor: checked ? "var(--heming-on-accent)" : "var(--switch-knob)" }}
-        className={`absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all duration-fast ${
-          checked ? "left-[16px]" : "left-[2px]"
-        }`}
-      />
-    </button>
-  );
-}
+/**
+ * 开关统一走 ui/Switch：这里不再保留第四份拷贝。
+ * 原来的插件版少了 aria-disabled 与 32×48 命中区，禁用态也用 opacity-40；
+ * 统一后行为/样式/读屏语义与设置页、技能页完全一致。
+ */
+export { Switch } from "../ui/Switch.js";
 
 const diffChipCls = "rounded-sm border px-1.5 py-0.5 text-ui-xs";
 const diffTone = {

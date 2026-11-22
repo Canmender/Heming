@@ -10,7 +10,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { createMcpCatalogWatcher, relOfResourceUri, watchTargetsOf } from "./mcpWatch.js";
+import {
+  createMcpCatalogWatcher,
+  MCP_WATCH_MAX_URIS,
+  relOfResourceUri,
+  watchTargetsOf,
+} from "./mcpWatch.js";
 
 const TMP_DIRS: string[] = [];
 
@@ -53,6 +58,37 @@ function watcherOf(cwd: string) {
   });
   return { watcher, updated, listChanges: () => listChanged };
 }
+
+describe("订阅上限（d.327）", () => {
+  it("满了之后不再答应新订阅；取消一个后又能订", () => {
+    const cwd = tmpWorkspace();
+    const watcher = createMcpCatalogWatcher({
+      cwd,
+      onUpdated: () => {},
+      runtime: {
+        exists: (absolutePath) => absolutePath === cwd,
+        watchDir: () => ({ close() {} }),
+      },
+    });
+    try {
+      for (let i = 0; i < MCP_WATCH_MAX_URIS; i += 1) {
+        watcher.subscribe(`heming://workspace/f${i}.md`);
+      }
+      const first = `heming://workspace/f0.md`;
+      const extra = `heming://workspace/overflow.md`;
+      expect(watcher.canSubscribe(extra)).toBe(false);
+      expect(watcher.canSubscribe(first)).toBe(true); // 已经订上的重复请求不该报错
+      watcher.subscribe(extra);
+      expect(watcher.subscribed()).not.toContain(extra);
+      watcher.unsubscribe(first);
+      expect(watcher.canSubscribe(extra)).toBe(true);
+      watcher.subscribe(extra);
+      expect(watcher.subscribed()).toContain(extra);
+    } finally {
+      watcher.close();
+    }
+  });
+});
 
 describe("资源 URI（d.327）", () => {
   it("认自己前缀下的相对路径，别的形状一律不认", () => {

@@ -23,23 +23,24 @@ describe("网页搜索用谁", () => {
     ).toEqual({ searcher: "qwen/qwen3", effort: "low", first: "api" });
   });
 
-  it("searchFirst 只认 model 与 api：别的值当作和鸣自己决定", () => {
+  it("内核会把 model 归一成空串：老配置与别的值都按来源优先读", () => {
     expect(parseSearchRoute(values({ searchFirst: "whatever" })).first).toBe("");
+    expect(parseSearchRoute(values({ searchFirst: "model" })).first).toBe("");
   });
 
-  it("三个取值各自都有中文说明：空值也在里面", () => {
-    expect(SEARCH_FIRST_OPTIONS.map((option) => option.value)).toEqual(["", "model", "api"]);
+  it("只有两种真正生效的取值：来源优先（空）与搜索 API", () => {
+    expect(SEARCH_FIRST_OPTIONS.map((option) => option.value)).toEqual(["", "api"]);
     expect(SEARCH_FIRST_OPTIONS.every((option) => option.label && option.hint)).toBe(true);
   });
 
   it("现在怎么搜的：一句话说清谁在搜、先问谁、想多深", () => {
     expect(describeSearchRoute({ searcher: "", effort: "", first: "" })).toBe(
-      "和鸣自己挑一个会搜网的模型；先问谁由和鸣决定；思考档按它自己的默认。",
+      "和鸣自己挑一个会搜网的模型；先问来源自己的搜索；思考档按它自己的默认。",
     );
     expect(describeSearchRoute({ searcher: SEARCHER_OFF, effort: "", first: "api" })).toBe(
       "不叫模型去搜，只走搜索 API；先问搜索 API；思考档按它自己的默认。",
     );
-    expect(describeSearchRoute({ searcher: "qwen/qwen3", effort: "high", first: "model" })).toBe(
+    expect(describeSearchRoute({ searcher: "qwen/qwen3", effort: "high", first: "" })).toBe(
       "用 qwen/qwen3 搜网；先问来源自己的搜索；搜索时按 high 档思考。",
     );
   });

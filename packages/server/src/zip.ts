@@ -245,6 +245,11 @@ export function readZipEntries(buffer: Buffer): ZipEntry[] {
     const nameStart = offset + 46;
     const nameEnd = nameStart + nameLength;
     if (nameEnd > buffer.length) throw new ZipError("ZIP 条目名越界", "invalid_zip");
+    // extra/comment 的长度同样来自不可信字节：不先卡边界，下面的 extra 遍历会
+    // 越界读到 RangeError（既破坏 @throws ZipError 契约，也让调用方拿不到错误码）。
+    if (nameEnd + extraLength + commentLength > buffer.length) {
+      throw new ZipError("ZIP 条目扩展字段越界", "invalid_zip");
+    }
 
     const rawName = buffer.subarray(nameStart, nameEnd).toString("utf8");
     offset = nameEnd + extraLength + commentLength;

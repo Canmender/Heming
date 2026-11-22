@@ -249,8 +249,10 @@ def cmd_notice(args) -> int:
     else:
         print(notice.text)
         print(f"（{notice.mode} · {notice.items} 条 · {notice.path}）")
+    push_ok = True
     if args.push:
         sent = daily_mod.push_notice(cfg, notice)
+        push_ok = sent.ok
         daily_mod.save_state(
             cfg,
             notice.date,
@@ -259,7 +261,9 @@ def cmd_notice(args) -> int:
             notice.items,
         )
         print(f"推送[{sent.channel}]: {'成功' if sent.ok else '失败'} · {sent.detail}")
-    return 0
+    # 定时推送失败不能退出 0：调度器只看退出码，否则会以为通知已送达而不告警。
+    # 和 cmd_digest --push / cmd_push 的约定保持一致（成功 0，失败 2）。
+    return 0 if push_ok else 2
 
 
 def cmd_digest(args) -> int:

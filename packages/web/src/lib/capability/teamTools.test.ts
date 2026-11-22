@@ -1205,6 +1205,16 @@ describe("任务讨论（d.271）", () => {
     expect(empty.text ?? "").toContain("还没有留言");
   });
 
+  it("长留言按码点截断，不把 emoji 劈成半对喂给模型", async () => {
+    apiMock.fetchTeamTaskComments.mockResolvedValue({
+      comments: [{ ...comments[0], text: `${"a".repeat(199)}📈尾巴` }],
+    });
+    const out = await bridge().run("team_task_comments", { team_id: "t1", task_id: "k1" });
+    const text = out.text ?? "";
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(text).toContain("📈");
+  });
+
   it("写讨论：留言进任务时间线，回执说明谁也不能改别人写的", async () => {
     apiMock.fetchTeamTaskComments.mockResolvedValue({ comments: [{ ...comments[0], text: "这个接口按 v2 口径" }] });
     const out = await bridge().run("team_task_comment", {
@@ -1336,6 +1346,28 @@ describe("团队动态（d.273）", () => {
     expect(out.text).toContain("管理员【新方案】");
     // 新的在前：改动那条出现在新方案之前。
     expect(out.text.indexOf("改动")).toBeLessThan(out.text.indexOf("新方案"));
+  });
+
+  it("长动态摘要按码点截断，不让半截 emoji 进入提示词", async () => {
+    apiMock.fetchWorkspaceTeam.mockResolvedValue(snapshot);
+    apiMock.fetchTeamEvents.mockResolvedValue({
+      events: [
+        {
+          id: "e-emoji",
+          teamId: "t1",
+          taskId: "k1",
+          taskTitle: "改落地页",
+          actorId: "u1",
+          kind: "task_updated",
+          summary: `${"a".repeat(159)}📈尾巴`,
+          createdAt: "2026-11-18T02:00:00.000Z",
+        },
+      ],
+    });
+    const out = await bridge().run("team_events", { team_id: "t1" });
+    const text = out.text ?? "";
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(text).toContain("📈");
   });
 
   it("没有动态时说清「还没有记录」，limit 越界直接拒", async () => {

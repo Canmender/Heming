@@ -987,6 +987,41 @@ describe("会话内容搜索（d.197）", () => {
     expect(res.body.hits).toEqual([]);
   });
 
+  it("线性搜索：单会话超过每会话扫描上限时回 truncated=true（即使没有命中）", async () => {
+    const conv = store.createAgentConversation(a.user.id, SYSTEM_AGENT_ID, { fresh: true }).id;
+    store.addMessage(conv, "user", a.user.id, { text: "北京发布窗口" });
+    for (let i = 0; i < 200; i += 1) {
+      store.addMessage(conv, "user", a.user.id, { text: "无关内容" });
+    }
+    const res = await search(a.token, "发布");
+    expect(res.status).toBe(200);
+    expect(res.body.hits).toEqual([]);
+    expect(res.body.truncated).toBe(true);
+  });
+
+  it("线性搜索：未超每会话上限时老消息仍可命中且 truncated=false", async () => {
+    const conv = store.createAgentConversation(a.user.id, SYSTEM_AGENT_ID, { fresh: true }).id;
+    store.addMessage(conv, "user", a.user.id, { text: "北京发布窗口" });
+    for (let i = 0; i < 198; i += 1) {
+      store.addMessage(conv, "user", a.user.id, { text: "无关内容" });
+    }
+    const res = await search(a.token, "发布");
+    expect(res.body.hits).toHaveLength(1);
+    expect(res.body.hits[0].snippet).toContain("北京发布窗口");
+    expect(res.body.truncated).toBe(false);
+  });
+
+  it("线性搜索：窗口内命中但会话仍有更老消息时也要报 truncated=true", async () => {
+    const conv = store.createAgentConversation(a.user.id, SYSTEM_AGENT_ID, { fresh: true }).id;
+    for (let i = 0; i < 200; i += 1) {
+      store.addMessage(conv, "user", a.user.id, { text: "无关内容" });
+    }
+    store.addMessage(conv, "user", a.user.id, { text: "北京发布窗口" });
+    const res = await search(a.token, "发布");
+    expect(res.body.hits).toHaveLength(1);
+    expect(res.body.truncated).toBe(true);
+  });
+
   it("入参校验：未登录 401、词太短/太长 400、缺 q 400", async () => {
     expect((await request(app).get("/api/conversations/search?q=ab")).status).toBe(401);
     expect((await search(a.token, "a")).status).toBe(400);
@@ -1265,5 +1300,45 @@ describe("POST /api/conversations/:id/messages/delete（d.291 /rewind 的对话�
       off();
     }
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("动向上限与幂等重试", () => {
+  it("满 500 条后重传相同 sourceId 是 200/{inserted:0}，新条目则 429", async () => {
+    const store = createMemoryStore();
+    const app = createApp(store, { allowRegister: true });
+    const { token, user } = await register(app, "activity_owner");
+    const occurredAt = new Date(Date.now() - 60_000).toISOString();
+    const batch = (start: number) =>
+      Array.from({ length: 50 }, (_, i) => ({
+        kind: "agent" as const,
+        title: "测试动向",
+        sourceId: `seed-${start + i}`,
+        occurredAt,
+      }));
+    for (let page = 0; page < 10; page += 1) {
+      const res = await request(app)
+        .post("/api/team/activities")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ items: batch(page * 50) });
+      expect(res.status).toBe(201);
+    }
+    expect(store.countTeamActivities(user.id)).toBe(500);
+
+    const retry = await request(app)
+      .post("/api/team/activities")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ items: batch(450) });
+    expect(retry.status).toBe(200);
+    expect(retry.body).toEqual({ inserted: 0, skipped: 50 });
+    expect(store.countTeamActivities(user.id)).toBe(500);
+
+    const fresh = await request(app)
+      .post("/api/team/activities")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ items: [{ kind: "agent", title: "新动向", sourceId: "fresh-1", occurredAt }] });
+    // 与「每人动向上限 500 条，超出 429」的既有契约一致：幂等重传放行，新条目拒绝。
+    expect(fresh.status).toBe(429);
+    expect(fresh.body.error).toBe("动向摘要已达上限，请先清除");
   });
 });

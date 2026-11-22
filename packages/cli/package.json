@@ -1,6 +1,6 @@
 {
   "name": "@heming/cli",
-  "version": "413.4.197",
+  "version": "413.4.198",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,5 +15,5 @@
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
-  "hemingVersion": "d.413.4.197.14"
+  "hemingVersion": "d.413.4.198.14"
 }

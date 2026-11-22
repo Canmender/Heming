@@ -637,6 +637,17 @@
   }
 
   function onKeyDown(event) {
+    // 窗口级 Enter 只在焦点不在按钮/链接/输入控件上时接管，否则 preventDefault
+    // 会吞掉聚焦控件自身的 click：就绪页的「退出」「更改」、错误页的「复制详情」
+    // 等次要操作就这样变得无法用键盘触发（参考 deepseek client ApprovalCard 的守卫）。
+    if (
+      event.key === "Enter" &&
+      event.target &&
+      typeof event.target.closest === "function" &&
+      event.target.closest('button, a[href], [role="button"], input, select, textarea, [contenteditable="true"]')
+    ) {
+      return;
+    }
     if (event.key === "Enter") {
       if (state.screen === "ready") {
         event.preventDefault();

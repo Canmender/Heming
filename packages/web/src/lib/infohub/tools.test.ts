@@ -290,7 +290,7 @@ describe("信息中枢工具提供者", () => {
     expect(out.text).toContain("会话「叶老师」（QQ）最近 2 条消息");
     expect(out.text).toContain("叶老师：免检单记得交");
     expect(out.text).toContain("我：好的");
-    expect(out.text).toContain("beforeTs 继续翻页");
+    expect(out.text).toContain("beforeTs 和 beforeId 继续翻页");
     expect(out.sources).toEqual([
       {
         id: "infohub:conversation:25",
@@ -324,6 +324,22 @@ describe("信息中枢工具提供者", () => {
     expect(call).toHaveBeenCalledWith(
       "messages",
       { conversationId: 30, limit: 10, beforeTs: 1800000000 },
+      expect.anything(),
+    );
+  });
+
+  it("read_conversation：同秒消息翻页时把 beforeId 一并传给桥", async () => {
+    const { call } = installBridge((method) => {
+      if (method === "messages") return { conversation: conv, items: [message], hasMore: true };
+      return undefined;
+    });
+    useInfohubStore.setState({ available: true, running: true });
+
+    await run("infohub_read_conversation", { conversation: "25", beforeTs: 1800000000, beforeId: 17 });
+
+    expect(call).toHaveBeenCalledWith(
+      "messages",
+      { conversationId: 25, limit: 30, beforeTs: 1800000000, beforeId: 17 },
       expect.anything(),
     );
   });

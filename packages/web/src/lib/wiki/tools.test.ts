@@ -63,6 +63,15 @@ describe("wiki 检索（纯函数）", () => {
     expect(hits.map((h) => h.page.path)).toEqual(["wiki/a.md", "wiki/b.md"]);
   });
 
+  it("命中摘要按码点裁切，不把 emoji 切成半对", () => {
+    // 第一个 emoji 决定窗口起点，第二个恰好落在 120 字符窗口的右边界上。
+    const body = "a".repeat(80) + "📈" + "b".repeat(87) + "📈" + "c".repeat(50);
+    const hits = searchPages([page({ path: "wiki/emoji.md", title: "emoji", body })], "📈");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.snippet).toContain("📈");
+    expect(hits[0]!.snippet).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
+
   it("多关键词按 AND 过滤", () => {
     const pages = [
       page({ path: "wiki/a.md", title: "部署流程", body: "回滚要小心" }),

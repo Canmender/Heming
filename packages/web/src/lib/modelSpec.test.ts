@@ -37,6 +37,25 @@ describe("模型规格回读", () => {
     expect(specFieldsOfYours(spec)).toEqual(["窗口", "最大输出", "思考档"]);
   });
 
+  it("reasoning 长档位列表（≥18 字符）也能读出来", () => {
+    const spec = parseModelSpec(
+      [
+        "anthropic/claude-opus-5-5",
+        "  context    872000             the vendor's list / models.dev",
+        "  reasoning  low,medium,high,xhigh,max the vendor's list / models.dev",
+      ].join("\n"),
+    );
+    expect(spec.reasoning).toEqual({ value: "low,medium,high,xhigh,max", yours: false });
+    expect(specDraft(spec)?.efforts).toBe("low,medium,high,xhigh,max");
+  });
+
+  it("含空格的 reasoning 值不被截断", () => {
+    const spec = parseModelSpec(
+      ["x/y", "  reasoning  thinks, no levels  the vendor's list / models.dev"].join("\n"),
+    );
+    expect(spec.reasoning?.value).toBe("thinks, no levels");
+  });
+
   it("空输出或听不懂的行不编造：返回空规格，草稿保持原样", () => {
     expect(specHasValues(parseModelSpec(""))).toBe(false);
     expect(specDraft(parseModelSpec("magpie: unknown command"))).toBeNull();

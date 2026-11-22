@@ -82,6 +82,31 @@ class DigestTest(unittest.TestCase):
         self.assertIn("周日来学校", result.ai_input)
         self.assertLessEqual(len(result.ai_input), 6000)
 
+    def test_ai_input_keeps_busy_conversation(self):
+        # 忙群 20 条长消息按现有代码会被整段丢弃：逐行 room 用 len(body)（行数）
+        # 而不是已占字符数，最后的整块预算检查才发现超支，于是整群凭空消失。
+        self._add(
+            self.group,
+            [
+                Message(
+                    external_id=f"busy-{i}",
+                    ts=self.now - 1000 + i,
+                    sender_name="叶老师",
+                    content=f"开场标识{i:02d}-" + "进度细节需要逐条核对。" * 12,
+                )
+                for i in range(20)
+            ],
+        )
+        # 第二个非营销来源让每源配额减半，恰好装不下 20 行长消息。
+        life = self.store.upsert_conversation(
+            Conversation(source="wechat", account="2", external_id="wx:home", name="家里人")
+        )
+        self._add(life, [Message(external_id="l1", ts=self.now - 50, sender_name="妈妈", content="周日来学校看你")])
+        result = digest.build(self.store, _cfg(self.root), self.now - 3600, self.now + 1)
+        self.assertIn("金融2601班群", result.ai_input)
+        self.assertIn("开场标识00-", result.ai_input)
+        self.assertLessEqual(len(result.ai_input), 6000)
+
     def test_renderers(self):
         self._add(
             self.group,

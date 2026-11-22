@@ -223,9 +223,27 @@ function isWindowsFatalCrash(code) {
   return code > 0x7fffffff && (code >>> 0) === 0xc0000409;
 }
 
-function shellQuote(value) {
+/**
+ * 单个参数转 shell 字面量。runCommand 用 `spawn(cmd, { shell: true })`，
+ * Windows 下字符串直接交给 cmd.exe：反斜杠不转义引号、% 即使在引号里也会展开、
+ * `&|<>` 始终是元字符。参照 claude-code 的 cmdQuote：所有值都加引号、剥离内嵌
+ * 引号、结尾反斜杠翻倍；POSIX 则用单引号 + '\'' 转义。cmd.exe 在引号内仍会展开
+ * %VAR%，而 ^% 在引号内只是字面量，%% 只在批处理里才是转义——没有可靠的内嵌
+ * 转义，含 % 的路径必须显式报错而不是悄悄指向错误文件。
+ */
+function shellQuote(value, isWindows = process.platform === "win32") {
   const text = String(value);
-  return /[\s"]/.test(text) ? `"${text.replaceAll('"', '\\"')}"` : text;
+  if (isWindows) {
+    if (text.includes("%")) {
+      throw new Error(`shellQuote: cmd.exe 无法安全引用含 % 的值：${text}`);
+    }
+    let safe = text.replaceAll('"', "");
+    // 结尾连续反斜杠恰好翻倍一次；用 while 会因始终以 \ 结尾而死循环。
+    const trailing = safe.match(/\\+$/)?.[0].length ?? 0;
+    if (trailing) safe += "\\".repeat(trailing);
+    return `"${safe}"`;
+  }
+  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));

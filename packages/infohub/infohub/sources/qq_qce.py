@@ -123,8 +123,8 @@ def _html_text(raw: str) -> str:
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", "", s)
     s = html_lib.unescape(s)
-    s = re.sub(r"\d{4}-\d{2}-\d{2}(\s*周[一二三四五六日天])?", " ", s)
-    s = re.sub(r"\d{4}/\d{1,2}/\d{1,2}\s+\d{1,2}:\d{2}(:\d{2})?", " ", s)
+    # 这里只拿到 <div class="content"> 消息气泡（_content_block），导出时间戳在外层
+    # 消息块里；曾在此剥日期的两条正则会删掉用户手打的截止日期/会议日期，故不在这里做。
     s = re.sub(r"[ \t]+", " ", s)
     s = re.sub(r"\n\s*\n+", "\n", s)
     return s.strip()

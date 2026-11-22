@@ -12,6 +12,7 @@
  */
 
 import type { ShellBridge, ShellFailure, ShellJobOutputResponse, ShellJobSummary } from "./bridge.js";
+import { SHELL_MAX_OUTPUT_CHARS } from "./limits.js";
 
 /** 轮询间隔：作业输出是按「未读缓冲」增量给的，1.5 秒粒度对构建/测试类命令足够细。 */
 export const JOB_WATCH_POLL_MS = 1_500;
@@ -24,7 +25,9 @@ export interface WatchedJob {
   jobId: string;
   running: boolean;
   exitCode: number | null;
-  /** 最后读到的增量输出（可能为空：作业早就在上一次读里结束）。 */
+  /** 轮询期间读到的输出累计（可能为空：作业早就在上一次读里结束）。
+   * `jobOutput` 是消费型读法，每读一次就清空缓冲；只留最后一段会让续写时丢掉前面的日志，
+   * 所以这里逐段累加，按码点只保留最近 SHELL_MAX_OUTPUT_CHARS 字（末尾的报错最有用）。 */
   stdout: string;
   stderr: string;
   /** 没等到结束就被超时/中断停下的，标出来——别把「还在跑」写成「完成了」。 */
@@ -50,6 +53,15 @@ export interface WatchJobsResult {
   stopped: boolean;
 }
 
+/** 保留最近一段（按码点，避免把 emoji 劈成半对）；超长时砍掉更早的内容。 */
+function appendOutput(previous: string, next: string | undefined): string {
+  if (!next) return previous;
+  const chars = Array.from(previous + next);
+  return chars.length <= SHELL_MAX_OUTPUT_CHARS
+    ? chars.join("")
+    : chars.slice(chars.length - SHELL_MAX_OUTPUT_CHARS).join("");
+}
+
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -70,7 +82,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  * 盯一批后台作业直到它们全部结束。
  *
  * 语义刻意保守：
- * - 只读不写（`jobOutput` 是增量读，不杀进程、不改状态）；
+ * - 只读不写（`jobOutput` 是消费型增量读：不杀进程、不改作业状态，但会清空未读缓冲，
+ *   所以要把读到的内容累加下来带进续写口令，不能让模型之后扑空）；
  * - 一次读一个作业，不并发打桌面端（作业通道本身是串行队列）；
  * - 任何一次读取失败就当作「这个作业读不到了」，不再重试——界面要能说「状态未知」。
  */
@@ -113,8 +126,8 @@ export async function watchJobs(options: WatchJobsOptions): Promise<WatchJobsRes
       }
       state.running = res.running;
       state.exitCode = res.exitCode;
-      if (res.stdout) state.stdout = res.stdout;
-      if (res.stderr) state.stderr = res.stderr;
+      state.stdout = appendOutput(state.stdout, res.stdout);
+      state.stderr = appendOutput(state.stderr, res.stderr);
       if (res.running) anyRunning = true;
     }
     options.onTick?.(snapshot());
@@ -152,10 +165,24 @@ export function jobContinuePrompt(jobs: readonly WatchedJob[]): string {
   const finished = jobs.filter((job) => !job.running);
   const head = finished.length > 0 ? "后台作业已经结束：" : "后台作业仍然在跑：";
   const body = summarizeWatchedJobs(jobs);
+  // `jobOutput` 是消费型读法：盯作业期间已经把增量缓冲读空了。若不把读到的内容带进续写口令，
+  // 模型按旧文案再调 `command_output` 只会得到「无新增输出」——构建/测试日志永久丢失。
+  const details = jobs
+    .map((job) => {
+      const text = [job.stdout, job.stderr].filter(Boolean).join("\n");
+      if (!text) return "";
+      const chars = Array.from(text);
+      const shown = chars.length <= SHELL_MAX_OUTPUT_CHARS
+        ? text
+        : `…（更早的 ${chars.length - SHELL_MAX_OUTPUT_CHARS} 字已省略）\n${chars.slice(-SHELL_MAX_OUTPUT_CHARS).join("")}`;
+      return `- ${job.jobId} 的输出：\n${shown}`;
+    })
+    .filter(Boolean)
+    .join("\n\n");
   const tail = finished.length > 0
-    ? "\n\n请根据这些结果接着完成任务；需要看完整输出时用 `command_output` 再读（它只返回新增输出）。"
-    : "\n\n可以先用 `command_output` 看看进展，或者告诉我先做别的。";
-  return `${head}\n${body}${tail}`;
+    ? "\n\n请根据这些结果接着完成任务；上面已带上这次盯到的输出，`command_output` 只能读到之后新增的部分。"
+    : "\n\n上面是这次盯到的输出；也可以继续用 `command_output` 看之后新增的部分，或者告诉我先做别的。";
+  return `${head}\n${body}${details ? `\n\n${details}` : ""}${tail}`;
 }
 
 /** 列表里哪些还在跑（界面摘要用）。 */

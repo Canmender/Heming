@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -172,20 +173,25 @@ def run_once(
     run_id = run_id or uuid.uuid4().hex
     if config_version is None:
         config_version, selected_prompts = resolve_config(runtime, run_id)
-        runtime.prompts, old_prompts = {**runtime.prompts, **selected_prompts}, runtime.prompts
     else:
-        old_prompts = runtime.prompts
+        selected_prompts = {}
+    effective_prompts = dict(runtime.prompts)
+    effective_prompts.update(selected_prompts)
     if prompts:
-        runtime.prompts = {**runtime.prompts, **prompts}
+        effective_prompts.update(prompts)
     started = time.time()
     error: str | None = None
     state: dict[str, Any] = {}
     try:
-        state = run_pipeline(runtime, task, run_id=run_id, config_version=config_version)
+        # 一次 run 一份提示词：HTTP 服务共用一个 Runtime（默认 4 路并发），
+        # 直接改 runtime.prompts + finally 还原会让重叠的 run 互相看见对方的
+        # 临时提示词，最后结束的那个还会把灰度提示词永久留在共享对象上。
+        # replace 只复制壳：llm/tools/memory/metrics 仍是同一实例，覆盖率命令
+        # 缓存继续共享；提示词表则是本次 run 私有的，跑完不需要还原。
+        run_rt = replace(runtime, prompts=effective_prompts, _coverage_cache=runtime._coverage_cache)
+        state = run_pipeline(run_rt, task, run_id=run_id, config_version=config_version)
     except Exception as exc:  # noqa: BLE001 - 任何未预期异常都要落成 RunResult(error)
         error = f"{type(exc).__name__}: {exc}"
-    finally:
-        runtime.prompts = old_prompts
     duration_s = time.time() - started
     result = _normalize(run_id, state, config_version, error)
     runtime.metrics.record_run(result.status, duration_s)

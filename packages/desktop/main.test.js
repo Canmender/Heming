@@ -278,6 +278,26 @@ test("main.js：导航白名单放行 app://（originOf 对自定义 scheme 会�
   assert.ok(mainCode.includes("EMBEDDED_ORIGIN + \"/\""), "应按前缀判定嵌入式源");
 });
 
+test("main.js：导航白名单不放行任何不透明 origin（file/data/widget/about/blob 会放行到根外）", () => {
+  const { originOf, APP_DEFAULT_URL } = require("./secure-origins");
+  const fn = mainCode.match(/function isAllowedNavigation\(url, appUrl\) \{[\s\S]*?\n\}/);
+  assert.ok(fn, "未找到 isAllowedNavigation");
+  const allow = new Function("originOf", "EMBEDDED_ORIGIN", "APP_DEFAULT_URL",
+    `${fn[0]}\nreturn isAllowedNavigation;`)(originOf, "app://heming", APP_DEFAULT_URL);
+  const app = "app://heming/index.html";
+  assert.equal(allow(app, app), true);
+  assert.equal(allow("app://heming/foo/bar", app), true);
+  // 关键回归：originOf 对这些 URL 返回字面量 "null"，若只判 truthy 就会全部放行。
+  for (const url of ["file:///C:/Windows/win.ini", "data:text/html,<h1>pwn</h1>",
+    "widget://any-id/index.html", "about:blank", "blob:app://heming/x", "https://evil.com"]) {
+    assert.equal(allow(url, app), false, `内嵌模式下不应放行 ${url}`);
+  }
+  const remote = "http://47.92.39.184/";
+  assert.equal(allow("http://47.92.39.184/index.html", remote), true);
+  assert.equal(allow("http://localhost:5173/", remote), true);
+  assert.equal(allow("data:text/html,x", remote), false);
+});
+
 test("main.js：系统浏览器白名单不放行 app://（否则页面链接会把自己导航走）", () => {
   const fn = mainCode.match(/function isSafeExternalUrl\(url\) \{[\s\S]*?\n\}/);
   assert.ok(fn, "未找到 isSafeExternalUrl");

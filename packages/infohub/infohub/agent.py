@@ -390,10 +390,17 @@ def runs_dir(cfg: Config) -> Path:
 
 
 def save_run(cfg: Config, run: Run) -> str:
-    path = runs_dir(cfg) / (
-        datetime.fromtimestamp(int(run.started)).strftime("%Y%m%d-%H%M%S") + ".json"
-    )
+    # started 只有秒精度：连续两次运行（脚本/CLI 双击）会落到同一个文件名，
+    # 后一次 write_text 直接把前一次的运行记录（含失败步骤）抹掉。
+    # 加纳秒后缀保持时间序，latest_run() 按文件名排序仍能取到最新一次。
+    stamp = datetime.fromtimestamp(int(run.started)).strftime("%Y%m%d-%H%M%S")
+    path = runs_dir(cfg) / f"{stamp}-{time.time_ns()}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = 0
+    # 时钟粒度粗或被打桩时纳秒可能重复：再退一步，绝不覆盖已有日志。
+    while path.exists():
+        suffix += 1
+        path = runs_dir(cfg) / f"{stamp}-{time.time_ns() + suffix}.json"
     path.write_text(json.dumps(run.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     return str(path)
 

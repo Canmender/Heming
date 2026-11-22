@@ -125,6 +125,15 @@ describe("导出单文件 HTML", () => {
     const name = chartFileName(ChartSpecSchema.parse({ type: "F1" }));
     expect(name).toBe("chart-F1.html");
   });
+
+  it("文件名按码点截断，不切断 emoji 代理对", () => {
+    const name = chartFileName(
+      ChartSpecSchema.parse({ type: "F1", title: "a".repeat(47) + "📈趋势" })
+    );
+    // 48 个码点以内应完整保留；旧实现按 UTF-16 单元切片会把 📈 劈成孤立高代理项。
+    expect(name).toContain("📈");
+    expect(name).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  });
 });
 
 describe("ChatChart 组件", () => {

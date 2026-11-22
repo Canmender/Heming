@@ -46,13 +46,15 @@ function commonPrefixDepth(a: string, b: string): number {
   return depth;
 }
 
-/** 同名歧义时选「离当前文件最近」的一个；同距离按路径长度、字典序兜底（确定性）。 */
+/** 同名歧义时选「离当前文件最近」的一个；同距离按路径长度、码元序兜底（跨环境确定性）。 */
 function pickNearest(candidates: PageInfo[], fromRel: string): PageInfo {
   return [...candidates].sort((a, b) => {
     const depth = commonPrefixDepth(b.rel, fromRel) - commonPrefixDepth(a.rel, fromRel);
     if (depth !== 0) return depth;
     if (a.rel.length !== b.rel.length) return a.rel.length - b.rel.length;
-    return a.rel.localeCompare(b.rel);
+    // localeCompare 受 ICU/系统 locale 影响：同一份库在 zh-CN 与 en-US 机器上
+    // 会跳到不同的同名笔记（与 lib/vault/standard.ts、lib/wiki/tools.ts 同一口径）。
+    return a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0;
   })[0];
 }
 

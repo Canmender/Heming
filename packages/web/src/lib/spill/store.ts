@@ -239,15 +239,36 @@ export function readSpill(rawId: string, offset?: number, limit?: number): Spill
     };
   }
   const bounded = Math.min(size, SPILL_READ_MAX);
-  const text = entry.text.slice(start, start + bounded);
+  // offset/limit 仍按码元计（与 chars、错误提示里的范围一致），但窗口边界不能落在
+  // emoji 的代理对中间：切成半对回灌给模型就是乱码方块，且下一次从半对继续读还是乱码。
+  // offset 落在低位代理上时跳过它；结束边界劈开代理对时把低位代理一并纳入本页。
+  const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
+  const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+  let begin = start;
+  if (begin > 0 && isHigh(entry.text.charCodeAt(begin - 1)) && isLow(entry.text.charCodeAt(begin))) {
+    begin += 1;
+  }
+  if (begin >= entry.chars) {
+    return {
+      ok: false,
+      error_code: "spill-invalid-args",
+      hint: `offset 落在字符中间（共 ${entry.chars} 字符），请从上一个 offset 重新读。`,
+      text: `读取完整输出失败：offset ${start} 落在字符中间。`,
+    };
+  }
+  let end = Math.min(begin + bounded, entry.chars);
+  if (end < entry.chars && isHigh(entry.text.charCodeAt(end - 1)) && isLow(entry.text.charCodeAt(end))) {
+    end += 1;
+  }
+  const text = entry.text.slice(begin, end);
   return {
     ok: true,
     id,
     text,
-    offset: start,
-    limit: bounded,
+    offset: begin,
+    limit: end - begin,
     total: entry.chars,
-    hasMore: start + text.length < entry.chars,
+    hasMore: end < entry.chars,
   };
 }
 

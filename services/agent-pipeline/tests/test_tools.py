@@ -117,6 +117,31 @@ def test_circuit_breaker_opens_after_threshold() -> None:
     assert len(attempts) == 3, "熔断后不应再真正执行"
 
 
+def test_circuit_breaker_reopens_after_failed_half_open_probe() -> None:
+    attempts: list[int] = []
+
+    def handler(args: dict[str, Any]) -> str:
+        attempts.append(1)
+        raise ToolError("上游挂了")
+
+    runtime = ToolRuntime(_registry(handler, idempotent=False), circuit_threshold=2, circuit_cooldown_s=30)
+
+    def call(index: int):
+        return runtime.execute(ToolRequest(call_id=f"c{index}", name="echo", arguments={"text": "x"}))
+
+    for index in range(2):
+        assert call(index).ok is False
+    breaker = runtime._breakers["echo"]
+    assert breaker.opened_at is not None
+    # 确定性地把熔断器推过冷却期（不等 30 秒）：下一次调用是半开探针。
+    breaker.opened_at = time.monotonic() - 100
+    assert call(2).ok is False
+    assert len(attempts) == 3, "半开时应该放行一次探针"
+    shorted = call(3)
+    assert "熔断" in (shorted.error or ""), "探针失败后应重新熔断"
+    assert len(attempts) == 3, "探针失败后不能再一次次的真打到已挂的上游"
+
+
 def test_timeout_becomes_observation() -> None:
     def slow(args: dict[str, Any]) -> str:
         time.sleep(0.5)

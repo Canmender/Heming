@@ -388,6 +388,31 @@ function isSensitive(key: string, value: string): boolean {
   return false;
 }
 
+/**
+ * 递归检查任意深度的参数是否含密钥：对象/数组都要走到叶子。
+ *
+ * ★ 只看顶层值会把 `{"options":{"headers":{"Authorization":"Bearer …"}}}`
+ * 这类嵌套结构原样漏进确认卡（兜底 JSON 摘要），而同样的字段放在顶层会被
+ * `isSensitive` 屏蔽——这是同一条「摘要栏不显示密钥」红线的绕过。
+ * 字段名本身可疑（api_key/password…）也算命中，即使值是数字/嵌套对象。
+ */
+function hasSensitiveDeep(value: unknown, key = ""): boolean {
+  if (value == null) return false;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return isSensitive(key, String(value));
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasSensitiveDeep(item, key));
+  }
+  if (typeof value === "object") {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (isSensitive(k, "")) return true;
+      if (hasSensitiveDeep(v, k)) return true;
+    }
+  }
+  return false;
+}
+
 /** 解析参数 JSON；解析失败一律当空对象（宁可少信息，不要把原始串糊到界面上）。 */
 function parseArgs(argsJson: string): Record<string, unknown> {
   const text = (argsJson ?? "").trim();
@@ -551,14 +576,11 @@ function clipCodePoints(text: string, max: number): string {
  */
 export function summarizeArgs(argsJson: string, name?: string): string {
   const args = parseArgs(argsJson);
-  // 任一字段疑似密钥 ⇒ 整条摘要退化成 ***，必须在所有早返回分支之前判定。
-  // 以前这条检查只在函数末尾的兜底路径做，task/command/job_id 等早返回直接回显
-  // 原始取值——命令里的 Bearer token、子代理任务里的 sk-… 都能原样漏到确认卡和审计日志。
-  // 「摘要栏显示不了密钥」是这层的硬红线，不允许任何分支绕过。
-  for (const [key, value] of Object.entries(args)) {
-    if (typeof value === "string" && isSensitive(key, value)) return "***";
-    if (typeof value === "number" && isSensitive(key, String(value))) return "***";
-  }
+  // 任一字段（含嵌套对象/数组的叶子）疑似密钥 ⇒ 整条摘要退化成 ***，
+  // 必须在所有早返回分支之前判定。以前这条检查只看顶层原始值，
+  // 嵌套的 api_key/Authorization 会原样漏到确认卡和审计日志。
+  // 「摘要栏显示不了密钥」是这层的硬红线，不允许任何分支或层级绕过。
+  if (hasSensitiveDeep(args)) return "***";
   // 后台作业（d.180）：摘要只放作业 id / 规模，输出正文（可能含敏感信息）不进确认卡。
   if (name === "command_list") return "列出后台作业";
   if (name === "command_output" || name === "command_kill") {

@@ -477,9 +477,11 @@ function parseStdoutDecision(stdout: string): ToolHookDecision | null {
 /**
  * 解释一次 hook 执行的结果。
  *
- * 优先级：**超时 > stdout JSON > 退出码**。
+ * 优先级：**超时 > 非零退出码 > stdout JSON（仅干净退出）> 退出码 0**。
  *
  * - 超时永远拒绝（fail-closed）：进程没跑完，它前面打的 `allow` 不能当数；
+ * - 只有退出码 0 的 stdout JSON 才算机器判定：hook 先打了一行 `allow` 再以 2/1 退出
+ *   属于执行失败，不能翻盘（与超时同一条规则，claude-code/codex 也只认干净退出）；
  * - 退出码 0 放行；
  * - 退出码 2 拒绝，原因取 stdout/stderr 第一条非空行（截断 300 字）；
  * - 其它非零 / 被信号杀掉 → 拒绝：**执行失败不是放行理由**，尤其不能让一个
@@ -494,7 +496,8 @@ export function interpretHookResult(
   if (timedOut) {
     return { decision: "deny", reason: "hook 执行失败（超时，未在时限内结束）" };
   }
-  const machine = parseStdoutDecision(stdout);
+  // 机器判定只认干净退出：失败/信号终止前打出的 allow 不能覆盖 fail-closed 语义。
+  const machine = exitCode === 0 ? parseStdoutDecision(stdout) : null;
   if (machine) return machine;
   if (exitCode === 0) return { decision: "allow" };
   if (exitCode === 2) {

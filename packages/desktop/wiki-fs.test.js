@@ -117,6 +117,31 @@ test("remove：只删 .md 且受白名单约束（不做递归删除）", async 
   });
 });
 
+test("wiki 路径里的 junction 软链不能把读写/删除带出根目录", async () => {
+  await withWiki(async ({ call, dir }) => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "heming-outside-"));
+    const link = path.join(dir, "wiki", "notes");
+    try {
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+      const escaped = path.join(outside, "evil.md");
+      await assert.rejects(() => call("wiki:write", "wiki/notes/evil.md", "outside"), /符号链接|软链/);
+      assert.equal(fs.existsSync(escaped), false);
+      fs.writeFileSync(escaped, "keep");
+      await assert.rejects(() => call("wiki:remove", "wiki/notes/evil.md"), /符号链接|软链/);
+      await assert.rejects(() => call("wiki:read", "wiki/notes/evil.md"), /符号链接|软链/);
+      assert.equal(fs.existsSync(escaped), true);
+    } finally {
+      try {
+        fs.unlinkSync(link);
+      } catch {
+        fs.rmSync(link, { force: true });
+      }
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});
+
 test("list：只列 .md，且不含备份/隐藏目录", async () => {
   await withWiki(async ({ call, dir }) => {
     await call("wiki:write", "wiki/concepts/a.md", "x");
@@ -126,6 +151,19 @@ test("list：只列 .md，且不含备份/隐藏目录", async () => {
     fs.writeFileSync(path.join(dir, "notes.txt"), "no");
     const list = await call("wiki:list");
     assert.deepEqual(list, ["raw/source.md", "wiki/concepts/a.md"]);
+  });
+});
+
+test("log：标题与正文按码点截断，不把 emoji 劈成半对写进 log.md", async () => {
+  await withWiki(async ({ call, dir }) => {
+    const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const title = "a".repeat(119) + "📈标题";
+    const extra = "b".repeat(3999) + "📈正文";
+    await call("wiki:log", "note", title, extra);
+    const raw = fs.readFileSync(path.join(dir, "log.md"), "utf8");
+    assert.equal(loneSurrogate.test(raw), false);
+    assert.ok(raw.includes("📈"));
+    assert.match(raw, /^## \[\d{4}-\d{2}-\d{2}\] note \| a{119}📈$/m);
   });
 });
 

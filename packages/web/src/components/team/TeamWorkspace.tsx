@@ -571,8 +571,8 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
   };
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-[240px] shrink-0 flex-col border-r border-line-soft">
+    <div className="flex min-h-0 flex-1 max-[900px]:flex-col">
+      <aside className="flex w-[252px] shrink-0 flex-col border-r border-line-soft bg-subtle/40 max-[900px]:max-h-[200px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
         <div className="flex items-center gap-2 border-b border-line-soft px-3 py-2.5">
           <span className="ui-section-title">我的团队</span>
           <span className="ui-micro">{teams.length}</span>
@@ -642,8 +642,10 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                 type="button"
                 aria-current={team.id === selectedId}
                 onClick={() => void selectTeam(team.id)}
-                className={`mb-1 flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left transition-colors ${
-                  team.id === selectedId ? "bg-subtle-4" : "hover:bg-subtle-2"
+                className={`mb-1 flex w-full flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                  team.id === selectedId
+                    ? "border-line bg-surface shadow-[inset_3px_0_0_var(--heming-accent)]"
+                    : "border-transparent hover:border-line-soft hover:bg-surface"
                 } ${FOCUS_RING}`}
               >
                 <span className="w-full truncate ui-body-sm font-medium">{team.name}</span>
@@ -689,7 +691,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           ) : (
             <EmptyState
               title="还没有团队"
-              desc="建一个团队，写下目标与方案，把任务派给成员；智能体也能通过工具帮你维护。"
+              desc="建一个团队，写下目标与方案。"
               actions={
                 <Button
                   type="button"
@@ -702,12 +704,12 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
             />
           )
         ) : (
-          <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4">
+          <div className="flex w-full flex-col gap-4">
             <section className="ui-card p-4" aria-label="团队概况">
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <h2 className="ui-page-title">{snapshot.team.name}</h2>
-                  <p className="mt-1 ui-caption">
+                  <h2 className="ui-block-title">{snapshot.team.name}</h2>
+                  <p className="mt-1 ui-caption text-muted">
                     {snapshot.members.length} 名成员 · {snapshot.plans.length} 条方案 ·{" "}
                     {snapshot.tasks.length} 个任务
                     {isOwner ? " · 你是队长" : ""}
@@ -745,7 +747,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                 {isOwner && (
                   <Button
                     type="button"
-                    size="sm" variant="ghost" className="text-muted"
+                    size="sm" variant="danger"
                     onClick={() => setConfirmDeleteTeam(true)}
                   >
                     删除团队
@@ -922,29 +924,32 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
               </div>
             </section>
 
-            <TeamPlanPanel
-              teamId={snapshot.team.id}
-              plans={snapshot.plans}
-              tasks={snapshot.tasks}
-              busy={busy}
-              onChanged={(next) => setSnapshot(next)}
-            />
+            {/* 宽屏两列，窄屏自动单列；四块内容复用同一套卡片，不引入新层级。 */}
+            <div className="grid items-start gap-4 xl:grid-cols-2">
+              <TeamPlanPanel
+                teamId={snapshot.team.id}
+                plans={snapshot.plans}
+                tasks={snapshot.tasks}
+                busy={busy}
+                onChanged={(next) => setSnapshot(next)}
+              />
 
-            {/* 按截止日看：和任务板是两条不同的轴（谁在做什么 vs 今天该交什么）。 */}
-            <TeamSchedulePanel tasks={snapshot.tasks} members={snapshot.members} />
+              {/* 按截止日看：和任务板是两条不同的轴（谁在做什么 vs 今天该交什么）。 */}
+              <TeamSchedulePanel tasks={snapshot.tasks} members={snapshot.members} />
 
-            <TeamTaskPanel
-              teamId={snapshot.team.id}
-              viewerId={me?.id ?? ""}
-              ownerId={snapshot.team.ownerId}
-              plans={snapshot.plans}
-              members={snapshot.members}
-              tasks={snapshot.tasks}
-              busy={busy}
-              onChanged={(next) => setSnapshot(next)}
-            />
+              <TeamTaskPanel
+                teamId={snapshot.team.id}
+                viewerId={me?.id ?? ""}
+                ownerId={snapshot.team.ownerId}
+                plans={snapshot.plans}
+                members={snapshot.members}
+                tasks={snapshot.tasks}
+                busy={busy}
+                onChanged={(next) => setSnapshot(next)}
+              />
 
-            <TeamActivityPanel teamId={snapshot.team.id} members={snapshot.members} />
+              <TeamActivityPanel teamId={snapshot.team.id} members={snapshot.members} />
+            </div>
           </div>
         )}
       </div>
@@ -1115,7 +1120,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
               aria-label="周报回看天数"
               value={reportDays}
               onChange={(e) => changeReportDays(Number(e.target.value))}
-              className="rounded-md border border-line-strong bg-surface px-2 py-1 ui-caption"
+              className="ui-input h-8 w-auto py-0 ui-caption"
             >
               {[7, 14, 30].map((d) => (
                 <option key={d} value={d}>

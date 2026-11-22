@@ -87,7 +87,7 @@ function findLocalPayload(entries, selfName = "") {
 
 /**
  * 从文本里抽出版本号并按段比较（给 findLocalPayload 用）。
- * 抽不到版本号的文件名排在前面（视为旧包）。
+ * 抽不到版本号的文件名排在前面（视为旧包）；末段是预发等级，正式版高于 dev.N。
  */
 function compareVersionText(a, b) {
   const va = extractVersionParts(a);
@@ -102,9 +102,15 @@ function compareVersionText(a, b) {
 }
 
 function extractVersionParts(name) {
-  const m = /(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?/.exec(name);
+  const m = /(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-dev\.(\d+))?/.exec(name);
   if (!m) return [];
-  return m.slice(1).filter((x) => x !== undefined).map(Number);
+  const parts = m.slice(1, 5).map(Number);
+  if (m[5] !== undefined) parts.push(Number(m[5]));
+  // 最后一位是「预发等级」：正式版最高，dev.N 按 N 排。
+  // 与 desktop/app-version.js 的规则一致——同数值版本里 dev 必须低于正式版；
+  // 旧实现丢掉 -dev.N，两者比较相等，选谁完全取决于 readdir 的顺序。
+  parts.push(m[6] === undefined ? Number.MAX_SAFE_INTEGER : Number(m[6]));
+  return parts;
 }
 
 /**

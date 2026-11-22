@@ -69,7 +69,12 @@ export const PHASE_TONES: Record<ProgressPhase, PhaseTone> = {
 export function formatDuration(ms: number): string {
   const v = Math.max(0, ms);
   if (v < 1000) return `${v}ms`;
-  if (v < 60_000) return `${(v / 1000).toFixed(1)}s`;
+  if (v < 60_000) {
+    const sec = (v / 1000).toFixed(1);
+    // 59.95s~59.999s 会被 toFixed(1) 舍成 "60.0"，与下一毫秒的 "1m" 既跳变又不合法；
+    // 只在这个边界进位，59.9s 等正常值保持原样。
+    return Number(sec) >= 60 ? "1m" : `${sec}s`;
+  }
   // 先把总秒数四舍五入再拆分钟：先拆再对余秒取整会在 119900ms 这种边界
   // 算出「1m60s」（进度面板/工具行都出现过），进位到「2m」才符合人读习惯。
   const totalSeconds = Math.round(v / 1000);

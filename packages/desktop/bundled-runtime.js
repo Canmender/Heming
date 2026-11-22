@@ -224,8 +224,12 @@ function bundledEnv(base = process.env) {
   }
 
   const env = { ...base, [pathKey]: merged.join(path.delimiter), HEMING_RUNTIME: runtimeDir() };
-  delete env.PYTHONHOME;
-  delete env.VIRTUAL_ENV;
+  // 环境变量名在 Windows 上大小写不敏感，CPython 读取 PYTHONHOME/VIRTUAL_ENV 也不区分
+  // 大小写；只删大写形式会让 pythonhome / Virtual_Env 这类继承值继续污染包内解释器。
+  for (const key of Object.keys(env)) {
+    const lower = key.toLowerCase();
+    if (lower === "pythonhome" || lower === "virtual_env") delete env[key];
+  }
 
   // 让 patchright 复用 playwright 那份 node.exe（两者字节相同，构建期已删掉
   // patchright 的副本）。两个包的 _driver.py 都认这个变量；只在共享文件存在时

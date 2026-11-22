@@ -524,7 +524,10 @@ def load_config(create: bool = True) -> Config:
     raw: dict = {}
     if CONFIG_PATH.exists():
         try:
-            raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            parsed = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            # 语法合法但顶层不是对象时，_merge 会拿 list/str/int 调 .items() 直接
+            # 让 GUI/CLI 启动崩溃；和语法错误一样回退默认值（设置页鼓励手改这个文件）。
+            raw = parsed if isinstance(parsed, dict) else {}
         except (OSError, json.JSONDecodeError):
             raw = {}
     merged = _merge(DEFAULTS, raw)

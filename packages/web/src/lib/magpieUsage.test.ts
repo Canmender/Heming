@@ -4,6 +4,7 @@ import {
   breakdownOf,
   bucketLabel,
   chartBars,
+  describeRequestStatus,
   describeRequestTries,
   describeRequestWait,
   fetchUsage,
@@ -127,6 +128,36 @@ describe("fetchUsage / fetchUsageRequests", () => {
     await expect(fetchUsage("http://x/v1", "today")).rejects.toThrow(/HTTP 500/);
   });
 
+  it("取消的状态码旁标明「已取消」，不再只显示一个吓人的 499", () => {
+    expect(describeRequestStatus({ status: 499, canceled: true } as UsageRequestRow)).toBe("499 · 已取消");
+    expect(describeRequestStatus({ status: 499 } as UsageRequestRow)).toBe("499");
+    expect(describeRequestStatus({ status: 0 } as UsageRequestRow)).toBe("—");
+  });
+
+  it("内核的 canceled 标记要带过来，别把取消当失败", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            total: 1,
+            rows: [
+              {
+                route_id: 9,
+                status: 499,
+                err_type: "agent_canceled",
+                canceled: true,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+    const requests = await fetchUsageRequests("http://x/v1", "7d", 5);
+    expect(requests.rows[0]).toMatchObject({ route_id: 9, status: 499, canceled: true });
+  });
+
   it("老记录里没有首字与重试：就不编一个出来", async () => {
     vi.stubGlobal(
       "fetch",
@@ -239,7 +270,9 @@ describe("展示函数", () => {
       { route_id: 3, status: 200, tries: 3 } as unknown as UsageRequestRow,
       { route_id: 4, status: 200, handedOn: true } as unknown as UsageRequestRow,
       { route_id: 5 } as unknown as UsageRequestRow,
+      { route_id: 6, status: 499, canceled: true, tries: 3, err: "agent canceled" } as unknown as UsageRequestRow,
+      { route_id: 7, status: 499, err: "magpie stopped waiting" } as unknown as UsageRequestRow,
     ];
-    expect(problemRequests(rows).map((row) => row.route_id)).toEqual([2, 3, 4]);
+    expect(problemRequests(rows).map((row) => row.route_id)).toEqual([2, 3, 4, 7]);
   });
 });

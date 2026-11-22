@@ -264,7 +264,10 @@ describe("E2E 信封与流式", () => {
   it("send_message e2e 必带 cipher；plain 不得夹带", () => {
     expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e" }).success).toBe(false);
     expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "" }).success).toBe(false);
-    expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "Q2lwaGVy" }).success).toBe(true);
+    expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "Q2lwaGVy" }).success).toBe(false);
+    expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "Q2lwaGVy", chainKid: "k" }).success).toBe(false);
+    expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "Q2lwaGVy", n: 0 }).success).toBe(false);
+    expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "e2e", cipher: "Q2lwaGVy", chainKid: "k", n: 0 }).success).toBe(true);
     expect(WsClientEventSchema.safeParse({ ...base, type: "send_message", enc: "plain", cipher: "Q2lwaGVy" }).success).toBe(false);
   });
 

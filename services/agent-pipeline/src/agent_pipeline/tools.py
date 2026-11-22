@@ -374,8 +374,13 @@ class ToolRuntime:
                 breaker.half_open = False
                 return
             breaker.failures += 1
-            if breaker.failures >= self.circuit_threshold and breaker.opened_at is None:
+            # 半开探针失败要重新计时：只放行一次探针，然后继续冷却一个完整周期。
+            # 若只在 opened_at is None 时打开，冷却一过就永久全量放行，永远不再熔断。
+            if breaker.failures >= self.circuit_threshold and (
+                breaker.opened_at is None or breaker.half_open
+            ):
                 breaker.opened_at = time.monotonic()
+                breaker.half_open = False
 
     def _observe(
         self,

@@ -200,6 +200,10 @@ export async function listSessions(dir: string = sessionDir(), limit: number = M
 /** 摘要（`heming sessions` 用）：只留一眼能认出来的字段。 */
 export function summarize(record: SessionRecord): SessionSummary {
   const lastUser = [...record.turns].reverse().find((turn) => turn.role === "user");
+  const flat = lastUser ? lastUser.text.replace(/\s+/g, " ") : "";
+  // 按码点截断：slice(0,80) 按 UTF-16 码元切会在 emoji 边界留下孤立代理，
+  // `heming sessions` 列表里就显示成乱码（与存档正文的截断口径一致）。
+  const chars = Array.from(flat);
   return {
     id: record.id,
     createdAt: record.createdAt,
@@ -207,7 +211,7 @@ export function summarize(record: SessionRecord): SessionSummary {
     cwd: record.cwd,
     model: record.model,
     turns: record.turns.length,
-    lastPrompt: lastUser ? lastUser.text.replace(/\s+/g, " ").slice(0, 80) : "",
+    lastPrompt: chars.length <= 80 ? flat : chars.slice(0, 80).join(""),
   };
 }
 

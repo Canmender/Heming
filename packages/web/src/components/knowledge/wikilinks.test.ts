@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { resolveWikiTarget } from "./wikilinks.js";
 import type { PageInfo, VaultIndex } from "../../lib/vault/types.js";
 
@@ -54,5 +54,39 @@ describe("resolveWikiTarget", () => {
     const got = resolveWikiTarget(idx, "current/now.md", "foo");
     expect(got.rel).toBe("current/foo.md");
     expect(got.ambiguous).toBe(true);
+  });
+
+  it("同距离同名页按码元序择一，不受系统 locale 影响", () => {
+    const idx = index([
+      page("项目/Note.md", "Note"),
+      page("总结/Note.md", "Note"),
+    ]);
+    const got = resolveWikiTarget(idx, "日志/今天.md", "Note");
+    expect(got).toEqual({ rel: "总结/Note.md", ambiguous: true });
+  });
+
+  it("同距离同长度时大小写也按码元序（大写在前）", () => {
+    const idx = index([
+      page("dir/note.md", "Note"),
+      page("dir/Note.md", "Note"),
+    ]);
+    expect(resolveWikiTarget(idx, "other/today.md", "Note").rel).toBe("dir/Note.md");
+  });
+
+  it("解析过程不调用 localeCompare", () => {
+    const idx = index([
+      page("项目/Note.md", "Note"),
+      page("总结/Note.md", "Note"),
+    ]);
+    const spy = vi
+      .spyOn(String.prototype, "localeCompare")
+      .mockImplementation(() => {
+        throw new Error("locale-dependent comparison must not be used here");
+      });
+    try {
+      expect(resolveWikiTarget(idx, "日志/今天.md", "Note").rel).toBe("总结/Note.md");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

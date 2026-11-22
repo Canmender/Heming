@@ -16,6 +16,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const { downloadFile } = require("./download");
+const { CODES } = require("./errors");
 
 // 1.6KB 左右，够分两段续传，又不会让测试变慢
 const PAYLOAD = Buffer.from("heming-installer-payload-".repeat(64));
@@ -33,7 +34,11 @@ function startServer(handler) {
 }
 
 function stopServer(server) {
-  return new Promise((resolve) => server.close(resolve));
+  return new Promise((resolve) => {
+    // 卡住/超时用例可能留有半开连接，先关掉再 close，避免测试进程被吊住。
+    server.closeAllConnections?.();
+    server.close(resolve);
+  });
 }
 
 /** 支持 Range 的服务器；rangeSupported=false 时无论请求头都回 200 全量。 */
@@ -197,6 +202,72 @@ test("下载失败时保留 .part，下一次尝试可以接着续", async () =>
     );
     const partStats = await fs.stat(`${dest}.part`);
     assert.ok(partStats.size > 0, "半截文件要留着给下一次续传");
+  } finally {
+    await stopServer(server);
+  }
+});
+
+test("20 秒连接超时只管建连： headers 之后短暂静默不算失败", async () => {
+  // 连接超时 30ms、空闲容忍 300ms：中段停 80ms 应被容忍，不能把 300MB 的下载掐掉。
+  const { server, baseUrl } = await startServer((req, res) => {
+    res.writeHead(200, { "Content-Length": PAYLOAD.length });
+    res.write(PAYLOAD.subarray(0, HALF));
+    setTimeout(() => res.end(PAYLOAD.subarray(HALF)), 80);
+  });
+  const dir = await tempDir();
+  try {
+    const dest = path.join(dir, "inner-setup.exe");
+    const result = await downloadFile(`${baseUrl}/inner-setup.exe`, dest, {
+      expectedSize: PAYLOAD.length,
+      connectTimeoutMs: 30,
+      idleTimeoutMs: 300,
+    });
+    assert.deepEqual(await fs.readFile(dest), PAYLOAD);
+    assert.equal(result.sha512, FULL_SHA);
+  } finally {
+    await stopServer(server);
+  }
+});
+
+test("真卡住时走 download-stalled，而不是笼统的 download-failed", async () => {
+  const { server, baseUrl } = await startServer((req, res) => {
+    res.writeHead(200, { "Content-Length": PAYLOAD.length });
+    res.write(PAYLOAD.subarray(0, HALF));
+    // 之后永远不再发数据，等 armIdle 判定卡住
+  });
+  const dir = await tempDir();
+  try {
+    const dest = path.join(dir, "inner-setup.exe");
+    await assert.rejects(
+      downloadFile(`${baseUrl}/inner-setup.exe`, dest, {
+        expectedSize: PAYLOAD.length,
+        resume: true,
+        connectTimeoutMs: 30,
+        idleTimeoutMs: 80,
+      }),
+      (error) => error.code === CODES.DOWNLOAD_STALLED,
+    );
+    const partStats = await fs.stat(`${dest}.part`);
+    assert.ok(partStats.size > 0, "卡住也要保留 .part 供续传");
+  } finally {
+    await stopServer(server);
+  }
+});
+
+test("连不上服务器仍然受连接超时保护", async () => {
+  // 只接 TCP、永不回 headers：建连阶段必须在 connectTimeoutMs 内失败。
+  const { server, baseUrl } = await startServer(() => {});
+  const dir = await tempDir();
+  try {
+    const dest = path.join(dir, "inner-setup.exe");
+    await assert.rejects(
+      downloadFile(`${baseUrl}/inner-setup.exe`, dest, {
+        expectedSize: PAYLOAD.length,
+        connectTimeoutMs: 30,
+        idleTimeoutMs: 300,
+      }),
+      (error) => error.code === CODES.NETWORK,
+    );
   } finally {
     await stopServer(server);
   }

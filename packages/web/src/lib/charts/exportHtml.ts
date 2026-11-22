@@ -49,8 +49,10 @@ ${svg}
 /** 建议的文件名：图表标题 + 图型，无标题时用时间戳。 */
 export function chartFileName(spec: ChartSpec): string {
   const base = (spec.title || "").trim();
-  const safe = base
-    ? base.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/\s+/g, "-").slice(0, 48)
-    : "chart";
+  const cleaned = base.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/\s+/g, "-");
+  // 按 Unicode 码点截断：slice(0, 48) 按 UTF-16 单元计数，会把 48 位上的
+  // emoji/生僻字代理对劈开，生成带孤立代理项的非法文件名（d.413.4.197.x）。
+  const chars = Array.from(cleaned);
+  const safe = base ? (chars.length <= 48 ? cleaned : chars.slice(0, 48).join("")) : "chart";
   return `${safe || "chart"}-${spec.type}.html`;
 }

@@ -183,6 +183,20 @@ describe("readZipEntries", () => {
     expect(captureZipError(() => readZipEntries(valid.subarray(0, 10))).code).toBe("invalid_zip");
   });
 
+  it("中央目录 extra 字段声明越界 → invalid_zip（不是裸 RangeError）", () => {
+    const valid = makeZip([{ name: "SKILL.md", data: Buffer.from("# skill") }]);
+    const eocd = valid.length - 22;
+    const centralOffset = valid.readUInt32LE(eocd + 16);
+    const broken = Buffer.from(valid);
+    broken.writeUInt16LE(0xffff, centralOffset + 30); // extraLength 远超文件
+    // 填一段合法注释，让 EOCD 仍被认作真 EOCD（签名+注释长度+中央目录位置三关）。
+    const comment = Buffer.alloc(200, 0x58);
+    broken.writeUInt16LE(comment.length, eocd + 20);
+    const malformed = Buffer.concat([broken, comment]);
+    const error = captureZipError(() => readZipEntries(malformed));
+    expect(error.code).toBe("invalid_zip");
+  });
+
   it("空 zip（0 条目）返回空数组", () => {
     expect(readZipEntries(makeZip([]))).toEqual([]);
   });

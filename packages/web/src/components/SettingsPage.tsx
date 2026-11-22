@@ -215,7 +215,7 @@ export function SettingsPage() {
     <PageShell
       scroll={false}
       title="设置"
-      subtitle="改完立即生效，只影响本机，不用重启。"
+      subtitle="即时生效，仅本机，不用重启。"
       headerExtra={
         <div className="px-6 pb-3 pt-3 max-[1199px]:px-4">
           {/* d.72 曾把这一列改成居中以填满宽屏；d.138 改回左对齐：
@@ -251,7 +251,7 @@ export function SettingsPage() {
               ref={searchRef}
               type="search"
               aria-label="搜索设置项"
-              placeholder="搜索设置项…（如 主题色 / 免问下限 / 桌宠）"
+              placeholder="搜索设置项…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -265,7 +265,7 @@ export function SettingsPage() {
             />
             {searching && (
               <span className="ui-caption">
-                {`${results.length} 项匹配 · Enter 打开${results.length > 0 ? "第一项" : ""} · Esc 关闭`}
+                {`${results.length} 项匹配`}
               </span>
             )}
           </div>
@@ -280,7 +280,7 @@ export function SettingsPage() {
             <section aria-label="设置搜索结果">
               {results.length === 0 ? (
                 <p className="ui-body-sm text-muted">
-                  没有匹配的设置项。换个说法试试（如「主题色」「免问」「桌宠」「更新」）。
+                  没有匹配的设置项。
                 </p>
               ) : (
                 <>
@@ -650,7 +650,7 @@ function AppearanceSection() {
         )}
       </div>
       <div className="mt-1 ui-caption">
-        作用于选中项、主按钮等填充色；文字颜色不变，保证长文可读
+        作用于选中项与主按钮的填充色。
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {ACCENT_PRESETS.map((p) => (
@@ -725,7 +725,7 @@ function AboutSection({ highlightedId }: { highlightedId: string | null }) {
           <section aria-label="软件更新" className="ui-card p-4">
             <h2 className="ui-section-title">软件更新</h2>
             <p className="mt-1 ui-caption leading-5">
-              当前在网页里打开，更新由桌面安装版自动检查并提示；网页版会随服务端一起更新，不用手动升级。
+              更新由桌面安装版自动检查；网页版随服务端更新。
             </p>
           </section>
         )}

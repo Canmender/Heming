@@ -241,17 +241,31 @@ function cspHeadersFor(urlPath, opts = {}) {
  *   （app-protocol.test.js「CSP 最小基线」）；删任何一条都会变红。
  */
 
-/** 把清单 `permissions.network` 的一项转成 CSP 来源；非法返回 null。 */
+/**
+ * 把清单 `permissions.network` 的一项转成 CSP 来源；非法返回 null。
+ *
+ * ★ 这里必须严格校验 host 语法：清单在安装时只做 trim/lowercase，若把
+ * `x; object-src *` 原样拼进 connect-src，分号会提前结束该指令，后面的
+ * `object-src *` 因 CSP「同名指令第一条生效」反而覆盖基线的 `object-src 'none'`。
+ * 因此裸 host 只接受域名/IP[:端口]；带 scheme 的形式也要拒绝注入字符与 userinfo。
+ */
+const WIDGET_HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/;
+
 function widgetConnectSource(host) {
   if (typeof host !== "string") return null;
   const raw = host.trim().toLowerCase();
   if (!raw || raw.length > 253) return null;
+  if (/[;'"\s<>]/.test(raw)) return null;
   try {
     if (raw.includes("://")) {
       const url = new URL(raw);
       if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+      if (url.username || url.password) return null;
       return `${url.protocol}//${url.host}`;
     }
+    if (!WIDGET_HOST_RE.test(raw)) return null;
+    const portAt = raw.lastIndexOf(":");
+    if (portAt >= 0 && Number(raw.slice(portAt + 1)) > 65535) return null;
     return [`http://${raw}`, `https://${raw}`];
   } catch {
     return null;

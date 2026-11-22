@@ -337,7 +337,11 @@ function isAllowedNavigation(url, appUrl) {
     return true;
   }
   const target = originOf(url);
-  if (!target) return false;
+  // app:/widget:/file:/data:/blob:/about: 的 URL.origin 是字面量 "null"（不透明源），
+  // 不是合法目标；嵌入式 appUrl 的 origin 也是 "null"，只判 truthy 会把所有
+  // 不透明源都当同源放行，主窗口可导航到根外并继续持有 preload 桥。
+  // 与 app-protocol.js 的 frameAncestorSource 同口径，明确 fail closed。
+  if (!target || target === "null") return false;
   if (target === originOf(appUrl)) return true;
   if (target === originOf(APP_DEFAULT_URL)) return true;
   try {

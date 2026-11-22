@@ -106,6 +106,28 @@ const TEAM_TAB_ICONS: Record<TeamTab, ReactNode> = {
   board: <TaskIcon width={14} height={14} />,
 };
 
+/** 共享提示用的小图标：与其它页签同一套 1.6px 线性描边，不引入新图库。 */
+function ShareGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="5" r="2.4" />
+      <circle cx="6" cy="12" r="2.4" />
+      <circle cx="18" cy="19" r="2.4" />
+      <path d="m8.1 10.9 7.8-4.5M8.1 13.1l7.8 4.5" />
+    </svg>
+  );
+}
+
 export function TeamPage() {
   const me = useAuthStore((s) => s.user);
   const focusUserId = useUiStore((s) => s.teamFocusUserId);
@@ -448,19 +470,22 @@ export function TeamPage() {
 
   return (
     <PageShell
+      // 页签栏与页头是通栏的，内容也必须通栏；否则宽屏下会出现「上面一整行、
+      // 下面只有中间 1200px」的断裂。各二级视图自己控制内容最大宽度。
+      width="full"
       scroll={false}
       title="团队"
-      subtitle="与你在同一团队的同事。这里是人类队伍；派子智能体干活在「会话」页里。"
+      subtitle="与你在同一团队的同事。"
       actions={
         // 一个人可以同时在多个团队里，切到哪个团队，
         // 团队列表 / 看板 / 动向都只看那一个。
         // 没有团队时不渲染选择器——无处可切，页面正文会给出建队引导。
         teams.length > 0 ? (
           <label className="flex items-center gap-2">
-            <span className="ui-caption text-muted">团队</span>
+            <span className="ui-caption text-muted">当前团队</span>
             <select
               aria-label="切换团队"
-              className="ui-input h-8 max-w-[220px] py-0"
+              className="ui-input h-9 min-w-[180px] max-w-[240px] py-0"
               value={activeTeamId}
               onChange={(e) => setSelectedTeamId(e.target.value)}
             >
@@ -490,63 +515,91 @@ export function TeamPage() {
       }
       headerExtra={
         tab === "feed" ? (
-        <div className="bg-subtle px-6 py-2 max-[1199px]:px-4">
-          {/* 第一行说清「共享了什么 / 上次同步 / 怎么撤回」，第二行说明撤回语义。 */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            <span className="ui-caption font-medium text-ink">
-              与同队成员共享任务 / 日程摘要
-            </span>
-            <span className="ui-caption">
-              {share.lastSyncAt
-                ? `上次同步 ${fmtTime(new Date(share.lastSyncAt).toISOString())}`
-                : "正在首次同步…"}
-            </span>
-            <Button
-              type="button"
-              // 从未同步过时没有可清除的记录：不用一个点了没反应的按钮骗人
-              disabled={!share.lastSyncAt}
-              title={
-                share.lastSyncAt
-                  ? "删除你已上传到团队动向的全部摘要"
-                  : "还没有可清除的共享记录"
-              }
-              size="sm" variant="ghost" className="ml-auto text-muted disabled:opacity-40"
-              onClick={() => setConfirmClear(true)}
-            >
-              清除共享记录
-            </Button>
+          <div className="bg-subtle/70 px-6 py-2.5 max-[1199px]:px-4">
+            {/* 提示条与页签同宽：图标 + 一句话 + 状态 + 撤回操作，次要说明降为 caption。 */}
+            <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line-soft bg-surface text-muted"
+              >
+                <ShareGlyph />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span className="ui-body-sm font-medium text-ink">
+                    与同队成员共享任务 / 日程摘要
+                  </span>
+                  <span className="ui-caption text-muted">
+                    {share.lastSyncAt
+                      ? `上次同步 ${fmtTime(new Date(share.lastSyncAt).toISOString())}`
+                      : "正在首次同步…"}
+                  </span>
+                </div>
+                <p className="mt-0.5 ui-caption leading-5 text-muted">
+                  已上传的内容不会随任何开关消失，需要手动清除；提示词与对话正文始终不出本机。
+                  {members.length <= 1
+                    ? " 你还没加入团队，到「团队列表」建队或让队长把你拉进来。"
+                    : null}
+                </p>
+              </div>
+              <Button
+                type="button"
+                // 从未同步过时没有可清除的记录：不用一个点了没反应的按钮骗人
+                disabled={!share.lastSyncAt}
+                title={
+                  share.lastSyncAt
+                    ? "删除你已上传到团队动向的全部摘要"
+                    : "还没有可清除的共享记录"
+                }
+                size="sm" variant="ghost"
+                className="shrink-0 text-muted disabled:opacity-40"
+                onClick={() => setConfirmClear(true)}
+              >
+                清除共享记录
+              </Button>
+            </div>
+            {syncError && (
+              <p role="alert" className="mt-1.5 ui-caption text-danger">
+                共享同步失败：{syncError}
+              </p>
+            )}
           </div>
-          {/* 一句说清「共享是默认的 / 撤回要手动 / 什么永远不出本机」。 */}
-          <p className="mt-1 ui-body-sm text-muted">
-            加入团队即共享这两类白名单摘要，没有逐类开关；已上传的内容不会随任何开关消失，需要手动清除。
-            提示词与对话正文始终不出本机。
-            {members.length <= 1
-              ? " 你还没加入团队。到「团队列表」新建团队或让队长把你拉进来后，队友会出现在这里。"
-              : null}
-          </p>
-          {syncError && (
-            <p role="alert" className="mt-1 ui-body-sm text-danger">
-              共享同步失败：{syncError}
-            </p>
-          )}
-        </div>
         ) : null
-      }    >
-      <div className="flex min-h-0 flex-1">
+      }
+    >
+      {/* 名册与各视图自带 px-6（窄窗 16）：和页头、页签、提示条贴同一条左右边线。
+          再套一层居中 1440px 会让内容在宽屏上相对页头缩进，反而更乱。 */}
+      <div className="flex min-h-0 w-full flex-1 max-[900px]:flex-col">
         {/* 看板自带成员筛选条与两列卡片，再叠一栏名册会把两列挤窄；
             动向视图仍用名册 + 右栏的结构。 */}
         {tab !== "board" && tab !== "workspace" && (
-          <aside className="flex w-[300px] shrink-0 flex-col border-r border-line-soft">
-            <div className="border-b border-line-soft p-2.5">
+          <aside className="flex w-[256px] shrink-0 flex-col border-r border-line-soft bg-subtle/40 max-[900px]:max-h-[224px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
+            <div className="border-b border-line-soft px-6 py-3 max-[1199px]:px-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="ui-section-title">
+                  成员
+                  <span className="ml-1.5 ui-chip align-middle">{members.length}</span>
+                </h2>
+                {/* 名册是只读摘要，真正的加人/派活在团队列表。
+                    这里给一步入口，避免用户对着名册找不到「怎么加人」。 */}
+                <Button
+                  type="button"
+                  size="sm" variant="primary"
+                  title="到团队列表管理成员、派任务"
+                  onClick={() => setTab("workspace")}
+                >
+                  管理成员
+                </Button>
+              </div>
               <input
                 value={memberQuery}
                 onChange={(e) => setMemberQuery(e.target.value)}
                 placeholder="搜索成员…"
                 aria-label="搜索团队成员"
-                className={`ui-input ${FOCUS_RING}`}
+                className={`ui-input mt-2.5 w-full ${FOCUS_RING}`}
               />
-              <div className="mt-2 flex items-center justify-between gap-2 ui-micro">
-                <label className="flex items-center gap-1 text-muted">
+              <div className="mt-2 flex items-center justify-between gap-2 ui-caption text-muted">
+                <label className="flex items-center gap-1.5">
                   <input
                     type="checkbox"
                     className="h-3.5 w-3.5 accent-ink"
@@ -555,27 +608,6 @@ export function TeamPage() {
                   />
                   仅看在线
                 </label>
-                <div className="flex items-center gap-2">
-                  {selectedId && (
-                    <button
-                      type="button"
-                      className={`-my-1 inline-flex h-8 items-center rounded-md px-1.5 text-muted hover:text-ink ${FOCUS_RING}`}
-                      onClick={() => setSelectedId(null)}
-                    >
-                      查看全部动向
-                    </button>
-                  )}
-                  {/* 名册是只读摘要，真正的加人/派活在团队列表。
-                      这里给一步入口，避免用户对着名册找不到「怎么加人」。 */}
-                  <button
-                    type="button"
-                    className={`ui-link ui-hit ${FOCUS_RING}`}
-                    title="到团队列表管理成员、派任务"
-                    onClick={() => setTab("workspace")}
-                  >
-                    管理成员
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -616,7 +648,11 @@ export function TeamPage() {
                       key={m.user.id}
                       type="button"
                       onClick={() => setSelectedId(selected ? null : m.user.id)}
-                      className={`ui-list-row w-full text-left ${selected ? "bg-subtle-2" : ""}`}
+                      className={`mb-1 flex w-full items-center gap-2.5 rounded-lg border px-2 py-2 text-left transition-colors ${
+                        selected
+                          ? "border-line bg-surface"
+                          : "border-transparent hover:border-line-soft hover:bg-surface"
+                      } ${FOCUS_RING}`}
                     >
                       <span className="relative shrink-0">
                         <Avatar user={m.user} size={28} />
@@ -649,63 +685,64 @@ export function TeamPage() {
           </aside>
         )}
 
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main className="flex min-w-0 flex-1 flex-col bg-surface">
           {tab !== "board" && tab !== "workspace" && selectedMember && (
-            <div className="border-b border-line-soft bg-surface px-6 py-2.5">
-              <div className="flex items-center gap-3">
-                <Avatar user={selectedMember.user} size={32} />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate ui-section-title">
-                      {selectedMember.user.displayName}
-                    </span>
-                    <span className="truncate ui-caption">
-                      @{selectedMember.user.username}
-                    </span>
+            <div className="border-b border-line-soft px-6 py-3">
+              <div className="flex w-full flex-col gap-2.5">
+                <div className="flex items-center gap-3">
+                  <Avatar user={selectedMember.user} size={32} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate ui-section-title">
+                        {selectedMember.user.displayName}
+                      </span>
+                      <span className="truncate ui-caption text-muted">
+                        @{selectedMember.user.username}
+                      </span>
+                    </div>
+                    <div className="ui-caption text-muted">
+                      {selectedMember.online ? "在线" : fmtLastSeen(selectedMember.lastSeenAt)}
+                      {selectedMemberStats
+                        ? ` · 最近动向 ${selectedMemberStats.recentCount} 条`
+                        : ""}
+                    </div>
                   </div>
-                  <div className="ui-caption">
-                    {selectedMember.online ? "在线" : fmtLastSeen(selectedMember.lastSeenAt)}
-                    {selectedMemberStats
-                      ? ` · 最近动向 ${selectedMemberStats.recentCount} 条`
-                      : ""}
-                  </div>
+                  <Button
+                    type="button"
+                    size="sm" variant="ghost" className="shrink-0 text-muted"
+                    onClick={() => setSelectedId(null)}
+                  >
+                    返回全部
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  size="sm" variant="ghost" className="ml-auto text-muted"
-                  onClick={() => setSelectedId(null)}
-                >
-                  返回全部
-                </Button>
+                {/* 成员详情：近 3 条做成可点的胶囊，点了在下方动向里高亮并滚过去。 */}
+                {selectedMemberStats && (
+                  <div className="rounded-lg border border-line-soft bg-subtle/60 px-3 py-2">
+                    <span className="ui-caption text-muted">最近动向</span>
+                    {selectedMemberStats.recentThree.length === 0 ? (
+                      <p className="mt-0.5 ui-caption text-muted">该成员还没有可显示的动向。</p>
+                    ) : (
+                      <ul className="mt-1 flex flex-wrap gap-1.5">
+                        {selectedMemberStats.recentThree.map((a) => (
+                          <li key={a.id}>
+                            <button
+                              type="button"
+                              onClick={() => focusActivityRow(a.id)}
+                              className={`flex max-w-[280px] items-center gap-1.5 rounded-full border border-line-soft bg-surface px-2 py-1 text-left transition-colors hover:border-line hover:bg-subtle ${FOCUS_RING}`}
+                            >
+                              <span className="shrink-0 ui-chip">{KIND_LABEL[a.kind]}</span>
+                              <span className="min-w-0 flex-1 truncate text-ui-xs">{activityTitle(a)}</span>
+                              <time dateTime={a.occurredAt} className="shrink-0 ui-caption text-muted">
+                                {fmtTime(a.occurredAt)}
+                              </time>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
-              {/* 成员详情升级（d.109）：从「只是个筛选器」变成「他最近在做什么」——
-                  近 3 条可点（点了在动向里高亮那条），没有就不编。 */}
-              {selectedMemberStats && (
-                <div className="mt-2">
-                  <span className="ui-caption">最近动向</span>
-                  {selectedMemberStats.recentThree.length === 0 ? (
-                    <p className="mt-0.5 ui-micro">该成员还没有可显示的动向。</p>
-                  ) : (
-                    <ul className="mt-0.5 space-y-0.5">
-                      {selectedMemberStats.recentThree.map((a) => (
-                        <li key={a.id}>
-                          <button
-                            type="button"
-                            onClick={() => focusActivityRow(a.id)}
-                            className="flex w-full items-baseline gap-2 rounded-sm px-1 py-0.5 text-left hover:bg-subtle-2"
-                          >
-                            <span className="shrink-0 ui-chip">{KIND_LABEL[a.kind]}</span>
-                            <span className="min-w-0 flex-1 truncate text-ui-sm">{activityTitle(a)}</span>
-                            <time dateTime={a.occurredAt} className="shrink-0 ui-caption">
-                              {fmtTime(a.occurredAt)}
-                            </time>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
             </div>
           )}
 
@@ -741,119 +778,140 @@ export function TeamPage() {
 
           {tab === "feed" && (
             <>
-              <div className="flex items-center gap-2 border-b border-line-soft px-6 py-2">
-                {FILTERS.map((f) => (
+              {/* 筛选做成一段式控件，和页签是两种层级：页签切视图，这里只过滤当前视图。 */}
+              <div className="flex items-center gap-2 border-b border-line-soft px-6 py-2.5">
+                <div className="flex w-full items-center gap-2">
+                  {/* 全站唯一分段控件：aria-pressed + ui-segment，选中态由全局样式统一。 */}
+                  <div className="ui-segment-group" role="group" aria-label="动向筛选">
+                    {FILTERS.map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        aria-pressed={filter === f.key}
+                        onClick={() => setFilter(f.key)}
+                        className="ui-segment min-w-[56px] justify-center"
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                   <Button
-                    key={f.key}
                     type="button"
-                    aria-pressed={filter === f.key}
-                    onClick={() => setFilter(f.key)}
-                    size="sm" variant={filter === f.key ? "primary" : "ghost"} className={filter === f.key ? undefined : "text-muted"}
+                    size="sm" variant="ghost"
+                    className="ml-auto text-muted"
+                    onClick={() => void loadFeed(true)}
                   >
-                    {f.label}
+                    刷新
                   </Button>
-                ))}
-            <Button
-              type="button"
-              size="sm" variant="ghost" className="ml-auto text-muted"
-              onClick={() => void loadFeed(true)}
-            >
-              刷新
-            </Button>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            {/* 动向列表要有一个真标题：页签只是导航，读屏与审计门禁认的是 h2。 */}
-            <h2 className="mb-2 ui-section-title">
-              {selectedMember ? `${selectedMember.user.displayName} 的动向` : "团队动向"}
-            </h2>
-            {linkNotice && (
-              <p role="status" className="mb-2 rounded-lg border border-line-soft bg-subtle px-2.5 py-1.5 text-ui-xs leading-5 text-muted">
-                {linkNotice}
-              </p>
-            )}
-            <AsyncBoundary
-              status={!feedReady ? "loading" : feedError ? "error" : "ready"}
-              loadingLabel="正在加载团队动向"
-              loadingClassName="space-y-2"
-              loadingFallback={
-                <>
-                  {[0, 1, 2].map((i) => (
-                    <SkeletonLine key={i} className="h-12 rounded-xl" />
-                  ))}
-                </>
-              }
-              errorTitle={`动向加载失败：${feedError}`}
-              onRetry={() => void loadFeed(true)}
-              errorCompact
-            >
-              {visibleActivities.length === 0 ? (
-                <EmptyState
-                  compact
-                  title="还没有可见的动向。"
-                  desc="成员产生任务或日程后，摘要会自动同步过来；你自己的摘要也在其中。"
-                />
-              ) : (
-                <ul className="space-y-1">
-                {visibleActivities.map((a) => (
-                  <li
-                    key={a.id}
-                    data-activity-id={a.id}
-                    className={`ui-list-row items-start transition-colors ${
-                      highlightActivityId === a.id ? "bg-subtle-3 ring-1 ring-line-strong" : ""
-                    }`}
-                  >
-                    {/* 行可点 = 选中该成员（与首页/看板一致）；button 保证键盘可达。 */}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(a.actorId)}
-                      className="flex w-full items-start gap-3 text-left"
-                    >
-                      <Avatar user={avatarOf(a.actorId)} size={26} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
-                          <span className="shrink-0 ui-body-sm font-medium">
-                            {nameOf(a.actorId)}
-                          </span>
-                          <span className="ui-chip">
-                            {KIND_LABEL[a.kind]}
-                          </span>
-                          <span className="truncate ui-body-sm">{activityTitle(a)}</span>
-                          <time
-                            dateTime={a.occurredAt}
-                            className="ml-auto shrink-0 ui-caption"
-                          >
-                            {fmtTime(a.occurredAt)}
-                          </time>
-                        </span>
-                        {activitySummaryLine(a) && (
-                          <span className="mt-0.5 block truncate ui-caption">
-                            {activitySummaryLine(a)}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            </AsyncBoundary>
-            {hasMore && visibleActivities.length > 0 && (
-              <div className="mt-2 flex justify-center">
-                <Button
-                  type="button"
-                  disabled={loadingMore}
-                  onClick={() => {
-                    setLoadingMore(true);
-                    void loadFeed(false).finally(() => setLoadingMore(false));
-                  }}
-                  size="sm" variant="ghost" className="text-muted"
-                >
-                  {loadingMore ? "加载中…" : "加载更早"}
-                </Button>
+                </div>
               </div>
-            )}
-          </div>
+
+              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+                <div className="flex w-full flex-col gap-3">
+                  <div className="flex items-end justify-between gap-3">
+                    <div>
+                      {/* 动向列表要有一个真标题：页签只是导航，读屏与审计门禁认的是 h2。 */}
+                      <h2 className="mt-0.5 ui-section-title">
+                        {selectedMember ? `${selectedMember.user.displayName} 的动向` : "团队动向"}
+                      </h2>
+                    </div>
+                    <span className="ui-caption text-muted">{visibleActivities.length} 条</span>
+                  </div>
+                  {linkNotice && (
+                    <p role="status" className="rounded-lg border border-line-soft bg-subtle px-3 py-2 ui-caption leading-5 text-muted">
+                      {linkNotice}
+                    </p>
+                  )}
+                  <AsyncBoundary
+                    status={!feedReady ? "loading" : feedError ? "error" : "ready"}
+                    loadingLabel="正在加载团队动向"
+                    loadingClassName="space-y-2"
+                    loadingFallback={
+                      <>
+                        {[0, 1, 2].map((i) => (
+                          <SkeletonLine key={i} className="h-14 rounded-xl" />
+                        ))}
+                      </>
+                    }
+                    errorTitle={`动向加载失败：${feedError}`}
+                    onRetry={() => void loadFeed(true)}
+                    errorCompact
+                  >
+                    {visibleActivities.length === 0 ? (
+                      <div className="rounded-xl border border-line-soft bg-surface">
+                        <EmptyState
+                          compact
+                          title="还没有可见的动向"
+                          desc="成员产生任务或日程后，摘要会自动同步过来；你自己的摘要也在其中。"
+                        />
+                      </div>
+                    ) : (
+                      /* 时间线：竖线只做背景，行本身是独立卡片，读屏顺序不变。 */
+                      <ul className="relative space-y-2 pl-7 before:absolute before:bottom-3 before:left-[13px] before:top-3 before:w-px before:bg-line-soft">
+                        {visibleActivities.map((a) => (
+                          <li
+                            key={a.id}
+                            data-activity-id={a.id}
+                            className={`relative rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 transition-colors hover:border-line hover:bg-subtle/50 ${
+                              highlightActivityId === a.id ? "bg-subtle-3 ring-1 ring-line-strong" : ""
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-[8px] top-4 h-2.5 w-2.5 rounded-full border-2 border-surface bg-line-strong"
+                            />
+                            {/* 行可点 = 选中该成员（与首页/看板一致）；button 保证键盘可达。 */}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedId(a.actorId)}
+                              className={`flex w-full items-start gap-3 text-left ${FOCUS_RING}`}
+                            >
+                              <Avatar user={avatarOf(a.actorId)} size={26} />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                  <span className="shrink-0 ui-body-sm font-medium text-ink">
+                                    {nameOf(a.actorId)}
+                                  </span>
+                                  <span className="ui-chip">{KIND_LABEL[a.kind]}</span>
+                                  <span className="min-w-0 truncate ui-body-sm text-ink">
+                                    {activityTitle(a)}
+                                  </span>
+                                  <time
+                                    dateTime={a.occurredAt}
+                                    className="ml-auto shrink-0 ui-caption text-muted"
+                                  >
+                                    {fmtTime(a.occurredAt)}
+                                  </time>
+                                </span>
+                                {activitySummaryLine(a) && (
+                                  <span className="mt-1 block truncate ui-caption text-muted">
+                                    {activitySummaryLine(a)}
+                                  </span>
+                                )}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </AsyncBoundary>
+                  {hasMore && visibleActivities.length > 0 && (
+                    <div className="flex justify-center pt-1">
+                      <Button
+                        type="button"
+                        disabled={loadingMore}
+                        onClick={() => {
+                          setLoadingMore(true);
+                          void loadFeed(false).finally(() => setLoadingMore(false));
+                        }}
+                        size="sm" variant="ghost" className="text-muted"
+                      >
+                        {loadingMore ? "加载中…" : "加载更早"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </>
           )}
 

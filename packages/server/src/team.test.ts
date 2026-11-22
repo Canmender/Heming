@@ -2196,6 +2196,31 @@ describe("团队动态（d.273）", () => {
     const denied = await request(app).get(`/api/teams/${teamId}/events`).set(auth(outsider.token));
     expect(denied.status).toBe(404);
   });
+
+  it("留言动态按码点截断，不劈开 emoji 代理对", async () => {
+    const boss = await register(app, "d273emoji", "阿鸣");
+    const teamId = await makeTeam(app, boss.token, "动态表情组");
+    const created = await request(app)
+      .post(`/api/teams/${teamId}/tasks`)
+      .set(auth(boss.token))
+      .send({ title: "核对表情" });
+    const taskId = created.body.id as string;
+    const text = "a".repeat(79) + "😀" + "x";
+    const comment = await request(app)
+      .post(`/api/teams/${teamId}/tasks/${taskId}/comments`)
+      .set(auth(boss.token))
+      .send({ text });
+    expect(comment.status).toBe(201);
+
+    const res = await request(app).get(`/api/teams/${teamId}/events`).set(auth(boss.token));
+    expect(res.status).toBe(200);
+    const events = res.body.events as { kind: string; summary: string }[];
+    const summary = events.find((e) => e.kind === "task_comment")?.summary ?? "";
+    const chars = Array.from(summary);
+    expect(chars).toContain("😀");
+    expect(summary).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(summary.endsWith("…")).toBe(true);
+  });
 });
 
 describe("团队动态补全：方案与成员也留痕（d.274）", () => {

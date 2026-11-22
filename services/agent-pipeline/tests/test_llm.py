@@ -15,7 +15,9 @@ from agent_pipeline.llm import FakeLLM, LLMError, LLMResponse, OpenAICompatClien
 class _Stub:
     """按脚本依次回 (status, body)，并把收到的请求体记下来。"""
 
-    def __init__(self, script: list[tuple[int, Any]]) -> None:
+    def __init__(
+        self, script: list[tuple[int, Any] | tuple[int, Any, dict[str, str]]]
+    ) -> None:
         self.script = list(script)
         self.requests: list[dict[str, Any]] = []
         outer = self
@@ -27,9 +29,13 @@ class _Stub:
                 outer.requests.append(
                     {"path": self.path, "auth": self.headers.get("authorization"), "body": body}
                 )
-                status, payload = outer.script.pop(0) if outer.script else (200, {"choices": []})
+                item = outer.script.pop(0) if outer.script else (200, {"choices": []})
+                status, payload = item[0], item[1]
+                extra_headers = item[2] if len(item) > 2 else {}
                 data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 self.send_response(status)
+                for key, value in extra_headers.items():
+                    self.send_header(key, value)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
@@ -101,6 +107,37 @@ def test_retries_on_5xx_then_succeeds() -> None:
         client = OpenAICompatClient(base_url=stub.base_url, api_key="k", max_retries=2)
         assert client.chat([{"role": "user", "content": "hi"}]).text == "重试成功"
         assert len(stub.requests) == 3
+
+
+def test_429_respects_retry_after_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    """服务明确要求等待时，本地固定 0.5s 重发只会继续撞在限流窗口里。"""
+    slept: list[float] = []
+    monkeypatch.setattr("agent_pipeline.llm.time.sleep", slept.append)
+    with _Stub(
+        [
+            (429, {"error": "slow down"}, {"Retry-After": "3"}),
+            (200, _ok("等够了")),
+        ]
+    ) as stub:
+        client = OpenAICompatClient(base_url=stub.base_url, api_key="k", max_retries=1)
+        assert client.chat([{"role": "user", "content": "hi"}]).text == "等够了"
+        assert len(stub.requests) == 2
+        assert slept and slept[0] >= 3.0
+
+
+def test_retry_after_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """异常大的 Retry-After 不能把整轮任务按住一小时。"""
+    slept: list[float] = []
+    monkeypatch.setattr("agent_pipeline.llm.time.sleep", slept.append)
+    with _Stub(
+        [
+            (503, {"error": "down"}, {"Retry-After": "3600"}),
+            (200, _ok("恢复")),
+        ]
+    ) as stub:
+        client = OpenAICompatClient(base_url=stub.base_url, api_key="k", max_retries=1)
+        assert client.chat([{"role": "user", "content": "hi"}]).text == "恢复"
+        assert slept and 0 < slept[0] <= 60.0
 
 
 def test_gives_up_after_retries() -> None:

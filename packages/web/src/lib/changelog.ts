@@ -97,7 +97,7 @@ export function entriesUpTo(currentVersion: string | undefined): ChangelogEntry[
 }
 /**
  * 展开状态：显式操作用户说了算；没动过的条目里，**当前版本那条默认展开**。
- * `state` 为空表示用户还没点过任何条目。
+ * 默认只取决于本条：点开/折叠别的历史版本不该让当前版本自己收起来。
  */
 export function logOpenState(
   state: Record<string, boolean>,
@@ -106,7 +106,7 @@ export function logOpenState(
 ): boolean {
   const explicit = state[version];
   if (typeof explicit === "boolean") return explicit;
-  return isCurrent && Object.keys(state).length === 0;
+  return isCurrent;
 }
 
 /** 点一下切换某条的展开状态，返回新状态（不改原对象）。 */

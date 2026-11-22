@@ -182,5 +182,115 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(before, after)
 
 
+class BridgePaginationTest(unittest.TestCase):
+    """同一秒内多条消息的分页：只带 beforeTs 会把同一秒的早期消息永久漏掉。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.home = Path(self.tmp.name)
+        (self.home / "data").mkdir(parents=True, exist_ok=True)
+        db = self.home / "data" / "archive.db"
+        store = Store(db)
+        self.conv_id = store.upsert_conversation(
+            Conversation(
+                source="qq",
+                account="",
+                external_id="qq:private:ties",
+                name="同秒群",
+                kind="group",
+                last_ts=1000,
+            )
+        )
+        store.add_messages(
+            self.conv_id,
+            [
+                Message(external_id=f"tie:{index}", ts=1000, sender_name="我", content=f"同秒消息 {index}")
+                for index in range(1, 6)
+            ],
+        )
+        self.db = db
+        store.close()
+
+        env = os.environ.copy()
+        env["INFOHUB_HOME"] = str(self.home)
+        env["PYTHONPATH"] = str(PACKAGE_ROOT)
+        env["PYTHONIOENCODING"] = "utf-8"
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "infohub.bridge"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=str(PACKAGE_ROOT),
+            env=env,
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        hello = self._read_line()
+        self.assertEqual(hello.get("event"), "hello")
+
+    def tearDown(self) -> None:
+        try:
+            if self.proc.poll() is None:
+                self._send({"id": 9999, "method": "shutdown"})
+                self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+        finally:
+            try:
+                self.proc.wait(timeout=5)
+            except Exception:
+                self.proc.kill()
+            for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+            time.sleep(0.2)
+            self.tmp.cleanup()
+
+    def _read_line(self) -> dict:
+        line = self.proc.stdout.readline()
+        self.assertTrue(line, "桥进程没有输出就退出了")
+        return json.loads(line)
+
+    def _send(self, payload: dict) -> None:
+        self.proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        self.proc.stdin.flush()
+
+    def _request(self, request_id: int, method: str, params: dict | None = None) -> dict:
+        message = {"id": request_id, "method": method}
+        if params is not None:
+            message["params"] = params
+        self._send(message)
+        for _ in range(50):
+            line = self._read_line()
+            if line.get("event"):
+                continue
+            if line.get("id") == request_id:
+                return line
+        self.fail(f"{method} 没有返回")
+
+    def test_same_timestamp_ties_survive_pagination(self) -> None:
+        first = self._request(1, "messages", {"conversationId": self.conv_id, "limit": 3})["result"]
+        self.assertEqual(len(first["items"]), 3)
+        self.assertTrue(first["hasMore"])
+        second = self._request(
+            2,
+            "messages",
+            {
+                "conversationId": self.conv_id,
+                "limit": 3,
+                "beforeTs": first["beforeTs"],
+                "beforeId": first.get("beforeId"),
+            },
+        )["result"]
+        first_ids = [item["id"] for item in first["items"]]
+        second_ids = [item["id"] for item in second["items"]]
+        self.assertEqual(first_ids, sorted(first_ids))
+        self.assertEqual(second_ids, sorted(second_ids))
+        self.assertEqual(len(set(first_ids + second_ids)), 5, f"分页丢了同秒消息：{first_ids} / {second_ids}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -158,10 +158,14 @@ function snippetAround(body: string, term: string, parsed?: QueryTerm): string {
       if (at >= 0) break;
     }
   }
-  if (at < 0) return flat.slice(0, 120);
-  const start = Math.max(0, at - 50);
-  const text = flat.slice(start, start + 140);
-  return `${start > 0 ? "…" : ""}${text}${start + 140 < flat.length ? "…" : ""}`;
+  // 命中位置来自 UTF-16 的 indexOf，窗口却要按码点裁：否则 emoji/生僻字恰好落在
+  // 边界会把代理对劈开，摘要里出现半个字符（与 wiki/index.ts 的裁剪口径一致）。
+  const points = Array.from(flat);
+  if (at < 0) return points.slice(0, 120).join("");
+  const atPoint = Array.from(flat.slice(0, at)).length;
+  const start = Math.max(0, atPoint - 50);
+  const text = points.slice(start, start + 140).join("");
+  return `${start > 0 ? "…" : ""}${text}${start + 140 < points.length ? "…" : ""}`;
 }
 
 /** 从磁盘/内存桥读出全部 wiki 页面（index.md、log.md 与 raw/ 不算页面）。 */

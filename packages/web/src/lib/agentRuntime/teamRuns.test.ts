@@ -4,7 +4,7 @@
  * 记录的价值是「活着能看进度、收口能回看」：这里测状态流转、成员归位、
  * 留档与上限；界面怎么排版由协作页的用例管。
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   TEAM_RUNS_KEY,
   TEAM_RUN_HISTORY_CAP,
@@ -17,6 +17,7 @@ import {
   listTeamRuns,
   reloadTeamRuns,
   resetTeamRuns,
+  subscribeTeamRuns,
   teamMemberRole,
   teamRunMembersOf,
 } from "./teamRuns.js";
@@ -51,6 +52,23 @@ describe("团队任务记录（d.347）", () => {
     expect(run).not.toBeNull();
     expect(run?.goal).toBe("把登录链路摸清");
     expect(run?.members.map((member) => member.status)).toEqual(["pending", "pending"]);
+  });
+
+  it("单个订阅者抛错不影响其他订阅者，也不打断进度上报", () => {
+    begin();
+    const boom = vi.fn(() => {
+      throw new Error("UI 崩了");
+    });
+    const other = vi.fn();
+    const unBoom = subscribeTeamRuns(boom);
+    const unOther = subscribeTeamRuns(other);
+    expect(() =>
+      applyTeamProgress({ taskId: "t1", memberId: "scan", task: "列出 auth 文件", phase: "start", round: 0, role: "通用成员" }, 2_000),
+    ).not.toThrow();
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(activeTeamRun()?.members[0].status).toBe("running");
+    unBoom();
+    unOther();
   });
 
   it("进度按 memberId 归位：轮次、工具次数、状态", () => {
@@ -138,6 +156,36 @@ describe("团队任务记录（d.347）", () => {
     expect(b?.members[0]?.status).toBe("done");
     expect(a?.members[0]?.note).not.toBe("没有执行（被中断）");
     expect(b?.members[0]?.note).not.toBe("没有执行（被中断）");
+  });
+
+  it("两支并行队伍连成员 id 都相同时，进度按 taskId 归位不串台", () => {
+    beginTeamRun({
+      conversationId: "c1",
+      goal: "TEAM-A",
+      members: [{ id: "a", role: "通用成员", task: "扫描 A" }],
+    });
+    beginTeamRun({
+      conversationId: "c1",
+      goal: "TEAM-B",
+      members: [{ id: "a", role: "通用成员", task: "扫描 B" }],
+    });
+    const event = (taskId: string, round: number) => ({
+      taskId,
+      memberId: "a",
+      task: "扫描",
+      phase: "round" as const,
+      round,
+      role: "通用成员",
+    });
+    applyTeamProgress(event("team-A-a", 2), 2_000);
+    applyTeamProgress(event("team-B-a", 4), 2_100);
+
+    const a = listTeamRuns().find((run) => run.goal === "TEAM-A");
+    const b = listTeamRuns().find((run) => run.goal === "TEAM-B");
+    expect(a?.members[0]?.rounds).toBe(2);
+    expect(b?.members[0]?.rounds).toBe(4);
+    expect(a?.members[0]?.taskId).toBe("team-A-a");
+    expect(b?.members[0]?.taskId).toBe("team-B-a");
   });
 
   it("按会话取最近一次：别的会话的团队不串台", () => {

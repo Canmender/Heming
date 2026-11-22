@@ -71,10 +71,13 @@ function redact(text) {
     );
 }
 
-/** 截断超长文本，避免一条异常把日志撑爆。 */
+/** 截断超长文本，避免一条异常把日志撑爆。按码点切，emoji 边界不留孤立代理。 */
 function clip(text) {
   const s = typeof text === "string" ? text : String(text ?? "");
-  return s.length > MAX_TEXT_LEN ? `${s.slice(0, MAX_TEXT_LEN)}…（已截断，共 ${s.length} 字符）` : s;
+  const chars = Array.from(s);
+  return chars.length > MAX_TEXT_LEN
+    ? `${chars.slice(0, MAX_TEXT_LEN).join("")}…（已截断，共 ${chars.length} 字符）`
+    : s;
 }
 
 /** 安全的 JSON 序列化（循环引用 / 抛异常都不怕）。 */

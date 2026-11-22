@@ -88,6 +88,13 @@ const counts = {
     .prepare(`SELECT COUNT(*) AS n FROM conversation_agents WHERE conv_id IN (${OLD_CONVS})`)
     .get().n,
 };
+// FTS 是显式同步的（见 sqliteStore.ts），直接 DELETE messages 不会带走索引行；
+// 老库的孤儿索引会继续占空间，清理时也要计入并删除。
+if (tableExists("messages_fts")) {
+  counts.messages_fts = db
+    .prepare(`SELECT COUNT(*) AS n FROM messages_fts WHERE conv_id IN (${OLD_CONVS})`)
+    .get().n;
+}
 
 const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 console.log(`数据库：${dbPath}`);
@@ -124,6 +131,12 @@ if (total === 0) {
 const writer = new DatabaseSync(dbPath);
 try {
   writer.exec("BEGIN IMMEDIATE");
+  const hasFts = writer
+    .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'messages_fts'")
+    .get();
+  if (hasFts) {
+    writer.prepare(`DELETE FROM messages_fts WHERE conv_id IN (${OLD_CONVS})`).run();
+  }
   writer.prepare(`DELETE FROM messages WHERE conv_id IN (${OLD_CONVS})`).run();
   writer.prepare(`DELETE FROM message_reads WHERE conv_id IN (${OLD_CONVS})`).run();
   writer.prepare(`DELETE FROM conversation_members WHERE conv_id IN (${OLD_CONVS})`).run();

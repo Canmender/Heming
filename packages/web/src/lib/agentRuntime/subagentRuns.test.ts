@@ -105,6 +105,20 @@ describe("subagentRuns（d.200）", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("单个订阅者抛错不影响其他订阅者，也不打断进度上报", () => {
+    const boom = vi.fn(() => {
+      throw new Error("UI 崩了");
+    });
+    const other = vi.fn();
+    const unBoom = subscribeSubagentRuns(boom);
+    const unOther = subscribeSubagentRuns(other);
+    expect(() => applySubagentProgress(event("start"), 1_000)).not.toThrow();
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(listSubagentRuns()).toHaveLength(1);
+    unBoom();
+    unOther();
+  });
+
   it("reset 清空并通知；本来就空时不打扰订阅者", () => {
     applySubagentProgress(event("start"), 1_000);
     const listener = vi.fn();

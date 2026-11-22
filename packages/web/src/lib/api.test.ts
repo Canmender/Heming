@@ -414,6 +414,17 @@ describe("uploadEncryptedFile / downloadEncryptedFile（E2E 附件加密）", ()
     expect(fromB64(got.key)).toHaveLength(32);
   });
 
+  it("超长附件名按码点截断，不把 emoji 劈成孤立代理", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(serverMeta(), 201));
+    await uploadEncryptedFile(new File(["x"], "a".repeat(250) + "📈尾巴.txt"));
+    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body)) as { name: string };
+    expect(body.name).not.toMatch(
+      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+    );
+    expect(Array.from(body.name)).toHaveLength(255);
+    expect(body.name.endsWith("📈")).toBe(true);
+  });
+
   it("往返：downloadEncryptedFile 用同一 key 解回原文（带鉴权、返回 Blob、IV 前置形状锁定）", async () => {
     setToken("t1");
     const plaintext = "端到端附件 roundtrip 明文";

@@ -420,6 +420,34 @@ describe("GET /api/skill-hub/skills/:id/download（下载 + 解包）", () => {
     expect(JSON.stringify(res.body)).not.toContain(KEY);
   });
 
+  it("同层大小写并存的 SKILL.md 选取与系统区域设置无关（按码元比较）", async () => {
+    const zip = makeZip([
+      { name: "SKILL.md", data: Buffer.from("---\nname: 大写技能\n---\n\n# 用法\n大写", "utf8") },
+      { name: "skill.md", data: Buffer.from("---\nname: 小写技能\n---\n\n# 用法\n小写", "utf8") },
+    ]);
+    const { fetchImpl } = okUpstream(zip);
+    const app = makeApp(fetchImpl);
+    const url = "/api/skill-hub/skills/8ccc5b0c-3a5f-4a3b-9158-8c822927b7dd/download";
+
+    const normal = await request(app).get(url).set("x-skill-hub-key", KEY);
+    expect(normal.status).toBe(200);
+    expect(normal.body.name).toBe("大写技能"); // "SKILL.md" < "skill.md"（码元序）
+
+    // 模拟把 localeCompare 的顺序完全反转的区域设置：同一份 zip 必须选出同一份说明。
+    const original = String.prototype.localeCompare;
+    try {
+      String.prototype.localeCompare = function () {
+        return 1;
+      };
+      const flipped = await request(app).get(url).set("x-skill-hub-key", KEY);
+      expect(flipped.status).toBe(200);
+      expect(flipped.body.name).toBe("大写技能");
+      expect(flipped.body.skillMd).toContain("# 用法\n大写");
+    } finally {
+      String.prototype.localeCompare = original;
+    }
+  });
+
   it("上游 401/402/403 透传成中文可读错误", async () => {
     const cases: Array<[number, string]> = [
       [401, "Key 无效"],

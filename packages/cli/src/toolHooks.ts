@@ -391,6 +391,27 @@ export function createCliPostHookRunner(
   };
 }
 
+/**
+ * 一次 CLI 运行只生成一次 streamId，pre / post 两相共用。
+ *
+ * 外部检查脚本靠 payload 的 streamId 把「执行前」和「执行后」配成一对；如果两处
+ * 各自 `Date.now()`，配对就会失败（且同一毫秒内又碰巧相同，随机得难以复现）。
+ * 把这条不变量收进一个工厂，调用方就没有分别构造两相的机会。
+ */
+export function createCliHookPair(
+  set: CliHookSet,
+  options: { cwd: string; streamId?: string; agentId?: string; runtime?: CliHookRuntime },
+): {
+  pre: ((call: { name: string; arguments: string }) => Promise<CliHookVerdict>) | null;
+  post: ((call: { name: string; arguments: string }, result: { ok: boolean; text: string }) => Promise<ToolPostHookNote[]>) | null;
+} {
+  const streamId = options.streamId ?? `cli-${Date.now().toString(36)}`;
+  return {
+    pre: createCliHookRunner(set, { ...options, streamId }),
+    post: createCliPostHookRunner(set, { ...options, streamId }),
+  };
+}
+
 /** 被钩子拒绝时回给模型的文案（与桌面端同一口径，见 `hookDeniedText`）。 */
 export function cliHookDeniedText(verdict: CliHookVerdict, toolName: string): string {
   return hookDeniedText({

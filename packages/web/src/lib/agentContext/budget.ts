@@ -1,5 +1,5 @@
 import type { ChatMessage } from "./types.js";
-import { estimateRowTokens, estimateRowsTokens } from "./tokens.js";
+import { estimateRowTokens } from "./tokens.js";
 
 /**
  * 预算与切分（设计 §3.2）：从最新往回累计 recent，超预算的更早消息进 older。
@@ -59,11 +59,16 @@ export function planContext(rows: ChatMessage[], input: PlanInput): PlanResult {
 
   if (!list.length) return { recent: [], older: [], usedTokens: 0, overflowTokens: 0 };
 
+  // 每条只估算一次（A87 性能）：旧实现在切分扫描里估算一遍，返回时又对
+  // recent / older 各 estimateRowsTokens 一遍——长历史里同一段正文被分词三次。
+  // 切成一次 map 后，切点与两侧报数共用同一份成本，口径仍然逐条等价。
+  const costs = list.map(rowCost);
+
   // 1) 从末尾按预算累计（放不下的更早消息全部进 older）
   let cut = list.length;
   let used = 0;
   for (let i = list.length - 1; i >= 0; i--) {
-    const cost = rowCost(list[i]);
+    const cost = costs[i];
     if (used + cost > headroom) break;
     used += cost;
     cut = i;
@@ -74,7 +79,7 @@ export function planContext(rows: ChatMessage[], input: PlanInput): PlanResult {
     const prev = list[cut - 1];
     if (prev.role !== "user") break;
     cut -= 1;
-    used += rowCost(prev);
+    used += costs[cut];
   }
 
   // 3) 轮数上限：从末尾数 user，第 keep 条 user 即最旧保留轮的起点，更早的整轮移入 older
@@ -91,10 +96,13 @@ export function planContext(rows: ChatMessage[], input: PlanInput): PlanResult {
 
   const recent = list.slice(limited);
   const older = list.slice(0, limited);
-  return {
-    recent,
-    older,
-    usedTokens: estimateRowsTokens(recent),
-    overflowTokens: estimateRowsTokens(older),
-  };
+  // 两侧报数直接复用逐条成本（含原子组多带入的那一条、轮数上限丢掉的整轮），
+  // 不再重新分词。数值与 estimateRowsTokens(recent/older) 逐项相同。
+  let usedTokens = 0;
+  let overflowTokens = 0;
+  for (let i = 0; i < costs.length; i += 1) {
+    if (i < limited) overflowTokens += costs[i];
+    else usedTokens += costs[i];
+  }
+  return { recent, older, usedTokens, overflowTokens };
 }

@@ -75,6 +75,14 @@ describe("自定义子代理：文件名即子代理名（d.287）", () => {
     expect(Array.from(instructions.split("\n")[0]!)).toHaveLength(MAX_SUBAGENT_DEF_CHARS);
   });
 
+  it("未超码点上限时不报假截断（UTF-16 码元多不等于字多）", () => {
+    const body = "😀".repeat(2500); // 5000 码元，但只有 2500 个码点
+    const def = parseSubagentDef(source(".heming/agents/emoji-body.md", body));
+    expect(def?.truncated).toBe(false);
+    expect(def?.instructions).toBe(body);
+    expect(def?.instructions).not.toContain("只发了前面这些");
+  });
+
   it("超长要求按上限截断，并写明「需要完整内容用 file_read」", () => {
     const long = "字".repeat(MAX_SUBAGENT_DEF_CHARS + 200);
     const def = parseSubagentDef(source(".heming/agents/long.md", long));

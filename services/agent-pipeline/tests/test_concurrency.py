@@ -93,6 +93,18 @@ def test_burst_keeps_accepted_count_and_metrics_consistent(runtime_factory) -> N
         assert _runs_ok(client.get("/metrics").text) == len(accepted)
 
 
+def test_rejected_run_does_not_leak_request_fingerprint(runtime_factory) -> None:
+    """被 429 拒绝的请求不能留在幂等表里：清理只遍历 runs，否则永不回收。"""
+    with _client(runtime_factory, max_concurrent=1) as client:
+        first = client.post("/v1/runs", json={"goal": "先占住名额"})
+        assert first.status_code == 202
+        rejected_id = "rejected-run-id"
+        rejected = client.post("/v1/runs", json={"goal": "被限流", "run_id": rejected_id})
+        assert rejected.status_code == 429
+        assert rejected_id not in client.app.state.requests, "被限流的请求不该在幂等表里留下永久条目"
+        assert _wait_done(client, first.json()["run_id"])["status"] == "ok"
+
+
 def test_same_run_id_submitted_twice_runs_once(runtime_factory) -> None:
     with _client(runtime_factory, max_concurrent=4) as client:
         body = {"goal": "只跑一次", "run_id": "fixed-run-id"}

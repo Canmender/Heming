@@ -55,12 +55,23 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/**
+ * 按码点截断展示文本。UTF-16 的 slice(0, N) 会在 emoji 边界留下孤立代理，
+ * 写进 homecards.json 后首页就显示成乱码方块（notify-bridge 的 cleanText、
+ * plugin-host 的 text() 都是同一口径）。顺手修掉旧版本已经写坏的孤立代理。
+ */
+function clipByCodePoints(text, max) {
+  const wellformed = typeof text.toWellFormed === "function" ? text.toWellFormed() : text;
+  const points = Array.from(wellformed);
+  return points.length > max ? points.slice(0, max).join("") : wellformed;
+}
+
 /** 归一化一个可覆盖字段：非字符串/空串 → null（视为「清除覆盖，回落清单值」）。 */
 function fieldValue(value) {
   if (typeof value !== "string") return null;
   const text = value.trim();
   if (!text) return null;
-  return text.length > CARD_FIELD_MAX ? text.slice(0, CARD_FIELD_MAX) : text;
+  return clipByCodePoints(text, CARD_FIELD_MAX);
 }
 
 /**
@@ -75,7 +86,7 @@ function itemsValue(value) {
     if (typeof item !== "string") continue;
     const text = item.trim();
     if (!text) continue;
-    items.push(text.length > CARD_ITEM_MAX ? text.slice(0, CARD_ITEM_MAX) : text);
+    items.push(clipByCodePoints(text, CARD_ITEM_MAX));
     if (items.length >= CARD_ITEMS_MAX) break;
   }
   return items.length > 0 ? items : null;

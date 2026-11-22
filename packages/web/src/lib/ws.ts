@@ -109,7 +109,6 @@ export function connectWs(handlers: WsHandlers): WsHandle {
     ws = new WebSocket(`${resolveWsUrl()}/api/ws`);
     ws.onopen = () => {
       attempt = 0;
-      handlers.onOpen?.();
       // 首帧必须是 auth：服务端在收到它之前不登记 socket，
       // 业务帧先到会被当成「未鉴权事件」拒掉。
       // 同一 WebSocket 的 send 是有序的 → 先 send auth、再 splice 冲刷即保证顺序。
@@ -120,6 +119,13 @@ export function connectWs(handlers: WsHandlers): WsHandle {
       }
       for (const frame of queue.splice(0)) ws?.send(frame);
       queueBytes = 0;
+      // onOpen 必须排在 auth 和队列冲刷之后：回调里若同步 send，业务帧才不会抢在鉴权前面；
+      // 回调抛错也不能中断建链（曾会让后续 auth/冲刷整个不执行）。
+      try {
+        handlers.onOpen?.();
+      } catch {
+        /* 上层回调抛错不该拖垮 WS 链路 */
+      }
     };
     ws.onmessage = (e) => {
       try {

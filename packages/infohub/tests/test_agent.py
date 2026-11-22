@@ -104,6 +104,22 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(latest["started"], run.started)
         self.assertIn("summary", latest)
 
+    def test_save_run_does_not_overwrite_same_second_runs(self):
+        # 同一秒跑两次（连续 CLI/脚本调用）：运行记录必须都留下来，且最新一次排在后头。
+        first = agent.Run(started=1_700_000_000, steps=[agent.Step("a", "A")])
+        second = agent.Run(started=1_700_000_000, steps=[agent.Step("b", "B")])
+        with mock.patch("infohub.agent.time.time_ns", side_effect=[1, 2]):
+            agent.save_run(self.cfg, first)
+            agent.save_run(self.cfg, second)
+        files = sorted(agent.runs_dir(self.cfg).glob("*.json"))
+        self.assertEqual(len(files), 2)
+        bodies = [p.read_text(encoding="utf-8") for p in files]
+        self.assertTrue(any('"name": "a"' in body for body in bodies))
+        self.assertTrue(any('"name": "b"' in body for body in bodies))
+        latest = agent.latest_run(self.cfg)
+        self.assertIsNotNone(latest)
+        self.assertEqual(latest["steps"][0]["name"], "b")
+
     def test_push_step_calls_push(self):
         self.cfg.raw["push"] = {
             "enabled": True,

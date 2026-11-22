@@ -37,6 +37,7 @@ describe("网络代理：地址挡一道", () => {
   it("三种写法都放行", () => {
     expect(proxyProblem("http://127.0.0.1:7890")).toBe("");
     expect(proxyProblem("socks5://127.0.0.1:1080")).toBe("");
+    expect(proxyProblem("socks5h://127.0.0.1:1080")).toBe("");
     expect(proxyProblem("127.0.0.1:7890")).toBe("");
   });
 });
@@ -56,6 +57,12 @@ describe("网络代理：发出去的命令", () => {
       "set",
       "proxy",
       "http://127.0.0.1:7890",
+    ]);
+    expect(proxyArgs("custom", "socks5h://127.0.0.1:1080")).toEqual([
+      "settings",
+      "set",
+      "proxy",
+      "socks5h://127.0.0.1:1080",
     ]);
     expect(proxyArgs("custom", "")).toBeNull();
     expect(proxyArgs("custom", "myproxy")).toBeNull();
