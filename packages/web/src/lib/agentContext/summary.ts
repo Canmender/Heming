@@ -62,7 +62,7 @@ function transcript(rows: ChatMessage[]): string {
     .map((row) => {
       const text = squeeze(String(row?.content ?? ""));
       const body =
-        row?.role === "tool" && text.length > TOOL_TRANSCRIPT_CHARS
+        row?.role === "tool" && Array.from(text).length > TOOL_TRANSCRIPT_CHARS
           ? `${clip(text, TOOL_TRANSCRIPT_CHARS)}…（工具输出已截断）`
           : text;
       const label = ROLE_LABEL[row?.role ?? ""] ?? "其他";

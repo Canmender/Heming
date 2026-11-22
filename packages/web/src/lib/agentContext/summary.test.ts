@@ -39,6 +39,14 @@ describe("摘要提示词/确定性摘要的码点边界（d.412 回归）", () 
     }
   });
 
+  it("工具输出按码点判上限：200 个 emoji 是 200 字，不该谎报已截断（A138）", () => {
+    const prompt = buildSummaryPrompt([{ role: "tool", content: "😀".repeat(200) }]);
+    const userText = prompt.map((m) => m.content ?? "").join("\n");
+    expect(userText).toContain("😀".repeat(200));
+    expect(userText).not.toContain("工具输出已截断");
+    expect(hasLoneSurrogate(userText)).toBe(false);
+  });
+
   it("完整 emoji 在预算内时仍原样出现（不误删合法内容）", () => {
     const rows = [{ role: "user" as const, content: "要点😀完整保留" }];
     const summary = deterministicSummary(rows);
