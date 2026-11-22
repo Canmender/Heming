@@ -14,6 +14,7 @@ import {
   findMalformedHeadings,
   parseChangelog,
   renderChangelogModule,
+  renderChangelogSummaryModule,
   renderReleaseNotesModule,
 } from "./changelog-parser.mjs";
 
@@ -22,6 +23,9 @@ const source = join(root, "CHANGELOG.md");
 const target = join(root, "packages", "web", "src", "generated", "changelog.ts");
 const notesSource = join(root, "docs", "RELEASE-NOTES.md");
 const notesTarget = join(root, "packages", "web", "src", "generated", "releaseNotes.ts");
+// 首屏轻量摘要（版本 + 最近几条标题）：完整历史仍留在 changelog.ts，按需加载。
+const summaryTarget = join(root, "packages", "web", "src", "generated", "changelogSummary.ts");
+const SUMMARY_LIMIT = 20;
 
 if (!existsSync(source)) {
   console.error(`找不到 CHANGELOG.md（${source}）`);
@@ -68,6 +72,7 @@ if (previous === next) {
 }
 
 // 用户版发布说明（可选文件）：与 CHANGELOG 同一套解析器，内容只面向用户。
+let notes = [];
 if (existsSync(notesSource)) {
   const notesText = readFileSync(notesSource, "utf8");
   const badNotes = findMalformedHeadings(notesText);
@@ -77,7 +82,7 @@ if (existsSync(notesSource)) {
     console.error("正确格式：`## d.x.y.z（YYYY-MM-DD）— 标题`——日期括号不能省。");
     process.exit(1);
   }
-  const notes = parseChangelog(notesText);
+  notes = parseChangelog(notesText);
   const nextNotes = renderReleaseNotesModule(notes);
   const prevNotes = existsSync(notesTarget) ? readFileSync(notesTarget, "utf8") : "";
   if (prevNotes === nextNotes) {
@@ -90,4 +95,14 @@ if (existsSync(notesSource)) {
   }
 } else {
   console.log("[build-changelog] 没有 docs/RELEASE-NOTES.md，跳过用户版发布说明");
+}
+
+// REQ-009：首屏摘要单独成产物（几 KB），避免把全量 changelog.ts 拖进首屏 chunk。
+const nextSummary = renderChangelogSummaryModule(entries, notes, SUMMARY_LIMIT);
+const prevSummary = existsSync(summaryTarget) ? readFileSync(summaryTarget, "utf8") : "";
+if (prevSummary === nextSummary) {
+  console.log(`[build-changelog] 首屏摘要无变化（${SUMMARY_LIMIT} 条上限）`);
+} else {
+  writeFileSync(summaryTarget, nextSummary);
+  console.log(`[build-changelog] 已写入 ${summaryTarget.replace(root, ".")}（最多 ${SUMMARY_LIMIT} 条）`);
 }

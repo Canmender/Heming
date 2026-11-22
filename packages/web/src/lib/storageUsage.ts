@@ -107,6 +107,157 @@ export function moduleOf(key: string): string {
   return OTHER_MODULE;
 }
 
+/* ------------------------------------------------------------------ *
+ * REQ-018：按「数据最终落在哪个后端/类别」统计，而不是按旧模块名统计。
+ *
+ * 背景：大对象已经从 localStorage 迁到 IndexedDB（桌面端是本地 SQLite 文件），
+ * 旧的「模块」口径会把「记忆/回退/转录/消息缓存/用量/回放」混在同一条
+ * 5MB 预算里展示，用户看到的是错误的水位。这里按迁移范围重新归类，
+ * 让界面能分别说明「这一类在 IndexedDB」「这一类仍在 localStorage」。
+ *
+ * 字节口径与 `measureStorageUsage` 完全一致（UTF-8、每键只读一次、绝不抛），
+ * 只是分类维度和「其它」的语义不同：这里的「其它」是尚未纳入统一存储层的键。
+ * ------------------------------------------------------------------ */
+
+/** 迁移后本地存储页展示的类别。 */
+export type StorageCategoryId =
+  | "memory"
+  | "rewind"
+  | "transcript"
+  | "msgCache"
+  | "tokenUsage"
+  | "rollout"
+  | "lightPreferences"
+  | "tasks"
+  | "other";
+
+/** 一条「类别 → 若干键名前缀」的规则。 */
+export interface StorageCategoryRule {
+  id: StorageCategoryId;
+  prefixes: readonly string[];
+}
+
+/**
+ * 类别前缀表。**最长前缀优先**，所以 `heming.tokenUsage` 不会被
+ * 轻偏好里的 `heming.token` 抢走。
+ *
+ * 与 `MIGRATION_PREFIXES`（lib/localStore/idb.ts）保持一致；这里不 import 那个
+ * 模块，避免为了一张前缀表把 IndexedDB 引导逻辑带进纯统计模块。
+ */
+export const STORAGE_CATEGORY_RULES: readonly StorageCategoryRule[] = [
+  { id: "msgCache", prefixes: ["heming.msgCache."] },
+  { id: "transcript", prefixes: ["heming.transcript."] },
+  { id: "tokenUsage", prefixes: ["heming.tokenUsage"] },
+  { id: "memory", prefixes: ["heming.memory."] },
+  { id: "rewind", prefixes: ["heming.rewind"] },
+  { id: "rollout", prefixes: ["heming.rollout"] },
+  // REQ-018 后仍留在 localStorage 的可再生流水：保留旧卡的清理入口。
+  { id: "tasks", prefixes: ["heming.tasks."] },
+  // 「轻量偏好」：主题 / 登录 Token / UI 折叠 / 会话小设置。删了会导致退出登录
+  // 或界面错乱，所以界面只展示占用，不给清理按钮。
+  {
+    id: "lightPreferences",
+    prefixes: ["heming.token", "heming.theme", "heming.sidebar", "heming.convPrefs."],
+  },
+];
+
+/** 把多条前缀拍平后按长度降序（等长保持表序，排序稳定）。 */
+const CATEGORY_RULES_BY_PREFIX: readonly { id: StorageCategoryId; prefix: string }[] = [
+  ...STORAGE_CATEGORY_RULES.flatMap((rule) =>
+    rule.prefixes.map((prefix) => ({ id: rule.id, prefix })),
+  ),
+].sort((a, b) => b.prefix.length - a.prefix.length);
+
+/** 类别的规范顺序（字节数相同时的稳定 tie-break，也是界面展示顺序）。 */
+export const STORAGE_CATEGORY_ORDER: readonly StorageCategoryId[] = [
+  "memory",
+  "rewind",
+  "transcript",
+  "msgCache",
+  "tokenUsage",
+  "rollout",
+  "lightPreferences",
+  "tasks",
+  "other",
+];
+
+/** 键名 → 类别（最长前缀优先；没命中归「其它」）。 */
+export function categoryOf(key: string): StorageCategoryId {
+  for (const rule of CATEGORY_RULES_BY_PREFIX) {
+    if (key.startsWith(rule.prefix)) return rule.id;
+  }
+  return "other";
+}
+
+/** 单个类别的用量。 */
+export interface StorageCategoryEntry {
+  id: StorageCategoryId;
+  bytes: number;
+  keys: number;
+}
+
+/** 按类别汇总的本机存储用量。 */
+export interface StorageCategoryUsage {
+  entries: StorageCategoryEntry[];
+  totalBytes: number;
+  totalKeys: number;
+}
+
+/**
+ * 按类别统计本机存储用量。
+ *
+ * 契约与 `measureStorageUsage` 一致：每个键只 `getItem` 一次、用 UTF-8 字节数、
+ * 列键或读取失败都当 0 处理，绝不让坏数据把设置区搞崩。`onKey` 同样只是旁路，
+ * 供界面在同一次读取里取消息缓存的落盘形态（不缓存明文）。
+ */
+export function measureStorageCategories(
+  probe?: StorageProbe,
+  onKey?: (key: string, raw: string | null) => void,
+): StorageCategoryUsage {
+  const p = probe ?? browserProbe();
+  const buckets = new Map<StorageCategoryId, { bytes: number; keys: number }>();
+  let totalBytes = 0;
+  let totalKeys = 0;
+
+  let keys: string[] = [];
+  try {
+    keys = typeof p?.keys === "function" ? (p.keys() ?? []) : [];
+  } catch {
+    keys = [];
+  }
+
+  for (const key of keys) {
+    let raw: string | null = null;
+    try {
+      raw = p.getItem(key);
+    } catch {
+      raw = null;
+    }
+    const bytes = raw == null ? 0 : utf8Length(raw);
+    try {
+      onKey?.(key, raw);
+    } catch {
+      /* 旁路回调出错不影响统计 */
+    }
+    const id = categoryOf(key);
+    const bucket = buckets.get(id) ?? { bytes: 0, keys: 0 };
+    bucket.bytes += bytes;
+    bucket.keys += 1;
+    buckets.set(id, bucket);
+    totalBytes += bytes;
+    totalKeys += 1;
+  }
+
+  const entries: StorageCategoryEntry[] = [...buckets.entries()]
+    .map(([id, bucket]) => ({ id, bytes: bucket.bytes, keys: bucket.keys }))
+    .sort(
+      (a, b) =>
+        b.bytes - a.bytes ||
+        STORAGE_CATEGORY_ORDER.indexOf(a.id) - STORAGE_CATEGORY_ORDER.indexOf(b.id),
+    );
+  return { entries, totalBytes, totalKeys };
+}
+
 /**
  * 存储探针：把「列键名」与「取值」两个能力凑成一个形状。
  *

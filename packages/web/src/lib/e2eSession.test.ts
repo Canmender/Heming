@@ -33,6 +33,7 @@ import {
   type SealedEnvelope,
 } from "./e2eSession.js";
 import { PLAINTEXT_BACKUP_SUFFIX, resetSecureStorageState, secureStorageStatus } from "./secureStorage.js";
+import { localStore } from "./localStore/idb.js";
 
 type SendEvent = Extract<WsClientEvent, { type: "send_message" }>;
 
@@ -748,7 +749,8 @@ describe("e2eSession 会话层", () => {
       msgCache.append("t16-c", { id: "m2", senderId: "u1", at: 2, plain: { kind: "text", text: "二" } });
       expect(msgCache.list("t16-c")).toHaveLength(2);
       expect(cacheParses()).toBe(1); // append 同步刷新视图，不重 parse
-      localStorage.removeItem("heming.msgCache.t16-c"); // 外部清空（测试 setup 常见）
+      // REQ-018：msgCache 已迁到统一本地存储；外部清理由门面负责同步缓存失效。
+      localStore.removeItem("heming.msgCache.t16-c");
       expect(msgCache.list("t16-c")).toEqual([]);
     } finally {
       spy.mockRestore();

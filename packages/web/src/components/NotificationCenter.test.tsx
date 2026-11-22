@@ -238,17 +238,39 @@ describe("通知中心面板", () => {
     expect(useNotificationStore.getState().items).toEqual([]);
   });
 
-  it("面板向上展开（bottom-0）：铃铛在导航轨底部时不再被窗口下缘裁掉", () => {
+  it("面板从铃铛右下方向下展开，右对齐且不会横向溢出视口", () => {
     useNotificationStore.setState({ items: [makeItem()] });
     render(<NotificationCenter />);
     fireEvent.click(screen.getByRole("button", { name: "通知中心 1 条未读" }));
     const panel = screen.getByRole("dialog", { name: "通知中心" });
-    expect(panel.className).toContain("bottom-0");
-    expect(panel.className).not.toContain("top-0");
+    // d.413 REQ-001：旧的 bottom-0 left-full 在窄屏会跑出窗口右缘。
+    expect(panel.className).toContain("top-full");
+    expect(panel.className).toContain("right-0");
+    expect(panel.className).toContain("mt-1.5");
+    expect(panel.className).toContain("max-w-[calc(100vw-24px)]");
+    expect(panel.className).not.toContain("bottom-0");
+    expect(panel.className).not.toContain("left-full");
     // 面板内滚动保留：外层限高，列表区自身 overflow-y-auto
     expect(panel.className).toContain("max-h-[70vh]");
     expect(panel.className).toContain("overflow-hidden");
     expect(panel.querySelector(".overflow-y-auto")).not.toBeNull();
+  });
+
+  it("未读角标与激活的筛选按钮用主题感知前景（暗色下 bg-ink 是浅底）", () => {
+    useNotificationStore.setState({ items: [makeItem()] });
+    render(<NotificationCenter />);
+    const bell = screen.getByRole("button", { name: "通知中心 1 条未读" });
+    const badge = within(bell).getByText("1");
+    expect(badge.className).toContain("text-accent-on");
+    expect(badge.className).not.toContain("text-white");
+
+    fireEvent.click(bell);
+    const group = within(screen.getByRole("dialog", { name: "通知中心" })).getByRole("group", {
+      name: "按类型筛选通知",
+    });
+    const active = within(group).getByRole("button", { name: "全部" });
+    expect(active.className).toContain("text-accent-on");
+    expect(active.className).not.toContain("text-white");
   });
 
   it("Esc 关闭面板（焦点陷阱由弹窗骨架统一负责）", () => {

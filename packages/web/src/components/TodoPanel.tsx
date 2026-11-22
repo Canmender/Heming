@@ -44,7 +44,7 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
   return (
     <section
       aria-label="任务清单"
-      className="mx-2 mb-1 mt-1 rounded-lg border border-line-soft bg-subtle-1 px-3 py-2"
+      className="mx-2 mb-1 mt-1 rounded-lg border border-line-soft bg-subtle px-3 py-2"
     >
       <div className="flex items-center gap-2">
         <button

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
 import { beforeEach } from "vitest";
 import { webcrypto } from "node:crypto";
+import { localStore } from "./lib/localStore/idb.js";
 
 /**
  * jsdom 不实现 crypto.subtle（E2E 加密核心的 HKDF/ECDH/AES-GCM 全依赖它），
@@ -64,6 +65,24 @@ if (typeof Element !== "undefined" && typeof Element.prototype.scrollIntoView !=
 }
 
 /**
+ * jsdom 的 Range 没有布局：CodeMirror 6 测量坐标时会调用 getClientRects/getBoundingClientRect。
+ * 浏览器原生有这两个方法；这里只补空实现，让测试不因布局 API 缺失而中断（REQ-019 的
+ * KnowledgePage 用例引入编辑器后暴露）。
+ */
+if (typeof Range !== "undefined") {
+  if (typeof Range.prototype.getClientRects !== "function") {
+    Range.prototype.getClientRects = function getClientRects() {
+      return { length: 0, item: () => null, [Symbol.iterator]: function* () {} } as unknown as DOMRectList;
+    };
+  }
+  if (typeof Range.prototype.getBoundingClientRect !== "function") {
+    Range.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+    };
+  }
+}
+
+/**
  * 全量门禁下 jsdom 环境争用会把 `findBy*` 的默认 1s 等待顶穿。
  *
  * 背景（d.64 集成时实测）：210 个测试文件并发跑时，环境创建占去约 65% 的 worker 时间，
@@ -86,6 +105,9 @@ beforeEach(() => {
   } catch {
     /* 少数用例会把 sessionStorage 换掉/禁用，忽略即可 */
   }
+  // REQ-018：统一本地存储门面有内存缓存；用例间 localStorage 被清空后，
+  // 旧的内存值不能复活（msgCache / 记忆 / 上下文设置都用同一单例）。
+  localStore.resetForTests();
 });
 
 configure({ asyncUtilTimeout: 3000 });

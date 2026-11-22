@@ -4,7 +4,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/yetone/magpie/internal/clistyle"
 	"github.com/yetone/magpie/internal/update"
 )
 
@@ -90,5 +90,5 @@ func companion() {
 // that reads or writes the standard streams takes os.Stdin, os.Stdout or
 // os.Stderr when it runs, never in a package variable.
 func pointStyles(out *os.File) {
-	lipgloss.DefaultRenderer().SetOutput(lipgloss.NewRenderer(out).Output())
+	clistyle.PointRenderer(out)
 }

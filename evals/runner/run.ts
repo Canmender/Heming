@@ -240,6 +240,9 @@ export async function runCase(testCase: EvalCase, options: RunCaseOptions): Prom
 
   const steps = testCase.steps ?? [{ prompt: testCase.prompt ?? "", script: testCase.script }];
 
+  /** REQ-008：任一步撞到轮次上限 / 连续失败保险丝就记下来，交给 grader 判定。 */
+  let maxRoundsHit = false;
+
   for (const step of steps) {
     // 每步用自己的 script；没写就用用例顶层的兜底脚本（ctx-001 的第三步就是这样）。
     scripted.useScript(step.script ?? testCase.script);
@@ -257,6 +260,10 @@ export async function runCase(testCase: EvalCase, options: RunCaseOptions): Prom
       },
       recordUsage: () => {},
       onHeartbeat: () => {},
+      // REQ-008：把长循环兜底的 maxRounds 标志收进观测（不需要新事件契约）。
+      onRunSettled: (_streamId, settledResult) => {
+        if (settledResult.maxRounds) maxRoundsHit = true;
+      },
     });
 
     // 「用户点停止」（d.169）：到点对本次 run 调 abortAll，信号会透传到在途工具。
@@ -320,6 +327,7 @@ export async function runCase(testCase: EvalCase, options: RunCaseOptions): Prom
     todos: getTodos(conversationId).map((t) => ({ content: t.content, status: t.status })),
     tokens,
     durationMs: Date.now() - startedAt,
+    maxRoundsHit,
   };
 
   const results = await gradeCase(testCase, obs);

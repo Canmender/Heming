@@ -47,6 +47,7 @@ const GRADER_TYPES: GraderType[] = [
   "tool_sequence",
   "max_rounds",
   "min_rounds",
+  "max_rounds_hit",
   "prompt_contains",
   "todo_state",
   "image_attached",

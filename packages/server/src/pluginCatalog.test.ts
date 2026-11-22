@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
 import { comparePluginVersions, createPluginCatalog } from "./pluginCatalog.js";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 
 /**
@@ -196,7 +196,7 @@ describe("界面插件包（d.94 bundle）", () => {
     expect(read?.sha256).toBe(entry.package?.sha256);
     expect(read?.bytes.toString()).toBe("fake-tgz-bytes");
 
-    const app = createApp(createMemoryStore(), { pluginDir: root });
+    const app = createApp(createSqliteStore(":memory:"), { pluginDir: root });
     const res = await request(app).get("/api/plugins/heming.pet/1.0.0/package");
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toContain("application/gzip");
@@ -236,7 +236,7 @@ describe("界面插件包（d.94 bundle）", () => {
 describe("GET /api/plugins（公开）", () => {
   it("无 token 也能取目录；manifest 原样返回并带 sha256 头", async () => {
     const bytes = writePlugin(root, "acme.cloud", "0.2.0", v4("acme.cloud", "0.2.0"));
-    const app = createApp(createMemoryStore(), { pluginDir: root });
+    const app = createApp(createSqliteStore(":memory:"), { pluginDir: root });
 
     const listRes = await request(app).get("/api/plugins");
     expect(listRes.status).toBe(200);
@@ -310,7 +310,7 @@ describe("仓库 REST（d.95）", () => {
   const KEY = "test-publish-key";
 
   function appWithRepo() {
-    return createApp(createMemoryStore(), { pluginDir: root });
+    return createApp(createSqliteStore(":memory:"), { pluginDir: root });
   }
 
   beforeEach(() => {

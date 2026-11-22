@@ -28,13 +28,13 @@ describe("OnboardingCard", () => {
     expect(within(card).getByText("这一步已经完成，不用再动。")).toBeInTheDocument();
   });
 
-  it("未完成步骤的按钮把目标页交给上层（设置 / 对话 / 任务区）", () => {
+  it("未完成步骤的按钮把目标页交给上层（模型 / 会话 / 团队看板）", () => {
     const onGo = vi.fn();
     render(<OnboardingCard steps={deriveOnboardingSteps({ connections: 0, conversations: 0, tasks: 0 })} onGo={onGo} onDismiss={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "去配置模型" }));
     fireEvent.click(screen.getByRole("button", { name: "去对话" }));
-    fireEvent.click(screen.getByRole("button", { name: "去建任务" }));
-    expect(onGo.mock.calls.map(([t]) => t)).toEqual(["settings", "chat", "tasks"]);
+    fireEvent.click(screen.getByRole("button", { name: "去团队看板" }));
+    expect(onGo.mock.calls.map(([t]) => t)).toEqual(["model", "chat", "team"]);
   });
 
   it("点「不再显示」只回调，不在组件里自己写存储", () => {

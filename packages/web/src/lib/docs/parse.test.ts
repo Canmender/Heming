@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { parseDocument, docToPromptBlock, isDocumentLike, MAX_DOC_CHARS } from "./parse";
+import { parseDocument, docToPromptBlock, isDocumentLike, chunkDocumentText, MAX_DOC_CHARS } from "./parse";
 
 /**
  * 文档解析的契约。
@@ -142,5 +142,36 @@ describe("docToPromptBlock", () => {
     expect(docToPromptBlock("坏.docx", {
       ok: false, text: "", kind: "office", chars: 0, truncated: false, error: "解析失败",
     })).toBe("");
+  });
+});
+
+describe("chunkDocumentText：长文档切块（REQ-023）", () => {
+  it("按标题/空行切段，带文件名 + 行号 + 标题引用", () => {
+    const chunks = chunkDocumentText(
+      "# 项目背景\n\n第一段正文。\n\n## 预算\n\n第二段正文。",
+      "方案.md",
+    );
+    expect(chunks.length).toBe(2);
+    expect(chunks[0]).toMatchObject({ rel: "方案.md", line: 3, heading: "项目背景" });
+    expect(chunks[1]).toMatchObject({ line: 7, heading: "预算" });
+    expect(chunks.every((chunk) => chunk.id.startsWith("方案.md#L"))).toBe(true);
+  });
+
+  it("分页符解析为页码，长段落切窗保持 emoji 完整", () => {
+    const chunks = chunkDocumentText(
+      "第一页正文。\f# 第二页\n\n" + "🙂".repeat(1400),
+      "报告.pdf",
+      { maxChars: 200, overlap: 20 },
+    );
+    expect(chunks.some((chunk) => chunk.page === 2 && chunk.heading === "第二页")).toBe(true);
+    const longChunks = chunks.filter((chunk) => chunk.page === 2 && chunk.text.length <= 200);
+    expect(longChunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.text.includes("\uD83D") && !chunk.text.includes("\uD83D\uDE42")).toBe(false);
+    }
+  });
+
+  it("空文档返回空数组", () => {
+    expect(chunkDocumentText("", "空.pdf")).toEqual([]);
   });
 });

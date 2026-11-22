@@ -1,0 +1,244 @@
+/**
+ * 单条历史消息行（REQ-010）：
+ *
+ * 从 ChatPage 的 `windowedMessages.map(...)` 里原样抽出这一行的渲染逻辑，包一层
+ * `React.memo`。为什么值得单独成文件：输入草稿每敲一个字都会重渲染 ChatPage，
+ * 而消息行只依赖消息本身与少量布尔状态——memo 之后这些行全部跳过重渲染，
+ * 击键延迟回到 O(1)（详见架构文档 §三 bottleneck 1）。
+ *
+ * 为了真的命中 memo，所有 props 都必须稳定：
+ * - `message` / `regenPlan` / `regenConfirmPlan` 来自记忆化的消息列表与 plan map；
+ * - 其余都是原始值或模块级稳定引用；
+ * - 回调在 ChatPage 里用 `useCallback` 包装（内部转调 ref，永远不因草稿变化而换引用）。
+ */
+import { Fragment, memo, type JSX, useMemo } from "react";
+import type { Message, MessagePayload } from "@heming/shared";
+import { transcriptOf } from "../../store/chat.js";
+import {
+  MessageProcess,
+  ReasoningBlock,
+  ToolTraceGroup,
+} from "../AgentStreamBubble.js";
+import { ChatChart } from "../ChatChart.js";
+import { MarkdownMessage } from "../MarkdownMessage.js";
+import { Button } from "../ui/Button.js";
+import { extractCharts, stripChartFences } from "../../lib/charts/spec.js";
+import { formatClock, formatDayClock, needsTimeSeparator } from "../../lib/formatTime.js";
+import {
+  describeRegenerateConfirm,
+  type RegeneratePlan,
+} from "../../lib/agentRuntime/regenerate.js";
+
+type FileAttachment = NonNullable<MessagePayload["file"]>;
+
+export type AttachmentPreviewComponent = (props: { file: FileAttachment }) => JSX.Element | null;
+export type AudioBubbleComponent = (props: {
+  fileId: string;
+  fileKey?: string;
+  mime?: string;
+}) => JSX.Element | null;
+
+export interface MessageRowProps {
+  message: Message;
+  mine: boolean;
+  showSeparator: boolean;
+  /** 已由 ChatPage 用 buildRegeneratePlanMap 算好；null = 不可重答。 */
+  regenPlan: RegeneratePlan | null;
+  highlighted: boolean;
+  regenBusy: boolean;
+  /** 本会话正在本地生成时不允许重答（避免删掉正在写的那轮）。 */
+  canRegenerate: boolean;
+  copied: boolean;
+  regenConfirmPlan: RegeneratePlan | null;
+  undecryptable: boolean;
+  onAskRegenerate: (messageId: string, plan: RegeneratePlan) => void;
+  onCopyMessage: (message: Message) => void;
+  onRegenerateFrom: (plan: RegeneratePlan, messageId: string) => void;
+  onCancelRegenerate: () => void;
+  AttachmentPreview: AttachmentPreviewComponent;
+  AudioBubble: AudioBubbleComponent;
+}
+
+function MessageRowImpl({
+  message: m,
+  mine,
+  showSeparator,
+  regenPlan,
+  highlighted,
+  regenBusy,
+  canRegenerate,
+  copied,
+  regenConfirmPlan,
+  undecryptable,
+  onAskRegenerate,
+  onCopyMessage,
+  onRegenerateFrom,
+  onCancelRegenerate,
+  AttachmentPreview,
+  AudioBubble,
+}: MessageRowProps): JSX.Element {
+  // 转录 / 图表 / 去围栏 Markdown 都只跟这条消息的文本有关，text 不变就不重算。
+  const transcript = useMemo(() => (mine ? undefined : transcriptOf(m)), [m, mine]);
+  const text = m.payload.text;
+  const chartSpecs = useMemo(() => extractCharts(text), [text]);
+  const plainText = useMemo(() => stripChartFences(text), [text]);
+  const messageCharts = useMemo(
+    () => chartSpecs.map((c, i) => ({ key: `${m.id}-chart-${i}`, spec: c.spec })),
+    [chartSpecs, m.id],
+  );
+
+  /** 正文块：用户输入与助手输出共用（markdown + 图表 + 附件；e2e 解不开时是占位）。 */
+  const messageBody = undecryptable ? (
+    // E2E Task 4 / 设计 §8：解不开的信封渲染占位（不吞不崩），且不进 LLM 提示词。
+    // 文案不写「密钥缺失」：设备钥匙通常还在，缺的是这条消息所属链的窗口钥匙。
+    // 三类来源并列写全（换设备 / 本机清过缓存 / 生成中途退出），别只列其中一类。
+    <div
+      className="text-muted"
+      title="本机没有这条消息对应的解密密钥：可能来自其他设备、本机缓存被清理过，或这条消息在生成时被中断。"
+    >
+      本机解不开这条消息
+      <span className="ml-1">
+        （可能来自其他设备、本机缓存被清理，或消息在生成时被中断）
+      </span>
+    </div>
+  ) : (
+    <>
+      <MarkdownMessage text={plainText} />
+      {/* 图表：正文里的 ```chart 围栏块渲染成卡片（正文已剥离围栏） */}
+      {messageCharts.map((c) => (
+        <ChatChart key={c.key} spec={c.spec} />
+      ))}
+      {/* 附件：audio/* 先于 image/文件卡路由到播放器气泡（Task 5） */}
+      {m.payload.file ? (
+        m.payload.file.mime.startsWith("audio/") ? (
+          <AudioBubble
+            fileId={m.payload.file.id}
+            fileKey={m.payload.file.key}
+            mime={m.payload.file.mime}
+          />
+        ) : (
+          <AttachmentPreview file={m.payload.file} />
+        )
+      ) : null}
+    </>
+  );
+
+  return (
+    <Fragment>
+      {/* A4：间隔 ≥5 分钟或跨天的消息之间插一条时间分隔（首条渲染的消息也带，定位阅读段起点） */}
+      {showSeparator ? (
+        <div className="mb-4 flex justify-center">
+          <span className="text-ui-xs text-muted">{formatDayClock(m.createdAt)}</span>
+        </div>
+      ) : null}
+      {/* 消息行（d.126-C）：不展示头像、不用左右气泡；按「普通 agent 工具输出」排列——
+          用户输入是一块浅底提示，助手输出是「正文 + 思考块 + 工具调用块」顺次转录
+          （旧消息没有后两块 → 只渲染正文，不占位也不崩）。 */}
+      <div
+        id={`msg-${m.id}`}
+        className={`group relative mb-6 flex items-start gap-2${mine ? " justify-end" : ""}${
+          highlighted ? " rounded-lg bg-warn-soft ring-1 ring-warn-line" : ""
+        }`}
+      >
+        <div
+          data-message-bubble=""
+          className={`min-w-0 text-ui-md leading-relaxed ${
+            mine ? "max-w-[80%]" : "flex-1"
+          }`}
+        >
+          {mine ? (
+            // 用户输入：右对齐浅底气泡（无边框），署名/时间压到极小并弱化
+            <div className="rounded-3xl bg-subtle-3 px-4 py-2.5">
+              <div className="mb-1 flex items-baseline justify-end gap-2 text-ui-xs leading-4 text-muted">
+                <time dateTime={m.createdAt} className="shrink-0 tabular-nums">
+                  {formatClock(m.createdAt)}
+                </time>
+              </div>
+              {messageBody}
+            </div>
+          ) : (
+            // 助手输出：全宽、无气泡；署名/时间极小弱化 + 思考块 + 工具轨迹 + 正文
+            <div>
+              <div className="mb-1 flex items-baseline gap-2 text-ui-xs leading-4 text-muted">
+                <time dateTime={m.createdAt} className="ml-auto shrink-0 tabular-nums">
+                  {formatClock(m.createdAt)}
+                </time>
+              </div>
+              {transcript?.steps && transcript.steps.length > 0 ? (
+                <MessageProcess steps={transcript.steps} tools={transcript.tools ?? []} />
+              ) : (
+                <>
+                  {transcript?.thinking ? (
+                    <ReasoningBlock text={transcript.thinking} streaming={false} />
+                  ) : null}
+                  {transcript?.tools && transcript.tools.length > 0 ? (
+                    <ToolTraceGroup tools={transcript.tools} />
+                  ) : null}
+                </>
+              )}
+              <div className="mt-1.5 break-words text-ui-base leading-7">{messageBody}</div>
+            </div>
+          )}
+        </div>
+        {/* A5 整条复制：有文本才出（附件只有元信息，复制结果没意义）。
+            用 opacity 而不是 hidden：hidden 会把按钮移出键盘 Tab 序，键盘用户永远复制不了；
+            放在消息体右侧（self-end）而不是 absolute -top-2，避免 hover 时压住署名行的时间戳。
+            d.294：按钮竖排——「重答」放在「复制」上面，两者都用同一套 hover 显隐。 */}
+        {regenPlan || (m.payload.text?.length ?? 0) > 0 ? (
+          <div className="flex shrink-0 flex-col items-end gap-1 self-end">
+            {regenPlan ? (
+              <button
+                type="button"
+                aria-label="重新回答这一轮"
+                title={
+                  regenPlan.later > 0
+                    ? `这条后面还有 ${regenPlan.later} 条消息，重答会一起删掉`
+                    : "撤掉这个回答，用同一句提问重新答一次"
+                }
+                disabled={regenBusy || !canRegenerate}
+                className="ui-hit pointer-events-none shrink-0 rounded-sm border border-line bg-surface px-1.5 py-0.5 text-ui-xs text-muted opacity-0 transition-opacity duration-fast hover:text-ink disabled:cursor-not-allowed disabled:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                onClick={() => onAskRegenerate(m.id, regenPlan)}
+              >
+                {regenBusy ? "重答中…" : "重答"}
+              </button>
+            ) : null}
+            {(m.payload.text?.length ?? 0) > 0 ? (
+              <button
+                type="button"
+                aria-label="复制消息"
+                className="ui-hit pointer-events-none shrink-0 rounded-sm border border-line bg-surface px-1.5 py-0.5 text-ui-xs text-muted opacity-0 transition-opacity duration-fast hover:text-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                onClick={() => onCopyMessage(m)}
+              >
+                {copied ? "已复制" : "复制"}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {/* d.294 重答确认：删掉后面几条是不可撤销的，所以中间那条要问一句再动手。 */}
+      {regenConfirmPlan ? (
+        <div
+          role="group"
+          aria-label="重答确认"
+          className="mb-4 flex flex-wrap items-center justify-end gap-2 text-ui-sm text-body"
+        >
+          <span>{describeRegenerateConfirm(regenConfirmPlan)}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            onClick={() => onRegenerateFrom(regenConfirmPlan, m.id)}
+          >
+            确认重答
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={onCancelRegenerate}>
+            取消
+          </Button>
+        </div>
+      ) : null}
+    </Fragment>
+  );
+}
+
+/** REQ-010：草稿输入导致的 ChatPage 重渲染不应穿透到任何一条历史消息行。 */
+export const MessageRow = memo(MessageRowImpl);

@@ -98,7 +98,7 @@ export const TextAreaField = forwardRef<HTMLTextAreaElement, TextAreaFieldProps>
           rows={rows}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : hint ? hintId : undefined}
-          className="mt-1 block w-full ui-input"
+          className="mt-1 block w-full ui-textarea"
           {...rest}
         />
         {error ? (

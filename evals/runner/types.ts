@@ -72,6 +72,8 @@ export type GraderType =
   | "tool_sequence"
   | "max_rounds"
   | "min_rounds"
+  /** REQ-008：断言本轮因工具轮上限 / 连续失败保险丝而软暂停（settled.maxRounds）。 */
+  | "max_rounds_hit"
   | "prompt_contains"
   /** 工具返回的图片张数（d.168）：验证 file_image 真的把图交给了管道。 */
   | "image_attached"
@@ -245,6 +247,11 @@ export interface CaseObservation {
   todos: { content: string; status: string }[];
   /** 本次用例耗时（毫秒）。 */
   durationMs: number;
+  /**
+   * REQ-008：本轮是否因工具轮上限 / 连续失败保险丝而软暂停。
+   * 由 runAgentMentions 的 onRunSettled(maxRounds) 回报，供 max_rounds_hit grader 判定。
+   */
+  maxRoundsHit?: boolean;
   /** 全部 assistant_final 的完成证据（P3/T15；没有证据就是空数组）。 */
   evidence: {
     files: string[];

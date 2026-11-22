@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 import { presence } from "./presence.js";
 import { addDays, dayKeyUtc } from "./teamUsage.js";
@@ -56,7 +56,7 @@ describe("团队名册与在线状态", () => {
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
   afterEach(() => presence.reset());
 
@@ -130,7 +130,7 @@ describe("团队动向", () => {
   let self: { id: string; username: string };
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     const a = await register(app, "alice", "爱丽丝");
     token = a.token;
     self = a.user;
@@ -508,7 +508,7 @@ describe("团队动向", () => {
   it("旧库 task 动向带提问首行：读 API 强制投影成「任务」（T2-02）", async () => {
     // 直接用 Store 写一条「收紧前」的旧行：POST 的白名单会挡住这种 title，
     // 但真实老库里就有——这里模拟迁移之前的历史数据。
-    const memStore = createMemoryStore();
+    const memStore = createSqliteStore(":memory:");
     const oldApp = createApp(memStore, { allowRegister: true });
     const a = await register(oldApp, "alice", "爱丽丝");
     memStore.addTeamActivity(a.user.id, {
@@ -602,7 +602,7 @@ describe("团队用量（②-3）", () => {
 
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     const a = await register(app, "alice", "爱丽丝");
     token = a.token;
     self = a.user;
@@ -801,7 +801,7 @@ describe("动向时间口径（d.113）", () => {
   let token: string;
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     token = (await register(app, "alice", "爱丽丝")).token;
   });
   afterEach(() => presence.reset());
@@ -880,7 +880,7 @@ describe("可见范围收口：只在同队成员之间（d.54 口径变更）",
 
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     a = await register(app, "alice", "爱丽丝");
     b = await register(app, "bob", "鲍勃");
     c = await register(app, "carol", "卡罗尔");
@@ -983,7 +983,7 @@ describe("多团队：按 ?teamId= 只看当前团队（d.152 团队页）", () 
   // 这是本次改造的核心场景：同一个人属于多个团队时，页面必须能只看其中一个。
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     a = await register(app, "alice", "爱丽丝");
     b = await register(app, "bob", "鲍勃");
     c = await register(app, "carol", "卡罗尔");
@@ -1122,7 +1122,7 @@ describe("错误契约（T2-12）", () => {
 
   beforeEach(async () => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     await register(app, "alice", "爱丽丝");
   });
 
@@ -1158,7 +1158,7 @@ describe("组长语义：创建者即组长，只有组长能把任务派给别�
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
   afterEach(() => {
     presence.reset();
@@ -1252,7 +1252,7 @@ describe("完成留痕：谁交的、什么时候、结论是什么（d.252）",
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
   afterEach(() => {
     presence.reset();
@@ -1321,7 +1321,7 @@ describe("团队简报：组长派活前得知道队里都有谁（d.253）", ()
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("组长能看到成员名单、各自身份与 id", async () => {
@@ -1357,7 +1357,7 @@ describe("任务级权限：成员只能动自己的活（d.254）", () => {
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   async function seed() {
@@ -1462,7 +1462,7 @@ describe("任务依赖：后置要等前置（d.255）", () => {
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   async function seed() {
@@ -1552,7 +1552,7 @@ describe("团队概览：组长一眼看到全队进度（d.256）", () => {
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("概览数出未完成、逾期、待认领、被前置卡住，成员各自几项未完成", async () => {
@@ -1604,7 +1604,7 @@ describe("待认领的活：队里没人认领的任务，队员也看得到（d
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
   afterEach(() => {
     presence.reset();
@@ -1672,7 +1672,7 @@ describe("退回任务：做不了就退回去，并说清为什么（d.261）",
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   async function seed() {
@@ -1755,7 +1755,7 @@ describe("任务进展：做到一半留一句话，下一轮接着做（d.262�
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   async function seed() {
@@ -1816,7 +1816,7 @@ describe("任务进展：做到一半留一句话，下一轮接着做（d.262�
 describe("催办：组长能催别人名下的活（d.265）", () => {
   let app: App;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   /** 造「组长 + 一个成员 + 一条派给成员的任务」。 */
@@ -1893,7 +1893,7 @@ describe("催办：组长能催别人名下的活（d.265）", () => {
 describe("优先级：先做哪件，任务自己说（d.268）", () => {
   let app: App;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   async function seat() {
@@ -1944,7 +1944,7 @@ describe("任务讨论：留言谁都能看、谁都不能改（d.271）", () =>
   let app: App;
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("成员留言 201，列表按时间升序；非成员 403", async () => {
@@ -2000,7 +2000,7 @@ describe("验收：交上来的要有人看过（d.272）", () => {
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("组长验收通过：打上「已验收」，状态不动", async () => {
@@ -2096,7 +2096,7 @@ describe("团队动态（d.273）", () => {
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("派活会留下一条动态：谁派的、派给谁、什么时候截止", async () => {
@@ -2228,7 +2228,7 @@ describe("团队动态补全：方案与成员也留痕（d.274）", () => {
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("加成员、建/改/删方案都进时间线", async () => {
@@ -2318,7 +2318,7 @@ describe("单件任务的历史（d.276）", () => {
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("events?taskId= 只回这一条活的流水，别的任务不混进来", async () => {
@@ -2370,7 +2370,7 @@ describe("人走了，活要归位（d.278）", () => {
 
   beforeEach(() => {
     presence.reset();
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("把成员移出：他名下没做完的活回到待认领，单件历史里能查到为什么", async () => {

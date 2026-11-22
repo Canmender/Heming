@@ -1,14 +1,17 @@
 "use strict";
 /**
- * 国产智能体随包预置的运行期接线（d.413 之后的产品化改造）。
+ * 国产智能体随包预置的运行期接线（d.413 之后的产品化改造，REQ-014 瘦身版）。
  *
- * scripts/build-magpie-domestic.mjs 在构建期把 Bun + 6 个国产插件包做成一个
- * 离线包（resources/magpie-domestic/）。这个模块在**主进程启动时、任何 magpie
- * 子进程之前**做两件事：
+ * scripts/build-magpie-domestic.mjs 在构建期只把 6 个国产插件包（合计 <1MB）做成
+ * 离线包（resources/magpie-domestic/）。82MB 的 Bun 运行时**不再随包分发**：
  *
- *   1. 把 MAGPIE_BUN 指向随包的 bun.exe —— magpie 用它跑插件，于是再也不去
- *      GitHub 下载 Bun（内核 bun.go:Bun() 见 MAGPIE_BUN 就短路）；
- *   2. 把预置的插件状态幂等地补进用户配置目录（~/.config/magpie），于是模型页
+ *   1. 主进程启动时本模块把 MAGPIE_BUN 指向 `<userData>/bin/magpie-bun.exe`
+ *      （仅当上次按需下载已完成）；否则保持未设置，由内核 bun.go:Bun() 在插件
+ *      首次真正运行时自行下载（它自带 SHA-256 / 超时 / 重试）。
+ *   2. 需要提前下载时调用本模块导出的 `ensureBun()`：镜像下载 → SHA-256 校验 →
+ *      解压 → 原子落盘到 `<userData>/bin/magpie-bun.exe`，带进度/超时/重试；
+ *      文件名保留 magpie-bun*，内核 PROCESS-NAME 识别不变。
+ *   3. 把预置的插件状态幂等地补进用户配置目录（~/.config/magpie），于是模型页
  *      的 `plugin list` 立刻认出「已接入」，用户只需登录一次，不必联网装插件。
  *
  * 绝不覆盖用户自己的登录态：plugin-auth.json / logins.json 从不写入；
@@ -21,11 +24,32 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
+const {
+  downloadVerified,
+  extractZip,
+  mirrorList,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_RETRIES,
+} = require("./on-demand");
 
 /** 随包预置包在 resources 下的目录名（中性名，避开打包测试的插件目录禁令）。 */
 const BUNDLE_DIR = "magpie-domestic";
 /** 与 scripts/magpie-domestic-packages.mjs 同源；这里只需用于日志/测试，不参与合并判定。 */
 const BUNDLE_FILES = ["plugins.json", "plugin-providers.json", "plugins.yml"];
+
+/** Bun 版本与校验和必须与 vendor/magpie-core/internal/plugin/bun.go:bunSums 一致。 */
+const BUN_VERSION = "1.4.2";
+const BUN_SUMS = {
+  "bun-darwin-aarch64": "90987a3a16d7db556d886ac3d551e7b6d3edf0a1cf43acaed622e8676be1d12f",
+  "bun-darwin-x64": "80520d7e17526308c9185d261679ac6d27798d3803a0e9f7ff9121ab8affb012",
+  "bun-linux-aarch64": "54328bbc2d9c8e0c9f892c544d66c57a83b84139e34909e5ee81758f1ac8fda7",
+  "bun-linux-x64-baseline": "c678040f14fe0440eb839d37cbd0ce4c051a32da72806ac97de6a6aab6bf728f",
+  "bun-linux-aarch64-musl": "71760b6c8ea30623b81a4907cb815d48e2ea266f2e73e751534a44a0607950df",
+  "bun-linux-x64-musl-baseline": "76e1db84e98f22f78de0a87e309bfbbf297732847f9720db36750646c85c8c18",
+  "bun-windows-x64-baseline": "78c221c2376f79731ccf4e4af0b3bb46d81fefa3296c5abee09ad8a1b21e68c6",
+  "bun-windows-aarch64": "a7a16b876a305fd1029c66dbd27007b4f6112ae896532f675878731a21e50cfd",
+};
+const BUN_MIRROR_DEFAULT = "https://registry.npmmirror.com/-/binary/bun";
 
 /**
  * 解析随包预置目录：打包后在 <resourcesPath>/magpie-domestic，开发时在 <appDir>/resources/magpie-domestic。
@@ -45,9 +69,46 @@ function resolveConfigDir({ env = process.env, home = os.homedir() } = {}) {
   return path.join(base, "magpie");
 }
 
-/** 随包 bun 的相对路径（文件名为 magpie-bun*，与内核的 PROCESS-NAME 识别一致）。 */
-function bundledBunPath(bundleDir, platform = process.platform) {
-  return path.join(bundleDir, "bun", platform === "win32" ? "magpie-bun.exe" : "magpie-bun");
+/**
+ * 应用数据根：与 packages/desktop/data-root.js 的 resolveDataRoot 口径一致
+ * （HEMING_DATA_ROOT > 打包版 <安装目录>/data > Electron 默认 userData）。
+ */
+function resolveUserDataDir({
+  isPackaged = false,
+  execDir,
+  env = process.env,
+  home = os.homedir(),
+  platform = process.platform,
+} = {}) {
+  const override = env.HEMING_DATA_ROOT && String(env.HEMING_DATA_ROOT).trim();
+  if (override) return path.resolve(override);
+  if (isPackaged && execDir) return path.join(execDir, "data");
+  if (platform === "win32") {
+    return path.join(env.APPDATA || path.join(home, "AppData", "Roaming"), "和鸣");
+  }
+  if (platform === "darwin") return path.join(home, "Library", "Application Support", "和鸣");
+  return path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "和鸣");
+}
+
+/** 目标平台对应的 Bun zip 名称（与 bun.go:bunTargetFor 一致）。 */
+function bunTargetFor(platform = process.platform, arch = process.arch) {
+  const cpu = { arm64: "aarch64", x64: "x64", amd64: "x64", ia32: "x64" }[arch] || "x64";
+  if (platform === "win32") return cpu === "aarch64" ? "bun-windows-aarch64" : "bun-windows-x64-baseline";
+  if (platform === "darwin") return `bun-darwin-${cpu}`;
+  return cpu === "aarch64" ? "bun-linux-aarch64" : "bun-linux-x64-baseline";
+}
+
+/**
+ * 按需 Bun 的落盘路径。文件名保持 magpie-bun*，与内核 PROCESS-NAME 规则一致；
+ * 目录是 <userData>/bin（REQ-014 指定），不占用安装包。
+ */
+function managedBunPath(userDataDir, platform = process.platform) {
+  return path.join(userDataDir, "bin", platform === "win32" ? "magpie-bun.exe" : "magpie-bun");
+}
+
+/** 维护兼容旧调用点的名字：旧版是随包路径，新版改为 userData 路径。 */
+function bundledBunPath(userDataDir, platform = process.platform) {
+  return managedBunPath(userDataDir, platform);
 }
 
 function readJson(io, file) {
@@ -125,25 +186,28 @@ function copyMissingDir(io, from, to) {
 /**
  * 执行预置。幂等：重复调用不产生副作用（文件已存在/spec 已有时跳过）。
  *
- * @param {{bundleDir:string, configDir:string, env?:NodeJS.ProcessEnv,
+ * @param {{bundleDir:string, configDir:string, userDataDir?:string, env?:NodeJS.ProcessEnv,
  *          platform?:string, fsImpl?:typeof fs, log?:(line:string)=>void}} options
  * @returns {{bun:string, configDir:string, added:string[], seeded:boolean}}
  */
 function seedDomestic({
   bundleDir,
   configDir,
+  userDataDir,
   env = process.env,
   platform = process.platform,
   fsImpl = fs,
   log = () => {},
 }) {
   const io = fsImpl;
-  const bun = bundledBunPath(bundleDir, platform);
+  const bun = managedBunPath(userDataDir || resolveUserDataDir({ env, platform }), platform);
 
   // 1) 先指 Bun：必须在任何 magpie spawn 之前（主进程在 createMagpieHost 前调用）。
+  //    文件不存在时保持 MAGPIE_BUN 未设置：内核 bun.go:Bun() 会在插件首次运行时
+  //    自行按需下载（SHA-256 / 超时 / 重试齐备），不会因此阻断冷启动。
   if (!env.MAGPIE_BUN && io.existsSync(bun)) {
     env.MAGPIE_BUN = bun;
-    log(`[magpie-domestic] MAGPIE_BUN → ${bun}`);
+    log(`[magpie-domestic] MAGPIE_BUN → ${bun}（按需下载已完成）`);
   }
 
   // 2) bundle 不存在（例如开发时还没跑构建脚本）时安静跳过，不阻断启动。
@@ -217,19 +281,119 @@ function seedDomestic({
   return { bun, configDir, added, seeded: true };
 }
 
-/** 供主进程一行调用：解析目录 + 执行预置。 */
+/**
+ * 首次启用国产免密通道时按需下载 Bun 到 <userData>/bin。
+ *
+ * 下载镜像可用 HEMING_BUN_MIRROR（多个用逗号分隔）覆盖；SHA-256 与构建脚本、
+ * bun.go 写死的值一致，任何镜像内容不符都会重试/换源。进度通过 progress 回调
+ * 上报给调用方（可用于界面进度条），日志走 log。
+ *
+ * @returns {Promise<string>} magpie-bun 可执行文件路径
+ */
+async function ensureBun({
+  userDataDir,
+  env = process.env,
+  platform = process.platform,
+  arch = process.arch,
+  log = () => {},
+  progress = () => {},
+  fetchImpl,
+  fsImpl = fs,
+  spawnImpl,
+  sha256,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  retries = DEFAULT_RETRIES,
+} = {}) {
+  const target = bunTargetFor(platform, arch);
+  const digest = sha256 || BUN_SUMS[target];
+  if (!digest) throw new Error(`没有 ${target} 的 Bun SHA-256`);
+  const binDir = path.join(userDataDir, "bin");
+  const exe = managedBunPath(userDataDir, platform);
+  if (fsImpl.existsSync(exe)) {
+    if (!env.MAGPIE_BUN) env.MAGPIE_BUN = exe;
+    return exe;
+  }
+
+  const mirrors = mirrorList(env.HEMING_BUN_MIRROR, BUN_MIRROR_DEFAULT);
+  log(`[magpie-domestic] 首次启用国产通道：按需下载 Bun ${BUN_VERSION}（${target}）到 ${exe}`);
+  let lastError;
+  for (const mirror of mirrors) {
+    const zipName = `${target}.zip`;
+    const zip = path.join(binDir, zipName);
+    const url = `${mirror}/bun-v${BUN_VERSION}/${zipName}`;
+    const unpackDir = path.join(binDir, `.unpack-${target}`);
+    try {
+      await downloadVerified({
+        url,
+        sha256: digest,
+        dest: zip,
+        timeoutMs,
+        retries,
+        progress,
+        log,
+        fetchImpl,
+        fsImpl,
+      });
+      const found = extractZip({
+        zip,
+        dir: unpackDir,
+        exeName: platform === "win32" ? "bun.exe" : "bun",
+        fsImpl,
+        spawnImpl,
+        log,
+      });
+      fsImpl.mkdirSync(binDir, { recursive: true });
+      fsImpl.copyFileSync(found, exe);
+      if (platform !== "win32") fsImpl.chmodSync(exe, 0o755);
+      writeJson(fsImpl, path.join(binDir, "bun-version.json"), { version: BUN_VERSION, target, sha256: digest });
+      fsImpl.rmSync(zip, { force: true });
+      fsImpl.rmSync(unpackDir, { recursive: true, force: true });
+      if (!env.MAGPIE_BUN) env.MAGPIE_BUN = exe;
+      log(`[magpie-domestic] Bun 已就绪：${exe}`);
+      return exe;
+    } catch (err) {
+      lastError = err;
+      log(`[magpie-domestic] 镜像 ${mirror} 失败：${err && err.message ? err.message : String(err)}`);
+      try { fsImpl.rmSync(zip, { force: true }); } catch { /* ignore */ }
+      try { fsImpl.rmSync(unpackDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  }
+  throw new Error(`Bun 按需下载失败：${lastError && lastError.message ? lastError.message : String(lastError)}`);
+}
+
+/** 供主进程一行调用：解析目录 + 执行预置（同步，绝不阻塞启动）。 */
 function install({ isPackaged, resourcesPath, appDir, env = process.env, log }) {
   const bundleDir = resolveBundleDir({ isPackaged, resourcesPath, appDir });
   const configDir = resolveConfigDir({ env });
-  return seedDomestic({ bundleDir, configDir, env, log });
+  const userDataDir = resolveUserDataDir({
+    isPackaged,
+    execDir: isPackaged && process.execPath ? path.dirname(process.execPath) : undefined,
+    env,
+  });
+  const result = seedDomestic({ bundleDir, configDir, userDataDir, env, log });
+  // REQ-015：浏览器驱动 / uv 改为首次使用时按需安装。这里只启动后台任务，
+  // 不阻塞 Electron 启动（HEMING_SKIP_ONDEMAND=1 可完全关闭，测试用）。
+  try {
+    // 延迟 require 避免与 bundled-runtime 的 userData 解析形成加载期循环。
+    require("./bundled-runtime").ensureOnDemandExtras({ env, log });
+  } catch (error) {
+    log(`[magpie-domestic] 按需组件预检失败（不影响启动）：${error && error.message ? error.message : error}`);
+  }
+  return result;
 }
 
 module.exports = {
   BUNDLE_DIR,
   BUNDLE_FILES,
+  BUN_VERSION,
+  BUN_SUMS,
   resolveBundleDir,
   resolveConfigDir,
+  resolveUserDataDir,
+  bunTargetFor,
+  managedBunPath,
   bundledBunPath,
   seedDomestic,
+  ensureBun,
   install,
 };

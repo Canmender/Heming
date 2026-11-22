@@ -38,7 +38,7 @@ function kindClass(kind: LedgerKind): string {
   if (kind === "tool") return "border-warn-line bg-warn-soft text-warn";
   if (kind === "user") return "border-accent/40 bg-accent/10 text-accent";
   if (kind === "confirm") return "border-line-strong bg-subtle-2 text-ink";
-  return "border-line-soft bg-subtle-1 text-muted";
+  return "border-line-soft bg-subtle text-muted";
 }
 
 /** 一行账本。 */
@@ -245,7 +245,7 @@ function Timeline({
             onClick={() => onSelect(turn.index)}
             title={`第 ${turn.index} 轮 · ${turn.steps.length} 步`}
             className={`group flex min-w-0 flex-1 flex-col gap-1 rounded-sm p-0.5 text-left transition-colors ${
-              selected === turn.index ? "bg-subtle-2" : "hover:bg-subtle-1"
+              selected === turn.index ? "bg-subtle-2" : "hover:bg-subtle"
             }`}
           >
             <span className="flex h-2 w-full overflow-hidden rounded-full bg-subtle-3">
@@ -422,7 +422,7 @@ export function TrajectoryView({
         <table className="w-full table-fixed border-collapse text-ui-sm">
           <caption className="sr-only">按轮分组的会话轨迹：步骤、类型、内容、状态与耗时</caption>
           <thead>
-            <tr className="border-b border-line-soft bg-subtle-1 text-left text-ui-xs text-muted">
+            <tr className="border-b border-line-soft bg-subtle text-left text-ui-xs text-muted">
               <th scope="col" className="w-10 py-1.5 pl-3 font-medium">步</th>
               <th scope="col" className="w-16 py-1.5 font-medium">类型</th>
               <th scope="col" className="py-1.5 font-medium">内容</th>
@@ -434,7 +434,7 @@ export function TrajectoryView({
             {visibleTurns.map((turn) => {
               const isCollapsed = collapsed.has(turn.index);
               return [
-                <tr key={`turn-${turn.index}`} className="border-b border-line-soft bg-subtle-1/60">
+                <tr key={`turn-${turn.index}`} className="border-b border-line-soft bg-subtle/60">
                   <th colSpan={5} scope="rowgroup" className="py-1.5 pl-3 pr-3 text-left font-normal">
                     <button
                       type="button"
@@ -475,7 +475,7 @@ export function TrajectoryView({
                     return [
                       <tr
                         key={row.id}
-                        className="cursor-pointer border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle-1"
+                        className="cursor-pointer border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle"
                         onClick={() => setOpenRow(expanded ? null : row.id)}
                       >
                         <td className="py-1.5 pl-3 text-ui-xs tabular-nums text-muted">#{i + 1}</td>
@@ -516,7 +516,7 @@ export function TrajectoryView({
                         </td>
                       </tr>,
                       expanded && expandable ? (
-                        <tr key={`${row.id}-detail`} className="border-b border-line-soft bg-subtle-1/40">
+                        <tr key={`${row.id}-detail`} className="border-b border-line-soft bg-subtle/40">
                           <td colSpan={5} className="px-3 py-2">
                             {row.args ? (
                               <div className="mb-1">

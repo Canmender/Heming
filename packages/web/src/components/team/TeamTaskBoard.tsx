@@ -36,7 +36,10 @@ const COLUMNS: { key: ColumnKey; label: string; hint: string; accent: string }[]
 
 const PRIORITY_LABEL: Record<TeamTaskPriority, string> = {
   low: "低",
-  normal: "",
+  // 设计审计：筛选分段里这一项原来是无字空按钮（24px 宽、无可访问名）。
+  // 给「普通」明文后，命中区与可访问名同时达标。卡片角标另按 high 精确判定，
+  // 不再拿本字段的真假当作「是否高优先级」（此前 low 也会误显示「高」）。
+  normal: "普通",
   high: "高",
 };
 
@@ -316,6 +319,9 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
             {filtered.length === 0 ? (
               <EmptyState
                 className="py-10"
+                // 看板空态就是本页正文：用 h2 保住「h1 页标题 + h2 正文标题」两级大纲
+                // （设计审计对整页空态有明确的层级要求）。
+                titleAs="h2"
                 title={tasks.length === 0 ? "还没有任务。去团队列表把目标拆成能派出去的一件事。" : "没有任务命中筛选。"}
               />
             ) : (
@@ -364,7 +370,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                               >
                                 {task.title}
                               </button>
-                              {PRIORITY_LABEL[task.priority ?? "normal"] ? (
+                              {task.priority === "high" ? (
                                 <span className="shrink-0 rounded-full bg-danger-soft px-1.5 text-ui-xs text-danger">
                                   高
                                 </span>
@@ -421,7 +427,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
         <Dialog
           ariaLabel="任务详情"
           title={detailTask.title}
-          description={`${STATUS_LABEL[detailTask.status]}${detailTask.status === "done" ? ` · ${REVIEW_LABEL[detailTask.reviewState ?? "pending"]}` : ""} · ${PRIORITY_LABEL[detailTask.priority ?? "normal"] || "普通优先级"}`}
+          description={`${STATUS_LABEL[detailTask.status]}${detailTask.status === "done" ? ` · ${REVIEW_LABEL[detailTask.reviewState ?? "pending"]}` : ""} · ${detailTask.priority && detailTask.priority !== "normal" ? PRIORITY_LABEL[detailTask.priority] : "普通优先级"}`}
           size="md"
           onClose={() => setDetailId(null)}
         >

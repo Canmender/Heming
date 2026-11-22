@@ -12,6 +12,7 @@ import {
   type TraceSnapshot,
 } from "../lib/magpieTrace.js";
 import { Button } from "../components/ui/Button.js";
+import { Avatar } from "./Avatar.js";
 
 /**
  * 实时链路（d.104）：模型服务正在做的决定，一张节点图。
@@ -46,15 +47,6 @@ const HUB_X = (W - HUB_W) / 2;
 const RIGHT_X = W - RIGHT_W;
 const HUB_H = 116;
 
-const AVATAR_COLORS = [
-  "var(--avatar-1)",
-  "var(--avatar-2)",
-  "var(--avatar-3)",
-  "var(--avatar-4)",
-  "var(--avatar-5)",
-  "var(--avatar-6)",
-];
-
 const STRATEGY_LABELS: Record<string, string> = {
   order: "按声明顺序",
   smart: "智能",
@@ -67,12 +59,6 @@ const STRATEGY_LABELS: Record<string, string> = {
   drain: "用完再换",
   expiring: "到期前用完",
 };
-
-function avatarColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]!;
-}
 
 function rowY(index: number): number {
   return TOP + index * (ROW_H + ROW_GAP) + ROW_H / 2;
@@ -334,12 +320,7 @@ export function ModelTraceView() {
                 onMouseLeave={() => setHovered(null)}
               >
                 <span className="flex items-center gap-2">
-                  <span
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold text-white"
-                    style={{ backgroundColor: avatarColor(node.label) }}
-                  >
-                    {node.label.slice(0, 1).toUpperCase()}
-                  </span>
+                  <Avatar name={node.label} size={24} />
                   <span className="min-w-0">
                     <span className="block truncate text-ui-md font-semibold">{node.label}</span>
                     <span className="block ui-caption">{agentCount(node.id)} 个请求</span>
@@ -395,12 +376,7 @@ export function ModelTraceView() {
                   }}
                 >
                   <span className="flex items-center gap-2">
-                    <span
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold text-white"
-                      style={{ backgroundColor: avatarColor(label) }}
-                    >
-                      {label.slice(0, 1).toUpperCase()}
-                    </span>
+                    <Avatar name={label} size={24} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline gap-1.5">
                         <span className="truncate text-ui-md font-semibold">{label}</span>
@@ -450,14 +426,13 @@ export function ModelTraceView() {
               <li key={route.id} className="flex items-center gap-3 py-2">
                 <span className="flex -space-x-1.5">
                   {route.members.slice(0, 3).map((member) => (
-                    <span
+                    <Avatar
                       key={member.id}
-                      className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface text-ui-xs font-semibold text-white"
-                      style={{ backgroundColor: avatarColor(member.provider) }}
+                      name={member.provider}
+                      size={24}
                       title={member.model}
-                    >
-                      {member.provider.slice(0, 1).toUpperCase()}
-                    </span>
+                      className="border-2 border-surface"
+                    />
                   ))}
                 </span>
                 <span className="min-w-0 flex-1">

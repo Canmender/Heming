@@ -26,12 +26,19 @@ beforeEach(() => {
 });
 
 describe("deriveOnboardingSteps", () => {
-  it("三步定义固定：配模型 → 对话 → 建任务，顺序与去处确定", () => {
+  it("三步定义固定：配模型 → 对话 → 建任务，顺序确定且直达现行页面", () => {
     const steps = deriveOnboardingSteps(INPUTS);
     expect(steps.map((s) => s.id)).toEqual(["model", "chat", "task"]);
-    expect(steps.map((s) => s.target)).toEqual(["settings", "chat", "tasks"]);
+    expect(steps.map((s) => s.target)).toEqual(["model", "chat", "team"]);
     expect(steps.every((s) => s.done === false)).toBe(true);
     expect(onboardingAllDone(steps)).toBe(false);
+  });
+
+  it("步骤文案不带已下线的页面说法", () => {
+    const text = JSON.stringify(deriveOnboardingSteps(INPUTS));
+    for (const stale of ["智能体页", "左上角", "任务页", "settings"]) {
+      expect(text).not.toContain(stale);
+    }
   });
 
   it("完成状态由真实计数派生（不是硬编码）", () => {

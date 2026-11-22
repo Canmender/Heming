@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ContextSettingsCard } from "./ContextSettingsCard.js";
 import { useLlmStore } from "../store/llm.js";
+import { useChatStore } from "../store/chat.js";
+import { useUiStore } from "../store/ui.js";
 
 /** 本机键（设计 §5）：卡片读写都走它，测试直接查 localStorage 断言落盘。 */
 const KEY = "heming.context.v1";
@@ -19,6 +21,8 @@ beforeEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
   useLlmStore.setState({ profiles: [], bindings: {}, prompts: {} });
+  useUiStore.setState({ activeConversationId: null });
+  useChatStore.setState({ conversations: [] });
 });
 
 describe("ContextSettingsCard 上下文预算（d.351：按 DSH 规则，不再手填）", () => {
@@ -99,5 +103,49 @@ describe("ContextSettingsCard 上下文预算（d.351：按 DSH 规则，不再�
     expect(screen.getAllByText("126.3K")).toHaveLength(2); // 阈值与摘要余量同值：min(窗口 80%, 窗口 − 输出 − 余量)
     expect(screen.getByText(/阈值 = min\(窗口 × 80%/)).toBeInTheDocument();
     expect(screen.getByText("40 轮")).toBeInTheDocument();
+  });
+
+  it("当前会话绑定了别的模型时按它的窗口算，不总取 profiles[0]", async () => {
+    const caps = await import("../lib/modelCaps.js");
+    vi.spyOn(caps, "lookupCapability").mockImplementation(((provider: string, model: string) =>
+      model === "small-model"
+        ? { contextWindow: 32_000, maxOutput: 4_096 }
+        : { contextWindow: 200_000, maxOutput: 8_192 }) as never);
+    useLlmStore.setState({
+      profiles: [
+        { id: "p1", provider: "openai", model: "gpt-4o", label: "默认模型" },
+        { id: "p2", provider: "openai", model: "small-model", label: "会话模型" },
+      ] as never,
+      bindings: { a1: "p2" },
+    });
+    useUiStore.setState({ activeConversationId: "c1" });
+    useChatStore.setState({
+      conversations: [{ id: "c1", agent: { id: "a1", name: "助手" } }] as never,
+    });
+
+    render(<ContextSettingsCard />);
+    expect(screen.getByText("small-model")).toBeInTheDocument();
+    expect(screen.getByText(/窗口 32K tokens/)).toBeInTheDocument();
+    expect(screen.queryByText("gpt-4o")).not.toBeInTheDocument();
+  });
+
+  it("当前会话未绑定模型时退回 profiles[0]", async () => {
+    const caps = await import("../lib/modelCaps.js");
+    vi.spyOn(caps, "lookupCapability").mockReturnValue({ contextWindow: 200_000, maxOutput: 8_192 } as never);
+    useLlmStore.setState({
+      profiles: [
+        { id: "p1", provider: "openai", model: "gpt-4o", label: "默认模型" },
+        { id: "p2", provider: "openai", model: "small-model", label: "会话模型" },
+      ] as never,
+      bindings: {},
+    });
+    useUiStore.setState({ activeConversationId: "c1" });
+    useChatStore.setState({
+      conversations: [{ id: "c1", agent: { id: "a1", name: "助手" } }] as never,
+    });
+
+    render(<ContextSettingsCard />);
+    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.getByText(/窗口 200K tokens/)).toBeInTheDocument();
   });
 });

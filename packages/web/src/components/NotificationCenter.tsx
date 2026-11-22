@@ -150,7 +150,7 @@ export function NotificationCenter() {
           // 但角标不清——清了用户就没法知道哪几条还没细看。
         }}
         className={`flex h-[32px] w-[32px] items-center justify-center rounded-lg transition-colors duration-fast ${
-          open ? "bg-ink text-white" : "text-muted hover:bg-subtle-3 hover:text-ink"
+          open ? "bg-ink text-accent-on" : "text-muted hover:bg-subtle-3 hover:text-ink"
         }`}
       >
         <svg
@@ -170,7 +170,7 @@ export function NotificationCenter() {
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full border border-surface bg-ink px-1 text-center text-ui-xs font-semibold leading-tight text-white"
+            className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full border border-surface bg-ink px-1 text-center text-ui-xs font-semibold leading-tight text-accent-on"
           >
             {unread}
           </span>
@@ -191,7 +191,7 @@ export function NotificationCenter() {
           role="dialog"
           aria-modal="false"
           aria-label="通知中心"
-          className="absolute bottom-0 left-full z-40 ml-2 flex max-h-[70vh] w-[320px] max-w-[calc(100vw-80px)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface ui-overlay-shadow"
+          className="absolute top-full right-0 z-40 mt-1.5 flex max-h-[70vh] w-[320px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface ui-overlay-shadow"
         >
           <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
             <span className="ui-section-title">通知中心</span>
@@ -238,7 +238,7 @@ export function NotificationCenter() {
                     aria-pressed={active}
                     onClick={() => setFilter(f.id)}
                     className={`rounded-sm px-1.5 py-0.5 text-ui-xs transition-colors duration-fast ${
-                      active ? "bg-ink text-white" : "text-muted hover:bg-subtle-3 hover:text-ink"
+                      active ? "bg-ink text-accent-on" : "text-muted hover:bg-subtle-3 hover:text-ink"
                     }`}
                   >
                     {f.label}

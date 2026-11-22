@@ -55,6 +55,8 @@ export default {
         "avatar-4": "var(--avatar-4)",
         "avatar-5": "var(--avatar-5)",
         "avatar-6": "var(--avatar-6)",
+        // 彩色头像上的前景色：与 accent-on 分开，避免用户改主题色时头像字跟着翻黑/翻白。
+        "avatar-on": "var(--avatar-on)",
         // C5 第二批：告警/成功/信息的底色与描边，以及控制台、mark 等语义色。
         // 之前它们只在 CSS 里有变量，ClassName 写不出来，才攒成 [var(--…)] 字面量。
         "success-soft": "var(--success-soft)",

@@ -656,3 +656,46 @@ contextBridge.exposeInMainWorld("__heming_infohub", {
     return () => ipcRenderer.removeListener("infohub:event", listener);
   },
 });
+
+// ── REQ-023 全局随手问（Quick Ask）────────────────────────────────────────
+// 浮窗是独立的最小渲染面（sandbox + contextIsolation + 独立 preload），没有 vault 桥；
+// 检索请求由主进程转到【主窗口】，由 web 侧 quickAskBridge.ts 用本地混合检索作答。
+// 这里的形状必须与 quickAskBridge.ts 的 QuickAskTransport 完全一致。
+function quickAskSubscribe(channel, handler) {
+  if (typeof handler !== "function") return () => {};
+  const listener = (_event, payload) => handler(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+contextBridge.exposeInMainWorld("__heming_quickAsk", Object.freeze({
+  /** 浮窗提问：返回取消订阅函数，交给 quickAskBridge.installQuickAskBridge()。 */
+  onRequest: (handler) => quickAskSubscribe("quickask:request", handler),
+  /** 把检索结果回给主进程，主进程再投给浮窗。 */
+  replyResults: (payload) =>
+    ipcRenderer.send("quickask:results", payload && typeof payload === "object" ? payload : {}),
+  /** 「转入主会话」：web 侧派发 heming:quickask-transfer 事件并写入待处理队列。 */
+  onTransfer: (handler) => quickAskSubscribe("quickask:to-main", handler),
+  /** 设置页可读写全局快捷键（默认 Alt+Space）。 */
+  getShortcut: () => ipcRenderer.invoke("quickask:getShortcut"),
+  setShortcut: (shortcut) => ipcRenderer.invoke("quickask:setShortcut", String(shortcut ?? "")),
+}));
+
+// ── REQ-024 Git Worktree 沙箱桥 ────────────────────────────────────────────
+// 六个通道都在主进程 file-fs.js 注册，带与文件桥同一套 fail-closed 的
+// isTrustedSender 校验；渲染层只能传「根清单 + 工作区路径 / 会话 id」，
+// 分支名与 Worktree 路径由主进程生成（不能由渲染层指定）。
+// 浏览器端没有这个桥：web 侧检测缺失后隐藏/禁用「在独立 Worktree 中运行」开关。
+contextBridge.exposeInMainWorld("__heming_worktrees", {
+  /** 探测目标目录是否 Git 仓库：{ ok, available }；非 Git 返回 available:false。 */
+  check: (payload) => ipcRenderer.invoke("worktree:check", payload),
+  /** 创建隔离 Worktree：{ ok, id, path, branch, baseBranch, repoRoot, workspace }。 */
+  create: (payload) => ipcRenderer.invoke("worktree:create", payload),
+  /** 导出统一 diff（含未跟踪文件）：{ ok, diff, files, truncated, ... }。 */
+  diff: (payload) => ipcRenderer.invoke("worktree:diff", payload),
+  /** 把 diff apply 回原工作区并清理沙箱：{ ok, merged, cleaned, ... }。 */
+  merge: (payload) => ipcRenderer.invoke("worktree:merge", payload),
+  /** 丢弃沙箱（删 Worktree + 临时分支 + patch）：{ ok, id, cleaned }。 */
+  discard: (payload) => ipcRenderer.invoke("worktree:discard", payload),
+  /** 列出仍存活的会话（渲染层刷新「待合并」列表）。 */
+  list: (payload) => ipcRenderer.invoke("worktree:list", payload),
+});

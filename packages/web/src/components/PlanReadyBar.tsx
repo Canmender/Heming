@@ -24,7 +24,7 @@ export function PlanReadyBar({ onExecute, onDismiss }: PlanReadyBarProps) {
       aria-live="polite"
       className="mx-4 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-subtle-2 px-2.5 py-1.5 text-ui-sm text-ink"
     >
-      <span aria-hidden="true" className="text-heming-accent">
+      <span aria-hidden="true" className="text-accent">
         ◉
       </span>
       <span>计划模式：这一轮只给了方案，文件还没有改动。</span>

@@ -598,7 +598,8 @@ export function PluginsPage({
         {tab === "plugins" && (
           <>
             {/* 安装入口放在列表上方：插件包与官方页面插件都来自我们自己的服务器仓库。 */}
-            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line-soft bg-surface p-2.5">
+            {/* REQ-026 De-boxing：动作条去外框，只留一条底部分隔线。 */}
+            <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-line-soft pb-2.5">
               <Button
                 type="button"
                 onClick={() => setRepoDialogOpen(true)}

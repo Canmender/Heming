@@ -5,6 +5,9 @@ import {
   writeSessionView,
   resolvePage,
   SESSION_VIEW_KEY,
+  SIDEBAR_COLLAPSED_KEY,
+  readSidebarCollapsed,
+  writeSidebarCollapsed,
 } from "./ui.js";
 
 /**
@@ -14,6 +17,42 @@ import {
 it("默认页：模块初始 page 是 chat（没有 sessionStorage 时直接进会话）", () => {
   expect(useUiStore.getState().page).toBe("chat");
   expect(useUiStore.getState().activeConversationId).toBeNull();
+});
+
+describe("REQ-019：侧栏收起偏好", () => {
+  beforeEach(() => {
+    localStorage.removeItem(SIDEBAR_COLLAPSED_KEY);
+    useUiStore.setState({ sidebarCollapsed: false });
+  });
+
+  it("toggle 翻转状态并写 localStorage（长期偏好，不随会话清掉）", () => {
+    useUiStore.getState().toggleSidebarCollapsed();
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe("1");
+
+    useUiStore.getState().toggleSidebarCollapsed();
+    expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+    expect(localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe("0");
+  });
+
+  it("存储不可用/抛错时退回默认展开，不影响内存态", () => {
+    expect(readSidebarCollapsed(null)).toBe(false);
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    } as unknown as Pick<Storage, "getItem" | "setItem">;
+    expect(readSidebarCollapsed(broken)).toBe(false);
+    expect(() => writeSidebarCollapsed(true, broken)).not.toThrow();
+  });
+
+  it("读到的初值可被模块初始化使用", () => {
+    writeSidebarCollapsed(true);
+    expect(readSidebarCollapsed()).toBe(true);
+  });
 });
 
 describe("ui store 页面与会话状态", () => {

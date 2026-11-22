@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SYSTEM_AGENT, SYSTEM_AGENT_ID } from "@heming/shared";
 import { AssistantPage } from "./AssistantPage.js";
+import { createMemoryDraftStorage, getDraft, setDraftStorage } from "../lib/drafts.js";
 import { useChatStore } from "../store/chat.js";
 import { useUiStore } from "../store/ui.js";
 import { useAuthStore } from "../store/auth.js";
@@ -8,13 +10,12 @@ import { useAuthStore } from "../store/auth.js";
 /**
  * 会话页（精简外壳后的瘦页面）。
  *
- * 会话列表/改名/删除/搜索已搬到常驻 Sidebar（ConversationRail 不改），本页只剩：
  * - `<h1 class="sr-only">会话</h1>`（页面标题，不再有可见页头/元信息条/Tab）；
  * - 首载失败提示 + 重试；
  * - 有当前会话时渲染 `<ChatPage />`；
- * - 没有会话时的空态「开始新会话」+ 新建入口（d.147.4.92.11 起只发信号，
- *   由常驻 Sidebar 打开左栏的工作区选择菜单，本页不再直接建会话）。
+ * - 没有会话时给问候语 + 可点示例 + 就地输入栏：发出第一句才自动建会话并投递首条消息。
  *
+ * 主操作「+ 新对话」只在侧栏栏头那颗；本页空态不再复制一颗主按钮。
  * ChatPage 换成探针，只验证「什么时候挂载」，不跑对话链路。
  */
 vi.mock("./ChatPage.js", () => ({
@@ -23,9 +24,9 @@ vi.mock("./ChatPage.js", () => ({
 
 /** 内置智能体（shared 的 SYSTEM_AGENT；这里只用到 id/name/avatar）。 */
 const systemAgent = {
-  id: "system-assistant",
+  id: SYSTEM_AGENT_ID,
   owner_id: null,
-  name: "和鸣",
+  name: SYSTEM_AGENT.name,
   avatar: null,
   description: "和鸣官方预设智能体",
 };
@@ -49,6 +50,7 @@ const convNew = {
 beforeEach(() => {
   localStorage.clear();
   window.sessionStorage.clear();
+  setDraftStorage(createMemoryDraftStorage());
   vi.restoreAllMocks();
   useAuthStore.setState({
     user: { id: "u1", username: "alice", displayName: "爱丽丝" },
@@ -60,23 +62,29 @@ beforeEach(() => {
     activeConversationId: null,
     paletteIntent: null,
     newSessionPickerRequest: 0,
+    taskDraft: null,
   });
   useChatStore.setState({
     conversations: [] as never,
     messages: {} as never,
+    workspaces: [],
     workspaceReady: true,
     workspaceError: "",
     conversationsHasMore: false,
     conversationsLoadingMore: false,
     loadWorkspace: vi.fn(async () => undefined),
     loadMoreConversations: vi.fn(async () => undefined),
-    // 新建会话的返回值：会话已预先放进 conversations（模拟 store 建完并刷新后的状态）。
-    openAgent: vi.fn(async () => "c9"),
+    // 模拟 store 建完并选中会话：startNewConversationIn 会从 ui store 读新 id。
+    openAgent: vi.fn(async () => {
+      useUiStore.setState({ activeConversationId: "c9" });
+      return "c9";
+    }),
   });
 });
 
 afterEach(() => {
   cleanup();
+  setDraftStorage(null);
 });
 
 describe("会话页结构（精简后只剩标题 + 会话内容）", () => {
@@ -89,51 +97,113 @@ describe("会话页结构（精简后只剩标题 + 会话内容）", () => {
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(screen.queryByText("智能体名册")).toBeNull();
     expect(screen.queryByText("协作设置")).toBeNull();
-    // 会话列表已在常驻 Sidebar 里，页面内部不再渲染 rail。
     expect(screen.queryByRole("heading", { name: "会话列表" })).toBeNull();
-    // 也删掉了「与 X 的会话」元信息条与模型绑定状态条。
     expect(screen.queryByText(/与 .* 的会话/)).toBeNull();
     expect(screen.queryByText("模型已绑定")).toBeNull();
     expect(screen.queryByText("未绑定模型")).toBeNull();
   });
 });
 
-describe("没有会话：空态与新建入口", () => {
-  it("空态给「开始新会话」，不挂 ChatPage", () => {
+describe("没有会话：问候语 + 示例 + 就地输入栏", () => {
+  it("展示问候语与可点示例，输入栏可用，且本页没有第二颗「新对话」主按钮", () => {
     render(<AssistantPage />);
 
-    expect(screen.getByText("开始新会话")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新建会话" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "有什么可以帮你的？" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "对话示例" })).toBeInTheDocument();
+    const input = screen.getByRole("textbox", { name: "输入第一条消息" });
+    expect(input).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "新建会话" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "新对话" })).toBeNull();
     expect(screen.queryByTestId("chat-page")).toBeNull();
-    // d.147.4.90：空态收在 440px 列宽里（与消息列 960 的宽松留白区分开）
-    const empty = screen.getByRole("heading", { level: 2, name: "开始新会话" }).closest(".ui-empty");
-    expect(empty?.className).toContain("max-w-[440px]");
   });
 
-  it("点新建会话 → 只请求左栏打开工作区菜单，本页不直接建会话", async () => {
-    useChatStore.setState({ conversations: [conv1, convNew] as never });
+  it("点示例只填入输入框并聚焦，不建会话", () => {
+    render(<AssistantPage />);
+    const list = screen.getByRole("list", { name: "对话示例" });
+    const button = list.querySelector("button");
+    expect(button).not.toBeNull();
+    const text = button!.textContent ?? "";
+
+    fireEvent.click(button!);
+
+    expect((screen.getByRole("textbox", { name: "输入第一条消息" }) as HTMLTextAreaElement).value).toBe(text);
+    expect(useChatStore.getState().openAgent).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("chat-page")).toBeNull();
+  });
+
+  it("第一句就地建会话：落在当前工作区，并把首条消息交给 ChatPage 的发送链路", async () => {
+    useChatStore.setState({
+      conversations: [conv1] as never,
+      workspaces: [{ path: "/ws/default", updatedAt: "2026-11-01T00:00:00.000Z" }],
+    });
+    render(<AssistantPage />);
+    const input = screen.getByRole("textbox", { name: "输入第一条消息" });
+
+    fireEvent.change(input, { target: { value: "帮我看看这份报告" } });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+
+    await waitFor(() => expect(useChatStore.getState().openAgent).toHaveBeenCalledTimes(1));
+    expect(useChatStore.getState().openAgent).toHaveBeenCalledWith(SYSTEM_AGENT_ID, {
+      fresh: true,
+      workspace: "/ws/default",
+    });
+    await waitFor(() => expect(useUiStore.getState().taskDraft).not.toBeNull());
+    expect(useUiStore.getState().taskDraft).toMatchObject({
+      taskId: "",
+      conversationId: "c9",
+      text: "帮我看看这份报告",
+      mentions: [{ agentId: SYSTEM_AGENT_ID, name: SYSTEM_AGENT.name }],
+    });
+    expect(getDraft("c9")).toBe("帮我看看这份报告");
+    expect(useUiStore.getState().activeConversationId).toBe("c9");
+    expect(useUiStore.getState().newSessionPickerRequest).toBe(0);
+  });
+
+  it("没有工作区时以未分组建会话；回车发送，Shift+Enter 不发送", async () => {
+    useChatStore.setState({ conversations: [convNew] as never });
+    render(<AssistantPage />);
+    const input = screen.getByRole("textbox", { name: "输入第一条消息" });
+
+    fireEvent.change(input, { target: { value: "第一行" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(useChatStore.getState().openAgent).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "第一句话" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(useChatStore.getState().openAgent).toHaveBeenCalledTimes(1));
+    expect(useChatStore.getState().openAgent).toHaveBeenCalledWith(SYSTEM_AGENT_ID, { fresh: true });
+    expect(useUiStore.getState().taskDraft?.text).toBe("第一句话");
+    expect(screen.getByTestId("chat-page")).toBeInTheDocument();
+  });
+
+  it("建会话失败时给就地错误提示，不误报成功", async () => {
+    useChatStore.setState({
+      openAgent: vi.fn(async () => {
+        throw new Error("网络断了");
+      }),
+    });
     render(<AssistantPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "输入第一条消息" }), {
+      target: { value: "再试一次" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
 
-    // d.147.4.92.11：空态入口只发信号（+1），由 Sidebar 消费并打开 rail 的工作区菜单。
-    await waitFor(() => expect(useUiStore.getState().newSessionPickerRequest).toBe(1));
-    expect(useChatStore.getState().openAgent).not.toHaveBeenCalled();
-    expect(useUiStore.getState().activeConversationId).toBeNull();
-    // 没有建会话，所以仍停在空态、不挂 ChatPage。
-    expect(screen.getByText("开始新会话")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("发送失败：网络断了"));
+    expect(useUiStore.getState().taskDraft).toBeNull();
     expect(screen.queryByTestId("chat-page")).toBeNull();
   });
 });
 
 describe("有会话：主区渲染 ChatPage", () => {
-  it("选中会话时只挂一个独立 ChatPage，不再有 embedded/空态", () => {
+  it("选中会话时只挂一个独立 ChatPage，不再有空态", () => {
     useChatStore.setState({ conversations: [conv1, convNew] as never });
     useUiStore.setState({ activeConversationId: "c1" });
     render(<AssistantPage />);
 
     expect(screen.getByTestId("chat-page")).toBeInTheDocument();
-    expect(screen.queryByText("开始新会话")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: "有什么可以帮你的？" })).toBeNull();
   });
 });
 
@@ -143,7 +213,6 @@ describe("首载失败", () => {
     render(<AssistantPage />);
 
     expect(screen.getByRole("alert")).toHaveTextContent("会话列表加载失败：网络断了");
-    // 首载由常驻 Sidebar 触发；会话页自己的「重试」只调一次。
     fireEvent.click(screen.getByRole("button", { name: "重试" }));
     await waitFor(() => expect(useChatStore.getState().loadWorkspace).toHaveBeenCalledTimes(1));
   });

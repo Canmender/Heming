@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { SYSTEM_AGENT_ID } from "@heming/shared";
-import { createMemoryStore, type Store } from "./store.js";
+import { createSqliteStore, type Store } from "./sqliteStore.js";
 
-describe("memory store", () => {
+describe("sqlite store", () => {
   let store: Store;
   let aliceId: string;
   let bobId: string;
   beforeEach(() => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     aliceId = store.createUser("alice", "hash-a", "爱丽丝").id;
     bobId = store.createUser("bob", "hash-b", "鲍勃").id;
   });

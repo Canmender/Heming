@@ -10,19 +10,18 @@ import { NetworkPolicyCard } from "./NetworkPolicyCard.js";
 import { PersonaCard } from "./PersonaCard.js";
 import { HitlPolicyCard } from "./HitlPolicyCard.js";
 import { StorageUsageCard } from "./StorageUsageCard.js";
+import { MemorySettingsPanel } from "./settings/MemorySettingsPanel.js";
 import { ThemeModeCard } from "./settings/ThemeModeCard.js";
 import { useUiStore } from "../store/ui.js";
 import { useThemeStore, ACCENT_PRESETS } from "../store/theme.js";
 import { setThemeMode, watchThemeMode } from "../lib/theme.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { logOpenState, parseInline, stripInline, toggleLog } from "../lib/changelogUi.js";
 import {
-  CHANGELOG,
-  logOpenState,
-  parseInline,
-  stripInline,
-  toggleLog,
-  userNotesFor,
-} from "../lib/changelog.js";
+  CURRENT_CHANGELOG_VERSION,
+  LATEST_USER_UPDATES,
+} from "../generated/changelogSummary.js";
+import { AsyncBoundary, type AsyncStatus } from "./ui/AsyncBoundary.js";
 import { UpdateCard } from "./UpdateCard.js";
 import {
   matchSettingsCards,
@@ -34,6 +33,8 @@ import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { PageShell } from "./layout/PageShell.js";
 import { PAGE_TABLIST, pageTabClass } from "../lib/ui/tabStyles.js";
 import { Button } from "../components/ui/Button.js";
+import { Switch } from "./ui/Switch.js";
+import { BOOT_SOUND_KEY } from "./BootWave.js";
 
 /**
  * 头像文件上限：449_000 字节 → base64 data URL 约 598_700 字符，
@@ -106,6 +107,94 @@ function anchorClass(highlighted: boolean): string {
 /** 只认已知分组：外部投递来的字符串可能是旧版本残留或拼错，不能直接喂给 setTab。 */
 function isSettingsTabId(value: unknown): value is SettingsTabId {
   return typeof value === "string" && SETTINGS_TABS.some((t) => t.id === value);
+}
+
+/**
+ * REQ-023：全局随手问（Quick Ask）的快捷键设置。
+ *
+ * 桥由桌面 preload 暴露（`__heming_quickAsk.getShortcut/setShortcut`），
+ * 冲突检测与回退都在主进程做，这里只负责读写与展示：没有桥（浏览器预览/单测）
+ * 时显示默认值并禁用保存，绝不假装配置已生效。
+ */
+const QUICK_ASK_DEFAULT_SHORTCUT = "Alt+Space";
+
+interface QuickAskShortcutBridge {
+  getShortcut?: () => Promise<string>;
+  setShortcut?: (shortcut: string) => Promise<{ ok: boolean; shortcut: string }>;
+}
+
+function quickAskBridge(): QuickAskShortcutBridge | null {
+  if (typeof window === "undefined") return null;
+  return (window as Window & { __heming_quickAsk?: QuickAskShortcutBridge }).__heming_quickAsk ?? null;
+}
+
+function QuickAskShortcutCard() {
+  const [shortcut, setShortcut] = useState(QUICK_ASK_DEFAULT_SHORTCUT);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    const bridge = quickAskBridge();
+    void bridge?.getShortcut?.().then((value) => {
+      if (alive && typeof value === "string" && value.trim()) setShortcut(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const available = Boolean(quickAskBridge()?.setShortcut);
+
+  const commit = () => {
+    const value = shortcut.trim();
+    if (!value || value.length > 64 || !/^[\w\s+]+$/.test(value)) {
+      setError("快捷键格式不正确（例如 Alt+Space）");
+      return;
+    }
+    setError("");
+    void quickAskBridge()?.setShortcut?.(value).then((result) => {
+      if (result?.shortcut) setShortcut(result.shortcut);
+      if (result && !result.ok) setError("该快捷键被占用，已由系统回退，请换一个");
+      else setSaved(true);
+    });
+  };
+
+  return (
+    <section aria-label="全局随手问快捷键" className="ui-card max-w-full p-4">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className="ui-section-title">全局随手问快捷键</span>
+      </div>
+      <p className="mt-1 ui-caption">
+        设置全局唤起随手问窗口的快捷键（默认 Alt+Space）；若与其他程序冲突，系统会自动回退。
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <input
+          aria-label="随手问快捷键"
+          value={shortcut}
+          disabled={!available}
+          onChange={(e) => {
+            setShortcut(e.target.value);
+            setSaved(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
+          className={`rounded-md border border-line bg-surface px-2 py-1 text-ui-sm ${FOCUS_RING}`}
+        />
+        <Button size="sm" onClick={commit} disabled={!available}>
+          保存快捷键
+        </Button>
+        {saved ? <span className="ui-caption text-muted">已保存</span> : null}
+        {!available ? <span className="ui-caption text-muted">仅在桌面版可修改</span> : null}
+      </div>
+      {error ? (
+        <p role="alert" className="mt-2 rounded-md bg-danger-soft px-2 py-1 text-ui-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
 /** 设置区 · 个人资料：头像（data URL）与昵称，保存走 PUT /api/me。 */
@@ -221,10 +310,45 @@ export function SettingsPage() {
           {/* d.72 曾把这一列改成居中以填满宽屏；d.138 改回左对齐：
               宽度上限 760 保留（表单行宽不宜过长），但不再 mx-auto——
               居中的结果是与首页/记忆/插件页的左边缘对不上，同一站点两种对齐网格。
-              左对齐后标签栏、搜索框、卡片共用页面内容区的左基线。 */}
+              REQ-026：分组索引移到内容区左侧（≥1200px），页头只留全区分组检索。 */}
           <div className="w-full max-w-[760px]">
-          {/* 横向标签栏：选中项白底、选中线压在下边框上（与内容区连成一体） */}
-          <div className={PAGE_TABLIST} role="tablist" aria-label="设置分组">
+            {/* 卡片内搜索：跨 5 个分区按「标题 + 关键词 + 分区名」匹配 */}
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label="搜索设置项"
+                placeholder="搜索设置项…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // d.77（R10）：搜完直接回车打开第一项，不用再把鼠标挪到列表上。
+                  if (e.key === "Enter" && results.length > 0) {
+                    e.preventDefault();
+                    jumpToCard(results[0]);
+                  }
+                }}
+                className={`w-full max-w-[420px] ui-input ${FOCUS_RING}`}
+              />
+              {searching && (
+                <span className="ui-caption">
+                  {`${results.length} 项匹配`}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      }
+    >
+      {/* 内容区：REQ-026 ≥1200px 变「左分类索引 + 右表单」；窄屏退回索引在上、表单在下。
+          索引与表单共用一份 DOM，不用两套 role=tablist（读屏和测试都只看到一个）。 */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 max-[1199px]:px-4">
+        <div className="grid w-full grid-cols-1 gap-4 min-[1200px]:grid-cols-[180px_minmax(0,760px)] min-[1200px]:gap-8">
+          <div
+            className={`${PAGE_TABLIST} min-[1200px]:sticky min-[1200px]:top-0 min-[1200px]:h-fit min-[1200px]:flex-col min-[1200px]:items-stretch min-[1200px]:gap-0`}
+            role="tablist"
+            aria-label="设置分组"
+          >
             {SETTINGS_TABS.map((t) => {
               const active = t.id === tab;
               return (
@@ -238,44 +362,19 @@ export function SettingsPage() {
                     // 手动切分组 = 结束这次搜索（回到普通分区视图）
                     setQuery("");
                   }}
-                  className={pageTabClass(active)}
+                  className={`${pageTabClass(active)} min-[1200px]:mb-0 min-[1200px]:w-full min-[1200px]:border-b-0 min-[1200px]:border-l-2 min-[1200px]:px-3 min-[1200px]:text-left ${
+                    active
+                      ? "min-[1200px]:border-l-ink"
+                      : "min-[1200px]:border-l-transparent"
+                  }`}
                 >
                   {t.label}
                 </button>
               );
             })}
           </div>
-          {/* 卡片内搜索：跨 5 个分区按「标题 + 关键词 + 分区名」匹配 */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label="搜索设置项"
-              placeholder="搜索设置项…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                // d.77（R10）：搜完直接回车打开第一项，不用再把鼠标挪到列表上。
-                if (e.key === "Enter" && results.length > 0) {
-                  e.preventDefault();
-                  jumpToCard(results[0]);
-                }
-              }}
-              className={`w-full max-w-[420px] ui-input ${FOCUS_RING}`}
-            />
-            {searching && (
-              <span className="ui-caption">
-                {`${results.length} 项匹配`}
-              </span>
-            )}
-          </div>
-          </div>
-        </div>
-      }
-    >
-      {/* 内容区：一次只渲染当前分组，切换时不保留上一次的输入态（草稿本就一次性保存） */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 max-[1199px]:px-4">
-        <div className="w-full max-w-[760px]">
+          {/* 右栏：表单宽度上限仍是 760，保证表单行不过长；min-w-0 防网格列被内容撑破。 */}
+          <div className="w-full min-w-0 max-w-[760px]">
           {searching ? (
             <section aria-label="设置搜索结果">
               {results.length === 0 ? (
@@ -369,12 +468,20 @@ export function SettingsPage() {
                   <NetworkPolicyCard />
                 </div>
 
-                <h2 className="ui-block-title mt-5">本机存储</h2>
+                <h2 className="ui-block-title mt-5">本机存储与记忆</h2>
                 <div
                   data-settings-id="storage-usage"
                   className={anchorClass(highlightId === "storage-usage")}
                 >
                   <StorageUsageCard />
+                </div>
+                {/* REQ-017：记忆管理作为高级区的一张卡，不新增顶层导航。 */}
+                <div className="mt-4">
+                  <MemorySettingsPanel />
+                </div>
+                {/* REQ-023：全局随手问快捷键设置（桌面桥缺失时只读）。 */}
+                <div className="mt-4">
+                  <QuickAskShortcutCard />
                 </div>
               </>
             )}
@@ -384,6 +491,7 @@ export function SettingsPage() {
                 「关于」里已有当前版本与更新记录。版本号只留在「关于」。 */}
           </>
         )}
+          </div>
         </div>
       </div>
     </PageShell>
@@ -553,6 +661,9 @@ function AppearanceTab({ highlightedId }: { highlightedId: string | null }) {
       >
         <AppearanceSection />
       </div>
+      <div data-settings-id="boot-sound" className={anchorClass(highlightedId === "boot-sound")}>
+        <BootSoundCard />
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft bg-subtle px-4 py-3">
         <div className="min-w-0">
@@ -597,6 +708,49 @@ function AppearanceTab({ highlightedId }: { highlightedId: string | null }) {
         </ConfirmDialog>
       )}
     </div>
+  );
+}
+
+/**
+ * REQ-026：启动动画/提示音的可见开关。
+ * BootWave.tsx:37 早已预留 BOOT_SOUND_KEY（localStorage，缺省开），但设置页没有入口；
+ * 这里补入口且与 BootWave 读写同一把钥匙，不引入第二套状态或额外依赖。
+ */
+function BootSoundCard() {
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(BOOT_SOUND_KEY) !== "off";
+    } catch {
+      return true; // 隐私模式禁用存储时按缺省（开启）显示
+    }
+  });
+
+  const onChange = (next: boolean) => {
+    setEnabled(next);
+    try {
+      localStorage.setItem(BOOT_SOUND_KEY, next ? "on" : "off");
+    } catch {
+      // 存不进去时至少保留本次会话的可见状态，不让设置页崩。
+    }
+  };
+
+  return (
+    <section aria-label="启动动画与提示音" className="max-w-full ui-card p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="ui-section-title">启动动画与提示音</h2>
+          <p className="mt-1 ui-caption leading-5">
+            关闭后不再播放启动提示音；启动动画仍可点击或按 Esc 跳过。
+          </p>
+        </div>
+        <Switch
+          label="启动动画与提示音"
+          checked={enabled}
+          onChange={onChange}
+          className="shrink-0"
+        />
+      </div>
+    </section>
   );
 }
 
@@ -705,19 +859,76 @@ function AppearanceSection() {
   );
 }
 
-/** 更新日志默认只展开最近 N 个版本：111 条平铺是一面墙，用户只想看最近改了什么。 */
+/** 更新日志默认只展开最近 N 个版本：611 条平铺是一面墙，用户只想看最近改了什么。 */
 const RECENT_LOG_LIMIT = 20;
 
-/** 关于分组：软件更新（仅安装版有桥；网页版给说明卡，不留空白高亮框）+ 更新日志。 */
+/** 按需加载的完整历史（只在用户打开子视图时调用，Vite 会拆出独立 chunk）。 */
+type ChangelogRecord = {
+  version: string;
+  date: string;
+  title: string;
+  bullets: string[];
+  paragraphs: string[];
+};
+type ChangelogArchive = {
+  entries: ChangelogRecord[];
+  notesByVersion: Map<string, ChangelogRecord>;
+};
+
+async function loadChangelogArchive(): Promise<ChangelogArchive> {
+  const [{ CHANGELOG }, { RELEASE_NOTES }] = await Promise.all([
+    import("../generated/changelog.js"),
+    import("../generated/releaseNotes.js"),
+  ]);
+  return {
+    entries: CHANGELOG,
+    notesByVersion: new Map(RELEASE_NOTES.map((n) => [n.version, n])),
+  };
+}
+
+/**
+ * 关于分组：软件更新 + 更新日志入口。
+ *
+ * REQ-009：首屏只渲染轻量摘要（generated/changelogSummary.ts），
+ * 点「查看更新日志」才动态 import 全量历史，并用 AsyncBoundary 统一 loading/error。
+ */
 function AboutSection({ highlightedId }: { highlightedId: string | null }) {
+  const [view, setView] = useState<"overview" | "archive">("overview");
+  const [status, setStatus] = useState<AsyncStatus>("loading");
+  const [archive, setArchive] = useState<ChangelogArchive | null>(null);
   const [logState, setLogState] = useState<Record<string, boolean>>({});
   const [showAllLogs, setShowAllLogs] = useState(false);
   // 桥在桌面安装版里由 preload 注入；网页版没有——按审计 P1-3，搜索命中后不能只剩空框
   const hasUpdateBridge =
     typeof window !== "undefined" && Boolean(window.__heming_update);
 
+  const openArchive = useCallback(() => {
+    setView("archive");
+    setStatus("loading");
+    void loadChangelogArchive().then(
+      (data) => {
+        setArchive(data);
+        setStatus("ready");
+      },
+      () => setStatus("error"),
+    );
+  }, []);
+
+  // 搜索「更新日志」命中并跳到这里时，等同于用户打开子视图
+  useEffect(() => {
+    if (highlightedId === "changelog" && view === "overview") openArchive();
+  }, [highlightedId, view, openArchive]);
+
+  const latest = LATEST_USER_UPDATES[0];
+  const entries = archive?.entries ?? [];
+
   return (
     <div className="flex max-w-full flex-col gap-3">
+      {/* REQ-026：朱砂小印只在这里与登录页各出现一次，暗色自动走 --seal 提亮变体。 */}
+      <div className="mb-1 flex items-center gap-3 px-1" aria-hidden="true">
+        <span className="ui-seal-stamp">和</span>
+        <span className="ui-editorial-rule w-16" />
+      </div>
       <div data-settings-id="update" className={anchorClass(highlightedId === "update")}>
         {hasUpdateBridge ? (
           <UpdateCard currentVersion={appVersionLabel()} />
@@ -736,77 +947,111 @@ function AboutSection({ highlightedId }: { highlightedId: string | null }) {
           aria-label="更新日志"
           className="max-w-full ui-card p-4"
         >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="ui-section-title">更新日志</h2>
-        <span className="ui-caption">当前 {appVersionLabel()}</span>
-      </div>
-      <div className="mt-1 ui-caption">
-        点击条目看这一版对用户的影响；工程记录（根因、验证口径）见仓库 CHANGELOG.md，不在这里展开。
-      </div>
-      <ul className="mt-2 flex flex-col gap-1">
-        {CHANGELOG.slice(0, showAllLogs ? CHANGELOG.length : RECENT_LOG_LIMIT).map((entry) => {
-          const isCurrent = entry.version === appVersionLabel();
-          const open = logOpenState(logState, entry.version, isCurrent);
-          const notes = userNotesFor(entry.version);
-          return (
-            <li key={entry.version} className="rounded-lg border border-line-soft">
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-label={`更新日志 ${entry.version}`}
-                onClick={() => setLogState((prev) => toggleLog(prev, entry.version, isCurrent))}
-                className="flex min-h-8 w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-subtle"
-              >
-                <span className="text-ui-sm font-semibold">{entry.version}</span>
-                {isCurrent && (
-                  <span className="rounded-full border border-line px-1.5 text-ui-xs text-muted">
-                    当前
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate ui-caption">
-                  {stripInline(notes?.title ?? entry.title) || entry.date}
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="ui-section-title">更新日志</h2>
+            <span className="ui-caption">当前 {appVersionLabel()}</span>
+          </div>
+
+          {view === "overview" ? (
+            <>
+              <div className="mt-1 ui-caption">
+                {latest
+                  ? `最近版本 ${stripInline(latest.title)}（${latest.version}）`
+                  : `当前版本 ${CURRENT_CHANGELOG_VERSION}`}
+              </div>
+              <div className="mt-2">
+                <Button type="button" size="sm" variant="primary" onClick={openArchive}>
+                  查看更新日志
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="ui-caption">
+                  点击条目看这一版对用户的影响；工程记录（根因、验证口径）见仓库 CHANGELOG.md，不在这里展开。
                 </span>
-                <span className="shrink-0 ui-caption">{open ? "收起" : "展开"}</span>
-              </button>
-              {open && (
-                <div className="border-t border-line-soft px-3 py-2">
-                  <div className="ui-caption">{entry.date}</div>
-                  {notes ? (
-                    <>
-                      <div className="mt-0.5 text-ui-sm font-medium">
-                        <InlineText text={notes.title} />
-                      </div>
-                      <ul className="mt-2 flex flex-col gap-1">
-                        {(notes.bullets.length > 0 ? notes.bullets : notes.paragraphs).map((line, i) => (
-                          <li key={i} className="flex gap-1.5 text-ui-sm leading-relaxed">
-                            <span className="text-muted">·</span>
-                            <span className="min-w-0 flex-1">
-                              <InlineText text={line} />
+                <Button type="button" size="sm" variant="ghost" onClick={() => setView("overview")}>
+                  收起更新日志
+                </Button>
+              </div>
+              <div className="mt-2">
+                <AsyncBoundary
+                  status={status}
+                  loadingLabel="正在加载更新日志"
+                  errorTitle="更新日志加载失败"
+                  errorDesc="稍后再试。"
+                  onRetry={openArchive}
+                  emptyTitle="暂无更新日志"
+                >
+                  <ul className="flex flex-col gap-1">
+                    {entries.slice(0, showAllLogs ? entries.length : RECENT_LOG_LIMIT).map((entry) => {
+                      const isCurrent = entry.version === appVersionLabel();
+                      const open = logOpenState(logState, entry.version, isCurrent);
+                      const notes = archive?.notesByVersion.get(entry.version);
+                      return (
+                        <li key={entry.version} className="rounded-lg border border-line-soft">
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            aria-label={`更新日志 ${entry.version}`}
+                            onClick={() => setLogState((prev) => toggleLog(prev, entry.version, isCurrent))}
+                            className="flex min-h-8 w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-subtle"
+                          >
+                            <span className="text-ui-sm font-semibold">{entry.version}</span>
+                            {isCurrent && (
+                              <span className="rounded-full border border-line px-1.5 text-ui-xs text-muted">
+                                当前
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1 truncate ui-caption">
+                              {stripInline(notes?.title ?? entry.title) || entry.date}
                             </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : (
-                    <p className="mt-1 text-ui-sm leading-relaxed text-muted">
-                      这一版还没有用户版说明；工程记录见仓库 CHANGELOG.md。
-                    </p>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {!showAllLogs && CHANGELOG.length > RECENT_LOG_LIMIT ? (
-        <Button
-          type="button"
-          size="sm" variant="ghost" className="mt-2"
-          onClick={() => setShowAllLogs(true)}
-        >
-          显示更早的 {CHANGELOG.length - RECENT_LOG_LIMIT} 个版本
-        </Button>
-      ) : null}
+                            <span className="shrink-0 ui-caption">{open ? "收起" : "展开"}</span>
+                          </button>
+                          {open && (
+                            <div className="border-t border-line-soft px-3 py-2">
+                              <div className="ui-caption">{entry.date}</div>
+                              {notes ? (
+                                <>
+                                  <div className="mt-0.5 text-ui-sm font-medium">
+                                    <InlineText text={notes.title} />
+                                  </div>
+                                  <ul className="mt-2 flex flex-col gap-1">
+                                    {(notes.bullets.length > 0 ? notes.bullets : notes.paragraphs).map((line, i) => (
+                                      <li key={i} className="flex gap-1.5 text-ui-sm leading-relaxed">
+                                        <span className="text-muted">·</span>
+                                        <span className="min-w-0 flex-1">
+                                          <InlineText text={line} />
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </>
+                              ) : (
+                                <p className="mt-1 text-ui-sm leading-relaxed text-muted">
+                                  这一版还没有用户版说明；工程记录见仓库 CHANGELOG.md。
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {!showAllLogs && entries.length > RECENT_LOG_LIMIT ? (
+                    <Button
+                      type="button"
+                      size="sm" variant="ghost" className="mt-2"
+                      onClick={() => setShowAllLogs(true)}
+                    >
+                      显示更早的 {entries.length - RECENT_LOG_LIMIT} 个版本
+                    </Button>
+                  ) : null}
+                </AsyncBoundary>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
 import { MarkdownMessage } from "./MarkdownMessage";
 
 /**
@@ -13,11 +13,15 @@ import { MarkdownMessage } from "./MarkdownMessage";
 // 用「带实现的 mock」而不是 vi.fn<签名>()：后者在这个 vitest 版本的泛型约束下
 // 会被判为不满足 (...args: any[]) => any，类型检查过不了。
 const highlightCode = vi.fn(
-  async (_code: string, _lang: string): Promise<string | null> => null,
+  async (_code: string, _lang: string, _theme?: "light" | "dark"): Promise<string | null> => null,
 );
 
 vi.mock("../lib/markdown/highlight.js", () => ({
-  highlightCode: (code: string, lang: string) => highlightCode(code, lang),
+  highlightCode: (code: string, lang: string, theme?: "light" | "dark") =>
+    highlightCode(code, lang, theme),
+  // 组件只通过这个 helper 读主题；mock 保持同样的 <html data-theme> 语义
+  currentHighlightTheme: () =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
 }));
 
 describe("MarkdownMessage", () => {
@@ -26,6 +30,7 @@ describe("MarkdownMessage", () => {
     highlightCode.mockResolvedValue('<pre class="shiki"><code><span>HIGHLIGHTED</span></code></pre>');
   });
   afterEach(() => {
+    document.documentElement.removeAttribute("data-theme");
     cleanup();
     vi.restoreAllMocks();
   });
@@ -59,8 +64,18 @@ describe("MarkdownMessage", () => {
     // 语言标签来自围栏标注
     expect(screen.getByText("ts")).toBeTruthy();
     expect(screen.getByLabelText("复制代码")).toBeTruthy();
-    await waitFor(() => expect(highlightCode).toHaveBeenCalledWith("const a = 1;", "ts"));
+    await waitFor(() => expect(highlightCode).toHaveBeenCalledWith("const a = 1;", "ts", "light"));
     await waitFor(() => expect(screen.getByText("HIGHLIGHTED")).toBeTruthy());
+  });
+
+  it("主题翻转（data-theme）触发重新高亮，使用新主题参数", async () => {
+    render(<MarkdownMessage text={"```ts\nconst a = 1;\n```"} />);
+    await waitFor(() => expect(highlightCode).toHaveBeenCalledWith("const a = 1;", "ts", "light"));
+    highlightCode.mockClear();
+    act(() => {
+      document.documentElement.dataset.theme = "dark";
+    });
+    await waitFor(() => expect(highlightCode).toHaveBeenCalledWith("const a = 1;", "ts", "dark"));
   });
 
   it("流式中不触发高亮（避免每个分片都重新解析）", async () => {
@@ -110,6 +125,26 @@ describe("MarkdownMessage", () => {
     fireEvent.click(screen.getByLabelText("复制代码"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("const x = 42;"));
     await waitFor(() => expect(screen.getByText("已复制")).toBeTruthy());
+  });
+
+  it("可预览代码块提供「在右侧预览」入口并发出产物事件（REQ-020）", () => {
+    const listener = vi.fn();
+    window.addEventListener("heming:artifact-preview", listener);
+    render(<MarkdownMessage text={"```html\n<h1>Hi</h1>\n```"} />);
+    fireEvent.click(screen.getByLabelText("在右侧预览"));
+    window.removeEventListener("heming:artifact-preview", listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+    const detail = (listener.mock.calls[0][0] as CustomEvent).detail;
+    expect(detail.kind).toBe("html");
+    expect(detail.code).toBe("<h1>Hi</h1>");
+  });
+
+  it("流式中的代码块与普通语言都不给预览入口（REQ-020）", () => {
+    const { unmount } = render(<MarkdownMessage text={"```html\n<h1>Hi</h1>\n```"} streaming />);
+    expect(screen.queryByLabelText("在右侧预览")).toBeNull();
+    unmount();
+    render(<MarkdownMessage text={"```js\nconst a = 1;\n```"} />);
+    expect(screen.queryByLabelText("在右侧预览")).toBeNull();
   });
 
   it("GFM 表格渲染成真表格", () => {

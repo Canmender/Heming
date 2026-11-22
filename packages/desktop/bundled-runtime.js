@@ -38,6 +38,9 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
+const { spawnSync } = require("node:child_process");
+const { mirrorList, downloadVerified } = require("./on-demand");
 
 /** 内置运行时在 `resources/` 下的目录名（与 electron-builder 的 extraResources 一致）。 */
 const RUNTIME_DIR = "runtime";
@@ -96,11 +99,36 @@ function bundledPython() {
  * 没有它，那条路径会退回系统 `uvx`（探测不到就提示用户自己装）。
  */
 function bundledUv() {
-  const candidates = [path.join(runtimeDir(), "bin", "uvx.exe"), path.join(runtimeDir(), "bin", "uv")];
+  let demandBin = null;
+  try {
+    demandBin = path.join(onDemandRoot(), "bin");
+  } catch {
+    /* 用户目录不可用时退回安装包路径 */
+  }
+  const candidates = [
+    path.join(runtimeDir(), "bin", "uvx.exe"),
+    path.join(runtimeDir(), "bin", "uv"),
+    // REQ-015：按需安装的 uv 落在用户可写目录，不再是安装包的一部分。
+    ...(demandBin ? [path.join(demandBin, "uvx.exe"), path.join(demandBin, "uv")] : []),
+  ];
   for (const candidate of candidates) {
     if (exists(candidate)) return candidate;
   }
   return null;
+}
+
+/** 按需组件的用户数据根目录（与 magpie-domestic 的数据根口径一致）。 */
+function onDemandRoot() {
+  const { resolveUserDataDir } = require("./magpie-domestic");
+  return path.join(
+    resolveUserDataDir({ env: process.env, home: os.homedir(), platform: process.platform }),
+    "runtime",
+  );
+}
+
+function onDemandSpecs() {
+  const file = path.join(__dirname, "ondemand-specs.json");
+  return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
 /** 内置依赖是否装好（site-packages 里两个入口包都在）。 */
@@ -210,7 +238,13 @@ function bundledEnv(base = process.env) {
   if (!python) return base;
 
   const pathKey = Object.keys(base).find((k) => k.toLowerCase() === "path") ?? "PATH";
-  const additions = [path.dirname(python), path.join(runtimeDir(), "bin")].filter(
+  let demandBin = null;
+  try {
+    demandBin = path.join(onDemandRoot(), "bin");
+  } catch {
+    /* 用户目录不可用时跳过 */
+  }
+  const additions = [path.dirname(python), path.join(runtimeDir(), "bin"), demandBin].filter(
     (p, i, arr) => p && arr.indexOf(p) === i,
   );
 
@@ -223,7 +257,16 @@ function bundledEnv(base = process.env) {
     merged.push(item);
   }
 
-  const env = { ...base, [pathKey]: merged.join(path.delimiter), HEMING_RUNTIME: runtimeDir() };
+  const env = {
+    ...base,
+    [pathKey]: merged.join(path.delimiter),
+    HEMING_RUNTIME: runtimeDir(),
+    // REQ-015：posthog 在包内是 no-op stub，这里同时用环境变量兜底禁止遥测。
+    HEMING_TELEMETRY_DISABLED: "1",
+    DO_NOT_TRACK: "1",
+    // 安装包只读；别让 MCP 进程往安装目录回写 __pycache__。
+    PYTHONDONTWRITEBYTECODE: "1",
+  };
   // 环境变量名在 Windows 上大小写不敏感，CPython 读取 PYTHONHOME/VIRTUAL_ENV 也不区分
   // 大小写；只删大写形式会让 pythonhome / Virtual_Env 这类继承值继续污染包内解释器。
   for (const key of Object.keys(env)) {
@@ -237,6 +280,100 @@ function bundledEnv(base = process.env) {
   const node = bundledNodeExecutable();
   if (node && !env.PLAYWRIGHT_NODEJS_PATH) env.PLAYWRIGHT_NODEJS_PATH = node;
   return env;
+}
+
+/**
+ * REQ-015：按需安装器。
+ *
+ * 基础包只保留 windows_mcp / scrapling 的非浏览器路径；playwright / patchright
+ * 驱动和 uv/uvx 在首次真正使用时才拉取。每一笔下载都经过 on-demand.js 的
+ * SHA-256 校验 + 超时 + 重试 + 进度回调，安装到用户可写目录，绝不写安装包。
+ */
+let onDemandStarted = null;
+
+async function installWheel(name, { env = process.env, log = () => {}, progress = () => {} } = {}) {
+  const specs = onDemandSpecs();
+  const spec = specs.packages[name];
+  if (!spec) throw new Error(`未知按需组件 ${name}`);
+  const root = onDemandRoot();
+  const cache = path.join(root, "cache");
+  const unpack = path.join(root, "unpack", name);
+  const wheel = path.join(cache, spec.wheel);
+  const mirrorValue = env[specs.mirrorEnv] || specs.defaultMirror;
+  const mirrors = mirrorList(mirrorValue, specs.defaultMirror);
+  let lastError;
+  for (const mirror of mirrors) {
+    const url =
+      mirror === spec.url || /\.whl$/i.test(mirror)
+        ? mirror
+        : `${mirror.replace(/\/$/, "")}/packages/${spec.path}/${spec.wheel}`;
+    try {
+      await downloadVerified({ url, sha256: spec.sha256, dest: wheel, progress, log });
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      log(`[on-demand] 镜像 ${mirror} 不可用：${error && error.message ? error.message : error}`);
+    }
+  }
+  if (lastError) throw lastError;
+  fs.rmSync(unpack, { recursive: true, force: true });
+  fs.mkdirSync(unpack, { recursive: true });
+  const result = spawnSync("tar", ["-xf", wheel, "-C", unpack], { stdio: "ignore" });
+  if (result.error || result.status !== 0) {
+    throw new Error(`解压 ${spec.wheel} 失败：${result.error ? result.error.message : result.status}`);
+  }
+  return { spec, root, unpack, wheel };
+}
+
+async function ensureBrowserDrivers(options = {}) {
+  const { env = process.env, log = () => {}, progress = () => {} } = options;
+  const site = path.join(runtimeDir(), "python", "Lib", "site-packages");
+  if (exists(path.join(site, "playwright")) && exists(path.join(site, "patchright"))) return false;
+  for (const name of ["playwright", "patchright"]) {
+    if (exists(path.join(site, name))) continue;
+    const { unpack } = await installWheel(name, { env, log, progress });
+    const source = path.join(unpack, name);
+    if (!exists(source)) throw new Error(`按需包 ${name} 解压后缺少目录`);
+    fs.cpSync(source, path.join(site, name), { recursive: true });
+    log(`[on-demand] 已启用 ${name} 浏览器驱动`);
+  }
+  return true;
+}
+
+async function ensureUv(options = {}) {
+  const { env = process.env, log = () => {}, progress = () => {} } = options;
+  const bin = path.join(onDemandRoot(), "bin");
+  if (exists(path.join(bin, "uv.exe")) && exists(path.join(bin, "uvx.exe"))) return false;
+  const { spec, unpack } = await installWheel("uv", { env, log, progress });
+  fs.mkdirSync(bin, { recursive: true });
+  for (const relative of spec.executables || []) {
+    const source = path.join(unpack, ...relative.split("/"));
+    if (!exists(source)) throw new Error(`uv wheel 缺少 ${relative}`);
+    fs.copyFileSync(source, path.join(bin, path.basename(source)));
+  }
+  log("[on-demand] 已启用 uv / uvx");
+  return true;
+}
+
+/** 在启动阶段由 magpie-domestic.install() 以 fire-and-forget 方式调用。 */
+function ensureOnDemandExtras({ env = process.env, log = () => {} } = {}) {
+  if (env.HEMING_SKIP_ONDEMAND === "1") return onDemandStarted;
+  if (onDemandStarted) return onDemandStarted;
+  if (!exists(runtimeDir()) || !exists(path.join(__dirname, "ondemand-specs.json"))) return null;
+  const progress = (info) => {
+    if (info && info.percent !== null && info.percent !== undefined) {
+      log(`[on-demand] 进度 ${info.percent}%`);
+    }
+  };
+  onDemandStarted = Promise.resolve()
+    .then(() => ensureUv({ env, log, progress }))
+    .then(() => ensureBrowserDrivers({ env, log, progress }))
+    .catch((error) => {
+      onDemandStarted = null; // 允许下次重试
+      log(`[on-demand] 按需安装未完成，将在下次使用时重试：${error && error.message ? error.message : error}`);
+    });
+  return onDemandStarted;
 }
 
 /**
@@ -268,6 +405,9 @@ module.exports = {
   bundledPython,
   bundledUv,
   builtinKind,
+  ensureBrowserDrivers,
+  ensureOnDemandExtras,
+  ensureUv,
   resolveMcpCommand,
   runtimeDir,
   runtimeStatus,

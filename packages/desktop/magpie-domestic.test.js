@@ -9,16 +9,27 @@
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
+const { readFileSync, mkdtempSync, writeFileSync, existsSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
+
+// 测试环境绝不触发真实按需下载（REQ-015 后台预检由 install() 启动）。
+process.env.HEMING_SKIP_ONDEMAND = "1";
 
 const {
   BUNDLE_DIR,
+  BUN_VERSION,
+  BUN_SUMS,
   resolveBundleDir,
   resolveConfigDir,
+  resolveUserDataDir,
+  bunTargetFor,
+  managedBunPath,
   bundledBunPath,
   seedDomestic,
+  ensureBun,
 } = require("./magpie-domestic");
 
 const WORKBUDDY = "@magpie-community/opencode-workbuddy-auth";
@@ -94,7 +105,6 @@ function bundle() {
 function makeBundleFs() {
   const seed = {};
   for (const [p, v] of Object.entries(bundle())) seed[`/b/${p}`] = v;
-  seed["/b/bun/magpie-bun.exe"] = "BUN";
   return memFs(seed);
 }
 
@@ -104,16 +114,21 @@ test("目录解析：打包/开发两态与 XDG 规则", () => {
   assert.equal(resolveBundleDir({ isPackaged: false, resourcesPath: "", appDir: "/src" }), path.join("/src", "resources", "magpie-domestic"));
   assert.equal(resolveConfigDir({ env: { XDG_CONFIG_HOME: "/xdg" }, home: "/home/u" }), path.join("/xdg", "magpie"));
   assert.equal(resolveConfigDir({ env: {}, home: "/home/u" }), path.join("/home/u", ".config", "magpie"));
-  assert.equal(bundledBunPath("/b", "win32"), path.join("/b", "bun", "magpie-bun.exe"));
-  assert.equal(bundledBunPath("/b", "linux"), path.join("/b", "bun", "magpie-bun"));
+  assert.equal(resolveUserDataDir({ env: { HEMING_DATA_ROOT: "/data" } }), path.resolve("/data"));
+  assert.equal(resolveUserDataDir({ isPackaged: true, execDir: "/app", env: {} }), path.join("/app", "data"));
+  assert.equal(managedBunPath("/ud", "win32"), path.join("/ud", "bin", "magpie-bun.exe"));
+  assert.equal(managedBunPath("/ud", "linux"), path.join("/ud", "bin", "magpie-bun"));
+  assert.equal(bundledBunPath("/ud", "win32"), managedBunPath("/ud", "win32"));
+  assert.equal(bunTargetFor("win32", "x64"), "bun-windows-x64-baseline");
 });
 
-test("首启预置：设 MAGPIE_BUN、合并插件/ provider、清掉预置条目的登录痕迹", () => {
+test("首启预置：已下载的 userData Bun 设进 MAGPIE_BUN、合并插件/ provider、清掉登录痕迹", () => {
   const io = makeBundleFs();
+  io.files.set("/ud/bin/magpie-bun.exe", "BUN");
   const env = {};
-  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", env, platform: "win32", fsImpl: io });
+  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, platform: "win32", fsImpl: io });
 
-  assert.equal(env.MAGPIE_BUN, path.join("/b", "bun", "magpie-bun.exe"));
+  assert.equal(env.MAGPIE_BUN, path.join("/ud", "bin", "magpie-bun.exe"));
   assert.equal(r.seeded, true);
   const plugins = JSON.parse(io.files.get("/cfg/plugins.json"));
   assert.deepEqual(plugins.plugins.map((p) => p.spec), [WORKBUDDY, QODER]);
@@ -170,11 +185,111 @@ test("bundle 缺失时安静跳过，不动 env", () => {
   assert.equal(env.MAGPIE_BUN, undefined);
 });
 
+test("基础包没有随包 Bun：冷启动不设 MAGPIE_BUN（交给内核按需下载）", () => {
+  const io = makeBundleFs();
+  const env = {};
+  seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, fsImpl: io });
+  assert.equal(env.MAGPIE_BUN, undefined);
+});
+
 test("已设 MAGPIE_BUN 时不覆盖（用户自定义优先）", () => {
   const io = makeBundleFs();
   const env = { MAGPIE_BUN: "/my/own/bun.exe" };
   seedDomestic({ bundleDir: "/b", configDir: "/cfg", env, fsImpl: io });
   assert.equal(env.MAGPIE_BUN, "/my/own/bun.exe");
+});
+
+/** 造一个带 getReader 的假 fetch 响应，避免网络依赖。 */
+function fakeFetch(payload, onCall) {
+  return async (url, options) => {
+    if (onCall) onCall(url, options);
+    const buf = Buffer.from(payload);
+    let sent = false;
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: (k) => (k.toLowerCase() === "content-length" ? String(buf.length) : null) },
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (sent) return { done: true };
+              sent = true;
+              return { done: false, value: buf };
+            },
+          };
+        },
+      },
+    };
+  };
+}
+
+test("ensureBun：镜像下载 → SHA-256 校验 → 解压落盘 → 注入 MAGPIE_BUN（含进度回调）", async () => {
+  const root = mkdtempSync(join(tmpdir(), "heming-bun-ok-"));
+  try {
+    const payload = "fake-bun-zip";
+    const sha256 = createHash("sha256").update(payload).digest("hex");
+    const target = bunTargetFor("win32", "x64");
+    const urls = [];
+    const progress = [];
+    const exe = await ensureBun({
+      userDataDir: root,
+      env: {},
+      platform: "win32",
+      arch: "x64",
+      log: () => {},
+      progress: (p) => progress.push(p.percent),
+      sha256,
+      fetchImpl: fakeFetch(payload, (url) => urls.push(url)),
+      spawnImpl: (cmd, args) => {
+        assert.equal(args[0], "-xf");
+        // 模拟 tar 解压：在 unpack 目录里造出 bun.exe。
+        const dir = args[3];
+        const { mkdirSync, writeFileSync: w } = require("node:fs");
+        mkdirSync(dir, { recursive: true });
+        w(join(dir, "bun.exe"), "FAKE-BUN");
+        return { status: 0 };
+      },
+      timeoutMs: 5000,
+      retries: 2,
+    });
+    assert.equal(exe, path.join(root, "bin", "magpie-bun.exe"));
+    assert.ok(existsSync(exe));
+    assert.ok(progress.includes(100), `进度回调应报到 100%：${progress}`);
+    assert.equal(urls[0], `https://registry.npmmirror.com/-/binary/bun/bun-v${BUN_VERSION}/${target}.zip`);
+    assert.equal(existsSync(join(root, "bin", `${target}.zip`)), false, "下载完应清掉 zip");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("ensureBun：校验和不符 → 重试 → 换镜像，全部失败则报错且不落盘", async () => {
+  const root = mkdtempSync(join(tmpdir(), "heming-bun-bad-"));
+  try {
+    const env = { HEMING_BUN_MIRROR: "https://bad.example/bun,https://evil.example/bun" };
+    const seen = [];
+    const expected = BUN_SUMS[bunTargetFor("win32", "x64")];
+    await assert.rejects(
+      ensureBun({
+        userDataDir: root,
+        env,
+        platform: "win32",
+        arch: "x64",
+        log: () => {},
+        fetchImpl: fakeFetch("tampered", (url) => seen.push(url)),
+        timeoutMs: 5000,
+        retries: 2,
+      }),
+      /下载失败|SHA-256|Bun 按需下载失败/,
+    );
+    assert.equal(seen.length, 4, "两个镜像各重试两次");
+    assert.ok(seen[0].startsWith("https://bad.example/bun/"));
+    assert.ok(seen[2].startsWith("https://evil.example/bun/"));
+    assert.equal(expected.length, 64);
+    assert.equal(existsSync(path.join(root, "bin", "magpie-bun.exe")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("接线：main.js 在任何 magpie host 之前调用预置，且早于 createMagpieCli", () => {
@@ -191,6 +306,7 @@ test("接线：main.js 在任何 magpie host 之前调用预置，且早于 crea
 test("接线：package.json 的构建/打包清单齐全", () => {
   const pkg = JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8"));
   assert.ok(pkg.build.files.includes("magpie-domestic.js"), "build.files 缺 magpie-domestic.js");
+  assert.ok(pkg.build.files.includes("on-demand.js"), "build.files 缺按需下载助手 on-demand.js");
   const extra = pkg.build.extraResources.find((e) => e.from === "resources/magpie-domestic");
   assert.ok(extra, "extraResources 缺 resources/magpie-domestic");
   assert.equal(extra.to, "magpie-domestic");

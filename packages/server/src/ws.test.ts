@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
-import type { Store } from "./store.js";
+import type { Store } from "./sqliteStore.js";
 import { startServer } from "./index.js";
 import { issueToken } from "./auth.js";
 import { broadcastListenerCount, publishBroadcast } from "./events.js";

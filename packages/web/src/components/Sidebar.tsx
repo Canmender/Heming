@@ -11,7 +11,7 @@ import { conversationTitle } from "./assistant/conversationTitle.js";
 import { AccountMenu } from "./AccountMenu.js";
 import { SidebarNav, sidebarRowClass } from "./SidebarNav.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { GearIcon } from "./icons.js";
+import { BookIcon, GearIcon, ModelIcon, PlugIcon, TeamIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 
 /**
@@ -25,6 +25,55 @@ function activeWorkspaceOf(): string | null {
   const state = useChatStore.getState();
   const active = state.conversations.find((conv) => conv.id === useUiStore.getState().activeConversationId);
   return active?.workspace?.trim() || null;
+}
+
+/**
+ * REQ-019：收起态（52px）的图标导航。
+ *
+ * 固定四项宿主页仍在这里，点与 SidebarNav 一致（同一个 page/setPage）；文字用
+ * `sr-only` 留给读屏，视觉上只留图标。插件页与账户菜单在收起态不显示——展开后
+ * 即可回到完整列表，避免在 52px 里做第二套会溢出的迷你菜单。
+ */
+function CollapsedNav() {
+  const page = useUiStore((s) => s.page);
+  const setPage = useUiStore((s) => s.setPage);
+  const items = [
+    { page: "plugins", label: "插件", Icon: PlugIcon },
+    { page: "team", label: "团队", Icon: TeamIcon },
+    { page: "model", label: "模型", Icon: ModelIcon },
+    { page: "vault", label: "知识库", Icon: BookIcon },
+  ] as const;
+  return (
+    <nav aria-label="主导航" className="flex w-full shrink-0 flex-col items-center gap-1 pb-1 pt-2">
+      {items.map(({ page: target, label, Icon }) => (
+        <button
+          key={target}
+          type="button"
+          aria-label={label}
+          title={label}
+          aria-current={page === target ? "page" : undefined}
+          onClick={() => setPage(target)}
+          className={`ui-hit flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+            page === target ? "bg-subtle-3 text-ink" : "text-body hover:bg-subtle-2 hover:text-ink"
+          }`}
+        >
+          <Icon width={16} height={16} aria-hidden="true" />
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label="设置"
+        title="设置"
+        aria-current={page === "settings" ? "page" : undefined}
+        onClick={() => setPage("settings")}
+        className={`ui-hit flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+          page === "settings" ? "bg-subtle-3 text-ink" : "text-body hover:bg-subtle-2 hover:text-ink"
+        }`}
+      >
+        <GearIcon width={16} height={16} aria-hidden="true" />
+      </button>
+    </nav>
+  );
 }
 
 /**
@@ -54,6 +103,7 @@ export function Sidebar() {
   const page = useUiStore((s) => s.page);
   const setPage = useUiStore((s) => s.setPage);
   const activeConversationId = useUiStore((s) => s.activeConversationId);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const renameConversation = useChatStore((s) => s.renameConversation);
   const deleteConversation = useChatStore((s) => s.deleteConversation);
   const conversationsHasMore = useChatStore((s) => s.conversationsHasMore);
@@ -199,8 +249,9 @@ export function Sidebar() {
             );
           });
         }}
-        topNav={<SidebarNav />}
+        topNav={sidebarCollapsed ? <CollapsedNav /> : <SidebarNav />}
         footer={
+          sidebarCollapsed ? null : (
           <div className="flex flex-col gap-0.5">
             {/* 设置固定在栏底、账户之上：用户要的「设置放左下角」。 */}
             <button
@@ -214,6 +265,7 @@ export function Sidebar() {
             </button>
             <AccountMenu />
           </div>
+          )
         }
       />
       {deleteTarget ? (

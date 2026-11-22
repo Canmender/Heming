@@ -28,6 +28,9 @@ const {
   bundledPython,
   bundledUv,
   builtinKind,
+  ensureBrowserDrivers,
+  ensureOnDemandExtras,
+  ensureUv,
   resolveMcpCommand,
   runtimeDir,
   runtimeStatus,
@@ -329,5 +332,39 @@ test("bundledUv 只返回真实存在的 uvx/uv，否则 null", () => {
     assert.match(path.basename(uv), /^uvx?(\.exe)?$/);
   } else {
     assert.equal(uv, null);
+  }
+});
+
+test("REQ-015: 按需组件清单带 SHA-256 / URL / 触发场景", () => {
+  const specs = JSON.parse(fs.readFileSync(path.join(__dirname, "ondemand-specs.json"), "utf8"));
+  for (const name of ["playwright", "patchright", "uv"]) {
+    const spec = specs.packages[name];
+    assert.ok(spec, `清单必须包含 ${name}`);
+    assert.match(spec.sha256, /^[0-9a-f]{64}$/);
+    assert.match(spec.url, /^https:\/\//);
+    assert.ok(spec.version && spec.wheel && spec.trigger);
+  }
+  for (const name of ["playwright", "patchright"]) {
+    assert.equal(specs.packages[name].trigger, "deep-browser-scrape");
+  }
+  assert.equal(specs.packages.uv.trigger, "third-party-python-plugin");
+});
+
+test("REQ-015: 按需安装 API 已导出，且基础包不再带大块二进制", () => {
+  assert.equal(typeof ensureUv, "function");
+  assert.equal(typeof ensureBrowserDrivers, "function");
+  assert.equal(typeof ensureOnDemandExtras, "function");
+  const manifest = path.join(runtimeDir(), "ondemand-manifest.json");
+  if (fs.existsSync(manifest)) {
+    const specs = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    assert.ok(specs.packages.uv.sha256);
+  }
+  const site = path.join(runtimeDir(), "python", "Lib", "site-packages");
+  if (fs.existsSync(site)) {
+    for (const heavy of ["playwright", "patchright", "numpy", "numpy.libs", "dxcam"]) {
+      assert.ok(!fs.existsSync(path.join(site, heavy)), `基础包不应含 ${heavy}`);
+    }
+    assert.ok(fs.existsSync(path.join(site, "windows_mcp")));
+    assert.ok(fs.existsSync(path.join(site, "scrapling")));
   }
 });

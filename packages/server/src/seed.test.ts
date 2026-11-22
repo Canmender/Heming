@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { createMemoryStore, type Store } from "./store.js";
+import { createSqliteStore, type Store } from "./sqliteStore.js";
 import { parseSeedUsers, seedUsers, seedUsersFromEnv } from "./seed.js";
 import { verifyPassword } from "./app.js";
 
@@ -36,7 +36,7 @@ describe("parseSeedUsers", () => {
 describe("seedUsers", () => {
   let store: Store;
   beforeEach(() => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
   });
 
   it("幂等：跑两次账号数不变（第二次全部跳过），密码可登录", () => {
@@ -69,7 +69,7 @@ describe("seedUsersFromEnv", () => {
   let store: Store;
   let logs: string[];
   beforeEach(() => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     logs = [];
   });
   const log = (msg: string) => logs.push(msg);

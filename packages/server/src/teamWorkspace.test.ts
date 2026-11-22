@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 
 type App = ReturnType<typeof createApp>;
@@ -34,7 +34,7 @@ describe("团队工作台 REST", () => {
   let carol: Awaited<ReturnType<typeof register>>;
 
   beforeEach(async () => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     alice = await register(app, "alice");
     bob = await register(app, "bob");
     carol = await register(app, "carol");

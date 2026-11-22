@@ -1,3 +1,4 @@
+import { tags } from "@lezer/highlight";
 import type { EditorHandle, EditorHostOptions, EditorLoader } from "./EditorPane.js";
 
 /**
@@ -31,7 +32,53 @@ export const loadCodeMirrorEditor: EditorLoader = async (
   const { markdown } = markdownMod;
   const { defaultKeymap, history, historyKeymap } = commandsMod;
   const { searchKeymap } = searchMod;
-  const { defaultHighlightStyle, syntaxHighlighting } = languageMod;
+  const { HighlightStyle, syntaxHighlighting } = languageMod;
+
+  /**
+   * REQ-002：语义高亮全部引用 CSS 变量，亮/暗主题由 `<html data-theme>` 一处切换。
+   * 不再用内置的 `defaultHighlightStyle`（写死的亮色前景配暗色 `--surface` 会不可读）。
+   * 每种 token 给不同色彩/字重，正文默认仍继承编辑器的 `--ink`。
+   */
+  const hemingHighlightStyle = HighlightStyle.define([
+    // Markdown 标题：按层级分色，正文结构一眼可辨
+    { tag: tags.heading1, color: "var(--chart-1)", fontWeight: "700" },
+    { tag: tags.heading2, color: "var(--chart-2)", fontWeight: "700" },
+    { tag: tags.heading3, color: "var(--chart-4)", fontWeight: "600" },
+    { tag: [tags.heading4, tags.heading5, tags.heading6], color: "var(--editorial-rule)", fontWeight: "600" },
+    { tag: tags.strong, fontWeight: "700" },
+    { tag: tags.emphasis, fontStyle: "italic" },
+    { tag: tags.strikethrough, textDecoration: "line-through" },
+    { tag: [tags.link, tags.url], color: "var(--chart-1)", textDecoration: "underline" },
+    { tag: tags.quote, color: "var(--muted)", fontStyle: "italic" },
+    { tag: tags.list, color: "var(--chart-2)" },
+    { tag: tags.meta, color: "var(--editorial-rule)" },
+    // 通用代码语义（编辑器里也会写 fenced code）
+    { tag: [tags.keyword, tags.modifier, tags.operatorKeyword, tags.tagName], color: "var(--chart-1)" },
+    { tag: [tags.string, tags.special(tags.string), tags.attributeValue], color: "var(--chart-2)" },
+    { tag: [tags.comment, tags.lineComment, tags.blockComment], color: "var(--muted)", fontStyle: "italic" },
+    { tag: [tags.number, tags.bool, tags.null], color: "var(--chart-3)" },
+    {
+      tag: [
+        tags.function(tags.variableName),
+        tags.definition(tags.variableName),
+        tags.className,
+        tags.typeName,
+      ],
+      color: "var(--chart-4)",
+      fontWeight: "600",
+    },
+    { tag: [tags.propertyName, tags.attributeName], color: "var(--chart-2)" },
+    { tag: [tags.punctuation, tags.separator, tags.bracket, tags.operator], color: "var(--editorial-rule)" },
+    // 行内代码：沿用控制台的「深底浅字」语义，两套主题都可读
+    {
+      tag: tags.monospace,
+      backgroundColor: "var(--console-bg)",
+      color: "var(--console-ink)",
+      padding: "0 3px",
+      borderRadius: "3px",
+    },
+    { tag: tags.invalid, color: "var(--chart-3)", textDecoration: "underline wavy" },
+  ]);
 
   const theme = EditorView.theme({
     "&": {
@@ -40,8 +87,10 @@ export const loadCodeMirrorEditor: EditorLoader = async (
       height: "100%",
     },
     ".cm-scroller": {
+      // REQ-002：走仓库字体变量，DM Mono / Sarasa Mono SC 才能生效；
+      // 后面保留系统等宽兜底，变量缺失时排版仍稳定。
       fontFamily:
-        "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace",
+        "var(--heming-font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: "13px",
       lineHeight: "1.75",
     },
@@ -76,7 +125,7 @@ export const loadCodeMirrorEditor: EditorLoader = async (
       drawSelection(),
       history(),
       markdown(),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+      syntaxHighlighting(hemingHighlightStyle, { fallback: true }),
       theme,
       keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
       EditorView.updateListener.of((update) => {

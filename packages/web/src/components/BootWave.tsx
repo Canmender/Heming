@@ -116,7 +116,7 @@ const STYLES = `
     width: 24px; height: 24px; margin: -12px 0 0 -12px;
     border-radius: 50%;
     pointer-events: none;
-    background: radial-gradient(circle, rgba(0,0,0,0.10) 0%, rgba(0,0,0,0.04) 55%, rgba(0,0,0,0) 72%);
+    background: radial-gradient(circle, color-mix(in srgb, var(--ink) 10%, transparent) 0%, rgba(0,0,0,0.04) 55%, rgba(0,0,0,0) 72%);
     transform: scale(var(--reveal-scale, 1));
     opacity: var(--reveal-front-opacity, 0);
   }

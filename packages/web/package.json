@@ -16,6 +16,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@heming/shared": "workspace:*",
+    "@lezer/highlight": "^1.2.5",
     "katex": "^0.19.1",
     "officeparser": "~8.4.1",
     "pdfjs-dist": "^6.5.438",

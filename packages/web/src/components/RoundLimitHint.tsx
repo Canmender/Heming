@@ -1,5 +1,5 @@
 import { Button } from "./ui/Button.js";
-import { LONG_TASK_MAX_ROUNDS, LONG_TASK_MAX_SEGMENTS } from "../lib/agentRuntime/longTask.js";
+import { DEFAULT_MAX_ROUNDS } from "../lib/agentStream.js";
 
 /**
  * 「这一轮被上限截断了」的可见落点（d.167.4.103，d.176.4.105 扩到预算收口）。
@@ -28,17 +28,17 @@ export function RoundLimitHint({ reason = "rounds", onContinue, onDismiss }: Rou
   const text =
     reason === "budget"
       ? "这一轮工具返回的内容太多，先到了上下文预算的上限，任务可能还没做完。"
-      : `这一轮已用满 ${LONG_TASK_MAX_ROUNDS} 轮工具调用（${LONG_TASK_MAX_SEGMENTS} 段），任务可能还没做完。`;
+      : `这一轮已连续调用 ${DEFAULT_MAX_ROUNDS} 轮工具（或连续失败触发了软暂停），任务可能还没做完。`;
   return (
     <div
       role="status"
       aria-live="polite"
-      className="mx-4 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-subtle-3 bg-subtle-1 px-2.5 py-1.5 text-ui-sm text-muted"
+      className="mx-4 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-subtle-3 bg-subtle px-2.5 py-1.5 text-ui-sm text-muted"
     >
       <span>{text}</span>
       <span className="inline-flex items-center gap-1.5">
         <Button variant="ghost" size="sm" onClick={onContinue}>
-          继续
+          继续再跑 20 轮
         </Button>
         {onDismiss ? (
           <Button variant="ghost" size="sm" onClick={onDismiss}>

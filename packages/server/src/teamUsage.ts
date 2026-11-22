@@ -6,7 +6,7 @@ import type {
   TeamUsageRankRow,
   TeamUsageSelf,
 } from "@heming/shared";
-import type { TeamUsageRow } from "./store.js";
+import type { TeamUsageRow } from "./sqliteStore.js";
 
 /**
  * 团队用量的**聚合**（纯逻辑，双实现共用）。

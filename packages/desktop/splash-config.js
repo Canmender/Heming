@@ -1,5 +1,7 @@
 "use strict";
 
+const { splashBackgroundColor } = require("./title-bar");
+
 // 启动动画时间轴（不可跳过，总长约 4.5s）：
 //   0 ──1500ms──> 手写段「Heming」（splash.html 自播）
 //   1500 ──1500ms──> 粒子聚拢段（splash.html 自播）
@@ -20,6 +22,16 @@ const SPLASH_CLOSE_MIN_MS = 200;
 function splashCloseDelayMs(elapsedMs) {
   const elapsed = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
   return Math.max(SPLASH_CLOSE_MIN_MS, BOOT_TOTAL_MS - WAVE_MS - elapsed);
+}
+
+// REQ-013：非首次启动（或用户开了减弱动态）不播完整的 4.5s 时间轴。
+// 主窗口 did-finish-load 后只留一段最短过渡；上限 600ms，实际基准 500ms。
+// 首次启动仍走上面的 splashCloseDelayMs()（3.2s 手写+粒子段完整保留）。
+const FAST_SPLASH_CLOSE_MS = 500;
+const FAST_SPLASH_MAX_MS = 600;
+function fastSplashCloseDelayMs(elapsedMs) {
+  const elapsed = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs : 0;
+  return Math.max(0, Math.min(FAST_SPLASH_MAX_MS, FAST_SPLASH_CLOSE_MS - elapsed));
 }
 
 // 主窗口加载既未 did-finish-load 也未 did-fail-load 时的硬上限：
@@ -46,9 +58,11 @@ function shouldShowSplash(env) {
 
 // splash 窗口配置：铺满传入的显示器工作区（用 workArea 的 x/y/width/height，兼容多显示器
 // 与主屏不在原点的情况；调用方传「主窗口所在显示器」的工作区，见 main.js），
-// 无边框透明置顶，show:false + 白底 —— 先隐藏创建，待 splash.html 加载完成后再 show()，
+// 无边框透明置顶，show:false —— 先隐藏创建，待 splash.html 加载完成后再 show()，
 // 避免白屏闪烁。
-function splashWindowOptions(workArea) {
+// REQ-005：底色跟随主题（浅色 #ffffff / 暗色 #16171a），由调用方传入
+// theme("light"|"dark"|"system") 与 systemDark；默认浅色保持既有行为与测试不变。
+function splashWindowOptions(workArea, theme = "light", systemDark = false) {
   const area = workArea || { x: 0, y: 0, width: 800, height: 600 };
   return {
     x: area.x,
@@ -56,7 +70,7 @@ function splashWindowOptions(workArea) {
     width: area.width,
     height: area.height,
     show: false,
-    backgroundColor: "#ffffff",
+    backgroundColor: splashBackgroundColor(theme, systemDark),
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -78,7 +92,10 @@ module.exports = {
   BOOT_TOTAL_MS,
   LOAD_WATCHDOG_MS,
   ERR_ABORTED,
+  FAST_SPLASH_CLOSE_MS,
+  FAST_SPLASH_MAX_MS,
   splashCloseDelayMs,
+  fastSplashCloseDelayMs,
   isFatalLoadFailure,
   shouldShowSplash,
   splashWindowOptions,

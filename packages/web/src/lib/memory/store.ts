@@ -437,9 +437,23 @@ export class MemoryStore {
 
   /** 会话工作记忆：过滤 2h 前过期轮次，按时间先后返回（最多 40 轮）。 */
   working(conversationId: string, agentId?: string): WorkingTurn[] {
+    return this.filterWorking(this.data.working[conversationId] ?? [], conversationId, agentId);
+  }
+
+  /**
+   * 全部工作记忆（跨会话，最近在前）——记忆管理面板「工作记忆」视图用。
+   * 与 `working()` 共用同一套 TTL / 排序口径，避免面板和系统对「还活着」判断不一致。
+   */
+  allWorking(): WorkingTurn[] {
+    const all: WorkingTurn[] = [];
+    for (const list of Object.values(this.data.working)) all.push(...list);
+    return this.filterWorking(all).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }
+
+  private filterWorking(list: readonly WorkingTurn[], conversationId?: string, agentId?: string): WorkingTurn[] {
     const cutoff = this.now() - WORKING_TTL_MS;
-    return (this.data.working[conversationId] ?? [])
-      .filter((t) => t.conversationId === conversationId)
+    return list
+      .filter((t) => conversationId === undefined || t.conversationId === conversationId)
       .filter((t) => agentId === undefined || t.agentId === agentId)
       .filter((t) => {
         const at = Date.parse(t.at);
@@ -511,6 +525,25 @@ export class MemoryStore {
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }
 
+  /**
+   * 全部情景条目（跨智能体桶，最新在前）——记忆管理面板「按工作区浏览」用。
+   *
+   * `episodic(agentId)` 只能读单个桶；界面要一次性列出本机所有情景记忆，
+   * 不能假装知道全部 agentId，所以这里补一个只读的跨桶入口。过滤口径与
+   * `episodic()` 完全一致（retentionDays、时间倒序），不另立规则。
+   */
+  allEpisodic(): EpisodicEntry[] {
+    const cutoff = this.now() - this.data.settings.retentionDays * DAY_MS;
+    const all: EpisodicEntry[] = [];
+    for (const list of Object.values(this.data.episodic)) {
+      for (const entry of list) {
+        const at = Date.parse(entry.at);
+        if (Number.isFinite(at) && at >= cutoff) all.push(entry);
+      }
+    }
+    return all.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }
+
   /** 追加情景条目：摘要截 400 字、keywords 取摘要分词前 12；超 500 条按分数淘汰。 */
   addEpisodic(input: {
     agentId: string;
@@ -547,6 +580,25 @@ export class MemoryStore {
     return entry;
   }
 
+  /** 删除一条工作记忆（管理面板「遗忘此条」）；找不到就静默。 */
+  removeWorkingTurn(id: string): void {
+    const next: typeof this.data.working = {};
+    let removed = false;
+    for (const [conversationId, list] of Object.entries(this.data.working)) {
+      const kept = list.filter((t) => {
+        if (t.id === id) {
+          removed = true;
+          return false;
+        }
+        return true;
+      });
+      if (kept.length) next[conversationId] = kept;
+    }
+    if (!removed) return;
+    this.data.working = next;
+    this.saveWorking();
+  }
+
   /** 清空单个会话的短期记忆（记忆页「清空当前会话」）。 */
   clearConversation(conversationId: string): void {
     // 沉淀计数也要清：会话都没了，攒着的轮次不该继续算进下一次沉淀。
@@ -559,11 +611,41 @@ export class MemoryStore {
   }
 
   removeEpisodic(agentId: string, id: string): void {
-    const list = (this.data.episodic[agentId] ?? []).filter((e) => e.id !== id);
+    const found = this.locateEpisodic(agentId, id);
+    if (!found) return;
+    const [bucket] = found;
+    const list = (this.data.episodic[bucket] ?? []).filter((e) => e.id !== id);
     const next = { ...this.data.episodic };
-    if (list.length) next[agentId] = list;
-    else delete next[agentId];
+    if (list.length) next[bucket] = list;
+    else delete next[bucket];
     this.data.episodic = next;
+    this.saveEpisodic();
+  }
+
+  /** 在一个桶内按 id 找情景条目，返回 [桶名, 下标]。找不到返回 null。 */
+  private locateEpisodic(preferred: string, id: string): [string, number] | null {
+    const inPreferred = (this.data.episodic[preferred] ?? []).findIndex((e) => e.id === id);
+    if (inPreferred >= 0) return [preferred, inPreferred];
+    for (const [bucket, list] of Object.entries(this.data.episodic)) {
+      const index = list.findIndex((e) => e.id === id);
+      if (index >= 0) return [bucket, index];
+    }
+    return null;
+  }
+
+  /**
+   * 局部改一条情景记忆（管理面板的「编辑」）。只动 `summary`，
+   * keywords 跟着重算以保持与 addEpisodic 的口径一致；其余字段不动。
+   */
+  updateEpisodic(agentId: string, id: string, patch: { summary: string }): void {
+    const found = this.locateEpisodic(agentId, id);
+    if (!found) return;
+    const [bucket, index] = found;
+    const list = [...(this.data.episodic[bucket] ?? [])];
+    const current = list[index];
+    const summary = clipCodePoints(String(patch.summary ?? ""), SUMMARY_MAX);
+    list[index] = { ...current, summary, keywords: tokenize(summary).slice(0, 12) };
+    this.data.episodic = { ...this.data.episodic, [bucket]: list };
     this.saveEpisodic();
   }
 
@@ -588,6 +670,22 @@ export class MemoryStore {
   /** 只取全局共用桶（记忆区「数据库」标签展示用——那里看到的就是全部智能体的公用记忆）。 */
   semanticGlobal(): SemanticEntry[] {
     return [...(this.data.semantic[GLOBAL_AGENT_ID] ?? [])].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    });
+  }
+
+  /**
+   * 全部语义条目（跨桶，pinned 在前 + 更新时间倒序）——记忆管理面板的只读入口。
+   *
+   * 与 `semantic(agentId)` 的区别：那个方法会把全局桶与本智能体桶合并，
+   * 面板要列出本机所有桶（含全局与每个智能体的私有条目），且必须知道每条
+   * 实际所在桶才能准确地编辑/置顶/删除，所以这里保留 `agentId` 原样。
+   */
+  allSemantic(): SemanticEntry[] {
+    const all: SemanticEntry[] = [];
+    for (const list of Object.values(this.data.semantic)) all.push(...list);
+    return all.sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
     });

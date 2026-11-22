@@ -173,6 +173,42 @@ export const CHANGELOG: ChangelogEntry[] = ${json};
 }
 
 /**
+ * 生成首屏用的**轻量摘要** TS 模块（写进 src/generated/changelogSummary.ts）。
+ *
+ * REQ-009：全量 CHANGELOG（1.8 MB）与 RELEASE_NOTES（0.4 MB）只在用户打开
+ * 「关于 → 更新日志」时动态 import；首屏只需当前版本号 + 最近几条用户视角标题。
+ * 这里在构建期就把「用户版说明标题优先」的折叠逻辑算好，运行时不再触碰全量数据。
+ *
+ * @param {ChangelogEntry[]} entries
+ * @param {ChangelogEntry[]} notes 用户版发布说明（同结构）
+ * @param {number} limit 摘要条数
+ */
+export function renderChangelogSummaryModule(entries, notes, limit = 20) {
+  const notesByVersion = new Map(notes.map((n) => [n.version, n.title]));
+  const summary = entries.slice(0, Math.max(0, limit)).map((e) => ({
+    version: e.version,
+    date: e.date,
+    title: notesByVersion.get(e.version) ?? e.title,
+  }));
+  const json = JSON.stringify(summary, null, 2);
+  return `// 本文件由 \`node scripts/build-changelog.mjs\` 从 CHANGELOG.md + docs/RELEASE-NOTES.md 生成，请勿手改。
+// 只含首屏摘要；完整历史在 generated/changelog.ts / generated/releaseNotes.ts（按需加载）。
+
+export interface UserUpdateSummary {
+  version: string;
+  date: string;
+  title: string;
+}
+
+/** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
+export const CURRENT_CHANGELOG_VERSION: string = ${JSON.stringify(entries[0]?.version ?? "")};
+
+/** 最近 ${summary.length} 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
+export const LATEST_USER_UPDATES: UserUpdateSummary[] = ${json};
+`;
+}
+
+/**
  * 生成「用户版发布说明」的 TS 模块文本（写进 src/generated/releaseNotes.ts）。
  * 版式与 CHANGELOG 相同，因此复用 parseChangelog；内容只面向用户。
  */

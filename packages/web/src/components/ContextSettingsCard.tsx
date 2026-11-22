@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   loadContextSettings,
   saveContextSettings,
@@ -11,6 +11,9 @@ import {
   compactSpec,
 } from "../lib/agentContext/modelBudget.js";
 import { useLlmStore } from "../store/llm.js";
+import { useChatStore } from "../store/chat.js";
+import { useUiStore } from "../store/ui.js";
+import { resolveBoundProfile } from "../lib/llmRoute.js";
 import { lookupCapability } from "../lib/modelCaps.js";
 import { Switch } from "./ui/Switch.js";
 
@@ -38,9 +41,23 @@ function formatTokens(value: number): string {
 export function ContextSettingsCard() {
   const [settings, setSettings] = useState<ContextSettings>(() => loadContextSettings());
   const profiles = useLlmStore((s) => s.profiles);
+  const bindings = useLlmStore((s) => s.bindings);
+  const routes = useLlmStore((s) => s.routes);
+  const conversations = useChatStore((s) => s.conversations);
+  const activeConversationId = useUiStore((s) => s.activeConversationId);
 
-  /** 当前模型的上下文窗口上限（取第一个连接）。 */
-  const model = profiles[0];
+  /**
+   * 当前模型的上下文窗口上限：优先取**当前会话绑定的模型**（与 ChatPage 输入框
+   * 显示的「当前模型」同一套解析，含 `route.<id>` 路由组），没有会话/未绑定时
+   * 退回第一个连接。bindings/routes/conversations 都进依赖，保证换绑即时刷新。
+   */
+  const model = useMemo(() => {
+    const conv = conversations.find((item) => item.id === activeConversationId);
+    const active = conv ? resolveBoundProfile(conv.agent.id) : undefined;
+    return active ?? profiles[0];
+    // resolveBoundProfile 读的是 store 快照，订阅这些片段触发重算即可。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeConversationId, conversations, bindings, profiles, routes]);
   const caps = model ? lookupCapability(model.provider, model.model) : null;
   const spec = compactSpec(caps);
   /** 与 `ChatPage` 送进 `prepareHistory` 的是同一个函数：显示的数字就是跑起来的数字。 */
@@ -72,7 +89,7 @@ export function ContextSettingsCard() {
       )}
 
       {/* 只读的规则展示：用户看得到「为什么是这个数」，但没有可改的旋钮。 */}
-      <div className="mt-3 rounded-lg border border-line-soft bg-subtle-1 p-3">
+      <div className="mt-3 rounded-lg border border-line-soft bg-subtle p-3">
         {spec ? (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">

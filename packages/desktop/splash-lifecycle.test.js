@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { attachSplashLifecycle, BOOT_WAVE_SNIPPET } = require("./splash-lifecycle");
 const { WRITE_MS, SPLASH_MS, GAP_MS, LOAD_WATCHDOG_MS, ERR_ABORTED } = require("./splash-config");
 
@@ -148,6 +150,8 @@ function setup(opts = {}) {
     setTimer: clock.setTimer,
     clearTimer: clock.clearTimer,
     reducedMotion: opts.reducedMotion === true,
+    fast: opts.fast === true,
+    onBootDone: opts.onBootDone,
   });
   return { clock, mainWin, splash, lifecycle };
 }
@@ -431,4 +435,87 @@ test("减弱动态：重复调用幂等（查询结果多次回填不会重复�
   clock.advance(SPLASH_VISIBLE_MS * 2);
   assert.equal(splash.closeCalls, 1, "只应收尾一次");
   assert.equal(mainWin.webContents.jsCalls.length, 1, "信号也不应重复发");
+});
+
+// ── REQ-013：非首次启动的最短视频 + 主动跳过 + 恢复后台节流 ──
+
+test("fast 模式：did-finish-load 后 ≤600ms 关 splash（不再等满 4.5s）", () => {
+  const { clock, mainWin, splash } = setup({ fast: true });
+  mainWin.webContents.emit("did-finish-load");
+  clock.advance(499);
+  assert.equal(splash.destroyed, false);
+  clock.advance(1);
+  assert.equal(splash.destroyed, true);
+  assert.equal(mainWin.visible, true);
+  assert.equal(mainWin.webContents.jsCalls.length, 1, "声波段信号仍要发");
+});
+
+test("fast 模式：splash 已显示一会儿时，过渡时间相应缩短（仍 ≤600ms）", () => {
+  const { clock, mainWin, splash } = setup({ fast: true });
+  clock.advance(200);
+  mainWin.webContents.emit("did-finish-load");
+  clock.advance(299); // 200 + 299 = 499：还没到
+  assert.equal(splash.destroyed, false);
+  clock.advance(1);
+  assert.equal(splash.destroyed, true);
+});
+
+test("skip()：did-finish-load 之前点击/Esc/Space 立即收尾并仍发信号", () => {
+  const { clock, mainWin, splash, lifecycle } = setup({ fast: true });
+  lifecycle.skip();
+  assert.equal(splash.destroyed, true, "跳过应立刻关 splash");
+  assert.equal(mainWin.visible, true, "跳过后必须露出主窗口");
+  assert.deepEqual(mainWin.webContents.jsCalls, [BOOT_WAVE_SNIPPET], "跳过也要通知 web 揭开遮罩");
+  assert.equal(clock.pendingCount(), 0, "看门狗也应清掉");
+  // 之后的 did-finish-load 不该二次关闭
+  mainWin.webContents.emit("did-finish-load");
+  clock.advance(SPLASH_VISIBLE_MS);
+  assert.equal(splash.closeCalls, 1);
+});
+
+test("onBootDone：常规关闭 / 跳过 / 失败兜底都只回调一次（恢复后台节流的钩子）", () => {
+  let calls = 0;
+  const { clock, mainWin, lifecycle } = setup({ fast: true, onBootDone: () => calls++ });
+  mainWin.webContents.emit("did-finish-load");
+  assert.equal(calls, 0, "splash 还遮挡时不能恢复节流");
+  clock.advance(500);
+  assert.equal(calls, 1);
+  lifecycle.skip();
+  lifecycle.notifyBootDone();
+  assert.equal(calls, 1, "重复信号必须幂等");
+});
+
+test("onBootDone：跳过与加载失败路径同样恢复节流，回调抛错不影响收尾", () => {
+  let calls = 0;
+  const { mainWin, splash, lifecycle } = setup({
+    onBootDone: () => {
+      calls++;
+      throw new Error("窗口已销毁");
+    },
+  });
+  lifecycle.skip();
+  assert.equal(calls, 1);
+  assert.equal(splash.destroyed, true);
+  assert.equal(mainWin.visible, true);
+});
+
+test("首次启动（fast=false）仍播满 3.2s，默认时序不被 REQ-013 改动", () => {
+  const { clock, mainWin, splash } = setup();
+  mainWin.webContents.emit("did-finish-load");
+  clock.advance(SPLASH_VISIBLE_MS - 1);
+  assert.equal(splash.destroyed, false);
+  clock.advance(1);
+  assert.equal(splash.destroyed, true);
+});
+
+test("main.js：splash 收尾与无 splash 的 bootDone 两条路径都恢复后台节流", () => {
+  const src = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
+  assert.match(src, /setBackgroundThrottling\(true\)/, "必须存在恢复节流的调用");
+  assert.match(src, /onBootDone:/, "splash 收尾必须接到恢复节流的钩子");
+  assert.match(
+    src,
+    /if \(!withSplash\) \{[\s\S]*?did-finish-load[\s\S]*?setBackgroundThrottling\(true\)/,
+    "HEMING_NO_SPLASH=1 时主窗口加载完成也必须恢复节流",
+  );
+  assert.match(src, /lifecycle\.skip\(\)/, "splash 必须接上点击/按键跳过");
 });

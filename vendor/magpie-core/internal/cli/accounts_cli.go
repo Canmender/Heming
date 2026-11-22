@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/yetone/magpie/internal/clistyle"
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/proc"
 	"github.com/yetone/magpie/internal/provider"
@@ -273,7 +273,7 @@ func accountsCmd(args []string) error {
 	}
 	width := 0
 	for _, r := range rows {
-		width = max(width, lipgloss.Width(who(r)))
+		width = max(width, clistyle.Width(who(r)))
 	}
 	now := time.Now() // one instant for every window's reset time
 	for _, r := range rows {

@@ -70,6 +70,8 @@
 @theme {
   --font-sans: var(--heming-font-sans);
   --font-mono: var(--heming-font-mono);
+  /* REQ-026：编辑部式标题的衬线展示栈。只给主标题/登录标题用，正文仍走 sans。 */
+  --font-display: var(--heming-font-display);
 
   /*
    * ── 字号刻度（d.141）────────────────────────────────────────────────
@@ -195,9 +197,9 @@
   --line-strong: #8c8c8c;
   --muted: #6f6f6f;
   --ink: #1a1a1a;
-  --panel: #fcfcfc;
+  --panel: #fbfaf7;
   --surface: #ffffff;
-  --subtle: #fafafa;
+  --subtle: #f7f6f2;
   --subtle-2: #f7f7f7;
   --subtle-3: #f3f3f3;
   --subtle-4: #f0f0f0;
@@ -245,10 +247,13 @@
   --chart-label: #5c6673;
   --avatar-1: #9a5a33;
   --avatar-2: #2f6feb;
-  --avatar-3: #0f9d8a;
+  /* d.413 R3：#0f9d8a 配白字只有 3.4:1，压暗到 #0c7d6f（≈5:1）再用于头像。 */
+  --avatar-3: #0c7d6f;
   --avatar-4: #b45309;
   --avatar-5: #1f6f54;
   --avatar-6: #4b5563;
+  /* 头像前景与用户主题色解耦：头像底是固定的六色板，前景只按明/暗主题切换。 */
+  --avatar-on: #ffffff;
   --info: #2f6feb;
   --info-soft: #e8f1ff;
   --info-line: #cfe0ff;
@@ -276,6 +281,9 @@
   --editorial-rule: #9a5a33;
   --editorial-surface: #fdfbf9;
   --editorial-on-ink: #d99a6c;
+  /* REQ-026 朱砂：亮底直接用 #a63d2e（在 --subtle 上 5.83:1）；
+     深底不可复用同一个值（在 #16171a 上只有 2.84:1），暗色主题另给 --seal。 */
+  --seal: #a63d2e;
   --warn-soft: #fffaf2;
   --warn-line: #fde6c8;
   --success-soft: #f4fbf6;
@@ -291,6 +299,9 @@
     system-ui, sans-serif;
   --heming-font-mono: "DM Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", "Cascadia Mono",
     Consolas, "Sarasa Mono SC", "Noto Sans Mono CJK SC", "Courier New", monospace;
+  /* REQ-026 展示字体：宋体一脉（macOS 宋体 / Windows 宋体 / 思源宋体 / Noto Serif SC）。
+     与 packages/setup/renderer/styles.css 的 --font-display 同一口径。 */
+  --heming-font-display: "Songti SC", "SimSun", "Source Han Serif SC", "Noto Serif SC", serif;
   color-scheme: light;
 }
 
@@ -341,6 +352,8 @@
   --avatar-4: #e8a33d;
   --avatar-5: #4fd8c0;
   --avatar-6: #8b929c;
+  /* 暗色 avatar 底是亮色（#4fd8c0 等），白字只有 1.6–3.2:1；前景改深色。 */
+  --avatar-on: #101010;
   --info: #8db4ff;
   /* 暗色语义底是「亮色」的（#ff8a80 / #6bd08a / #f0b24a），白字在上面全是 1.7–2.3:1。
      底色越亮，前景越深——四个 on 色都取同色系的深色，保留语义可分。 */
@@ -364,6 +377,8 @@
   --editorial-rule: #d99a6c;
   --editorial-surface: #1e1b18;
   --editorial-on-ink: #9a5a33;
+  /* 朱砂在深底上必须提亮：#e0785f 对 #16171a ≈ 5.99:1、对 --panel ≈ 5.75:1。 */
+  --seal: #e0785f;
   color-scheme: dark;
 }
 
@@ -719,14 +734,14 @@ samp {
  * d.62 统一了「页面级」排版；本轮把「组件级」也收口：表单控件、按钮、胶囊、
  * 表格、列表行、空态、骨架各只有一套写法。设计约束：
  *   · 高度只两档：sm 28 / md 32（输入框固定 32）——此前 h-7/h-8/h-9 混用；
- *   · 字号只走 ui-* 档（12/13/11），不再新增任意 px；
+ *   · 字号只走 ui-* 档（12/13），不再新增任意 px（REQ-026 收掉最后 6 处 px 残料）；
  *   · 可点击元素点击区 ≥28px（胶囊本身就是 20px 展示件，外层可点区域由父级保证）；
  *   · hover/focus 过渡 150ms，焦点环由 GlobalFocusRing 统一提供，这里只做边框变化。
  */
 @layer components {
   /* ── 表单控件 ── */
   .ui-input {
-    @apply h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px] leading-5 text-ink outline-hidden transition-colors;
+    @apply h-8 w-full rounded-md border border-line-strong px-2.5 text-ui-sm leading-5 text-ink outline-hidden transition-colors;
     /* ★ 控件背景与其内部文字都是主题化变量：不能 @apply bg-white ——
        暗色兼容层按「类名」覆盖（[data-theme="dark"] .bg-white），
        `.ui-input` 元素身上没有 bg-white 类，@apply 会把白色写死进规则，
@@ -740,6 +755,24 @@ samp {
     @apply border-ink;
   }
   .ui-input:disabled {
+    @apply cursor-not-allowed text-muted;
+    background-color: var(--subtle);
+  }
+  /*
+   * 多行输入（d.413 REQ-004）：此前 <textarea> 直接套 .ui-input，被固定 h-8
+   * 压成一行。这里沿用同一套边框/焦点/前景/占位，只把高度换成最小高度 + 自动增高。
+   */
+  .ui-textarea {
+    @apply w-full min-h-[72px] h-auto rounded-md border border-line-strong px-2.5 py-1.5 text-ui-sm leading-relaxed text-ink outline-hidden transition-colors;
+    background-color: var(--surface);
+  }
+  .ui-textarea::placeholder {
+    color: var(--placeholder);
+  }
+  .ui-textarea:focus {
+    @apply border-ink;
+  }
+  .ui-textarea:disabled {
     @apply cursor-not-allowed text-muted;
     background-color: var(--subtle);
   }
@@ -837,10 +870,10 @@ samp {
     @apply w-full border-collapse text-left;
   }
   .ui-table th {
-    @apply border-b border-line-soft px-3 py-2 text-[11px] font-medium text-muted;
+    @apply border-b border-line-soft px-3 py-2 text-ui-xs font-medium text-muted;
   }
   .ui-table td {
-    @apply border-b border-line-soft px-3 py-2.5 text-[12px] leading-5 text-ink;
+    @apply border-b border-line-soft px-3 py-2.5 text-ui-xs leading-5 text-ink;
   }
   .ui-table tr:last-child td {
     @apply border-b-0;
@@ -857,7 +890,7 @@ samp {
    * 横向对齐统一 px-4，配合 .ui-table 的 px-3 与卡片 p-4 形成「行内 12/16」节奏。
    */
   .ui-list-row {
-    @apply flex min-h-12 items-center gap-3 border-b border-line-soft px-4 text-[13px] leading-5 text-ink transition-colors last:border-b-0;
+    @apply flex min-h-12 items-center gap-3 border-b border-line-soft px-4 text-ui-sm leading-5 text-ink transition-colors last:border-b-0;
   }
   .ui-list-row:hover {
     background-color: var(--subtle);
@@ -874,7 +907,7 @@ samp {
     @apply flex flex-col items-start justify-center gap-2 px-6 py-10 text-left;
   }
   .ui-empty-title {
-    @apply text-[13px] font-semibold leading-5 text-ink;
+    @apply text-ui-sm font-semibold leading-5 text-ink;
   }
   .ui-empty-desc {
     @apply max-w-[420px] text-ui-sm leading-5 text-muted;
@@ -1177,6 +1210,40 @@ samp {
 }
 .ui-rule-panel::before {
   content: none;
+}
+
+/* ── REQ-026：暖纸朱砂编辑部美学 ──────────────────────────────────────
+ * 朱砂只做点睛（登录印章、关于页、字标旁），不铺大色块；铜色只做发丝细线。
+ * 颜色一律引用 token，暗色靠 --seal 的亮化变体保持对比度。
+ */
+.ui-seal-stamp {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--seal);
+  border-radius: 2px;
+  color: var(--seal);
+  font-family: var(--font-display);
+  font-size: var(--text-ui-md);
+  line-height: 1;
+}
+.ui-editorial-rule {
+  height: 1px;
+  background-color: var(--editorial-rule);
+}
+/* 插件页「已安装能力单元」的搜索条：去外框，只留一条底部分隔线。
+   这段 DOM 在 components/plugins/UnitListView.tsx（本轮非可编辑文件），
+   所以按可访问名在这里定点收口；布局仍沿用组件自带的 flex/gap 工具类。 */
+[aria-label="已安装能力单元"] > div:first-child {
+  margin-bottom: 0.75rem;
+  padding: 0 0 0.625rem;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
 }
 
 /* 数字落位：只做一次，transform + opacity 收住，像里程表拨到位；不改布局、不触发滤镜重绘。 */

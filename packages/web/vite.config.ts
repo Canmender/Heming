@@ -2,8 +2,43 @@
 // 继续从 "vite" 导会让 `test` 报 TS2769「'test' does not exist in type UserConfigExport」。
 // vitest 的 defineConfig 同时接受 vite 配置项（plugins/build/server 等），行为不变。
 import { defineConfig } from "vitest/config";
+import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import appPkg from "../desktop/package.json";
+
+/**
+ * REQ-009：KaTeX 的 CSS 为每个字体同时声明 woff2 / woff / ttf 三个 src
+ * （60 条 url() → 59 个产物文件、~1048 KB）。现代桌面/Electron 只认 woff2，
+ * 这里在 CSS 进入 Vite 资源管线前删掉 woff/ttf 回退项：
+ * 1) transform(enforce:"pre") 改 CSS 源码，Vite 因此根本不会发出这两种资源；
+ * 2) generateBundle 兜底删掉任何漏网的 KaTeX woff/ttf（防止其他插件再引入）。
+ * 保留 woff2 src，字体文件仍在、CSS 里没有指向已删文件的 url，运行时不会 404。
+ */
+function katexWoff2Only(): Plugin {
+  // @font-face src: ... url(fonts/X.woff2) format("woff2"),url(fonts/X.woff) format("woff"),url(fonts/X.ttf) format("truetype")
+  const legacySrcRe = /,url\([^)]*\.(?:woff|ttf)\)\s*format\("(?:woff|truetype)"\)/g;
+
+  return {
+    name: "katex-woff2-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.includes("katex") || !id.endsWith(".css")) return null;
+      const next = code.replace(legacySrcRe, "");
+      return next === code ? null : { code: next, map: null };
+    },
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (
+          output.type === "asset" &&
+          /\.(?:woff|ttf)$/i.test(fileName) &&
+          /katex/i.test(fileName)
+        ) {
+          delete bundle[fileName];
+        }
+      }
+    },
+  };
+}
 
 // 缓存落工作区 .tmp：默认写系统临时目录在沙箱下会 EPERM（见 shared/server 同理）
 //
@@ -17,7 +52,7 @@ import appPkg from "../desktop/package.json";
 
 export default defineConfig({
   cacheDir: "../../.tmp/vite/web",
-  plugins: [react()],
+  plugins: [katexWoff2Only(), react()],
   define: {
     // 注入**应用**版本（5 段 d.x.y.z.w），不是 web 包自己的 version。
     // 早先这里读 `./package.json`，拿到的是 @heming/web 的版本，主页徽标因此

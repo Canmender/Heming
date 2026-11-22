@@ -34,13 +34,16 @@ const FALLBACK_SIZE = { w: 800, h: 480 };
 /** 滚轮缩放期间暂停 CSS 过渡：过渡会让"以光标为中心"在动画过程中看起来像漂移。 */
 const WHEEL_SETTLE_MS = 140;
 
-/** 类别 → 颜色。与雷达图扇区的低饱和风格保持一致，不喧宾夺主。 */
+/**
+ * 类别 → 颜色。REQ-026：去掉 AI 紫，统一走语义图表 token；
+ * 亮/暗两套由 index.css 的 --chart-1..4 提供，notes 用轴标签色（第五类不另造颜色）。
+ */
 const KIND_COLOR: Record<WikiKind, string> = {
-  entities: "#3b82f6",
-  concepts: "#8b5cf6",
-  sources: "#10b981",
-  synthesis: "#f59e0b",
-  notes: "#94a3b8",
+  entities: "var(--chart-1)",
+  concepts: "var(--chart-2)",
+  sources: "var(--chart-3)",
+  synthesis: "var(--chart-4)",
+  notes: "var(--chart-label)",
 };
 
 /** 系统是否要求减少动效（不支持 matchMedia 的环境按 false 处理）。 */
@@ -331,10 +334,11 @@ export function WikiGraphView({
                     opacity={active ? 1 : 0.92}
                   />
                   <text
-                    y={nodeRadius(node.degree) + 11}
+                    y={nodeRadius(node.degree) + 12}
                     textAnchor="middle"
-                    fontSize={active ? 11 : 9.5}
-                    fontWeight={active ? 700 : 400}
+                    // REQ-026：标签最小 12px；高亮靠颜色与 600 字重，不再上 700。
+                    fontSize={12}
+                    fontWeight={active ? 600 : 400}
                     fill={active ? "var(--ink)" : "var(--muted)"}
                     style={{ pointerEvents: "none", userSelect: "none" }}
                   >

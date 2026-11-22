@@ -5,7 +5,18 @@ const {
   TITLE_BAR_HEIGHT,
   TITLE_BAR_COLOR,
   TITLE_BAR_SYMBOL_COLOR,
+  WINDOW_BACKGROUND,
+  TITLE_BAR_COLOR_DARK,
+  TITLE_BAR_SYMBOL_COLOR_DARK,
+  WINDOW_BACKGROUND_DARK,
+  SUPPORTED_THEMES,
+  isSupportedTheme,
+  resolveTheme,
+  themeColors,
+  windowBackgroundColor,
+  splashBackgroundColor,
   titleBarOptions,
+  applyTitleBarTheme,
 } = require("./title-bar");
 
 test("Windows 走 titleBarOverlay：自定义配色与高度", () => {
@@ -38,10 +49,14 @@ test("未知平台回退 Windows 分支（不抛错）", () => {
   assert.ok(opts.titleBarOverlay);
 });
 
-test("配色常量与设计规格一致", () => {
+test("配色常量与设计规格一致（浅色 + 暗色）", () => {
   assert.equal(TITLE_BAR_HEIGHT, 40);
   assert.equal(TITLE_BAR_COLOR, "#fafafa");
   assert.equal(TITLE_BAR_SYMBOL_COLOR, "#666666");
+  assert.equal(WINDOW_BACKGROUND, "#fafafa");
+  assert.equal(TITLE_BAR_COLOR_DARK, "#16171a");
+  assert.equal(TITLE_BAR_SYMBOL_COLOR_DARK, "#e8eaed");
+  assert.equal(WINDOW_BACKGROUND_DARK, "#16171a");
 });
 
 test("标题栏高度与前端 CSS 兜底值一致（两处写死就必须互相盯住）", () => {
@@ -58,5 +73,85 @@ test("标题栏高度与前端 CSS 兜底值一致（两处写死就必须互相
     Number(m[1]),
     TITLE_BAR_HEIGHT,
     "desktop 注入的高度与 web 的 CSS 兜底值不一致，标题带会出现空白/裁切",
+  );
+});
+
+// ---- REQ-005: 主题同步（light / dark / system）----
+
+test("主题 IPC 只接受 light / dark / system 严格枚举", () => {
+  assert.deepEqual([...SUPPORTED_THEMES], ["light", "dark", "system"]);
+  for (const value of ["light", "dark", "system"]) {
+    assert.equal(isSupportedTheme(value), true, `${value} 应被接受`);
+  }
+  for (const value of ["sepia", "DARK", "", null, undefined, 1, {}]) {
+    assert.equal(isSupportedTheme(value), false, `${String(value)} 应被拒绝`);
+  }
+});
+
+test("system 主题按注入的系统暗色偏好解析，非法值 fail-safe 到 light", () => {
+  assert.equal(resolveTheme("system", true), "dark");
+  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(resolveTheme("light", true), "light");
+  assert.equal(resolveTheme("dark", false), "dark");
+  assert.equal(resolveTheme("sepia", true), "light");
+  assert.deepEqual(themeColors("system", true), themeColors("dark"));
+  assert.deepEqual(themeColors("system", false), themeColors("light"));
+});
+
+test("Windows overlay 随主题切换成暗色底 + 浅色控件符号", () => {
+  const dark = titleBarOptions("win32", "dark");
+  assert.deepEqual(dark.titleBarOverlay, {
+    color: "#16171a",
+    symbolColor: "#e8eaed",
+    height: TITLE_BAR_HEIGHT,
+  });
+  const systemDark = titleBarOptions("win32", "system", true);
+  assert.deepEqual(systemDark.titleBarOverlay, dark.titleBarOverlay);
+});
+
+test("窗口与 splash 底色随主题切换，splash 浅色保持纯白", () => {
+  assert.equal(windowBackgroundColor("light"), WINDOW_BACKGROUND);
+  assert.equal(windowBackgroundColor("dark"), WINDOW_BACKGROUND_DARK);
+  assert.equal(windowBackgroundColor("system", true), WINDOW_BACKGROUND_DARK);
+  assert.equal(splashBackgroundColor("light"), "#ffffff");
+  assert.equal(splashBackgroundColor("dark"), "#16171a");
+  assert.equal(splashBackgroundColor("system", true), "#16171a");
+});
+
+test("applyTitleBarTheme 实时下发 setTitleBarOverlay（浅/深/系统）", () => {
+  const calls = [];
+  const win = { setTitleBarOverlay: (overlay) => calls.push(overlay) };
+  assert.deepEqual(applyTitleBarTheme(win, "light"), {
+    color: "#fafafa",
+    symbolColor: "#666666",
+  });
+  assert.deepEqual(applyTitleBarTheme(win, "dark"), {
+    color: "#16171a",
+    symbolColor: "#e8eaed",
+  });
+  assert.deepEqual(applyTitleBarTheme(win, "system", true), {
+    color: "#16171a",
+    symbolColor: "#e8eaed",
+  });
+  assert.deepEqual(calls, [
+    { color: "#fafafa", symbolColor: "#666666", height: 40 },
+    { color: "#16171a", symbolColor: "#e8eaed", height: 40 },
+    { color: "#16171a", symbolColor: "#e8eaed", height: 40 },
+  ]);
+});
+
+test("applyTitleBarTheme 在无 overlay 能力 / 调用抛错时静默降级", () => {
+  assert.equal(applyTitleBarTheme(null, "dark"), null);
+  assert.equal(applyTitleBarTheme({}, "dark"), null);
+  assert.equal(
+    applyTitleBarTheme(
+      {
+        setTitleBarOverlay: () => {
+          throw new Error("unsupported");
+        },
+      },
+      "dark",
+    ),
+    null,
   );
 });

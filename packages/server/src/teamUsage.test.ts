@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TeamUsageRow } from "./store.js";
+import type { TeamUsageRow } from "./sqliteStore.js";
 import {
   addDays,
   buildSelfUsage,

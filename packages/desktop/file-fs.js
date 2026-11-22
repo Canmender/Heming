@@ -45,8 +45,11 @@
 
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
+const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { execFile: nodeExecFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const {
   checkAbsoluteInside,
   isInsideRoot,
@@ -91,6 +94,25 @@ const MAX_WALK_ENTRIES = 20000;
 const MAX_WALK_DEPTH = 20;
 /** glob/grep 模式串长度上限（路径上限之外单列，便于给出明确文案）。 */
 const MAX_PATTERN_CHARS = 1000;
+
+/* ───────────── Worktree 沙箱（REQ-024）上限 ─────────────
+ * 沙箱只服务「一次任务」，所以所有量都按「一次任务」封顶：
+ * 既要能装下真实补丁，又不能让一次 git diff 把主进程内存/渲染层上下文吃光。 */
+/** Worktree 会话状态目录名（放在系统临时目录下，由本模块自己建、自己清）。 */
+const WORKTREE_STATE_DIRNAME = "heming-worktrees";
+/** 一次 diff 最多列出多少个未跟踪文件（逐个 add -N 进 diff，避免把构建产物塞进来）。 */
+const MAX_WORKTREE_UNTRACKED = 20;
+/** 一次 diff/patch 的文本上限（与 MAX_PATCH_BYTES 同口径；超限只报告，不静默截断后合并）。 */
+const MAX_WORKTREE_DIFF_BYTES = 4 * 1024 * 1024;
+/** 给渲染层用的 Worktree 通道清单：新增通道必须在这里登记，便于 preload/守卫对齐。 */
+const WORKTREE_CHANNELS = [
+  "worktree:check",
+  "worktree:create",
+  "worktree:diff",
+  "worktree:merge",
+  "worktree:discard",
+  "worktree:list",
+];
 
 /**
  * 粗略的灾难性回溯（ReDoS）检测：拒绝「量词套量词」与「量化组里含重叠分支」的正则。
@@ -1594,6 +1616,365 @@ async function writeBatch(roots, ops, createParents = false, backupDir = null) {
   };
 }
 
+/* ─────────────────────── Worktree 沙箱（REQ-024） ───────────────────────
+ *
+ * 「在独立 Git Worktree 中运行」是一个**可选**开关：只有目标工作区确实是 Git 仓库
+ * （`git rev-parse --is-inside-work-tree` 回答 true）才可用。开关打开后：
+ *
+ * 1. 在受控临时目录里建一个随机名字的分支 + Worktree（`git worktree add -b`）；
+ * 2. 任务在这个 Worktree 的工作目录里跑，改动与主工作区互不干扰；
+ * 3. 用 `git diff --binary HEAD`（未跟踪文件先 `git add -N`）导出一份统一 diff；
+ * 4. 「合并回主分支」= 把这份 diff 用 `git apply` 打回原仓库的当前工作树；
+ *    「丢弃」= `git worktree remove` + 删除我们建的临时分支，并删掉 patch 文件。
+ *
+ * 为什么合并用 apply 而不是 `git merge`：任务在 Worktree 里**不提交**，分支上没有新
+ * commit 可 merge；apply 同时避免了 `commit` / `checkout` / `reset` 这类会改写用户历史
+ * 的命令，也不会在冲突时留下半个 merge 状态。它打在当前分支的工作树上，语义就是
+ * 「把这些改动合并回来」。冲突只回错误，Worktree 保留给用户检查/重试。
+ *
+ * 安全边界（与文件桥同一套）：
+ * - 工作区必须在用户显式配置的**可写根**内，且不经过软链；
+ * - 所有 git 调用走 `execFile("git", [参数…])`，参数永远是数组，绝不拼字符串命令；
+ * - 分支名/路径由本模块生成，渲染层只能传一个随机 session id，不能指定路径或分支；
+ * - 每个会话按「当初的工作区仍属于某个可写根」复核，防止跨会话越权操作。
+ *
+ * 进程内 Map 保存会话（主进程生命周期内有效）；退出时系统临时目录由 OS 回收。
+ */
+const execFileAsync = promisify(nodeExecFile);
+/** @type {Map<string, object>} Worktree 会话表（id → 会话信息）。 */
+const WORKTREE_SESSIONS = new Map();
+
+/** 收口 git 调用：成功/失败都返回结构化结果，调用方不必到处 try/catch。 */
+function createGitRunner(execFile) {
+  const run = typeof execFile === "function" ? execFile : execFileAsync;
+  return async function git(cwd, args, opts = {}) {
+    const { allowedExitCodes, ...nodeOpts } = opts;
+    try {
+      const out = await run("git", args, {
+        cwd,
+        encoding: "utf8",
+        windowsHide: true,
+        maxBuffer: 8 * 1024 * 1024,
+        ...nodeOpts,
+      });
+      return {
+        ok: true,
+        stdout: typeof out?.stdout === "string" ? out.stdout : "",
+        stderr: typeof out?.stderr === "string" ? out.stderr : "",
+      };
+    } catch (e) {
+      const stdout = typeof e?.stdout === "string" ? e.stdout : "";
+      const stderr = typeof e?.stderr === "string" ? e.stderr : "";
+      if (Array.isArray(allowedExitCodes) && allowedExitCodes.includes(e && e.code)) {
+        return { ok: true, stdout, stderr, exitCode: e.code };
+      }
+      return {
+        ok: false,
+        code: typeof e?.code === "number" ? `git-exit-${e.code}` : e?.code || "git-error",
+        error: `git ${args[0] || ""} 失败：${(stderr || e?.message || String(e)).trim().slice(0, 500)}`,
+        stdout,
+        stderr,
+      };
+    }
+  };
+}
+
+/** 校验 Worktree 的目标工作区：必须在可写根内、不是软链、是真实目录。 */
+function worktreeWorkspace(roots, workspacePath) {
+  const list = normalizeRoots(roots);
+  if (list.length === 0) return { ok: false, code: "no-roots", error: "尚未配置任何根目录" };
+  if (typeof workspacePath !== "string" || !workspacePath.trim() || !path.isAbsolute(workspacePath)) {
+    return { ok: false, code: "invalid-path", error: "工作区必须是绝对路径" };
+  }
+  if (workspacePath.includes("\0") || workspacePath.length > 300) {
+    return { ok: false, code: "invalid-path", error: "工作区路径不合法" };
+  }
+  const abs = path.resolve(workspacePath);
+  let root = list.find((r) => path.resolve(r.path) === abs) || null;
+  if (!root) {
+    for (const r of list) {
+      if (isInsideRoot(r.path, abs) && (!root || r.path.length > root.path.length)) root = r;
+    }
+  }
+  if (!root) return { ok: false, code: "outside-root", error: "工作区不在任何已配置根目录内" };
+  if (root.mode !== "write") {
+    return { ok: false, code: "read-only-root", error: "工作区所在根目录是只读的，不能在其中运行写任务" };
+  }
+  if (abs !== path.resolve(root.path)) {
+    const safe = assertNoSymlinkAncestor(root.path, abs);
+    if (!safe.ok) return { ok: false, code: "unsafe-path", error: safe.error };
+  }
+  return { ok: true, abs, root };
+}
+
+/**
+ * 「开关是否可用」的探测：非 Git 目录不是错误，而是 `available:false`。
+ * 界面据此隐藏/禁用「在独立 Worktree 中运行」开关，不弹无意义的报错。
+ */
+async function isGitWorkspace(roots, workspacePath, opts = {}) {
+  const v = worktreeWorkspace(roots, workspacePath);
+  if (!v.ok) return v;
+  try {
+    const st = await fsp.stat(v.abs);
+    if (!st.isDirectory()) return { ok: false, code: "invalid-workspace", error: "工作区不是目录" };
+  } catch {
+    return { ok: false, code: "workspace-not-found", error: "工作区目录不存在" };
+  }
+  const git = createGitRunner(opts.execFile);
+  const res = await git(v.abs, ["rev-parse", "--is-inside-work-tree"]);
+  if (!res.ok || res.stdout.trim() !== "true") {
+    return { ok: true, available: false, code: "not-a-git-repository", reason: "目标目录不是 Git 工作区" };
+  }
+  return { ok: true, available: true, workspace: v.abs, repoRoot: v.abs };
+}
+
+/** 会话复核：找不到 / 工作区已不在可写根内，都按拒绝处理。 */
+function getWorktreeSession(roots, id) {
+  if (typeof id !== "string" || !id) {
+    return { ok: false, code: "invalid-worktree-id", error: "缺少 Worktree 会话 id" };
+  }
+  const session = WORKTREE_SESSIONS.get(id);
+  if (!session) return { ok: false, code: "worktree-not-found", error: "Worktree 会话不存在或已清理" };
+  const v = worktreeWorkspace(roots, session.workspace);
+  if (!v.ok) return v;
+  if (path.resolve(v.abs) !== path.resolve(session.workspace)) {
+    return { ok: false, code: "root-mismatch", error: "工作区与会话记录不一致" };
+  }
+  return { ok: true, session };
+}
+
+/**
+ * 创建 Worktree。仓库根、基线分支全部由 git 回答，路径/分支名由本模块生成。
+ * 处于 detached HEAD 时拒绝（没有可回并的分支），不让用户拿到一个合并不了的沙箱。
+ */
+async function createWorktree(roots, workspacePath, opts = {}) {
+  const check = await isGitWorkspace(roots, workspacePath, opts);
+  if (!check.ok) return check;
+  if (!check.available) {
+    return { ok: false, code: "not-a-git-repository", error: "目标目录不是 Git 仓库，Worktree 沙箱不可用" };
+  }
+  const git = createGitRunner(opts.execFile);
+  const top = await git(check.workspace, ["rev-parse", "--show-toplevel"]);
+  if (!top.ok) return { ok: false, code: "git-root-failed", error: top.error };
+  const repoRoot = path.resolve(top.stdout.trim());
+  const inRoot = worktreeWorkspace(roots, repoRoot);
+  if (!inRoot.ok) return inRoot;
+  const ref = await git(repoRoot, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  if (!ref.ok || !ref.stdout.trim()) {
+    return { ok: false, code: "detached-head", error: "仓库处于 detached HEAD，无法创建可回并的 Worktree" };
+  }
+  const baseBranch = ref.stdout.trim();
+
+  const stateDir = path.resolve(opts.stateDir || path.join(os.tmpdir(), WORKTREE_STATE_DIRNAME));
+  try {
+    await fsp.mkdir(stateDir, { recursive: true });
+    const st = await fsp.lstat(stateDir);
+    if (st.isSymbolicLink()) {
+      return { ok: false, code: "unsafe-state-dir", error: "Worktree 状态目录不能是软链" };
+    }
+  } catch (e) {
+    return { ok: false, code: "state-dir-failed", error: `创建 Worktree 状态目录失败：${e && e.message ? e.message : String(e)}` };
+  }
+
+  const id = `${Date.now().toString(36)}-${crypto.randomBytes(6).toString("hex")}`;
+  const branch = `heming/wt-${id}`;
+  const worktreePath = path.join(stateDir, `wt-${id}`);
+  const added = await git(repoRoot, ["worktree", "add", "-b", branch, worktreePath, "HEAD"]);
+  if (!added.ok) return { ok: false, code: "worktree-add-failed", error: added.error };
+
+  const session = {
+    id,
+    repoRoot,
+    workspace: check.workspace,
+    worktreePath,
+    branch,
+    baseBranch,
+    stateDir,
+    patchPath: path.join(stateDir, `${id}.patch`),
+    createdAt: Date.now(),
+    diff: null,
+    diffTruncated: false,
+  };
+  WORKTREE_SESSIONS.set(id, session);
+  return {
+    ok: true,
+    id,
+    path: worktreePath,
+    branch,
+    baseBranch,
+    repoRoot,
+    workspace: check.workspace,
+  };
+}
+
+/**
+ * 导出统一 diff（含未跟踪文件：`git add -N` 让它们进入 `git diff HEAD`）。
+ * `add -N` 只动这个一次性 Worktree 的索引，不写主仓库、不产生 commit。
+ */
+async function worktreeDiff(roots, id, opts = {}) {
+  const found = getWorktreeSession(roots, id);
+  if (!found.ok) return found;
+  const session = found.session;
+  const git = createGitRunner(opts.execFile);
+  const untracked = await git(session.worktreePath, ["ls-files", "--others", "--exclude-standard"]);
+  if (!untracked.ok) return { ok: false, code: "git-diff-failed", error: untracked.error };
+  const files = untracked.stdout
+    .split(/\r?\n/)
+    .map((f) => f.trim())
+    .filter((f) => f && !path.isAbsolute(f) && !f.split(/[\\/]/).includes(".."))
+    .slice(0, MAX_WORKTREE_UNTRACKED);
+  for (const file of files) {
+    const added = await git(session.worktreePath, ["add", "-N", "--", file]);
+    if (!added.ok) return { ok: false, code: "git-diff-failed", error: added.error };
+  }
+  const diff = await git(session.worktreePath, ["diff", "--no-ext-diff", "--no-color", "--binary", "HEAD", "--"]);
+  if (!diff.ok) return { ok: false, code: "git-diff-failed", error: diff.error };
+  const bytes = Buffer.byteLength(diff.stdout, "utf8");
+  session.diff = diff.stdout;
+  session.diffTruncated = bytes > MAX_WORKTREE_DIFF_BYTES;
+  return {
+    ok: true,
+    id,
+    diff: session.diffTruncated ? diff.stdout.slice(0, MAX_WORKTREE_DIFF_BYTES) : diff.stdout,
+    files,
+    truncated: session.diffTruncated,
+    branch: session.branch,
+    baseBranch: session.baseBranch,
+    path: session.worktreePath,
+  };
+}
+
+/** 丢弃 Worktree：删工作树 + 删我们建的临时分支 + 删 patch，然后摘掉会话。 */
+async function discardWorktree(roots, id, opts = {}) {
+  const found = getWorktreeSession(roots, id);
+  if (!found.ok) return found;
+  const session = found.session;
+  const git = createGitRunner(opts.execFile);
+  const errors = [];
+  const removed = await git(session.repoRoot, ["worktree", "remove", "--force", session.worktreePath]);
+  if (!removed.ok) {
+    // 目录被手工删掉时 git 的登记还在：prune 一次再重试，保证不泄漏分支。
+    const pruned = await git(session.repoRoot, ["worktree", "prune"]);
+    if (!pruned.ok) errors.push(removed.error);
+  }
+  const dropped = await git(session.repoRoot, ["branch", "-d", session.branch]);
+  if (!dropped.ok) errors.push(dropped.error);
+  try {
+    await fsp.rm(session.patchPath, { force: true });
+  } catch {
+    /* patch 只是中间产物，删不掉也不影响工作树已恢复 */
+  }
+  WORKTREE_SESSIONS.delete(id);
+  return errors.length
+    ? { ok: false, code: "cleanup-failed", error: errors.join("；"), id, cleaned: false }
+    : { ok: true, id, cleaned: true };
+}
+
+/**
+ * 合并回原分支：把 diff 写成 patch，用 `git apply` 打回原仓库当前工作树。
+ * 冲突时**不清理** Worktree——里面有用户要的改动，让他看 diff 后决定；
+ * 只有真正合并成功（或本来就没改动）才走丢弃流程。
+ */
+async function mergeWorktree(roots, id, opts = {}) {
+  const found = getWorktreeSession(roots, id);
+  if (!found.ok) return found;
+  const session = found.session;
+  if (session.diff === null) {
+    const d = await worktreeDiff(roots, id, opts);
+    if (!d.ok) return d;
+  }
+  if (session.diffTruncated) {
+    return { ok: false, code: "diff-truncated", error: "Diff 超过 4MB，为避免打进半份补丁已拒绝合并" };
+  }
+  if (!session.diff.trim()) {
+    const gone = await discardWorktree(roots, id, opts);
+    return { ok: true, id, merged: false, nothingToMerge: true, cleaned: gone.ok };
+  }
+  try {
+    await fsp.writeFile(session.patchPath, session.diff, "utf8");
+  } catch (e) {
+    return { ok: false, code: "patch-write-failed", error: `写补丁失败：${e && e.message ? e.message : String(e)}` };
+  }
+  const git = createGitRunner(opts.execFile);
+  const applied = await git(session.repoRoot, ["apply", "--binary", "--whitespace=nowarn", session.patchPath]);
+  if (!applied.ok) {
+    return {
+      ok: false,
+      code: "merge-failed",
+      error: `合并失败（原工作区可能有冲突改动）：${applied.error}`,
+      id,
+      diff: session.diff,
+    };
+  }
+  const gone = await discardWorktree(roots, id, opts);
+  return {
+    ok: true,
+    id,
+    merged: true,
+    cleaned: gone.ok,
+    ...(gone.ok ? {} : { cleanupError: gone.error }),
+  };
+}
+
+/**
+ * 把一段任务真正跑在 Worktree 里（供主进程侧的任务执行器直接调用）。
+ * 失败 / 取消一律清理沙箱，绝不在临时目录里留下半成品让下一次任务误用。
+ */
+async function runInWorktree(roots, workspacePath, task, opts = {}) {
+  if (typeof task !== "function") return { ok: false, code: "invalid-task", error: "任务必须是函数" };
+  const created = await createWorktree(roots, workspacePath, opts);
+  if (!created.ok) return created;
+  const cancelled = () => Boolean(opts.signal && opts.signal.aborted);
+  if (cancelled()) {
+    const gone = await discardWorktree(roots, created.id, opts);
+    return { ok: false, code: "cancelled", error: "任务已取消，Worktree 已清理", cleaned: gone.ok };
+  }
+  try {
+    const result = await task({
+      id: created.id,
+      cwd: created.path,
+      workspace: created.workspace,
+      branch: created.branch,
+      baseBranch: created.baseBranch,
+      roots,
+      signal: opts.signal || null,
+    });
+    if (cancelled()) return { ok: false, code: "cancelled", error: "任务已取消，Worktree 已清理", cleaned: (await discardWorktree(roots, created.id, opts)).ok };
+    return { ok: true, ...created, result };
+  } catch (e) {
+    const gone = await discardWorktree(roots, created.id, opts);
+    return {
+      ok: false,
+      code: (e && e.code) || "task-failed",
+      error: `任务失败，Worktree 已清理：${e && e.message ? e.message : String(e)}`,
+      cleaned: gone.ok,
+      ...(gone.ok ? {} : { cleanupError: gone.error }),
+    };
+  }
+}
+
+/** 列出仍存活的会话（只读；渲染层可用它恢复「待合并」列表）。 */
+function listWorktrees(roots) {
+  const list = normalizeRoots(roots);
+  const worktrees = [];
+  for (const session of WORKTREE_SESSIONS.values()) {
+    const owned = list.some(
+      (r) => path.resolve(r.path) === path.resolve(session.workspace) || isInsideRoot(r.path, session.workspace),
+    );
+    if (!owned) continue;
+    worktrees.push({
+      id: session.id,
+      path: session.worktreePath,
+      branch: session.branch,
+      baseBranch: session.baseBranch,
+      repoRoot: session.repoRoot,
+      workspace: session.workspace,
+      createdAt: session.createdAt,
+    });
+  }
+  return { ok: true, worktrees };
+}
+
 /**
  * 注册 IPC。放在模块里而不是 main.js，是为了能用假 ipcMain/dialog 单测。
  *
@@ -1616,6 +1997,10 @@ function registerFileIpc(ipcMain, deps) {
   const backupDir = (deps && deps.backupDir) || null;
   // 系统文件管理器（d.234「在文件夹里显示」）。测试里可注入桩，缺失时该能力结构化失败。
   const fileShell = (deps && deps.shell) || null;
+  // Worktree 沙箱：git 执行器与状态目录都可注入（测试用假 git；main.js 可不传，走默认实现）。
+  const worktreeExecFile = deps && deps.execFile;
+  const worktreeStateDir = deps && deps.worktreeStateDir;
+  const worktreeOpts = () => ({ execFile: worktreeExecFile, stateDir: worktreeStateDir });
 
   const untrusted = { ok: false, code: "untrusted-sender", error: "未授权的调用来源" };
 
@@ -1782,6 +2167,63 @@ function registerFileIpc(ipcMain, deps) {
     }
     return result.filePaths[0];
   });
+
+  /* ── Worktree 沙箱（REQ-024）：与文件通道同款 fail-closed 来源校验 ──
+   * 全部通道都进 ioQueue：同一仓库上不能并发跑 add/diff/apply/remove，
+   * 否则一次「合并」可能撞上另一次「丢弃」正在删同一个 Worktree。 */
+  ipcMain.handle("worktree:check", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => isGitWorkspace(payload && payload.roots, payload && payload.path, worktreeOpts()));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `探测 Git 工作区失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
+
+  ipcMain.handle("worktree:create", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => createWorktree(payload && payload.roots, payload && payload.path, worktreeOpts()));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `创建 Worktree 失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
+
+  ipcMain.handle("worktree:diff", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => worktreeDiff(payload && payload.roots, payload && payload.id, worktreeOpts()));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `导出 Diff 失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
+
+  ipcMain.handle("worktree:merge", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => mergeWorktree(payload && payload.roots, payload && payload.id, worktreeOpts()));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `合并 Worktree 失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
+
+  ipcMain.handle("worktree:discard", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => discardWorktree(payload && payload.roots, payload && payload.id, worktreeOpts()));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `丢弃 Worktree 失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
+
+  ipcMain.handle("worktree:list", async (event, payload) => {
+    if (!isTrustedSender(event)) return untrusted;
+    try {
+      return await enqueue(() => listWorktrees(payload && payload.roots));
+    } catch (e) {
+      return { ok: false, code: "worktree", error: `读取 Worktree 列表失败：${e && e.message ? e.message : String(e)}` };
+    }
+  });
 }
 
 module.exports = {
@@ -1795,6 +2237,13 @@ module.exports = {
   writeBatch,
   undoWrite,
   revealFile,
+  isGitWorkspace,
+  createWorktree,
+  worktreeDiff,
+  mergeWorktree,
+  discardWorktree,
+  runInWorktree,
+  listWorktrees,
   previewBackup,
   listBackups,
   createBackup,
@@ -1818,4 +2267,7 @@ module.exports = {
   MAX_WALK_ENTRIES,
   MAX_WALK_DEPTH,
   MAX_PATTERN_CHARS,
+  WORKTREE_CHANNELS,
+  MAX_WORKTREE_DIFF_BYTES,
+  MAX_WORKTREE_UNTRACKED,
 };

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 import {
   MAX_ASSET_BYTES,
@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 function makeApp() {
-  return createApp(createMemoryStore(), { pluginDir: root });
+  return createApp(createSqliteStore(":memory:"), { pluginDir: root });
 }
 
 async function putIndex(app: ReturnType<typeof createApp>, body: string, key = KEY) {

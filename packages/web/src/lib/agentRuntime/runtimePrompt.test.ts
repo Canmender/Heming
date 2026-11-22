@@ -129,6 +129,27 @@ describe("buildRuntimeSection", () => {
     expect(folded).toContain("tool_search");
   });
 
+  it("REQ-022：内置核心工具优先直出，不被第三方工具挤出折叠区", () => {
+    // 目录顺序模拟真实注册顺序：MCP 工具在前，核心工具在后。
+    const thirdParty = Array.from({ length: MAX_LISTED_TOOLS }, (_, i) => ({
+      name: `srv__tool${i}`,
+      title: `第三方 ${i}`,
+      risk: "read" as const,
+    }));
+    const core = ["file_read", "file_write", "run_command", "workflow_run"].map((name) => ({
+      name,
+      title: name,
+      risk: "write" as const,
+    }));
+    const text = buildRuntimeSection({ ...base, tools: [...thirdParty, ...core] });
+    const section = text.slice(text.indexOf("## 本轮可用工具"));
+    // 目录行格式是 `- 名称·读|写`，核心工具必须出现在第一个第三方工具之前。
+    for (const tool of core) expect(section).toContain(`- ${tool.name}·写`);
+    expect(core.every((tool) => section.indexOf(`- ${tool.name}·`) < section.indexOf("- srv__tool0（"))).toBe(true);
+    // 24 的核心工具全部被保序直出，折叠的是溢出的 4 个第三方工具。
+    expect(section).toContain(`还有 ${thirdParty.length + core.length - MAX_LISTED_TOOLS} 个工具没有列出`);
+  });
+
   it("零工具时明确说这一轮没有工具，并指路设置，而不是编造结果", () => {
     const text = buildRuntimeSection({ ...base, tools: [] });
     expect(text).toContain("## 本轮可用工具（0 个）");

@@ -1,4 +1,4 @@
-import type { Store } from "./store.js";
+import type { Store } from "./sqliteStore.js";
 import { hashPassword } from "./app.js";
 
 export interface SeedUser {

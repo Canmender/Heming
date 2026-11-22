@@ -75,8 +75,14 @@ export const useOnboardingStore = create<OnboardingStore>((set) => ({
 
 /* ------------------------------------------------------------ 三步骤派生 */
 
-/** 引导步骤的去处（用 Page 的字面量类型，避免 lib 依赖整个 store）。 */
-export type OnboardingTarget = "settings" | "chat" | "tasks";
+/**
+ * 引导步骤的去处（用 Page 的字面量类型，避免 lib 依赖整个 store）。
+ *
+ * 现行三步只发 `model` / `chat` / `team`（看板），都能直达现行页面。
+ * 保留旧字面量是为了兼容仍在按旧值收窄的调用方（如 `HomePage.goOnboarding`），
+ * 这里不再产出它们——不能改那个文件时，删了会让类型检查直接失败。
+ */
+export type OnboardingTarget = "model" | "chat" | "team" | "settings" | "tasks";
 
 export type OnboardingStepId = "model" | "chat" | "task";
 
@@ -94,7 +100,7 @@ export interface OnboardingStep {
 export interface OnboardingInputs {
   /** 已配置的 LLM 连接数。 */
   connections: number;
-  /** 已有的智能体会话数（真实会话列表，不是「点过智能体页」）。 */
+  /** 已有的会话数（真实会话列表，不是「点过某个页面」）。 */
   conversations: number;
   /** 本机任务记录数。 */
   tasks: number;
@@ -106,15 +112,15 @@ export function deriveOnboardingSteps(inputs: OnboardingInputs): OnboardingStep[
     {
       id: "model",
       title: "配置模型连接",
-      description: "填好模型服务地址和 Key，智能体就能开口。",
+      description: "在「模型」页填好服务地址和 Key，智能体就能开口。",
       done: inputs.connections > 0,
       actionLabel: "去配置模型",
-      target: "settings",
+      target: "model",
     },
     {
       id: "chat",
       title: "和智能体对话",
-      description: "在「智能体」页挑一个智能体，发第一句话。",
+      description: "在「会话」页直接发第一句话，会话会自动建好。",
       done: inputs.conversations > 0,
       actionLabel: "去对话",
       target: "chat",
@@ -122,10 +128,10 @@ export function deriveOnboardingSteps(inputs: OnboardingInputs): OnboardingStep[
     {
       id: "task",
       title: "建第一个任务",
-      description: "把要做的事写成一句话，让智能体跑完给你结果。",
+      description: "去「团队」看板把要做的事写成一句话，让智能体跑完给你结果。",
       done: inputs.tasks > 0,
-      actionLabel: "去建任务",
-      target: "tasks",
+      actionLabel: "去团队看板",
+      target: "team",
     },
   ];
 }

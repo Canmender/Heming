@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/yetone/magpie/internal/clistyle"
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/appdir"
@@ -34,7 +34,7 @@ import (
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/sessions"
 	"github.com/yetone/magpie/internal/settings"
-	"github.com/yetone/magpie/internal/tui"
+	"github.com/yetone/magpie/internal/tuishim"
 	"github.com/yetone/magpie/internal/update"
 )
 
@@ -179,10 +179,10 @@ agents: claude (cc), codex, gemini, opencode (oc), mimocode, deveco, pi, goose, 
 `
 
 var (
-	bold  = lipgloss.NewStyle().Bold(true)
-	muted = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#8B8F98", Dark: "#7C8290"})
-	faint = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#C4C7CE", Dark: "#4A4F5A"})
-	green = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#0F9D58", Dark: "#7EE2A8"})
+	bold  = clistyle.NewStyle().Bold(true)
+	muted = clistyle.NewStyle().Foreground(clistyle.AdaptiveColor{Light: "#8B8F98", Dark: "#7C8290"})
+	faint = clistyle.NewStyle().Foreground(clistyle.AdaptiveColor{Light: "#C4C7CE", Dark: "#4A4F5A"})
+	green = clistyle.NewStyle().Foreground(clistyle.AdaptiveColor{Light: "#0F9D58", Dark: "#7EE2A8"})
 )
 
 // Main runs magpie with os.Args, at the version the build was stamped with.
@@ -245,8 +245,8 @@ func runTUI() error {
 	return tuiRun(ownSignals)
 }
 
-// tuiRun is tui.Run; a var so tests can stand in for it.
-var tuiRun = tui.Run
+// tuiRun is tuishim.Run; a var so tests can stand in for it.
+var tuiRun = tuishim.Run
 
 // syncAgentsOnChange sets what a catalog change (a provider or group
 // saved, a vendor's list fetched anew) does: the model lists agents keep
@@ -857,7 +857,7 @@ func list(agents []*agent.Agent, detectedOnly bool, dimFrom int) error {
 		} else {
 			vals := a.Values()
 			dim := dimFrom >= 0 && i >= dimFrom
-			label, value := muted, lipgloss.NewStyle()
+			label, value := muted, clistyle.NewStyle()
 			if dim {
 				label, value = faint, faint
 			}
@@ -901,8 +901,8 @@ func list(agents []*agent.Agent, detectedOnly bool, dimFrom int) error {
 				}
 			}
 		}
-		nameW = max(nameW, lipgloss.Width(r.name))
-		valW = max(valW, lipgloss.Width(r.vals))
+		nameW = max(nameW, clistyle.Width(r.name))
+		valW = max(valW, clistyle.Width(r.vals))
 		rows = append(rows, r)
 	}
 	for _, r := range rows {
@@ -1001,7 +1001,7 @@ func profiles(args []string) error {
 }
 
 func pad(s string, w int) string {
-	if n := w - lipgloss.Width(s); n > 0 {
+	if n := w - clistyle.Width(s); n > 0 {
 		return s + strings.Repeat(" ", n)
 	}
 	return s

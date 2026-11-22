@@ -3,7 +3,7 @@ import { deflateRawSync } from "node:zlib";
 import express from "express";
 import { afterEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 import { checkDownloadUrl, clientKeyOf, createSkillHubRouter, type SkillHubRouterOptions } from "./skillHub.js";
 
@@ -694,7 +694,7 @@ describe("app 挂载（HEMING_SKILL_HUB）", () => {
 
   it("环境变量 off 时 /api/skill-hub 返回 enabled:false（不触网）", async () => {
     process.env.HEMING_SKILL_HUB = "off";
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     const res = await request(app).get("/api/skill-hub");
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ enabled: false, reachable: false, categories: [] });

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import type { Conversation } from "@heming/shared";
 import { SYSTEM_AGENT_ID } from "@heming/shared";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp, searchSnippet } from "./app.js";
 import { issueToken } from "./auth.js";
 import { subscribeBroadcasts } from "./events.js";
@@ -35,35 +35,35 @@ describe("公开注册门控", () => {
   const regBody = { username: "alice", password: "secret123", displayName: "Alice" };
 
   it("默认注册关闭：403 registration disabled", async () => {
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     const res = await request(app).post("/api/auth/register").send(regBody);
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: "registration disabled" });
   });
 
   it("opts.allowRegister=true 时可注册", async () => {
-    const app = createApp(createMemoryStore(), { allowRegister: true });
+    const app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     const res = await request(app).post("/api/auth/register").send(regBody);
     expect(res.status).toBe(201);
   });
 
   it("HEMING_ALLOW_REGISTER=1 时可注册", async () => {
     process.env[ENV] = "1";
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     const res = await request(app).post("/api/auth/register").send(regBody);
     expect(res.status).toBe(201);
   });
 
   it("HEMING_ALLOW_REGISTER=true（大小写不敏感）时可注册", async () => {
     process.env[ENV] = "TRUE";
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     const res = await request(app).post("/api/auth/register").send(regBody);
     expect(res.status).toBe(201);
   });
 
   it("opts 优先于环境变量（env=1 但 opts=false → 403）", async () => {
     process.env[ENV] = "1";
-    const app = createApp(createMemoryStore(), { allowRegister: false });
+    const app = createApp(createSqliteStore(":memory:"), { allowRegister: false });
     const res = await request(app).post("/api/auth/register").send(regBody);
     expect(res.status).toBe(403);
   });
@@ -72,7 +72,7 @@ describe("公开注册门控", () => {
 describe("auth + team API", () => {
   let app: ReturnType<typeof createApp>;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("health 免鉴权", async () => {
@@ -280,7 +280,7 @@ describe("PUT /api/me 个人资料", () => {
   let token: string;
 
   beforeEach(async () => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     token = (await register(app, "alice")).token;
   });
 
@@ -335,7 +335,7 @@ describe("PUT /api/me 个人资料", () => {
 describe("files API", () => {
   let app: ReturnType<typeof createApp>;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("上传 → 列表 → 删除", async () => {
@@ -484,7 +484,7 @@ describe("files API", () => {
   });
 
   it("超过配额上传拒绝 413 quota_exceeded（按 username 计量，他人文件不占自己的额）", async () => {
-    const store = createMemoryStore();
+    const store = createSqliteStore(":memory:");
     const quotaApp = createApp(store, { allowRegister: true });
     const a = await register(quotaApp, "quota2");
     const b = await register(quotaApp, "quota3");
@@ -559,7 +559,7 @@ describe("files API", () => {
 describe("CORS 兜底（浏览器直连场景，手写中间件无依赖）", () => {
   let app: App;
   beforeEach(() => {
-    app = createApp(createMemoryStore());
+    app = createApp(createSqliteStore(":memory:"));
   });
 
   it("OPTIONS 预检直接 204，带完整 CORS 头且不进业务路由", async () => {
@@ -621,10 +621,10 @@ describe("CORS 兜底（浏览器直连场景，手写中间件无依赖）", ()
 });
 
 describe("agents api", () => {
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   let app: App;
   beforeEach(() => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, { allowRegister: true });
   });
 
@@ -658,7 +658,7 @@ describe("agents api", () => {
 describe("e2e keys API", () => {
   let app: App;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   const deviceA = {
@@ -736,7 +736,7 @@ describe("e2e keys API", () => {
 // —— E2E Task 2：明文消息重加密（设计 §7；403/409/404/400 语义）——
 
 describe("PUT /api/messages/:id/reencrypt", () => {
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   let app: App;
   let a: { token: string; user: { id: string; username: string } };
   let b: { token: string; user: { id: string; username: string } };
@@ -744,7 +744,7 @@ describe("PUT /api/messages/:id/reencrypt", () => {
   let msgId: string;
 
   beforeEach(async () => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, { allowRegister: true });
     a = await register(app, "alice");
     b = await register(app, "bob");
@@ -805,7 +805,7 @@ describe("PUT /api/messages/:id/reencrypt", () => {
 describe("工作区 API（d.147.4.91.11）", () => {
   let app: ReturnType<typeof createApp>;
   beforeEach(() => {
-    app = createApp(createMemoryStore(), { allowRegister: true });
+    app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
   });
 
   it("POST 建工作区是幂等 upsert；GET 按 updated_at 倒序", async () => {
@@ -919,7 +919,7 @@ describe("工作区 API（d.147.4.91.11）", () => {
 });
 
 describe("会话内容搜索（d.197）", () => {
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   let app: App;
   let a: { token: string; user: { id: string; username: string } };
   let b: { token: string; user: { id: string; username: string } };
@@ -931,7 +931,7 @@ describe("会话内容搜索（d.197）", () => {
       .set("Authorization", `Bearer ${token}`);
 
   beforeEach(async () => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, { allowRegister: true });
     a = await register(app, "alice");
     b = await register(app, "bob");
@@ -1041,12 +1041,12 @@ describe("会话内容搜索（d.197）", () => {
 });
 
 describe("token 生命周期（d.236）", () => {
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   let app: App;
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   beforeEach(() => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, { allowRegister: true });
   });
 
@@ -1118,7 +1118,7 @@ describe("token 生命周期（d.236）", () => {
 
 describe("登录/注册限流（d.236）", () => {
   it("连续失败达到上限 → 429 + Retry-After；键按 ip|username 隔离", async () => {
-    const app = createApp(createMemoryStore(), {
+    const app = createApp(createSqliteStore(":memory:"), {
       allowRegister: true,
       loginRateLimit: { windowMs: 60_000, max: 3 },
     });
@@ -1143,7 +1143,7 @@ describe("登录/注册限流（d.236）", () => {
   });
 
   it("成功登录清零失败计数", async () => {
-    const app = createApp(createMemoryStore(), {
+    const app = createApp(createSqliteStore(":memory:"), {
       allowRegister: true,
       loginRateLimit: { windowMs: 60_000, max: 3 },
     });
@@ -1169,7 +1169,7 @@ describe("登录/注册限流（d.236）", () => {
   });
 
   it("失败响应不泄露用户是否存在（文案与形状一致）", async () => {
-    const app = createApp(createMemoryStore(), { allowRegister: true });
+    const app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     await register(app, "alice");
     const wrongPassword = await request(app)
       .post("/api/auth/login")
@@ -1184,7 +1184,7 @@ describe("登录/注册限流（d.236）", () => {
   });
 
   it("注册按 IP 限流：超限 429 + Retry-After", async () => {
-    const app = createApp(createMemoryStore(), {
+    const app = createApp(createSqliteStore(":memory:"), {
       allowRegister: true,
       registerRateLimit: { windowMs: 60_000, max: 2 },
     });
@@ -1201,7 +1201,7 @@ describe("登录/注册限流（d.236）", () => {
 });
 
 describe("POST /api/conversations/:id/messages/delete（d.291 /rewind 的对话那一半）", () => {
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   let app: App;
   let a: { token: string; user: { id: string; username: string } };
   let b: { token: string; user: { id: string; username: string } };
@@ -1211,7 +1211,7 @@ describe("POST /api/conversations/:id/messages/delete（d.291 /rewind 的对话�
   let m3: string;
 
   beforeEach(async () => {
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, { allowRegister: true });
     a = await register(app, "alice");
     b = await register(app, "bob");
@@ -1305,7 +1305,7 @@ describe("POST /api/conversations/:id/messages/delete（d.291 /rewind 的对话�
 
 describe("动向上限与幂等重试", () => {
   it("满 500 条后重传相同 sourceId 是 200/{inserted:0}，新条目则 429", async () => {
-    const store = createMemoryStore();
+    const store = createSqliteStore(":memory:");
     const app = createApp(store, { allowRegister: true });
     const { token, user } = await register(app, "activity_owner");
     const occurredAt = new Date(Date.now() - 60_000).toISOString();

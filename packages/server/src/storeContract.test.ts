@@ -1,28 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { SYSTEM_AGENT_ID } from "@heming/shared";
-import { createMemoryStore, type Store } from "./store.js";
-import { createSqliteStore } from "./sqliteStore.js";
+import { createSqliteStore, type Store } from "./sqliteStore.js";
 
+/**
+ * REQ-025：store.ts 冗余实现已删除，Store 接口与唯一实现都由 sqliteStore.ts 提供。
+ * 契约测试统一跑内存 SQLite（createSqliteStore(":memory:")），不再有「内存版 / sqlite 版」双实现漂移。
+ */
 type Factory = { name: string; create: () => Store & { close?: () => void } };
-const tmpDirs: string[] = [];
-const factories: Factory[] = [
-  { name: "memory", create: () => createMemoryStore() },
-  {
-    name: "sqlite",
-    create: () => {
-      const dir = mkdtempSync(join(tmpdir(), "heming-"));
-      tmpDirs.push(dir);
-      return createSqliteStore(join(dir, "test.db"));
-    },
-  },
-];
-
-afterEach(() => {
-  while (tmpDirs.length) rmSync(tmpDirs.pop()!, { recursive: true, force: true });
-});
+const factories: Factory[] = [{ name: "sqliteMemory", create: () => createSqliteStore(":memory:") }];
 
 for (const f of factories) {
   describe(`Store contract: ${f.name}`, () => {

@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
-import type { Store } from "./store.js";
+import type { Store } from "./sqliteStore.js";
 
 /**
  * 登录 token：只把 SHA-256 摘要落库（见 sessions 表），原文只在登录响应里出现一次。

@@ -34,6 +34,7 @@ import {
   fromB64,
 } from "./e2eCrypto.js";
 import { secureGetItem, secureSetItem, secureBridge, secureSetItemVerified, secureSetItemAsync, readSecureValue, readSecureValueAsync, secureDecryptManyAsync, secureEncryptManyAsync, backupRawOnce, markSecureUndecryptable, hasSecureBridge, secureHydrationInFlight, whenSecureHydrated, onSecureHydrated, PLAINTEXT_BACKUP_SUFFIX, UNDECRYPTABLE_BACKUP_SUFFIX } from "./secureStorage.js";
+import { localStore } from "./localStore/idb.js";
 import {
   MIGRATE_BATCH,
   decodeEntries,
@@ -58,12 +59,35 @@ const CHAINS_PREFIX = "heming.e2e.chains.";
 const DEFERRED_PREFIX = "heming.e2e.deferred.";
 const MSGCACHE_PREFIX = "heming.msgCache.";
 
+/**
+ * REQ-018：msgCache 走统一本地存储（IndexedDB，必要时降级 localStorage），
+ * 身份/链/暂挂由 secureStorage 持有（安全存储层不在 REQ-018 改造范围），
+ * 因此它们的原始键值继续留在 localStorage 语义上。
+ */
+function isMovedToLocalStore(key: string): boolean {
+  return key.startsWith(MSGCACHE_PREFIX);
+}
+function rawGet(key: string): string | null {
+  return isMovedToLocalStore(key) ? localStore.getItem(key) : localStorage.getItem(key);
+}
+function rawSet(key: string, value: string): void {
+  if (isMovedToLocalStore(key)) {
+    // REQ-018：msgCache 的 Q2「配额不足退明文、不截短消息」依赖写入抛出
+    // QuotaExceededError；普通 setItem 会静默吞掉降级存储异常，因此这里用严格版。
+    localStore.setItemStrict(key, value);
+  } else localStorage.setItem(key, value);
+}
+function rawDelete(key: string): void {
+  if (isMovedToLocalStore(key)) localStore.removeItem(key);
+  else localStorage.removeItem(key);
+}
+
 // —— 协议常量（设计 §3.2 乱序窗/轮换周期、§6 缓存截尾、brief 暂挂上限）——
 export const WINDOW = 1000; // 乱序窗口：缓存最近 1000 个 msgKey
 export const DEFERRED_CAP = 50; // 暂挂队列上限
 export const CACHE_CAP = 500; // 明文缓存截尾（条/会话）
 const SWEEP_BATCH = 5; // sweepDeferred 单次重扫条数
-const ROTATE_N = 100; // 链滚动：条数阈值
+const ROTATE_N = 500; // 链滚动：条数阈值（REQ-012：流式 chunk 不再每次 DPAPI 落盘，阈值同步放大）
 const ROTATE_MS = 24 * 60 * 60 * 1000; // 链滚动：24h
 // d.346：自己的发送链保留起始键（每条 32 字节）。留 20 条 ≈ 640 字节，
 // 够把轮换过的旧消息重新解出来，又不会让链文件无限长。
@@ -227,7 +251,7 @@ interface CipherOuter {
 // —— 小工具 ——
 
 function readJson<T>(key: string): T | null {
-  const raw = localStorage.getItem(key);
+  const raw = rawGet(key);
   if (raw === null) return null;
   try {
     return JSON.parse(raw) as T;
@@ -237,7 +261,7 @@ function readJson<T>(key: string): T | null {
 }
 
 function writeJson(key: string, value: unknown): void {
-  localStorage.setItem(key, JSON.stringify(value));
+  rawSet(key, JSON.stringify(value));
 }
 
 /**
@@ -326,7 +350,7 @@ export function resetChainsView(): void {
 
 function readRaw(key: string): string | null {
   try {
-    return localStorage.getItem(key);
+    return rawGet(key);
   } catch {
     return null; // 隐私模式/存储异常：当作不存在，不打断收发
   }
@@ -777,6 +801,16 @@ let identityInFlight: Promise<StoredIdentity> | null = null;
  */
 let identityKidCache: { raw: string; kid: string | null } | null = null;
 
+/**
+ * REQ-012(a)：导入后的身份（3 个 CryptoKey）按 IDENTITY_KEY 原始值缓存。
+ *
+ * 每条入站信封/每次 seal 都要 loadIdentity；`crypto.subtle.importKey` 在 Electron 46
+ * 上每次都过桥，一轮几百片就是几百次 IPC。raw 指纹相同就复用同一组 key 对象；
+ * 换钥匙 / 清身份后 raw 立刻变化，下一次调用自然失效（不存在陈旧密钥复用）。
+ */
+let identityLoadedCache: { raw: string; value: LoadedIdentity } | null = null;
+let identityLoadInFlight: Promise<LoadedIdentity> | null = null;
+
 function identityKidFor(raw: string): string | null {
   if (identityKidCache && identityKidCache.raw === raw) return identityKidCache.kid;
   const stored = readSecureJson<StoredIdentity>(IDENTITY_KEY);
@@ -828,6 +862,7 @@ async function ensureIdentity(): Promise<StoredIdentity> {
     };
     await writeSecureJsonAsync(IDENTITY_KEY, stored);
     identityKidCache = { raw: localStorage.getItem(IDENTITY_KEY) ?? "", kid: stored.kid };
+    identityLoadedCache = null; // 身份刚换过：已导入的 CryptoKey 立即作废
     return stored;
   })();
   identityInFlight = gen;
@@ -839,7 +874,7 @@ async function ensureIdentity(): Promise<StoredIdentity> {
   }
 }
 
-async function loadIdentity(): Promise<LoadedIdentity> {
+async function importIdentityFresh(): Promise<LoadedIdentity> {
   const s = await ensureIdentity();
   const ikEcdh = await crypto.subtle.importKey("jwk", s.ikEcdh, { name: "ECDH", namedCurve: "P-256" }, true, [
     "deriveBits",
@@ -864,6 +899,23 @@ async function loadIdentity(): Promise<LoadedIdentity> {
     spkSig: s.spk.sig,
     spkCreatedAt: s.spk.createdAt,
   };
+}
+
+/** REQ-012(a)：按 IDENTITY_KEY 原文指纹复用 3 个导入后的 CryptoKey。 */
+async function loadIdentity(): Promise<LoadedIdentity> {
+  const raw = localStorage.getItem(IDENTITY_KEY) ?? "";
+  if (identityLoadedCache && identityLoadedCache.raw === raw) return identityLoadedCache.value;
+  if (identityLoadInFlight) return identityLoadInFlight;
+  const pending = importIdentityFresh();
+  identityLoadInFlight = pending;
+  try {
+    const value = await pending;
+    // ensureIdentity 可能刚生成了新身份（raw 变化）：以最终落盘值为准做指纹。
+    identityLoadedCache = { raw: localStorage.getItem(IDENTITY_KEY) ?? raw, value };
+    return value;
+  } finally {
+    if (identityLoadInFlight === pending) identityLoadInFlight = null;
+  }
 }
 
 /**
@@ -903,13 +955,19 @@ export function isForMe(env: SealedEnvelope): boolean {
  * 生成/载入身份与本会话发送链（幂等），并登记本会话 deps。
  * deps 登记给接线层用（e2e_need_init 自动重发等）；Task 3 内 sealMessage 走入参 deps。
  */
-export async function initSession(convId: string, deps: E2eDeps): Promise<void> {
+export async function initSession(
+  convId: string,
+  deps: E2eDeps,
+  opts?: { skipFlush?: boolean },
+): Promise<void> {
   depsByConv.set(convId, deps);
   // d.59：有异步桥时先把 chains/msgCache 批量解进内存视图（此后同步读零 IPC）。
   await ensureE2eStorageReady(convId);
   await ensureIdentity();
   const chains = loadChains(convId);
+  let createdFirstChain = false;
   if (!chains.send) {
+    createdFirstChain = true;
     const ck = randomBytes(32);
     chains.send = {
       kid: await chainKidOf(ck),
@@ -920,7 +978,9 @@ export async function initSession(convId: string, deps: E2eDeps): Promise<void> 
       seed: toB64(ck),
       seedN: 0,
     };
-    saveChains(convId, chains);
+    // 跳过等待落盘的瞬态 seal：首链先留在内存视图，后续 chaindist / 终条统一写，
+    // 否则「建链写一次 + 分发写一次 + 终条写一次」会把一轮拆成 3 次 DPAPI IPC。
+    if (!opts?.skipFlush) saveChains(convId, chains);
   } else if (!chains.send.seed) {
     // 老数据没有起始键（d.346 之前建的链）：以「当前链键 + 当前 n」当检查点，
     // 之后写出的消息都能自己重解；更早的只能靠明文缓存。
@@ -929,7 +989,8 @@ export async function initSession(convId: string, deps: E2eDeps): Promise<void> 
     chains.send.seedN = chains.send.n;
   }
   // 新会话首链必须落盘后再返回：否则首条 seal 前进程退出会丢链（收端永远解不开）。
-  await flushChains(convId);
+  // REQ-012(c)：后续流式 chunk 的 init 可以跳过等待落盘——链推进由终条/轮换统一 flush。
+  if (!opts?.skipFlush || createdFirstChain) await flushChains(convId);
 }
 
 // 模块级会话登记：convId → deps（接线层自动重发 init/chaindist 用）、convId → 明文缓存（sweep 用）
@@ -982,14 +1043,17 @@ async function doSealMessage(
   deps: E2eDeps,
   opts?: { aad?: Uint8Array },
 ): Promise<WsClientEvent> {
-  await initSession(conv.id, deps); // 生成/载入身份 + 链（幂等）
+  // REQ-012(c)：流式 chunk 是瞬态预览，init 不必等上一次链落盘（终条/轮换统一 flush）。
+  const volatileChunk = plain.kind === "chunk";
+  await initSession(conv.id, deps, { skipFlush: volatileChunk }); // 生成/载入身份 + 链（幂等）
   const identity = await loadIdentity();
   const chains = loadChains(conv.id);
   let send = chains.send!;
   const now = deps.now();
 
-  // 链滚动（§3.2）：100 条或 24h → 新链 + 重新分发（distFor 清空触发 chaindist）
-  if (send.n >= ROTATE_N || now - send.createdAt > ROTATE_MS) {
+  // 链滚动（§3.2）：500 条或 24h → 新链 + 重新分发（distFor 清空触发 chaindist）
+  const rotating = send.n >= ROTATE_N || now - send.createdAt > ROTATE_MS;
+  if (rotating) {
     // d.346：轮换前把旧链的起始键留下来——自己的旧消息还能按 n 重新解，
     // 不然明文缓存一淘汰，历史就只剩「本机解不开」。只留键，不留明文。
     if (send.seed) {
@@ -1031,10 +1095,17 @@ async function doSealMessage(
   };
   send.ck = toB64(next);
   send.n += 1;
-  saveChains(conv.id, chains);
-  // d.59：链状态必须**落盘后**才返回（异步桥下 saveChains 只是排队）。
-  // 否则进程在加密落盘前退出 → 下次启动 n 回退 → msgKey 重用（收端去重会把新消息当重放）。
-  await flushChains(conv.id);
+  /*
+   * REQ-012(c)：普通流式 chunk 只推进**内存**链（loadChains 返回的就是视图里的对象引用），
+   * 不排队 DPAPI 写、也不等待落盘；仅在链轮换或非 chunk 终条（agent_finish / error /
+   * 正文）时才 saveChains + flushChains。这把一轮几百片的 500+ 次 IPC 收敛到 1~2 次，
+   * 且落盘点仍是消息生命周期的原子边界——崩在中间不会让 n 回退复用 msgKey。
+   * 任何一步失败仍沿用原口径：只返回密文、绝不降级成明文（hasSubtle() 检查不变）。
+   */
+  if (!volatileChunk || rotating) {
+    saveChains(conv.id, chains);
+    await flushChains(conv.id);
+  }
   return ev;
 }
 
@@ -1704,7 +1775,7 @@ function writeCacheView(
   }
 
   try {
-    localStorage.setItem(key, nextRaw);
+    rawSet(key, nextRaw);
     if (issue) noteCacheIssue(convId, issue);
     else cacheEncryptionIssues.delete(convId);
     return { raw: nextRaw, entries, messages, unreadableIds, shape: useContainer ? "container" : "plaintext" };
@@ -1718,7 +1789,7 @@ function writeCacheView(
       if (backedUp) {
         try {
           const fallbackRaw = JSON.stringify(fallbackMessages);
-          localStorage.setItem(key, fallbackRaw);
+          rawSet(key, fallbackRaw);
           noteCacheIssue(convId, "quota");
           return {
             raw: fallbackRaw,
@@ -1885,7 +1956,7 @@ async function writeCacheViewAsync(
   }
 
   try {
-    localStorage.setItem(key, nextRaw);
+    rawSet(key, nextRaw);
     if (nextIssue) noteCacheIssue(convId, nextIssue);
     else cacheEncryptionIssues.delete(convId);
     return {
@@ -1903,7 +1974,7 @@ async function writeCacheViewAsync(
       if (backedUp) {
         try {
           const fallbackRaw = JSON.stringify(fallbackMessages);
-          localStorage.setItem(key, fallbackRaw);
+          rawSet(key, fallbackRaw);
           noteCacheIssue(convId, "quota");
           return {
             raw: fallbackRaw,
@@ -2188,9 +2259,10 @@ const LRU_PERSIST_INTERVAL_MS = 60_000;
 function listMsgCacheKeys(): string[] {
   const out: string[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(MSGCACHE_PREFIX) && key !== MSG_CACHE_LRU_KEY && !isMsgCacheAuxKey(key)) {
+    // REQ-018：统一存储门面同时枚举 IndexedDB 缓存与降级 localStorage，
+    // 以便迁移前后 / 测试环境下都能列出真实存在的 msgCache 键。
+    for (const key of localStore.keys()) {
+      if (key.startsWith(MSGCACHE_PREFIX) && key !== MSG_CACHE_LRU_KEY && !isMsgCacheAuxKey(key)) {
         out.push(key);
       }
     }
@@ -2223,7 +2295,7 @@ function loadCacheLru(): Record<string, number> {
 function dropCachedConversation(convId: string): void {
   const key = MSGCACHE_PREFIX + convId;
   try {
-    localStorage.removeItem(key);
+    rawDelete(key);
   } catch {
     /* 删不掉也只能这样 */
   }
@@ -2268,7 +2340,7 @@ function touchCacheConversation(convId: string, forcePersist: boolean): void {
 /** 某会话的缓存键是否存在（只查键，不解析值）。 */
 function hasCachedConversation(convId: string): boolean {
   try {
-    return localStorage.getItem(MSGCACHE_PREFIX + convId) !== null;
+    return rawGet(MSGCACHE_PREFIX + convId) !== null;
   } catch {
     return false;
   }

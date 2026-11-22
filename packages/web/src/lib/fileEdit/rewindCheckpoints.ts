@@ -23,6 +23,7 @@
  * - localStorage 不可用或配额满时静默降级——宁可不记，也不能打断正在跑的一轮。
  */
 
+import { localStore } from "../localStore/idb.js";
 import type { ToolBridge } from "../agentStream.js";
 import { getFileBridge } from "./bridge.js";
 import type { FileRoot } from "./paths.js";
@@ -198,9 +199,8 @@ function normalizeCommands(value: readonly string[] | undefined): string[] {
 }
 
 function readStorage(): Store {
-  if (typeof localStorage === "undefined") return {};
   try {
-    const raw = localStorage.getItem(REWIND_CHECKPOINTS_KEY);
+    const raw = localStore.getItem(REWIND_CHECKPOINTS_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
@@ -227,12 +227,11 @@ function readStorage(): Store {
 }
 
 function writeStorage(value: Store): void {
-  if (typeof localStorage === "undefined") return;
   try {
-    if (Object.keys(value).length === 0) localStorage.removeItem(REWIND_CHECKPOINTS_KEY);
-    else localStorage.setItem(REWIND_CHECKPOINTS_KEY, JSON.stringify(value));
+    if (Object.keys(value).length === 0) localStore.removeItem(REWIND_CHECKPOINTS_KEY);
+    else localStore.setItem(REWIND_CHECKPOINTS_KEY, JSON.stringify(value));
   } catch {
-    // 配额满 / 隐私模式：内存里仍然对，只是重启后丢。绝不抛。
+    // 存储不可用：内存里仍然对，只是重启后丢。绝不抛。
   }
 }
 

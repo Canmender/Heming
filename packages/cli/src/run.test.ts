@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createScriptedApprover } from "./approvals.js";
 import { outcomeExitCode, startAgentRun, type StreamChatFn } from "./run.js";
+import { CONSECUTIVE_ERROR_FUSE, DEFAULT_MAX_ROUNDS } from "../../../packages/web/src/lib/agentStream.js";
 import type { CliEvent } from "./events.js";
 import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
 
@@ -313,6 +314,31 @@ describe("startAgentRun", () => {
       streamChat: createScriptedChat([{ text: "一句话" }]),
     }).done;
     expect(outcome.json).toMatchObject({ ok: true, stopReason: "ok" });
+  });
+
+  // REQ-008：CLI 长循环兜底。模型每轮都要调工具、工具恒失败，
+  // 没有保险丝时脚本会被一直消费（测试挂住）；有保险丝时必须在 K 轮内
+  // 终止并在 settled 上报 maxRounds=true。
+  it("工具恒失败的长循环：连续 K 轮后软暂停，settled.maxRounds=true，进程正常收口", async () => {
+    const dir = await makeSandbox();
+    const failingTurns = Array.from({ length: DEFAULT_MAX_ROUNDS + 10 }, () => ({
+      // 读取不存在的文件 → file_read 返回 ok:false（不依赖任何真实文件）
+      tool_calls: [{ name: "file_read", arguments: { path: "definitely-missing.txt" } }],
+    }));
+    const outcome = await startAgentRun({
+      prompt: "一直读不存在的文件",
+      cwd: dir,
+      profile,
+      allowDanger: false,
+      streamChat: createScriptedChat(failingTurns),
+    }).done;
+
+    // 保险丝在 K 轮内触发，远早于默认 40 轮上限；运行正常收口（不是 abort/error）
+    expect(outcome.json.rounds).toBe(CONSECUTIVE_ERROR_FUSE);
+    expect(outcome.settled?.status).toBe("ok");
+    expect(outcome.settled?.maxRounds).toBe(true);
+    expect(outcome.json.ok).toBe(true);
+    expect(outcomeExitCode(outcome)).toBe(0);
   });
 
   it("传入 history 时，上一轮问答在同一份 messages 里（--continue/--resume 的数据通路）", async () => {

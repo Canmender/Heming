@@ -23,6 +23,7 @@ import {
 import { Button } from "../components/ui/Button.js";
 import { EmptyState } from "../components/ui/EmptyState.js";
 import { SkeletonBlock } from "../components/ui/Skeleton.js";
+import { Avatar } from "./Avatar.js";
 
 /**
  * 用量（d.110）：模型服务自己记的账，做成和鸣自己的图。
@@ -51,33 +52,6 @@ const BREAKDOWNS: { key: UsageBreakdownKind; label: string }[] = [
   { key: "agents", label: "按 Agent" },
   { key: "accounts", label: "按账号" },
 ];
-
-const AVATAR_COLORS = [
-  "var(--avatar-1)",
-  "var(--avatar-2)",
-  "var(--avatar-3)",
-  "var(--avatar-4)",
-  "var(--avatar-5)",
-  "var(--avatar-6)",
-];
-
-function avatarColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]!;
-}
-
-function Avatar({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ui-xs font-semibold text-white"
-      style={{ backgroundColor: avatarColor(name) }}
-    >
-      {name.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
 
 export function ModelUsageView({
   onExportCsv,
@@ -314,7 +288,7 @@ export function ModelUsageView({
                   const average = averageTTFT(row);
                   return (
                     <li key={row.id} className="flex items-center gap-2">
-                      <Avatar name={bucketLabel(row, breakdown)} />
+                      <Avatar name={bucketLabel(row, breakdown)} size={24} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="truncate text-ui-sm font-semibold">{bucketLabel(row, breakdown)}</span>

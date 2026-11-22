@@ -525,6 +525,9 @@ export * from "./types.js";
 export * from "./parse.js";
 export * from "./bridge.js";
 export * from "./search.js";
+// REQ-023：本地混合检索 + Quick Ask web 侧桥（后者靠 barrel 的副作用安装一次）
+export * from "./searchVector.js";
+export * from "./quickAskBridge.js";
 export * from "./graph.js";
 export * from "./template.js";
 export * from "./daily.js";

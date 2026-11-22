@@ -580,7 +580,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
          * 用 `has-[:focus-visible]` 让环只在**键盘**聚焦时出现：鼠标打开面板不出环，
          * 与全站「鼠标不加噪音」的口径一致；也不再用 JS 状态跟踪焦点。
          */
-        className="w-[560px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-surface shadow-[0_12px_40px_rgba(0,0,0,0.18)] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
+        className="w-[560px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
         onMouseDown={(e) => e.stopPropagation()}
         // 键盘约定挂在面板容器上而不是输入框：焦点移到结果项后（Tab/方向键），
         // Esc 与上下选择仍然生效，不需要先把焦点移回输入框。

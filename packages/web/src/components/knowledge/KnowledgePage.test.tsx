@@ -122,6 +122,11 @@ function renderPage(over: Partial<KnowledgeStore> = {}, bridge?: VaultBridge) {
   return { store, view };
 }
 
+/** REQ-019：低频动作收进「更多操作」，测试里先展开再点菜单项。 */
+function openMore() {
+  fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+}
+
 describe("知识库页 · 空库与降级", () => {
   it("空库态：给「打开本地库」与「数据不出设备」说明", () => {
     const { store } = renderPage({ vaults: [], activeVaultId: null, index: null, openFiles: [], activeRel: null, docs: new Map() });
@@ -201,6 +206,36 @@ describe("知识库页 · 三栏装配", () => {
     expect(screen.getByTestId("knowledge-right")).toBeInTheDocument();
   });
 
+  it("REQ-019：页头低频动作进「更多操作」，点外部后收起", () => {
+    renderPage();
+    expect(screen.queryByRole("menuitem", { name: "标准检查" })).not.toBeInTheDocument();
+    openMore();
+    const menu = screen.getByRole("menu", { name: "更多操作" });
+    expect(menu).toBeInTheDocument();
+    for (const label of ["打开今天的日记", "标准检查", "知识库设置", "打开其它库"]) {
+      expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
+    }
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu", { name: "更多操作" })).not.toBeInTheDocument();
+  });
+
+  it("REQ-019：窄屏反链按需抽屉，关文件时不渲染空占位", () => {
+    const { store, view } = renderPage();
+    expect(screen.queryByText("反链 · 出链 · 未解析链接 · 大纲 · 属性")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "打开反链面板" }));
+    const drawer = screen.getByTestId("knowledge-backlink-drawer");
+    expect(drawer).toBeInTheDocument();
+    expect(store.backlinksOf).toHaveBeenCalledWith("notes/source.md");
+    fireEvent.click(screen.getAllByRole("button", { name: "关闭反链面板" })[0]);
+    expect(screen.queryByTestId("knowledge-backlink-drawer")).not.toBeInTheDocument();
+    view.unmount();
+
+    // 无文件时既不渲染右栏占位，也不给抽屉入口
+    renderPage({ activeRel: null, openFiles: [], docs: new Map() });
+    expect(screen.queryByRole("button", { name: "打开反链面板" })).not.toBeInTheDocument();
+    expect(screen.queryByText("反链 · 出链 · 未解析链接 · 大纲 · 属性")).not.toBeInTheDocument();
+  });
+
   it("图谱视图：点「图谱」切到图谱面板", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "图谱" }));
@@ -212,9 +247,11 @@ describe("知识库页 · 三栏装配", () => {
   it("库切换与打开其它库/移除库入口", () => {
     const { store } = renderPage();
     expect(screen.getByLabelText("切换知识库")).toHaveValue("v1");
-    fireEvent.click(screen.getByRole("button", { name: "打开其它库" }));
+    openMore();
+    fireEvent.click(screen.getByRole("menuitem", { name: "打开其它库" }));
     expect(store.pickVault).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /移除知识库 我的库/ }));
+    openMore();
+    fireEvent.click(screen.getByRole("menuitem", { name: /移除知识库 我的库/ }));
     expect(screen.getByRole("dialog", { name: "移除知识库 我的库？" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "移除" }));
     expect(store.removeVault).toHaveBeenCalledWith("v1");
@@ -332,7 +369,8 @@ describe("知识库页 · 卡帕西标准检查", () => {
   it("页头入口打开检查：列出缺目录/缺根文件，一键补齐只建缺失结构", async () => {
     const bridge = createMemoryVaultBridge();
     const { store } = renderPage(memoryVaultStore({ index: null }), bridge);
-    fireEvent.click(screen.getByRole("button", { name: "标准检查" }));
+    openMore();
+    fireEvent.click(screen.getByRole("menuitem", { name: "标准检查" }));
 
     expect(await screen.findByRole("dialog", { name: "标准检查" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText(/缺目录/)).toBeInTheDocument());
@@ -359,7 +397,8 @@ describe("知识库页 · 卡帕西标准检查", () => {
       }),
     };
     renderPage(memoryVaultStore(), bridge);
-    fireEvent.click(screen.getByRole("button", { name: "标准检查" }));
+    openMore();
+    fireEvent.click(screen.getByRole("menuitem", { name: "标准检查" }));
     await waitFor(() => expect(screen.getByText(/检查失败/)).toBeInTheDocument());
   });
 
@@ -367,7 +406,8 @@ describe("知识库页 · 卡帕西标准检查", () => {
     const userIndex = "---\ntitle: 我自己写的\ncreated: 2025-01-01\ntags: [mine]\n---\n\n正文\n";
     const bridge = createMemoryVaultBridge({ files: { "index.md": userIndex } });
     renderPage(memoryVaultStore({ index: null }), bridge);
-    fireEvent.click(screen.getByRole("button", { name: "标准检查" }));
+    openMore();
+    fireEvent.click(screen.getByRole("menuitem", { name: "标准检查" }));
     await waitFor(() => expect(screen.getByText(/缺目录/)).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "一键补齐结构" }));
     await waitFor(() => expect(screen.getByText(/已补齐/)).toBeInTheDocument());

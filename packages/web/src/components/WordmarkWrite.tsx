@@ -93,7 +93,7 @@ const STYLES = `
   .wordmark-write svg {
     width: min(420px, 46vw); height: auto;
     fill: none;
-    stroke: #1a1a1a;
+    stroke: var(--ink, #1a1a1a);
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;

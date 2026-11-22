@@ -1,9 +1,15 @@
 "use strict";
-const { app, BrowserWindow, Menu, Tray, nativeImage, dialog, shell, screen, ipcMain, Notification, protocol, net } = require("electron");
+const { app, BrowserWindow, Menu, Tray, nativeImage, dialog, shell, screen, ipcMain, Notification, protocol, net, nativeTheme, globalShortcut } = require("electron");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { loadWindowState, saveWindowState } = require("./window-state");
+const {
+  loadWindowState,
+  saveWindowState,
+  loadWindowMaximized,
+  hasSavedWindowState,
+  saveWindowMaximized,
+} = require("./window-state");
 const { shouldShowSplash, splashWindowOptions } = require("./splash-config");
 const { attachSplashLifecycle } = require("./splash-lifecycle");
 const {
@@ -74,7 +80,14 @@ if (DATA_ROOT) {
   }
 }
 const { APP_DEFAULT_URL, originOf, secureOrigins, guardIpc, makeSenderCheck } = require("./secure-origins");
-const { titleBarOptions, WINDOW_BACKGROUND } = require("./title-bar");
+const {
+  titleBarOptions,
+  applyTitleBarTheme,
+  windowBackgroundColor,
+  splashBackgroundColor,
+  isSupportedTheme,
+  resolveTheme,
+} = require("./title-bar");
 const { registerWikiIpc } = require("./wiki-fs");
 const { registerVaultIpc, readRegistry, defaultRegistryFile, ensureStandardVault } = require("./vault-fs");
 const { registerChartIpc } = require("./chart-fs");
@@ -211,6 +224,11 @@ const TRUSTED_CHANNELS = [
   "widgets:page-send",
   // contract §4：主窗拉插件首页卡片（只读；插件渲染面拿不到这份桥）
   "plugins:homecards",
+  // REQ-023 全局随手问：主窗口是检索执行方，只由主窗口回结果 / 配置快捷键。
+  // （浮窗 -> 主进程的 query/transfer/close 走 quickAskIpc 独立门面，不进这份清单。）
+  "quickask:results",
+  "quickask:getShortcut",
+  "quickask:setShortcut",
 ];
 
 // ── 崩溃兜底（d.30 · P0-4）─────────────────────────────────────────────
@@ -673,14 +691,22 @@ function displayWorkAreas() {
 // 关闭时机 + 启动信号的事件接线在 splash-lifecycle.js（与 Electron 解耦、可单测）：
 //   did-finish-load 首次 → 等满粒子段 → 关 splash + 发信号；之后每次加载 → 只重发信号；
 //   did-fail-load（非 ERR_ABORTED 主 frame）/ 8s 看门狗 / 主窗口 closed → 兜底关闭。
-function createSplashWindow(mainWin) {
+function createSplashWindow(mainWin, theme = "light", fast = false) {
   if (!shouldShowSplash()) return;
 
   // 多显示器：主窗口可能被 window-state 恢复到副屏，splash 跟随主窗口所在显示器，
   // 否则副屏用户只能看到主屏上一块无关的白板。
   const splash = new BrowserWindow(
-    splashWindowOptions(screen.getDisplayMatching(mainWin.getBounds()).workArea)
+    splashWindowOptions(
+      screen.getDisplayMatching(mainWin.getBounds()).workArea,
+      theme,
+      nativeTheme.shouldUseDarkColors === true,
+    )
   );
+  splashWindow = splash;
+  splash.once("closed", () => {
+    if (splashWindow === splash) splashWindow = null;
+  });
 
   const lifecycle = attachSplashLifecycle({
     splash,
@@ -688,6 +714,36 @@ function createSplashWindow(mainWin) {
     now: Date.now,
     setTimer: setTimeout,
     clearTimer: clearTimeout,
+    // REQ-013：非首次启动只等 did-finish-load + 一段最短过渡（≤600ms）；
+    // 首次启动仍走完整 3.2s 手写+粒子段，动画一点没少。
+    fast,
+    // REQ-013：splash 遮挡期间主窗口关掉了后台节流；一旦收尾（正常关闭 / 主动跳过 /
+    // 加载失败兜底 / 看门狗）就恢复标准节能策略。幂等由 splash-lifecycle 保证。
+    onBootDone: () => {
+      if (mainWin.isDestroyed() || mainWin.webContents.isDestroyed()) return;
+      try {
+        mainWin.webContents.setBackgroundThrottling(true);
+      } catch {
+        // 窗口此刻正在销毁：恢复节流失败不影响退出
+      }
+    },
+  });
+
+  // REQ-013：splash 上点击 / Esc / Space / Enter 立即跳过，不必等满动画。
+  // splash.html 不属于本改动范围，故在主进程侧观察输入事件；不 preventDefault，
+  // 不改变 splash 自身的任何脚本与 REQ-005 主题底色。
+  splash.webContents.on("before-input-event", (_event, input) => {
+    if (!input) return;
+    if (input.type === "mouseDown") {
+      lifecycle.skip();
+      return;
+    }
+    if (
+      input.type === "keyDown" &&
+      (input.key === "Escape" || input.key === " " || input.key === "Space" || input.key === "Enter")
+    ) {
+      lifecycle.skip();
+    }
   });
 
   // 减弱动态偏好只有渲染进程能查到（matchMedia）。这里异步回填给生命周期：
@@ -700,8 +756,12 @@ function createSplashWindow(mainWin) {
 
   // show:false 创建，加载完成后再 show()，避免白屏闪烁；加载失败（splash.html 缺失等）
   // 则直接收尾，避免留下一块没人管的全屏空白置顶层。
+  // REQ-005：把解析后的主题作为 ?theme=light|dark 传给 splash.html，
+  // 让第一帧的墨色笔画与原生窗口底色一致（system 主题按系统偏好解析）。
   splash
-    .loadFile(path.join(__dirname, "splash.html"))
+    .loadFile(path.join(__dirname, "splash.html"), {
+      query: { theme: resolveTheme(theme, nativeTheme.shouldUseDarkColors === true) },
+    })
     .then(() => {
       if (splash.isDestroyed()) return;
       splash.show();
@@ -716,6 +776,34 @@ function createSplashWindow(mainWin) {
 // 主窗口引用：系统通知点击必须回到主窗口，而不是多窗口里随便一个
 // （桌宠是独立窗口时，getAllWindows()[0] 不保证是主窗口）。
 let mainWindow = null;
+
+// REQ-005 主题同步：记住当前主题（web 通过 widgets:publish 推送 light/dark/system），
+// 主题变化时同步原生标题栏控件与窗口/splash 底色。见 applyThemeToWindows。
+let currentTheme = "light";
+let splashWindow = null;
+
+/**
+ * 把当前主题应用到原生壳：标题栏控件配色 + 主窗/splash 底色。
+ * 只做幂等更新；窗口已销毁或平台不支持时静默跳过（外观更新不该让 IPC 崩掉）。
+ */
+function applyThemeToWindows() {
+  const systemDark = nativeTheme.shouldUseDarkColors === true;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    applyTitleBarTheme(mainWindow, currentTheme, systemDark);
+    try {
+      mainWindow.setBackgroundColor(windowBackgroundColor(currentTheme, systemDark));
+    } catch {
+      // 个别平台/窗口状态下不可改底色，保留原样即可
+    }
+  }
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    try {
+      splashWindow.setBackgroundColor(splashBackgroundColor(currentTheme, systemDark));
+    } catch {
+      // 同上：splash 生命周期短，失败不该影响关闭逻辑
+    }
+  }
+}
 
 // 桌宠宿主（d.46）：独立透明置顶窗 + 托盘。浏览器端没有这个概念。
 let widgetStore = null;
@@ -757,18 +845,27 @@ if (!gotLock) {
 
   function createWindow() {
     const appUrl = resolveAppUrl();
-    const bounds = loadWindowState(windowStateFile(), displayWorkAreas());
+    const stateFile = windowStateFile();
+    // REQ-013：首次启动（没有 state 文件）铺满屏幕；之后完全按用户上次的选择恢复，
+    // 不再无条件 maximize()（用户手动还原后，下次启动应保持还原态）。
+    const firstLaunch = !hasSavedWindowState(stateFile);
+    const restoreMaximized = firstLaunch || loadWindowMaximized(stateFile);
+    const bounds = loadWindowState(stateFile, displayWorkAreas());
     // 有启动动画时不显示主窗口：默认 show:true 会在 splash 之前先把白底主窗口画出来
     // （白闪）。改由 createSplashWindow 在 splash 可见后再 show()。
     const withSplash = shouldShowSplash();
+    // REQ-005：启动时先按记忆的主题（widget-theme.json）设置原生壳配色，
+    // 避免暗色用户冷启动先闪一帧浅色标题栏/窗口底。
+    currentTheme = readWidgetTheme(widgetThemeFile());
+    const systemDark = nativeTheme.shouldUseDarkColors === true;
 
     const win = new BrowserWindow({
       ...bounds,
       // 自定义标题栏（设计 §3/§4）：隐藏系统栏 + 保留原生控件，内容延伸到窗口顶部
-      ...titleBarOptions(process.platform),
+      ...titleBarOptions(process.platform, currentTheme, systemDark),
       // 有启动动画时不显示主窗口（见上）：splash 可见后再 show()，避免 splash 之前白闪
       show: !withSplash,
-      backgroundColor: WINDOW_BACKGROUND,
+      backgroundColor: windowBackgroundColor(currentTheme, systemDark),
       title: "和鸣",
       webPreferences: {
         preload: path.join(__dirname, "preload.js"),
@@ -782,11 +879,27 @@ if (!gotLock) {
       },
     });
 
-    // 启动默认最大化：铺满屏幕但保留自定义标题栏与原生窗口控件（不用 fullscreen，
-    // 真全屏会把标题栏一起隐藏）。
-    win.maximize();
+    // 首次启动/上次是最大化 → 铺满屏幕但保留自定义标题栏与原生窗口控件（不用
+    // fullscreen，真全屏会把标题栏一起隐藏）。上次用户还原了 → 保持还原态。
+    if (restoreMaximized) {
+      win.maximize();
+    }
 
     mainWindow = win;
+    // REQ-013：没有 splash 时生命周期不会介入关闭流程；主渲染进程 did-finish-load
+    // 就是这里的 bootDone 信号——立即恢复标准后台节流，不留永久免节流窗口。
+    if (!withSplash) {
+      win.webContents.once("did-finish-load", () => {
+        if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+        try {
+          win.webContents.setBackgroundThrottling(true);
+        } catch {
+          // 窗口正在销毁：恢复失败不影响退出
+        }
+      });
+    }
+    // 再兜底刷一次原生控件配色（Linux 不支持 titleBarOverlay 时构造期可能没生效）。
+    applyThemeToWindows();
     // CSP 违例收集（report-only 期的主要证据来源；enforce 期也能看到被挡了什么）
     attachCspReportLogger(win);
     win.on("close", () => {
@@ -808,16 +921,22 @@ if (!gotLock) {
       saveTimer = setTimeout(() => {
         saveTimer = null;
         saveWindowState(windowStateFile(), win.getNormalBounds());
+        // 单独记最大化标记（读—改—写，不覆盖上面写入的还原态 bounds）
+        saveWindowMaximized(windowStateFile(), win.isMaximized());
       }, 500);
     };
     win.on("resize", scheduleSave);
     win.on("move", scheduleSave);
+    // 最大化/还原也走同一条 debounce：既落盘的还原态尺寸，也记下当前最大化标记
+    win.on("maximize", scheduleSave);
+    win.on("unmaximize", scheduleSave);
     win.on("close", () => {
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
       }
       saveWindowState(windowStateFile(), win.getNormalBounds());
+      saveWindowMaximized(windowStateFile(), win.isMaximized());
     });
 
     // window.open / target=_blank 一律 deny 并转系统浏览器：主窗口不开新页。
@@ -861,7 +980,8 @@ if (!gotLock) {
     }
 
     // 先挂 splash 再 loadURL：确保 did-finish-load/did-fail-load 监听器不会漏掉极快的首次加载
-    createSplashWindow(win);
+    // REQ-013：只有首次启动播完整动画；之后（含已开「减弱动态」的场景）走最短过渡
+    createSplashWindow(win, currentTheme, !firstLaunch);
 
     // 来电时停止任务栏闪烁（窗口获得焦点 = 用户已看到来电）
     win.loadURL(appUrl);
@@ -877,6 +997,217 @@ if (!gotLock) {
 
     return win;
   }
+
+  // ── REQ-023 全局随手问（Quick Ask）─────────────────────────────────────
+  // 独立的最小浮窗：contextIsolation:true + sandbox:true + 独立 preload（quickAsk.js），
+  // 桥里只有提问 / 收结果 / 转入主会话 / 关闭，拿不到 vault/fs/secret 等任何能力。
+  // 实际的混合检索在【主窗口】里由 web 侧 quickAskBridge.ts 完成，结果经主进程中转。
+  const QUICK_ASK_DEFAULT_SHORTCUT = "Alt+Space";
+  const QUICK_ASK_SHORTCUT_FILE = "quick-ask-settings.json";
+  const QUICK_ASK_HTML = path.join(__dirname, "quick-ask.html");
+  const QUICK_ASK_PRELOAD = path.join(__dirname, "quickAsk.js");
+  let quickAskWindow = null;
+  let registeredQuickAskShortcut = "";
+
+  function quickAskSettingsFile() {
+    return path.join(app.getPath("userData"), QUICK_ASK_SHORTCUT_FILE);
+  }
+
+  function normalizeQuickAskShortcut(value) {
+    if (typeof value !== "string") return QUICK_ASK_DEFAULT_SHORTCUT;
+    const text = value.trim();
+    // Electron accelerator（修饰键+主键）很短；限制长度/字符集，避免畸形值写进配置。
+    if (!text || text.length > 64 || !/^[\w\s+]+$/.test(text)) return QUICK_ASK_DEFAULT_SHORTCUT;
+    return text;
+  }
+
+  function readQuickAskShortcut() {
+    try {
+      const file = quickAskSettingsFile();
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+        return normalizeQuickAskShortcut(parsed && parsed.shortcut);
+      }
+    } catch (error) {
+      console.warn("[heming] 读取 Quick Ask 快捷键配置失败，使用默认值：", (error && error.message) || error);
+    }
+    return QUICK_ASK_DEFAULT_SHORTCUT;
+  }
+
+  function writeQuickAskShortcut(shortcut) {
+    const next = normalizeQuickAskShortcut(shortcut);
+    try {
+      const file = quickAskSettingsFile();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ shortcut: next }, null, 2), "utf8");
+    } catch (error) {
+      console.warn("[heming] 保存 Quick Ask 快捷键配置失败：", (error && error.message) || error);
+    }
+    return next;
+  }
+
+  function registerQuickAskShortcut() {
+    try {
+      if (registeredQuickAskShortcut && globalShortcut.isRegistered(registeredQuickAskShortcut)) {
+        globalShortcut.unregister(registeredQuickAskShortcut);
+      }
+    } catch (error) {
+      console.warn("[heming] 注销旧 Quick Ask 快捷键失败：", (error && error.message) || error);
+    }
+    const shortcut = readQuickAskShortcut();
+    try {
+      const ok = globalShortcut.register(shortcut, () => toggleQuickAskWindow());
+      if (ok) {
+        registeredQuickAskShortcut = shortcut;
+        console.log("[heming] 全局随手问快捷键已注册：", shortcut);
+        return true;
+      }
+      // 冲突（系统/其它应用占用）只记日志，不阻断应用启动。
+      console.warn("[heming] 全局快捷键注册失败（可能已被占用）：", shortcut);
+    } catch (error) {
+      console.warn("[heming] 全局快捷键注册异常（可能被占用）：", (error && error.message) || error);
+    }
+    return false;
+  }
+
+  function unregisterQuickAskShortcut() {
+    try {
+      if (registeredQuickAskShortcut && globalShortcut.isRegistered(registeredQuickAskShortcut)) {
+        globalShortcut.unregister(registeredQuickAskShortcut);
+      }
+    } catch {
+      // 退出兜底，不抛错
+    }
+    registeredQuickAskShortcut = "";
+  }
+
+  function quickAskWindowOptions() {
+    return {
+      width: 620,
+      height: 460,
+      minWidth: 420,
+      minHeight: 300,
+      show: false,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      autoHideMenuBar: true,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1d2026" : "#f6f7f9",
+      webPreferences: {
+        preload: QUICK_ASK_PRELOAD,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    };
+  }
+
+  function openQuickAskWindow() {
+    // 单例复用：已存在就显示/聚焦，不重复建窗。
+    if (quickAskWindow && !quickAskWindow.isDestroyed()) {
+      if (quickAskWindow.isMinimized()) quickAskWindow.restore();
+      quickAskWindow.show();
+      quickAskWindow.focus();
+      return quickAskWindow;
+    }
+    const win = new BrowserWindow(quickAskWindowOptions());
+    quickAskWindow = win;
+    win.once("ready-to-show", () => {
+      if (!win.isDestroyed()) {
+        win.show();
+        win.focus();
+      }
+    });
+    win.on("closed", () => {
+      if (quickAskWindow === win) quickAskWindow = null;
+    });
+    void win.loadFile(QUICK_ASK_HTML).catch((error) => {
+      console.warn("[heming] Quick Ask 页面加载失败：", (error && error.message) || error);
+    });
+    return win;
+  }
+
+  function hideQuickAskWindow() {
+    if (quickAskWindow && !quickAskWindow.isDestroyed() && quickAskWindow.isVisible()) {
+      quickAskWindow.hide();
+    }
+  }
+
+  function toggleQuickAskWindow() {
+    if (quickAskWindow && !quickAskWindow.isDestroyed() && quickAskWindow.isVisible()) {
+      hideQuickAskWindow();
+    } else {
+      openQuickAskWindow();
+    }
+  }
+
+  function isQuickAskSender(event) {
+    if (!event || !event.sender) return false;
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    return !!senderWindow && !senderWindow.isDestroyed() &&
+      (senderWindow === quickAskWindow || senderWindow === mainWindow);
+  }
+
+  // 浮窗侧的三个通道用**独立门面**收口（名字不与 secureIpc 冲突，便于审计）。
+  const quickAskIpc = guardIpc(ipcMain, {
+    isTrusted: isQuickAskSender,
+    channels: ["quickask:query", "quickask:transfer", "quickask:close"],
+  });
+
+  function postToMainWindow(channel, payload) {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.webContents.send(channel, payload);
+    return true;
+  }
+
+  function postToQuickAskWindow(channel, payload) {
+    if (!quickAskWindow || quickAskWindow.isDestroyed()) return false;
+    quickAskWindow.webContents.send(channel, payload);
+    return true;
+  }
+
+  quickAskIpc.on("quickask:query", (_event, payload) => {
+    const requestId = payload && typeof payload.requestId === "string" ? payload.requestId : "";
+    const question = payload && typeof payload.question === "string" ? payload.question.slice(0, 2000) : "";
+    if (!question) return;
+    if (!postToMainWindow("quickask:request", { requestId, question })) {
+      postToQuickAskWindow("quickask:results", {
+        requestId,
+        question,
+        hits: [],
+        error: "主窗口尚未就绪，请稍后再试",
+      });
+    }
+  });
+
+  quickAskIpc.on("quickask:transfer", (_event, payload) => {
+    const question = payload && typeof payload.question === "string" ? payload.question.slice(0, 2000) : "";
+    const hits = payload && Array.isArray(payload.hits) ? payload.hits.slice(0, 8) : [];
+    if (!question) return;
+    // web 侧 quickAskBridge.ts 监听 quickask:to-main，派发 heming:quickask-transfer 事件。
+    postToMainWindow("quickask:to-main", { question, hits });
+    hideQuickAskWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  quickAskIpc.on("quickask:close", () => hideQuickAskWindow());
+
+  // 主窗口回结果 / 配置快捷键：走常规受信门面，只认主窗口来源。
+  secureIpc.on("quickask:results", (_event, payload) => {
+    if (!payload || typeof payload !== "object") return;
+    postToQuickAskWindow("quickask:results", payload);
+  });
+  secureIpc.handle("quickask:getShortcut", () => readQuickAskShortcut());
+  secureIpc.handle("quickask:setShortcut", (_event, shortcut) => {
+    const next = writeQuickAskShortcut(shortcut);
+    const ok = registerQuickAskShortcut();
+    return { ok, shortcut: next };
+  });
 
   // —— MCP stdio 传输（桌面端才有）——
   // 渲染进程没有 child_process 权限，故由主进程拉起 MCP 服务子进程并用换行分隔的
@@ -1219,6 +1550,8 @@ if (!gotLock) {
   // 进程杀不动也不能让用户关不掉应用。没有子进程时一律不拦，退出零延迟。
   const reclaimChildren = createChildReclaimer({
     tasks: () => {
+      // REQ-023：退出前释放全局快捷键（不额外挂 will-quit，避免破坏 d.50 的回收闸结构）。
+      unregisterQuickAskShortcut();
       const list = [];
       // 判据是「有没有活着的或正在回收的子进程」，不是「界面有没有在跑」：
       // 用户几秒前点过停止，回收可能还在后台跑，这时退出照样要等它。
@@ -1549,6 +1882,14 @@ app.whenReady().then(() => {
     });
     createWindow();
 
+    // REQ-023：app.ready 之后才能注册全局快捷键；冲突已在注册函数内部吞掉并记日志。
+    registerQuickAskShortcut();
+
+    // REQ-005：只有跟随系统的主题需要响应 OS 明暗切换；显式 light/dark 不受影响。
+    nativeTheme.on("updated", () => {
+      if (currentTheme === "system") applyThemeToWindows();
+    });
+
     // ── 界面插件宿主（d.98：桌宠已拆成 heming.pet 插件）──
     // 只给「已安装 + enabled + 文件完好」的插件建窗。老 pet-state.json 一次性种入
     // heming.pet 的 state.json（幂等；老文件保留一版不删，方便回滚）。
@@ -1733,8 +2074,15 @@ app.whenReady().then(() => {
     // handle(invoke) 与 on(send) 是 Electron 两条独立通道表，用 handle 会导致发布全部丢失。
     secureIpc.on("widgets:publish", (_event, payload) => {
       widgetHost.publish(payload);
-      // 主题是唯一需要主进程记住的跨窗口状态：widget 窗口可能比主窗先建好
-      if (payload && payload.kind === "theme") writeWidgetTheme(widgetThemeFile(), payload.theme);
+      // REQ-005：主题是唯一需要主进程记住的跨窗口状态（widget 窗口可能比主窗先建好）。
+      // 复用本通道，不新增 IPC channel；严格枚举校验，非法值直接忽略，不写盘、不应用。
+      if (payload && payload.kind === "theme") {
+        const theme = payload.theme;
+        if (!isSupportedTheme(theme)) return;
+        writeWidgetTheme(widgetThemeFile(), theme);
+        currentTheme = theme;
+        applyThemeToWindows();
+      }
     });
     secureIpc.handle("widgets:migrateLegacy", (_event, payload) =>
       widgetStore.migrateLegacy(payload && payload.prefs),

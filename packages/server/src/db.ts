@@ -75,9 +75,13 @@ export function initSchema(db: DatabaseSyncType): void {
     CREATE TABLE IF NOT EXISTS conversation_agents (
       conv_id TEXT NOT NULL, agent_id TEXT NOT NULL, PRIMARY KEY (conv_id, agent_id)
     );
+    -- REQ-025：二进制荷载外置到 <dataDir>/blobs/<sha256(id)>.blob；
+    -- 本表只留元数据、相对 blob 键与内容哈希。content_base64 列保留仅为旧库惰性读取，
+    -- 新行写空串；旧库该列 NOT NULL 且无默认值，写空串同样合法（见下方幂等补列）。
     CREATE TABLE IF NOT EXISTS shared_files (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL,
-      size INTEGER NOT NULL, updated_at TEXT NOT NULL, content_base64 TEXT NOT NULL
+      size INTEGER NOT NULL, updated_at TEXT NOT NULL,
+      content_base64 TEXT NOT NULL DEFAULT '', blob_key TEXT, content_hash TEXT
     );
     -- E2E 设备公钥（Task 2）：每用户多设备，按 (user_id, ik_ecdh) upsert（ikEcdh=设备身份指纹）
     CREATE TABLE IF NOT EXISTS e2e_keys (
@@ -321,6 +325,17 @@ export function initSchema(db: DatabaseSyncType): void {
   const sessionCols = db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>;
   if (!sessionCols.some((c) => c.name === "expires_at")) {
     db.exec("ALTER TABLE sessions ADD COLUMN expires_at INTEGER");
+  }
+
+  // REQ-025：旧库的 shared_files 只有 content_base64，没有 blob 元数据列。
+  // 幂等补列，老行 blob_key 为 NULL → 读侧继续走 content_base64 惰性读取，
+  // 由 migrateSharedFilesToBlobs() 一次性搬到 blobs 目录。
+  const sharedFileCols = db.prepare("PRAGMA table_info(shared_files)").all() as Array<{ name: string }>;
+  if (!sharedFileCols.some((c) => c.name === "blob_key")) {
+    db.exec("ALTER TABLE shared_files ADD COLUMN blob_key TEXT");
+  }
+  if (!sharedFileCols.some((c) => c.name === "content_hash")) {
+    db.exec("ALTER TABLE shared_files ADD COLUMN content_hash TEXT");
   }
 
   // d.128：会话标题（Claude Code 式「按会话名找」；旧库无该列 → 幂等补）。

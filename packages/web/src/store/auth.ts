@@ -10,6 +10,12 @@ import {
 } from "../lib/api.js";
 import type { User } from "@heming/shared";
 import { bindTeamShareUser } from "../lib/team/share.js";
+import {
+  LOCAL_GUEST_USER,
+  clearGuestIdentity,
+  readGuestIdentity,
+  saveGuestIdentity,
+} from "../lib/localGuest.js";
 interface AuthState {
   token: string | null;
   user: User | null;
@@ -23,6 +29,13 @@ interface AuthState {
   updateProfile: (displayName: string, avatar?: string) => Promise<void>;
   logout: () => void;
   restore: () => Promise<void>;
+  /**
+   * 进入桌面单机模式（只由 LoginPage 的桌面入口调用）：写入受限本机身份，
+   * **不设置 token**——attemptRestore() 见到空 token 会直接返回，不打 /api/*。
+   */
+  enterLocalGuest: () => void;
+  /** 退出单机模式回登录页：只清本机身份；真实 token 与它互斥，不受影响。 */
+  exitLocalGuest: () => void;
 }
 
 /**
@@ -126,11 +139,15 @@ export const useAuthStore = create<AuthState>((set) => {
     }
   }
 
+  // 刷新后恢复单机身份：只在没有真实 token 时才认，保证登录用户的首帧与旧版一致。
+  const tokenAtBoot = getToken();
+  const guestAtBoot = tokenAtBoot ? null : readGuestIdentity();
+
   return {
-    token: getToken(),
-    user: null,
+    token: tokenAtBoot,
+    user: guestAtBoot,
     // 带 token 启动即 pending：首帧渲染「加载中…」而非闪一帧登录页（restore 随后接管）
-    status: getToken() ? "pending" : "idle",
+    status: tokenAtBoot ? "pending" : guestAtBoot ? "authed" : "idle",
     error: null,
     restoreError: null,
     async login(username, password) {
@@ -138,6 +155,7 @@ export const useAuthStore = create<AuthState>((set) => {
       try {
         const { token, user } = await apiLogin(username, password);
         setToken(token);
+        clearGuestIdentity(); // 真账号登录后单机身份立即失效（双条件 fail-closed）
         retryAttempt = 0;
         // 登录成功即绑定共享设置归属：早于 TeamPage/HomeTeamUsage 的任何上传。
         bindTeamShareUser(user.id);
@@ -161,6 +179,25 @@ export const useAuthStore = create<AuthState>((set) => {
       restoreEpoch += 1;
       retryAttempt = 0;
       setToken(null);
+      clearGuestIdentity();
+      set({ token: null, user: null, status: "idle", error: null, restoreError: null });
+    },
+    enterLocalGuest() {
+      // 单机模式与真实账号互斥：任何残留的重试/旧请求都必须先废掉。
+      clearRetryTimer();
+      restoreEpoch += 1;
+      retryAttempt = 0;
+      saveGuestIdentity();
+      set({
+        token: null,
+        user: LOCAL_GUEST_USER,
+        status: "authed",
+        error: null,
+        restoreError: null,
+      });
+    },
+    exitLocalGuest() {
+      clearGuestIdentity();
       set({ token: null, user: null, status: "idle", error: null, restoreError: null });
     },
     async restore() {

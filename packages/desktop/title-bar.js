@@ -4,6 +4,11 @@
 //
 // 方案选型：titleBarOverlay（保留原生窗口控件）而非全自绘——原生控件带 Win11
 // 贴靠布局等系统特性，自绘即丢失。Mica 材质因按壁纸着色、与和鸣灰白调性冲突而不用。
+//
+// REQ-005：配色不再写死浅色。theme 参数接受 "light" | "dark" | "system"；
+// "system" 由调用方注入 nativeTheme.shouldUseDarkColors 解析（本模块保持纯函数，
+// 不 require electron，单测可直接跑）。主题切换时由 applyTitleBarTheme 实时
+// 调用 win.setTitleBarOverlay，避免冷启动后切换暗色仍留一块亮灰补丁。
 
 /** 标题栏高度：8pt 网格（40px），比 Win 原生（约 32px + 菜单栏）仍紧凑。
  *
@@ -12,12 +17,76 @@
  * 一条 2px 的空白（审计 §4-B1 的「38px 空白带」就是这么来的）。
  * 改这里要同步 `packages/web/src/index.css` 的兜底值，title-bar.test.js 会核对。 */
 const TITLE_BAR_HEIGHT = 40;
-/** 标题栏背景：与左侧导航轨同色（bg-[#fafafa]），视觉上连成一片。 */
+
+/** 浅色配色：标题栏与左侧导航轨同色（bg-[#fafafa]），视觉上连成一片；控件符号色与导航图标 text-[#666] 一致。 */
 const TITLE_BAR_COLOR = "#fafafa";
-/** 控件符号色：与导航图标 text-[#666] 一致。 */
 const TITLE_BAR_SYMBOL_COLOR = "#666666";
-/** 窗口背景：替代纯白，消除启动白闪（与标题栏/导航轨同色）。 */
+/** 浅色窗口底色：替代纯白，消除启动白闪（与标题栏/导航轨同色）。 */
 const WINDOW_BACKGROUND = "#fafafa";
+
+/** 暗色配色：与 web 暗色 `--surface` / `--ink` 对齐，原生控件不再是一块亮灰补丁。 */
+const TITLE_BAR_COLOR_DARK = "#16171a";
+const TITLE_BAR_SYMBOL_COLOR_DARK = "#e8eaed";
+const WINDOW_BACKGROUND_DARK = "#16171a";
+/** splash 浅色底保持纯白（冷启动第一帧），暗色底与主窗一致。 */
+const SPLASH_BACKGROUND_LIGHT = "#ffffff";
+const SPLASH_BACKGROUND_DARK = "#16171a";
+
+/** 主题同步 IPC 的严格枚举（与 widgetTheme.ts 发布的 theme 对齐）。 */
+const SUPPORTED_THEMES = Object.freeze(["light", "dark", "system"]);
+/** @param {unknown} value @returns {boolean} */
+function isSupportedTheme(value) {
+  return SUPPORTED_THEMES.includes(value);
+}
+
+/** 每种解析后主题对应的原生壳配色（纯数据，便于测试与复用）。 */
+const THEME_COLORS = Object.freeze({
+  light: Object.freeze({
+    color: TITLE_BAR_COLOR,
+    symbolColor: TITLE_BAR_SYMBOL_COLOR,
+    background: WINDOW_BACKGROUND,
+    splashBackground: SPLASH_BACKGROUND_LIGHT,
+  }),
+  dark: Object.freeze({
+    color: TITLE_BAR_COLOR_DARK,
+    symbolColor: TITLE_BAR_SYMBOL_COLOR_DARK,
+    background: WINDOW_BACKGROUND_DARK,
+    splashBackground: SPLASH_BACKGROUND_DARK,
+  }),
+});
+
+/**
+ * "light" | "dark" | "system" → "light" | "dark"。
+ * system 由调用方注入的系统暗色偏好决定；非法值 fail-safe 到 light（不放大输入错误）。
+ * @param {unknown} theme
+ * @param {boolean} [systemDark]
+ * @returns {"light"|"dark"}
+ */
+function resolveTheme(theme, systemDark = false) {
+  if (theme === "dark") return "dark";
+  if (theme === "system") return systemDark === true ? "dark" : "light";
+  return "light";
+}
+
+/** @returns {{color:string, symbolColor:string, background:string, splashBackground:string}} */
+function themeColors(theme, systemDark = false) {
+  return THEME_COLORS[resolveTheme(theme, systemDark)];
+}
+
+/** 主窗 BrowserWindow.backgroundColor（浅色 #fafafa / 暗色 #16171a）。 */
+function windowBackgroundColor(theme, systemDark = false) {
+  return themeColors(theme, systemDark).background;
+}
+
+/** splash BrowserWindow.backgroundColor（浅色 #ffffff / 暗色 #16171a）。 */
+function splashBackgroundColor(theme, systemDark = false) {
+  return themeColors(theme, systemDark).splashBackground;
+}
+
+function overlayFor(theme, systemDark) {
+  const colors = themeColors(theme, systemDark);
+  return { color: colors.color, symbolColor: colors.symbolColor, height: TITLE_BAR_HEIGHT };
+}
 
 /**
  * 按平台返回 BrowserWindow 的标题栏相关选项（调用方展开进构造参数）。
@@ -26,8 +95,12 @@ const WINDOW_BACKGROUND = "#fafafa";
  * - darwin：控件在左上，用 trafficLightPosition 微调，避免与内容顶部贴太近；
  *   灯组约 12px 高，y = (40 - 12) / 2 = 14 才在 40px 标题带里垂直居中（原来 12 是
  *   按 38px 带配的，抬高 2px 后不居中）。
+ *
+ * @param {string} platform
+ * @param {"light"|"dark"|"system"} [theme] 默认 light，保持旧调用方行为
+ * @param {boolean} [systemDark] theme === "system" 时的系统暗色偏好
  */
-function titleBarOptions(platform) {
+function titleBarOptions(platform, theme = "light", systemDark = false) {
   if (platform === "darwin") {
     return {
       titleBarStyle: "hidden",
@@ -36,12 +109,27 @@ function titleBarOptions(platform) {
   }
   return {
     titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: TITLE_BAR_COLOR,
-      symbolColor: TITLE_BAR_SYMBOL_COLOR,
-      height: TITLE_BAR_HEIGHT,
-    },
+    titleBarOverlay: overlayFor(theme, systemDark),
   };
+}
+
+/**
+ * 主题变化时实时刷新原生控件配色（Electron 允许窗口存活期调用 setTitleBarOverlay）。
+ * macOS 不支持 overlay、个别平台调用会抛——统一吞掉：外观更新失败不该让 IPC 处理器崩掉。
+ * @param {object} win 目标 BrowserWindow（鸭子类型，便于单测）
+ * @param {"light"|"dark"|"system"} theme
+ * @param {boolean} [systemDark]
+ * @returns {{color:string, symbolColor:string}|null} 实际下发的配色，不可用时 null
+ */
+function applyTitleBarTheme(win, theme, systemDark = false) {
+  if (!win || typeof win.setTitleBarOverlay !== "function") return null;
+  const overlay = overlayFor(theme, systemDark);
+  try {
+    win.setTitleBarOverlay(overlay);
+  } catch {
+    return null;
+  }
+  return { color: overlay.color, symbolColor: overlay.symbolColor };
 }
 
 module.exports = {
@@ -49,5 +137,18 @@ module.exports = {
   TITLE_BAR_COLOR,
   TITLE_BAR_SYMBOL_COLOR,
   WINDOW_BACKGROUND,
+  TITLE_BAR_COLOR_DARK,
+  TITLE_BAR_SYMBOL_COLOR_DARK,
+  WINDOW_BACKGROUND_DARK,
+  SPLASH_BACKGROUND_LIGHT,
+  SPLASH_BACKGROUND_DARK,
+  SUPPORTED_THEMES,
+  THEME_COLORS,
+  isSupportedTheme,
+  resolveTheme,
+  themeColors,
+  windowBackgroundColor,
+  splashBackgroundColor,
   titleBarOptions,
+  applyTitleBarTheme,
 };

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/yetone/magpie/internal/clistyle"
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/catalog"
@@ -25,7 +25,7 @@ import (
 	"github.com/yetone/magpie/internal/stats"
 )
 
-var amber = lipgloss.NewStyle().Foreground(lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#F2B544"})
+var amber = clistyle.NewStyle().Foreground(clistyle.AdaptiveColor{Light: "#B45309", Dark: "#F2B544"})
 
 const providerUsage = `usage:
   magpie providers                        list providers, keys and who uses them
@@ -262,7 +262,7 @@ func providers() error {
 			r.uses += muted.Render("  ⤷ " + strings.Join(p.Fallback, " → "))
 		}
 		for i, s := range []string{r.name, r.id, r.host, r.key, r.models} {
-			w[i] = max(w[i], lipgloss.Width(s))
+			w[i] = max(w[i], clistyle.Width(s))
 		}
 		rows = append(rows, r)
 	}

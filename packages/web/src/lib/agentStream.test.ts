@@ -8,6 +8,20 @@ import { resetTodoStore, setTodos } from "./todo/store.js";
 
 const profile: LlmProfile = { id: "p1", label: "l", provider: "openai", apiKey: "k", model: "m" };
 
+/** REQ-012(b)：合批窗口 75ms；E2E 断言两片时要让两帧跨窗，否则会被合法合并成一片。 */
+function pacedStreamChat(
+  _p: unknown,
+  _msgs: unknown,
+  o: { onDelta: (t: string) => void },
+): Promise<string> {
+  return (async () => {
+    o.onDelta("你");
+    await new Promise<void>((r) => setTimeout(r, 80));
+    o.onDelta("好");
+    return "你好";
+  })();
+}
+
 function makeDeps(overrides: Partial<Parameters<typeof runAgentMentions>[3]> = {}) {
   const send = vi.fn();
   const onLocalDelta = vi.fn();
@@ -388,7 +402,7 @@ describe("runAgentMentions", () => {
       n: index,
     }));
     const sealFinish = vi.fn(async (text: string) => ({ cipher: `f-${text}`, chainKid: "k", n: 9 }));
-    const { send, onLocalDelta, deps } = makeDeps({ sealChunk, sealFinish });
+    const { send, onLocalDelta, deps } = makeDeps({ sealChunk, sealFinish, streamChat: pacedStreamChat });
     await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
 
     const events = send.mock.calls.map((c) => c[0] as Record<string, unknown>);
@@ -407,6 +421,7 @@ describe("runAgentMentions", () => {
   it("E2E：sealChunk 抛错该片跳过（绝不发明文片）；sealFinish 抛错改报 agent_error 不落明文 finish", async () => {
     let calls = 0;
     const { send, deps } = makeDeps({
+      streamChat: pacedStreamChat,
       sealChunk: vi.fn(async () => {
         calls += 1;
         if (calls === 1) throw new Error("seal boom");
@@ -431,6 +446,7 @@ describe("runAgentMentions", () => {
 
   it("E2E：chunk 上行串行——首片 seal 未落定时次片不抢先（index 与发送序一致）", async () => {
     const { send, deps } = makeDeps({
+      streamChat: pacedStreamChat,
       sealChunk: vi.fn(async (_s: string, index: number) => {
         if (index === 0) await new Promise((r) => setTimeout(r, 15));
         return { cipher: `c${index}`, chainKid: "k", n: index };

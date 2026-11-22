@@ -126,8 +126,9 @@ describe("新外壳：顶栏 + 常驻会话侧栏 + 侧栏导航", () => {
         .map((b) => b.textContent?.trim() ?? ""),
     ).toEqual(["插件", "团队", "模型", "知识库"]);
     expect(container.querySelector(".w-14")).toBeNull();
-    // 空会话列表 → 主区是新建会话空态（不挂 ChatPage）。
-    expect(await screen.findByText("开始新会话")).toBeInTheDocument();
+    // 空会话列表 → 主区是问候语 + 就地输入栏（不挂 ChatPage）。
+    expect(await screen.findByRole("heading", { level: 2, name: "有什么可以帮你的？" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "输入第一条消息" })).toBeInTheDocument();
   });
 
   it("侧栏顶部主导航：顺序固定、点页切页并标 aria-current；顶栏不再有页面菜单", async () => {
@@ -178,18 +179,15 @@ describe("新外壳：顶栏 + 常驻会话侧栏 + 侧栏导航", () => {
     render(<App />);
 
     await screen.findByTestId("topbar");
-    // 空会话列表时 rail 顶部与空态各有一个「新建会话」，所以用 getAllByRole。
+    // 全页只有侧栏栏头一颗「新建会话」主按钮（空态只留文字引导）。
     expect(screen.getByRole("heading", { level: 2, name: "工作区" })).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("button", { name: "新建会话" }).length,
-    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole("button", { name: "新建会话" })).toHaveLength(1);
 
-    // 页面上有两个「新对话」（侧栏 primary 按钮 + 主页空态引导按钮）：点击范围收进侧栏。
     const rail = screen
       .getByRole("heading", { level: 2, name: "工作区" })
       .closest("aside") as HTMLElement;
     expect(rail).not.toBeNull();
-    // 侧栏里也有两个同名入口（rail 顶部 + 空态），取第一个：它先开工作区菜单。
+    // 栏头按钮先开工作区菜单。
     fireEvent.click(within(rail).getAllByRole("button", { name: "新建会话" })[0]!);
     const picker = await screen.findByTestId("new-conversation-workspace-menu");
     fireEvent.click(within(picker).getByRole("menuitem", { name: "未分组" }));
@@ -203,27 +201,23 @@ describe("新外壳：顶栏 + 常驻会话侧栏 + 侧栏导航", () => {
     expect(useUiStore.getState().activeConversationId).toBe("c9");
   });
 
-  it("会话页空态「新建会话」只请求左栏打开工作区菜单，不直接建会话", async () => {
+  it("会话页空态不再复制新建主按钮：只给问候语与就地输入栏", async () => {
     useUiStore.setState({ page: "chat", newSessionPickerRequest: 0 });
     render(<App />);
 
     await screen.findByTestId("topbar");
-    // 空态那颗按钮在主区；侧栏顶部还有一颗同名的「新建会话」（它自己开菜单）。
     const main = await screen.findByRole("main");
-    fireEvent.click(await within(main).findByRole("button", { name: "新建会话" }));
-
-    // 信号自增，左侧 rail 收到后把「新对话」的工作区菜单打开。
-    const picker = await screen.findByTestId("new-conversation-workspace-menu");
-    expect(useUiStore.getState().newSessionPickerRequest).toBe(1);
-    const rail = screen
-      .getByRole("heading", { level: 2, name: "工作区" })
-      .closest("aside") as HTMLElement;
     expect(
-      within(rail).getAllByRole("button", { name: "新建会话" })[0],
-    ).toHaveAttribute("aria-expanded", "true");
-    expect(picker).toBeVisible();
+      await within(main).findByRole("heading", { level: 2, name: "有什么可以帮你的？" }),
+    ).toBeInTheDocument();
+    const input = within(main).getByRole("textbox", { name: "输入第一条消息" });
+    fireEvent.change(input, { target: { value: "第一句话" } });
+    expect(within(main).getByRole("button", { name: "发送" })).toBeEnabled();
 
-    // 只发信号：没有建会话、没有选中新会话。
+    // 唯一的新建入口仍在侧栏栏头；主区不再发 picker 信号，也不直接建会话。
+    expect(within(main).queryByRole("button", { name: "新建会话" })).toBeNull();
+    expect(within(main).queryByRole("button", { name: "新对话" })).toBeNull();
+    expect(useUiStore.getState().newSessionPickerRequest).toBe(0);
     expect(useChatStore.getState().openAgent).not.toHaveBeenCalled();
     expect(useUiStore.getState().activeConversationId).toBeNull();
     expect(screen.queryByTestId("chat-page")).toBeNull();

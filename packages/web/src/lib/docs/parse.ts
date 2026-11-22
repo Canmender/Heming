@@ -20,6 +20,8 @@
  * 这里所有重依赖都在函数内 `await import()`，只在实际解析某个文件时才加载。
  */
 
+import { chunkText, type ChunkOptions, type TextChunk } from "../vault/searchVector.js";
+
 /** 解析结果的统一形状。 */
 export interface ParsedDoc {
   /** 是否解析成功。失败时 `text` 为空、`error` 有说明。 */
@@ -328,4 +330,32 @@ export function docFileBlock(name: string, text: string, truncated = false): str
 export function docToPromptBlock(name: string, doc: ParsedDoc): string {
   if (!doc.ok || !doc.text) return "";
   return docFileBlock(name, doc.text, doc.truncated);
+}
+
+/**
+ * REQ-023：把解析后的长文档切成可检索段落，供本地向量索引使用。
+ *
+ * - `\f`（pdfjs 抽出的分页符）是唯一的真实页码来源：按页切开再逐页做段落/标题切块，
+ *   每个 chunk 带 `page` 与页内 `line`；没有分页符的纯文本只带 `line`。
+ * - 段落与标题的切分规则复用 vault 的 `chunkText`，两边命中结果形状一致。
+ * - 纯函数：不改入参、不发网络、不加载解析器，解析完成前后都能安全调用。
+ */
+export function chunkDocumentText(
+  text: string,
+  name: string,
+  options: ChunkOptions = {},
+): TextChunk[] {
+  if (typeof text !== "string" || !text) return [];
+  const pages = text.split("\f");
+  const chunks: TextChunk[] = [];
+  pages.forEach((pageText, index) => {
+    if (!pageText.trim()) return;
+    chunks.push(
+      ...chunkText(name, pageText, {
+        ...options,
+        ...(pages.length > 1 ? { page: index + 1 } : {}),
+      }),
+    );
+  });
+  return chunks;
 }

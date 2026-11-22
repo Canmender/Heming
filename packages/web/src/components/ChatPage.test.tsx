@@ -21,6 +21,9 @@ import { memoryStore } from "../lib/memory/index.js";
 import { maybeRunReview } from "../lib/memory/reviewRunner.js";
 import { mcpRegistry } from "../lib/mcp/store.js";
 import { MODEL_CAPS_KEY, setOverride } from "../lib/modelCaps.js";
+// REQ-018：能力覆盖层改走 localStore 同步门面（内存 + 异步落盘），
+// 只 removeItem(localStorage) 不再清得掉内存里的值，会串到后续用例。
+import { localStore } from "../lib/localStore/idb.js";
 import { skillPool } from "../lib/skills/index.js";
 import { CONTEXT_KEYS, type ContextSettings } from "../lib/agentContext/index.js";
 import { hasSubtle, toB64, fromB64 } from "../lib/e2eCrypto.js";
@@ -221,7 +224,8 @@ function mockMessagesFetch(
   let m = 0;
   return vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
     const url = String(input);
-    if (/^\/api\/conversations\/[^/]+\/messages$/.test(url)) {
+    // REQ-011：冷启动可能带 ?limit=N 窗口参数，这里统一接住。
+    if (/^\/api\/conversations\/[^/]+\/messages(?:\?|$)/.test(url)) {
       return Promise.resolve(jsonRes(m++ === 0 ? first : (second ?? first)));
     }
     if (url === "/api/e2e/keys") {
@@ -342,6 +346,9 @@ describe("ChatPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     resetDangerAuto();
+    // REQ-018 后能力覆盖层同时活在 localStorage 与 localStore 内存门面里；
+    // 不清门面会让「模型不支持工具」串到后续用例（本文件曾有 20 条连带失败）。
+    localStore.removeItem(MODEL_CAPS_KEY);
     // E2E 存储按 convId 复用：清 msgCache/链/暂挂（cache-first 会跨用例读到旧明文）；
     // 草稿同样按 convId 持久（d.31），不清理会把上一个用例的半截输入带进来。
     for (const k of Object.keys(localStorage)) {
@@ -2526,13 +2533,16 @@ describe("ChatPage", () => {
     bindAssistant();
 
     expect(await screen.findByText(/不支持工具调用（和小鸣）/)).toBeInTheDocument();
-    // 覆盖层是全局 localStorage：不清掉会串到别的用例（那里默认按支持工具算）
+    // 覆盖层是全局 localStorage + localStore 内存门面：两处都要清，
+    // 否则后续用例仍被判成「模型不支持工具」，串味。
     localStorage.removeItem(MODEL_CAPS_KEY);
+    localStore.removeItem(MODEL_CAPS_KEY);
     mcpRegistry.remove(server.id);
   });
 
   it("模型支持工具时，输入区不出现工具降级提示", async () => {
     localStorage.removeItem(MODEL_CAPS_KEY);
+    localStore.removeItem(MODEL_CAPS_KEY);
     const send = vi.fn();
     vi.mocked(connectWs).mockReturnValue({ send, close: vi.fn() } satisfies WsHandle);
     useChatStore.setState({
@@ -3838,7 +3848,8 @@ describe("ChatPage", () => {
     let releaseRetry: ((r: Response) => void) | null = null;
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
-      if (/^\/api\/conversations\/[^/]+\/messages$/.test(url)) {
+      // REQ-011：冷启动可能带 ?limit=N 窗口参数，这里统一接住。
+    if (/^\/api\/conversations\/[^/]+\/messages(?:\?|$)/.test(url)) {
         attempt += 1;
         if (attempt === 1) return Promise.reject(new Error("网络中断"));
         if (attempt === 2) return new Promise<Response>((r) => (releaseRetry = r));
@@ -5129,6 +5140,8 @@ describe("ChatPage 工具轮可视化接线", () => {
     const callsBefore = vi.mocked(streamChat).mock.calls.length;
     vi.mocked(streamChat).mockImplementation(async (_p, _m, o) => {
       o.onDelta("你");
+      // REQ-012(b)：封条按 75ms 窗口合批；两片分处两个窗口才能验「逐片上行」。
+      await new Promise((r) => setTimeout(r, 80));
       o.onDelta("好");
       return "你好";
     });
@@ -6710,7 +6723,7 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
       }
       const response = (await baseFetch(input, init)) as Response;
       // 删过的消息不该再出现在历史接口里（真服务端就是这样；否则重答后会「复活」）
-      if (deleted.size > 0 && /\/messages$/.test(url)) {
+      if (deleted.size > 0 && /\/messages(?:\?|$)/.test(url)) {
         const rows = (await response.clone().json()) as { id: string }[];
         return jsonRes(rows.filter((row) => !deleted.has(row.id)));
       }

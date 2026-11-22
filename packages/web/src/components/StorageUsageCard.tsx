@@ -1,10 +1,19 @@
-import { useCallback, useState, type SVGProps } from "react";
+import { useCallback, useEffect, useState, type SVGProps } from "react";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import {
   DEFAULT_QUOTA_BYTES,
+  measureStorageCategories,
   measureStorageUsage,
   probeOfStorage,
+  probeQuotaBytes,
+  type StorageCategoryId,
 } from "../lib/storageUsage.js";
+import {
+  LOCAL_STORE_CATEGORIES,
+  localStore,
+  originStorageEstimate,
+  type LocalStoreStatus,
+} from "../lib/localStore/idb.js";
 import {
   msgCacheEncryptionStates,
   type MsgCacheEncryptionReason,
@@ -12,42 +21,34 @@ import {
 } from "../lib/e2eSession.js";
 import { isMsgCacheAuxKey } from "../lib/e2e/cacheEnvelope.js";
 import type { StorageLike } from "../lib/memory/types.js";
-import { Button } from "../components/ui/Button.js";
+import { Button } from "./ui/Button.js";
 
 /**
- * 本机存储水位卡（d.31 · P1-1 ①「水位可见」+ ②b「一键清理」）。
+ * 本机存储水位卡（d.31 · P1-1 ①「水位可见」+ ②b「一键清理」；REQ-018 item 3 更新）。
  *
- * 为什么要有这张卡：本机存储（localStorage）是**一条单源预算**（Chromium 同源约 5MB），
- * 而各模块各自为政地写、各自为政地设上限——超配额时 `setItem` 抛 `QuotaExceededError`，
- * 各处的兜底都是「回退空表 / 静默不落」。用户看到的是「记忆权重无故退回 ×1」
- * 「任务记录消失」这类无法解释的降级，界面上却连一条水位都没有。
+ * REQ-018 之后，大对象（记忆 / 回退 / 转录 / 消息缓存 / 用量 / 回放）已经从
+ * localStorage 迁到 IndexedDB（桌面端走本地 SQLite 文件），localStorage 只留下
+ * 轻量偏好与少量旧键。旧口径把一切都按「同源 5MB 预算」展示，是**错误的水位**：
+ * 10MB 的消息缓存进了 IndexedDB，卡上却显示「配额爆了」。
  *
- * ★ 统计只读**键名**与**字节数**，不读内容也不留内容：
- * 消息缓存（`heming.msgCache.*`）里是解密后的消息正文（有桥时是逐条密文），
- * 统计不该把它复制到别处。所以每个键只 `getItem` 一次，算出字节数就丢；
- * 「消息缓存是否已加密」也复用这一次读取的结果（见 `readSnapshot`）。
+ * 现在这张卡做三件事：
+ *   1. 按**类别**列占用，并标出每类数据实际落在哪个后端（IndexedDB / SQLite /
+ *      localStorage 降级）；字节数仍按 UTF-8 统计，每个键只读一次。
+ *   2. 按**真实配额来源**展示水位：桌面 SQLite → 磁盘空间（无浏览器配额）；
+ *      IndexedDB → `navigator.storage.estimate()` 的整源用量/配额；
+ *      localStorage 降级 → 同源 5MB 预算（估算或整源估算）。配额未知时**不画**
+ *      假的 5MB 进度条，只如实显示已写入字节数。
+ *   3. 只给**可再生**的类别提供清理入口，统一走 `CachedLocalStore` 已有的
+ *      `clearPrefix` / `removeItem`（不发明新的破坏性 API），删除前用 ConfirmDialog 确认。
  *
- * ★ 只给数字不给出口等于让用户对着一个数字发愁，所以这张卡同时给清理入口——
- * 但**只给可再生的**（消息缓存、任务记录）删：记忆条目是用户资产，
- * E2E 私钥与棘轮丢了就是永久丢，这两类绝不提供删除入口；
- * 迁移期备份键（旧明文/旧密文）可能是唯一可恢复副本，也不提供清理入口。
+ * ★ 统计只读**键名**与**字节数**，不读内容也不留内容：消息缓存里是解密后的消息正文，
+ * 每个键只 `getItem` 一次，算完字节就丢；「是否已加密」复用同一次读取的结果。
+ * ★ 记忆条目、E2E 私钥/棘轮、轻量偏好不提供清理入口（前者是用户资产，后两者删了
+ * 会导致永久丢密钥 / 退出登录与界面错乱）。迁移期备份键也不清理。
  */
 
-/** 保守配额估计：Chromium 同源配额下限 5MB。实测前用它，并在界面上标明「估算」。 */
+/** 保守配额估计：Chromium 同源 localStorage 的常见下限（仅在降级路径使用）。 */
 const ESTIMATED_QUOTA_BYTES = DEFAULT_QUOTA_BYTES;
-
-/** 探测配额时用的临时键前缀（写完立即删；统计时也跳过，避免探测途中污染读数）。 */
-const PROBE_KEY_PREFIX = "heming.storageQuota.probe";
-
-/** 探测步长：64KB。够细（探测误差 < 64KB），又不至于写太多次。 */
-const PROBE_CHUNK_BYTES = 64 * 1024;
-
-/**
- * 探测上限：配额跟着磁盘走（Chromium 取磁盘的 10%），大机器上可能远大于 5MB。
- * 不设上限就可能往盘里灌几十 GB，所以封顶 32MB：
- * 触顶还没写满 ⇒ 已知配额**大于** 32MB，用 32MB 当**下限**展示（占比会偏保守地高估）。
- */
-const PROBE_CAP_BYTES = 32 * 1024 * 1024;
 
 /** 水位阈值：≥80% 变黄，≥95% 变红。 */
 const WARN_RATIO = 0.8;
@@ -56,56 +57,102 @@ const DANGER_RATIO = 0.95;
 /**
  * 可枚举的存储接口。
  *
- * 为什么不用现成的 `StorageLike`：统计要「列出全部键名」，
- * 而 `StorageLike` 只有 get/set/remove——没有 `length` / `key(i)`，
- * 也就没法知道本机一共存了多少键。
+ * `StorageLike` 没有 `length` / `key(i)`，也就没法列出全部键名；这里补上这两个能力。
  */
 export interface EnumerableStorage extends StorageLike {
   readonly length: number;
   key(index: number): string | null;
 }
 
-/** 一个模块的占用。 */
-export interface StorageModuleUsage {
-  /** 模块中文名。 */
+/**
+ * 卡片依赖的统一存储门面（`CachedLocalStore` 的结构子集，所有新能力都可选）。
+ *
+ * 可选是为了让测试可以继续只注入一个 `EnumerableStorage` 假对象：
+ * 缺 `clearPrefix` 时清理退化为逐键 `removeItem`；缺 `estimateBytes` 时用量
+ * 退化为逐键统计的结果；缺 `status` 时按 localStorage 降级展示。
+ */
+export interface UsageStore extends EnumerableStorage {
+  readonly status?: Partial<LocalStoreStatus>;
+  readonly isDurable?: boolean;
+  estimateBytes?(): Promise<number>;
+  clearPrefix?(prefix: string): Promise<number>;
+  flush?(): Promise<void>;
+}
+
+/** 组件依赖注入点（生产全部走 `localStore` 与浏览器 API）。 */
+export interface StorageUsageCardProps {
+  /** 可枚举的统计来源（默认 = store）。测试可用它构造极端读数。 */
+  storage?: EnumerableStorage;
+  /** 统一存储门面（默认 = localStore 单例）。清理入口与后端状态都由它提供。 */
+  store?: UsageStore;
+  /** 整源配额探测（默认 = originStorageEstimate）。 */
+  originEstimate?: () => Promise<{ usage: number; quota: number } | null>;
+}
+
+/** 一个类别的占用（沿用旧卡的 `name/bytes/keys` 形状，便于排版）。 */
+export interface StorageCategoryUsageView {
+  id: StorageCategoryId;
   name: string;
-  /** 该模块占用的 UTF-8 字节数。 */
   bytes: number;
-  /** 该模块占用的键数。 */
+  keys: number;
+  clearable: boolean;
+}
+
+/** 兼容旧导出：一个模块的占用。 */
+export interface StorageModuleUsage {
+  name: string;
+  bytes: number;
   keys: number;
 }
 
-/** 一次统计的快照。 */
+/** 兼容旧导出：一次统计的快照（按模块）。 */
 export interface StorageUsageSnapshot {
-  /** 全部键的 UTF-8 字节总和。 */
   totalBytes: number;
-  /** 按模块分组、**按字节数降序**（用户先看到最占地方的那个）。 */
   modules: StorageModuleUsage[];
-  /** 键总数。 */
   keyCount: number;
 }
 
-/** 配额信息。 */
+/** 兼容旧导出：配额信息。 */
 export interface QuotaInfo {
-  /** 配额字节数。 */
   bytes: number;
-  /** true = 保守估计（尚未实测）；false = 实测值。 */
   estimated: boolean;
-  /** 实测触顶了没（配额比探测上限还大）。 */
   capped?: boolean;
 }
 
+/** 一次渲染要用的快照：按类别占用 + 消息缓存的落盘状态。 */
+interface UsageSnapshot {
+  totalBytes: number;
+  keyCount: number;
+  categories: StorageCategoryUsageView[];
+  cacheStates: Array<{ convId: string; state: MsgCacheEncryptionState }>;
+}
+
+/** 类别中文名（与 `LOCAL_STORE_CATEGORIES` 的 label 对齐）。 */
+const CATEGORY_LABELS: Record<StorageCategoryId, string> = {
+  memory: "记忆",
+  rewind: "回退检查点",
+  transcript: "会话转录",
+  msgCache: "消息缓存",
+  tokenUsage: "用量统计",
+  rollout: "回放日志",
+  lightPreferences: "轻量偏好",
+  tasks: "任务记录",
+  other: "其它",
+};
+
+/** 迁移后进入统一存储层的类别（其余仍在 localStorage）。 */
+const MIGRATED_CATEGORIES = new Set<StorageCategoryId>([
+  "memory",
+  "rewind",
+  "transcript",
+  "msgCache",
+  "tokenUsage",
+  "rollout",
+]);
+
 /**
- * 遍历键名统计字节数。
- *
- * ★ 模块分组与字节口径**单一真源在 `lib/storageUsage.ts`**：那张前缀表曾经在
- * 这里另抄过一份，很快就和主模块分了岔（通知该归哪组、`memory.usage` 算记忆还是账本）。
- * 统计口径只能有一处，界面只负责把结果排版。
- *
- * ★ 每个键只读一次值（`getItem` 一次即丢），不解析、不留副本——
- * 消息缓存里是解密后的消息正文，统计不该把它带出存储层。
- * ★ 坏数据不许抛：某个键读不出来（隐私模式、配额异常）就当它占 0 字节继续，
- * 统计失败不该让整个设置区打不开。
+ * 兼容旧导出：遍历键名按**模块**统计字节数（REQUIRE 018 之后界面改用类别，
+ * 这个入口保留给已有的调用方/测试，口径仍是 `lib/storageUsage.ts`）。
  */
 export function readStorageUsage(
   storage: EnumerableStorage,
@@ -123,77 +170,40 @@ export function readStorageUsage(
   };
 }
 
-/** 一次渲染要用的快照：水位数字 + 消息缓存的落盘状态。 */
-interface UsageSnapshot {
-  usage: StorageUsageSnapshot;
-  cacheStates: Array<{ convId: string; state: MsgCacheEncryptionState }>;
-}
-
 /**
- * 统计 + 消息缓存加密状态，**共用同一次 `getItem`**（不为了状态再读一遍缓存值）。
- *
- * 只把 `heming.msgCache.*` 的原始值暂存到局部 Map，交给 `msgCacheEncryptionStates`
- * 判外壳（容器/明文/坏数据），算完即丢——不解析明文、不进 React state。
+ * 按类别统计 + 消息缓存加密状态，**共用同一次 `getItem`**。
+ * 只把 `heming.msgCache.*` 的原始值暂存到局部 Map，算完即丢，不进 React state。
  */
 function readSnapshot(storage: EnumerableStorage): UsageSnapshot {
   const cacheRaws = new Map<string, string | null>();
-  const usage = readStorageUsage(storage, (key, raw) => {
-    if (key.startsWith("heming.msgCache.")) cacheRaws.set(key, raw);
-  });
-  return { usage, cacheStates: msgCacheEncryptionStates(cacheRaws) };
+  const stats = measureStorageCategories(
+    probeOfStorage(storage as unknown as Storage),
+    (key, raw) => {
+      if (key.startsWith("heming.msgCache.")) cacheRaws.set(key, raw);
+    },
+  );
+  return {
+    totalBytes: stats.totalBytes,
+    keyCount: stats.totalKeys,
+    categories: stats.entries.map((entry) => ({
+      id: entry.id,
+      name: CATEGORY_LABELS[entry.id],
+      bytes: entry.bytes,
+      keys: entry.keys,
+      clearable: CLEAR_TARGETS.some((target) => target.category === entry.id),
+    })),
+    cacheStates: msgCacheEncryptionStates(cacheRaws),
+  };
 }
 
 /**
- * 实测配额：往临时键写数据，写到 `QuotaExceededError` 为止。
- *
- * ★ 绝不抛：探测失败（隐私模式、配额已满到连探针都写不进）就回落到 5MB 估算值。
- * ★ 写完把临时键删干净——探测是一次性的脚手架，不能留在用户数据里。
- * ★ 只能在用户点了「重新检测」时调用：探测要写入几 MB，
- * 打开设置区就自动探测等于擅自占满用户的盘。
+ * 兼容旧导出：原来的「写满 5MB 实测配额」算法已不再由卡片自动触发
+ * （REQ-018 后大对象不在 localStorage，写探针毫无意义且会短暂占用几 MB）。
+ * 保留为薄封装，内部仍复用 `lib/storageUsage.ts` 的实测函数。
  */
-export function probeStorageQuota(storage: EnumerableStorage, usedBytes: number): QuotaInfo {
-  const tempKeys: string[] = [];
-  const chunk = "x".repeat(PROBE_CHUNK_BYTES);
-  let written = 0;
-  let hitCap = false;
-
-  try {
-    for (let i = 0; written < PROBE_CAP_BYTES; i++) {
-      const key = `${PROBE_KEY_PREFIX}.${i}`;
-      try {
-        storage.setItem(key, chunk);
-      } catch {
-        // 写不进去了：已写入的字节数 ≈ 剩余可用空间
-        break;
-      }
-      tempKeys.push(key);
-      written += PROBE_CHUNK_BYTES;
-      if (written >= PROBE_CAP_BYTES) hitCap = true;
-    }
-  } catch {
-    /* 探测本身抛了：当作测不出来 */
-  } finally {
-    // 无论成败都清掉临时键
-    for (const key of tempKeys) {
-      try {
-        storage.removeItem(key);
-      } catch {
-        /* 删不掉就只能留着，下次统计会跳过它 */
-      }
-    }
-  }
-
-  if (written === 0) {
-    // 一个 64KB 都写不进去：多半是隐私模式或配额已满，测不出来。
-    return { bytes: ESTIMATED_QUOTA_BYTES, estimated: true };
-  }
-  // 配额是「同源总量」：应用自己占的那部分也在里面，所以要把已用加回去。
-  const total = written + usedBytes;
-  if (hitCap) {
-    // 没触顶就写满了上限：只知道配额 > 32MB，用上限当**下限**展示。
-    return { bytes: Math.max(total, PROBE_CAP_BYTES), estimated: false, capped: true };
-  }
-  return { bytes: total, estimated: false };
+export function probeStorageQuota(storage: EnumerableStorage, _usedBytes: number): QuotaInfo {
+  const bytes = probeQuotaBytes(storage as unknown as Storage);
+  return { bytes: bytes ?? ESTIMATED_QUOTA_BYTES, estimated: bytes == null };
 }
 
 /** 字节数 → 人类可读（KB/MB 保留两位小数，字节以下原样）。 */
@@ -204,49 +214,95 @@ export function formatBytes(bytes: number): string {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-/** 精确字节数（千分位）：用户要能对上「多少字节」这个数本身。 */
+/** 精确字节数（千分位）。 */
 export function formatExactBytes(bytes: number): string {
   return String(Math.max(0, Math.round(bytes))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** 清空目标：只列**可再生**的两类。 */
-type ClearTarget = {
-  kind: "cache" | "tasks";
-  /** 按钮与确认框用的名字。 */
+/** 清理目标：只用**已有的** `clearPrefix` / `removeItem`，且只列可再生类别。 */
+interface ClearTarget {
+  id: string;
   label: string;
-  /** 该目标落在哪个模块（用来算释放了多少）。 */
-  module: string;
-  /** 键名匹配。 */
+  category: StorageCategoryId;
+  prefix: string;
   match: (key: string) => boolean;
-  /** 确认框里说清楚「删了什么、能不能回来」。 */
   explain: string;
-};
+  /** prefix = 整前缀可安全删除；keys = 必须逐键挑（排除迁移期备份键）。 */
+  mode: "prefix" | "keys";
+}
 
-const CLEAR_TARGETS: Record<ClearTarget["kind"], ClearTarget> = {
-  cache: {
-    kind: "cache",
+/** 从 `LOCAL_STORE_CATEGORIES` 取真实说明文案，避免界面和清理 API 说两套话。 */
+function localStoreNote(id: string, fallback: string): string {
+  return LOCAL_STORE_CATEGORIES.find((c) => c.id === id)?.note ?? fallback;
+}
+
+const CLEAR_TARGETS: readonly ClearTarget[] = [
+  {
+    id: "msgCache",
     label: "消息缓存",
-    module: "消息缓存",
-    // ★ 备份键（`.__heming_plaintext_backup` / `.__heming_undecryptable`）**不在清理范围**：
-    //   它们可能是唯一可恢复的旧明文/旧密文副本，删了就永久没了（与 d.31「不可再生不给入口」同口径）。
+    category: "msgCache",
+    prefix: "heming.msgCache.",
+    // 备份键（`.__heming_plaintext_backup` / `.__heming_undecryptable`）可能是
+    // 唯一可恢复副本，绝不能跟着删——所以这一类走逐键 removeItem。
     match: (key) => key.startsWith("heming.msgCache.") && !isMsgCacheAuxKey(key),
     explain:
       "会删除本机保存的消息缓存（每个会话一份；有桌面安全存储时是密文，浏览器端是明文）。" +
       "注意：清理后**只有链窗口内的近期消息**能重新拉取并解密；更早的消息本机若已无缓存，会永久显示为「无法解密」——" +
       "自己发出的消息尤其不可再生（发送链已推进，旧密钥无法再派生）。" +
       "更早版本留下的备份不会被清理（它们可能是唯一的可恢复副本）。",
+    mode: "keys",
   },
-  tasks: {
-    kind: "tasks",
+  {
+    id: "transcript",
+    label: "会话转录",
+    category: "transcript",
+    prefix: "heming.transcript.",
+    match: (key) => key.startsWith("heming.transcript."),
+    explain: localStoreNote("transcript", "删除本机保存的会话转录。"),
+    mode: "prefix",
+  },
+  {
+    id: "rewind",
+    label: "回退检查点",
+    category: "rewind",
+    prefix: "heming.rewind",
+    match: (key) => key.startsWith("heming.rewind"),
+    explain: localStoreNote("rewind", "删除文件编辑前的回退快照。"),
+    mode: "prefix",
+  },
+  {
+    id: "rollout",
+    label: "回放日志",
+    category: "rollout",
+    prefix: "heming.rollout",
+    match: (key) => key.startsWith("heming.rollout"),
+    explain: localStoreNote("rollout", "删除本机 agent 回放日志。"),
+    mode: "prefix",
+  },
+  {
+    id: "tokenUsage",
+    label: "用量统计",
+    category: "tokenUsage",
+    prefix: "heming.tokenUsage",
+    match: (key) => key.startsWith("heming.tokenUsage"),
+    explain: localStoreNote("tokenUsage", "删除本机 token 用量流水。"),
+    mode: "prefix",
+  },
+  {
+    id: "tasks",
     label: "任务记录",
-    module: "任务",
-    match: (key) => key === "heming.tasks.v1",
+    category: "tasks",
+    prefix: "heming.tasks.",
+    match: (key) => key.startsWith("heming.tasks."),
     explain:
-      "会删除本机的任务流水记录。任务记录只是本机流水，重新投递一次任务就能重建历史。",
+      "会删除本机的任务流水记录（模板、自动化等其它数据不受影响）。任务记录只是本机流水，" +
+      "重新投递一次任务就能重建历史。",
+    // 旧卡的口径是只删 `heming.tasks.v1`，逐键删更保守（例如不动 `.runs` 之外的键）。
+    mode: "keys",
   },
-};
+];
 
-/** 系统安全存储的名字（与 d.36「密钥存储」卡同一口径，不写死某平台）。 */
+/** 系统安全存储的名字（与 d.36「密钥存储」卡同一口径）。 */
 function secureStorageName(): string {
   const platform = typeof window !== "undefined" ? window.heming?.platform : undefined;
   if (platform === "win32") return "Windows DPAPI";
@@ -276,16 +332,10 @@ function reasonText(reason: MsgCacheEncryptionReason | undefined): string {
   }
 }
 
-/**
- * 消息缓存加密状态行：**已加密 / 未加密（原因）/ 无法解密** 三种如实口径。
- *
- * 不能把「本机解不开」写成「未加密」——磁盘上确实是密文，用户换回原账户还能读。
- */
-/** 纯函数版状态行（导出供单测直接钉文案口径，界面只负责排版）。 */
+/** 消息缓存加密状态行：**已加密 / 未加密（原因）/ 无法解密** 三种如实口径。 */
 export function encryptionStatusLine(
   states: Array<{ convId: string; state: MsgCacheEncryptionState }>,
 ): { text: string; tone: string } | null {
-  // 「读不到值」不是「未加密」：不算进任何一类，避免把存储异常说成明文缓存。
   const visible = states.filter((s) => s.state.form !== "absent");
   if (visible.length === 0) return null;
   const encrypted = visible.filter((s) => s.state.encrypted).length;
@@ -309,12 +359,7 @@ export function encryptionStatusLine(
   return { text: `消息缓存：${parts.join("，")}。`, tone: "text-amber-700" };
 }
 
-/**
- * 存储图标：细线 1.5px，与 `icons.tsx` 同一套画法。
- *
- * 为什么内联而不是加进 `icons.tsx`：那个文件不在本轮改动范围内，
- * 改它会与并行改动撞在一起；内联一份同规格的更省事。
- */
+/** 存储图标：细线 1.5px，与 `icons.tsx` 同一套画法。 */
 function StorageIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -336,152 +381,243 @@ function StorageIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** localStorage 适配：访问 `window.localStorage` 本身就可能抛（隐私模式）。 */
-function browserStorage(): EnumerableStorage {
+/** 列键名（隐私模式下可能抛）：拿不到就当空表，绝不把界面搞崩。 */
+function listKeys(storage: EnumerableStorage): string[] {
   try {
-    const ls = window.localStorage;
-    if (ls) {
-      // 探针：确认可写可删（隐私模式下 setItem 会抛）
-      const probe = `${PROBE_KEY_PREFIX}.probe`;
-      ls.setItem(probe, "1");
-      ls.removeItem(probe);
-      return ls;
+    const out: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key != null) out.push(key);
     }
+    return out;
   } catch {
-    /* 隐私模式等 → 走空存储兜底 */
+    return [];
   }
-  return emptyStorage();
 }
 
-/** 空存储兜底：localStorage 完全不可用时保证界面不炸（读数恒为 0）。 */
-function emptyStorage(): EnumerableStorage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    key: (index) => [...map.keys()][index] ?? null,
-    getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => {
-      map.set(k, v);
-    },
-    removeItem: (k) => {
-      map.delete(k);
-    },
-  };
+/** 配额视图：把「真实来源 + 已用 + 是否可画进度条」收在一处，避免界面到处判空。 */
+interface QuotaView {
+  /** 对比基准（字节）；null = 配额未知，不画假的 5MB 条。 */
+  bytes: number | null;
+  /** 当前用量（用于条与百分比）。 */
+  used: number;
+  /** 来源说明（界面直接展示）。 */
+  source: string;
+  estimated: boolean;
+  percent: number | null;
+  level: "ok" | "warn" | "danger";
+  statusText: string;
+}
+
+function quotaLevel(ratio: number): "ok" | "warn" | "danger" {
+  if (ratio >= DANGER_RATIO) return "danger";
+  if (ratio >= WARN_RATIO) return "warn";
+  return "ok";
+}
+
+function levelText(level: "ok" | "warn" | "danger"): string {
+  if (level === "danger")
+    return "本机存储快满了。继续写入很可能失败，记忆权重、任务记录会悄悄回退或消失，请立刻清理。";
+  if (level === "warn")
+    return "本机存储已用掉八成以上。再涨下去新数据可能写不进去（各处会静默不落），建议先清理可再生的内容。";
+  return "本机存储还有余量，暂不需要清理。";
 }
 
 /**
  * 本机存储水位卡。
  *
- * `storage` 可注入：便于测试用假存储构造极端读数（超 95% 之类），
- * 生产环境走 `window.localStorage`。
+ * `storage` / `store` / `originEstimate` 都可注入：测试用假对象构造极端读数、
+ * 断言清理走的是哪条 API；生产环境全部走 `localStore` 与浏览器 API。
  */
-export function StorageUsageCard({ storage }: { storage?: EnumerableStorage }) {
-  // 用 useState 惰性初始化而不是 useMemo：拿存储这一步会做「写探针再删」的探测
-  // （判断 localStorage 是否可写），属副作用，不该在每次渲染里重跑。
-  const [store] = useState<EnumerableStorage>(() => storage ?? browserStorage());
-  const [snapshot, setSnapshot] = useState<UsageSnapshot>(() => readSnapshot(store));
-  const usage = snapshot.usage;
-  const encryptionLine = encryptionStatusLine(snapshot.cacheStates);
-  const [quota, setQuota] = useState<QuotaInfo>({
-    bytes: ESTIMATED_QUOTA_BYTES,
-    estimated: true,
-  });
-  const [probing, setProbing] = useState(false);
-  const [pending, setPending] = useState<ClearTarget["kind"] | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+export function StorageUsageCard({
+  storage,
+  store,
+  originEstimate,
+}: StorageUsageCardProps = {}) {
+  // useState 惰性初始化：localStore 单例和假存储都应是稳定的引用。
+  const [facade] = useState<UsageStore>(() => store ?? storage ?? localStore);
+  const [source] = useState<EnumerableStorage>(() => storage ?? facade);
+  const [snapshot, setSnapshot] = useState<UsageSnapshot>(() => readSnapshot(source));
+
+  const [estimate, setEstimate] = useState<number | null>(null);
+  const [origin, setOrigin] = useState<{ usage: number; quota: number } | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const status = facade.status ?? {};
+  const backend = status.backend ?? "localStorage";
+  const durable = facade.isDurable ?? status.durable ?? false;
+  const statusError = status.error ?? null;
+
+  /** 真正的数据落点：迁移出去的类别看后端状态，其余一直在 localStorage。 */
+  const locationOf = useCallback(
+    (id: StorageCategoryId): string => {
+      if (!MIGRATED_CATEGORIES.has(id)) return "localStorage";
+      if (backend === "sqlite") return "本地 SQLite 文件";
+      if (backend === "indexeddb") return durable ? "IndexedDB" : "IndexedDB · 初始化中";
+      if (backend === "memory") return "内存暂存";
+      return "localStorage（降级）";
+    },
+    [backend, durable],
+  );
+
+  // 异步读取「本应用实际写入字节数」与「浏览器整源配额」；不写任何探针数据。
+  const measure = originEstimate ?? originStorageEstimate;
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [bytes, originInfo] = await Promise.all([
+        Promise.resolve()
+          .then(() => facade.estimateBytes?.())
+          .then((value) => value ?? null)
+          .catch(() => null),
+        Promise.resolve()
+          .then(() => measure())
+          .then((value) => value ?? null)
+          .catch(() => null),
+      ]);
+      if (!alive) return;
+      setEstimate(bytes);
+      setOrigin(originInfo);
+      setRefreshing(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [facade, measure, refreshToken]);
 
   const refresh = useCallback(() => {
-    setSnapshot(readSnapshot(store));
-  }, [store]);
+    setSnapshot(readSnapshot(source));
+    setRefreshToken((token) => token + 1);
+  }, [source]);
 
-  const ratio = quota.bytes > 0 ? usage.totalBytes / quota.bytes : 0;
-  const percent = ratio * 100;
-  const level: "ok" | "warn" | "danger" =
-    ratio >= DANGER_RATIO ? "danger" : ratio >= WARN_RATIO ? "warn" : "ok";
-
-  const barColor =
-    level === "danger" ? "bg-danger" : level === "warn" ? "bg-warn" : "bg-muted";
-  const statusColor =
-    level === "danger" ? "text-danger" : level === "warn" ? "text-warn" : "text-muted";
-  const statusText =
-    level === "danger"
-      ? "本机存储快满了。继续写入很可能失败，记忆权重、任务记录会悄悄回退或消失，请立刻清理。"
-      : level === "warn"
-        ? "本机存储已用掉八成以上。再涨下去新数据可能写不进去（各处会静默不落），建议先清理可再生的内容。"
-        : "本机存储还有余量，暂不需要清理。";
-
-  /**
-   * 重新检测配额：实测 + 刷新读数（探测可能顺带改变了占用）。
-   *
-   * ★ 先让「检测中…」渲染出来，再跑探测：探测是同步写最多 32MB 的阻塞操作，
-   * 同一次事件里 setProbing(true) 后紧跟着 setProbing(false)，浏览器根本来不及画中间帧——
-   * 用户看到的是「按钮点了没反应」。推迟到下一轮事件循环，文案才真的可见。
-   * 探测算法本身不动（见 `probeStorageQuota`）。
-   */
-  const onProbe = () => {
-    if (probing) return;
-    setProbing(true);
-    setTimeout(() => {
-      try {
-        const info = probeStorageQuota(store, usage.totalBytes);
-        setQuota(info);
-        setNotice(
-          info.estimated
-            ? "实测失败（浏览器可能处于隐私模式，或配额已满到探针都写不进去），已回落到 5.00 MB 估算值。"
-            : info.capped
-              ? `实测已达探测上限，配额不低于 ${formatBytes(info.bytes)}（真实配额可能更大）。`
-              : `配额已实测：${formatBytes(info.bytes)}（${formatExactBytes(info.bytes)} 字节）。`,
-        );
-        refresh();
-      } finally {
-        setProbing(false);
-      }
-    }, 0);
+  const onRefresh = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    refresh();
   };
 
-  /** 执行清理：只删可再生的键，然后重新统计刷新显示。 */
-  const runClear = (kind: ClearTarget["kind"]) => {
-    const target = CLEAR_TARGETS[kind];
-    const before = usage.modules.find((m) => m.name === target.module)?.bytes ?? 0;
+  /** 真实配额来源 → 界面口径。绝不在 IndexedDB / SQLite 路径冒充 5MB 预算。 */
+  const quota: QuotaView = (() => {
+    // 桌面本地文件：配额由磁盘决定，浏览器配额 API 与它无关。
+    if (backend === "sqlite") {
+      return {
+        bytes: null,
+        used: estimate ?? snapshot.totalBytes,
+        source: "本地 SQLite 文件（桌面端）· 配额取决于磁盘空间，不受浏览器 5MB 预算限制",
+        estimated: false,
+        percent: null,
+        level: "ok",
+        statusText:
+          "数据保存在桌面端本地文件存储。占用是实际写入字节数；这里不按浏览器的 5MB localStorage 预算展示。",
+      };
+    }
+    // 纯内存暂存（辅助/测试后端）：没有配额，也没有持久化。
+    if (backend === "memory") {
+      return {
+        bytes: null,
+        used: estimate ?? snapshot.totalBytes,
+        source: "内存暂存（不落盘）",
+        estimated: false,
+        percent: null,
+        level: "ok",
+        statusText: "当前数据只在内存里，刷新页面就会丢失；没有可用的持久化配额。",
+      };
+    }
+    // IndexedDB：浏览器提供整源估算时用真实来源；否则只报实际写入字节数。
+    if (backend === "indexeddb") {
+      if (origin && origin.quota > 0) {
+        const ratio = origin.usage / origin.quota;
+        const level = quotaLevel(ratio);
+        return {
+          bytes: origin.quota,
+          used: origin.usage,
+          source: "浏览器整源配额（navigator.storage.estimate）",
+          estimated: false,
+          percent: ratio * 100,
+          level,
+          statusText: levelText(level),
+        };
+      }
+      return {
+        bytes: null,
+        used: estimate ?? snapshot.totalBytes,
+        source: "浏览器未提供整源配额估算 · 显示应用实际写入字节数",
+        estimated: false,
+        percent: null,
+        level: statusError ? "warn" : "ok",
+        statusText:
+          "已按 IndexedDB 实际写入量统计。浏览器没有给出整源配额，因此不套用 localStorage 的 5MB 预算；" +
+          "数据不受该预算限制。",
+      };
+    }
+    // localStorage 降级（含未知后端）：这才是 5MB 单源预算真正适用的地方。
+    const quotaBytes = origin && origin.quota > 0 ? origin.quota : ESTIMATED_QUOTA_BYTES;
+    const used = origin && origin.quota > 0 ? origin.usage : snapshot.totalBytes;
+    const ratio = quotaBytes > 0 ? used / quotaBytes : 0;
+    const level = quotaLevel(ratio);
+    return {
+      bytes: quotaBytes,
+      used,
+      source:
+        origin && origin.quota > 0
+          ? "浏览器整源配额（navigator.storage.estimate）· localStorage 降级"
+          : "localStorage 同源预算（保守估算 5MB）",
+      estimated: !(origin && origin.quota > 0),
+      percent: ratio * 100,
+      level: statusError ? "warn" : level,
+      statusText: statusError ? `IndexedDB 不可用，已回退 localStorage：${statusError}` : levelText(level),
+    };
+  })();
 
-    // 先把键名收齐再删：边遍历边删会让索引错位，漏删后面的键。
-    let count = 0;
+  const barColor =
+    quota.level === "danger" ? "bg-danger" : quota.level === "warn" ? "bg-warn" : "bg-muted";
+  const statusColor =
+    quota.level === "danger" ? "text-danger" : quota.level === "warn" ? "text-warn" : "text-muted";
+
+  const [pending, setPending] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  /** 执行清理：先确认，再调用门面已有的 clearPrefix / removeItem，最后刷新读数。 */
+  const runClear = async (target: ClearTarget) => {
+    const before = snapshot.categories.find((c) => c.id === target.category)?.bytes ?? 0;
+    let removed = 0;
     try {
-      count = store.length;
-    } catch {
-      count = 0;
-    }
-    const victims: string[] = [];
-    for (let i = 0; i < count; i++) {
-      let key: string | null = null;
-      try {
-        key = store.key(i);
-      } catch {
-        continue;
+      if (target.mode === "prefix" && facade.clearPrefix) {
+        removed = await facade.clearPrefix(target.prefix);
+      } else {
+        // 先收集再删：边遍历边删会让索引错位、漏掉后面的键。
+        const victims = listKeys(source).filter(target.match);
+        for (const key of victims) {
+          try {
+            facade.removeItem(key);
+            removed += 1;
+          } catch {
+            /* 删不掉（配额/权限）：跳过，不影响其余键 */
+          }
+        }
       }
-      if (key && target.match(key)) victims.push(key);
-    }
-    for (const key of victims) {
-      try {
-        store.removeItem(key);
-      } catch {
-        /* 删不掉（配额/权限）：跳过，不影响其余键 */
-      }
+      await facade.flush?.();
+    } catch (err) {
+      setPending(null);
+      setNotice(`清理失败：${err instanceof Error ? err.message : String(err)}`);
+      return;
     }
 
-    const next = readSnapshot(store);
+    const next = readSnapshot(source);
     setSnapshot(next);
+    setRefreshToken((token) => token + 1);
     setPending(null);
-    const after = next.usage.modules.find((m) => m.name === target.module)?.bytes ?? 0;
+    const after = next.categories.find((c) => c.id === target.category)?.bytes ?? 0;
     const freed = Math.max(0, before - after);
     setNotice(
       freed > 0
-        ? `已清理${target.label} ${victims.length} 项，释放约 ${formatBytes(freed)}。`
-        : `已清理${target.label} ${victims.length} 项（本次没有可释放的空间）。`,
+        ? `已清理${target.label} ${removed} 项，释放约 ${formatBytes(freed)}。`
+        : `已清理${target.label} ${removed} 项（本次没有可释放的空间）。`,
     );
   };
+
+  const encryptionLine = encryptionStatusLine(snapshot.cacheStates);
 
   return (
     <section aria-label="本机存储" className="ui-card mt-3 p-4">
@@ -492,69 +628,94 @@ export function StorageUsageCard({ storage }: { storage?: EnumerableStorage }) {
         </div>
       </div>
       <div className="mt-1 ui-caption">
-        本机存储（浏览器配额）是一条单源预算，写满后新数据会静默丢失。这条水位告诉你还剩多少、是谁占的。
+        大对象已迁出 localStorage；这里按类别展示真实占用与配额来源，清理入口只给可再生的数据。
       </div>
 
-      {/* 水位条 */}
+      {/* 水位条：只有配额可知时才画，避免拿 5MB 冒充 IndexedDB / SQLite 的预算。 */}
       <div className="mt-3">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 ui-caption">
           <span>
-            已用 {formatBytes(usage.totalBytes)}（{formatExactBytes(usage.totalBytes)} 字节）
+            已用 {formatBytes(quota.used)}（{formatExactBytes(quota.used)} 字节）
           </span>
-          <span>
-            配额 {formatBytes(quota.bytes)}（{formatExactBytes(quota.bytes)} 字节）
-            {quota.estimated ? " · 估算" : " · 实测"}
-          </span>
+          {quota.bytes != null ? (
+            <span>
+              配额 {formatBytes(quota.bytes)}（{formatExactBytes(quota.bytes)} 字节）
+              {quota.estimated ? " · 估算" : " · 实测"}
+            </span>
+          ) : (
+            <span>配额未知</span>
+          )}
         </div>
-        <div
-          role="progressbar"
-          aria-label="本机存储用量"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(percent)}
-          aria-valuetext={`已用 ${formatExactBytes(usage.totalBytes)} 字节（${formatBytes(
-            usage.totalBytes,
-          )}），占配额 ${Math.round(percent)}%（配额 ${formatExactBytes(quota.bytes)} 字节）`}
-          className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-subtle-3"
-        >
+        {quota.percent != null && (
           <div
-            className={`h-full rounded-full ${barColor}`}
-            style={{ width: `${Math.min(100, Math.max(0, percent))}%` }}
-          />
-        </div>
+            role="progressbar"
+            aria-label="本机存储用量"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(quota.percent)}
+            aria-valuetext={`已用 ${formatExactBytes(quota.used)} 字节（${formatBytes(
+              quota.used,
+            )}），占配额 ${Math.round(quota.percent)}%（配额 ${formatExactBytes(
+              quota.bytes ?? 0,
+            )} 字节）`}
+            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-subtle-3"
+          >
+            <div
+              className={`h-full rounded-full ${barColor}`}
+              style={{ width: `${Math.min(100, Math.max(0, quota.percent))}%` }}
+            />
+          </div>
+        )}
         <div role="status" aria-label="存储水位" className={`mt-1 text-ui-sm ${statusColor}`}>
-          {statusText}
-          <span className="text-muted">（{Math.round(percent)}%）</span>
+          {quota.statusText}
+          {quota.percent != null && (
+            <span className="text-muted">（{Math.round(quota.percent)}%）</span>
+          )}
         </div>
+        <div aria-label="配额来源" className="mt-1 ui-caption">
+          配额来源：{quota.source}
+        </div>
+        {backend === "localStorage" && !statusError && !durable && (
+          <div className="mt-1 ui-caption text-warn">
+            当前走 localStorage 降级路径：大对象写入仍可能受同源 5MB 预算限制。
+          </div>
+        )}
+        {statusError && (
+          <div className="mt-1 ui-caption text-warn">
+            统一存储层报告异常：{statusError}（已按降级路径统计，不会因此丢数据）。
+          </div>
+        )}
       </div>
 
-      {/* 明细：按字节数降序 */}
+      {/* 明细：按类别、按字节数降序；每行标出数据实际落点。 */}
       <div className="mt-3 border-t border-line-soft pt-2">
         <div className="text-ui-xs font-semibold text-muted">
-          按模块{usage.keyCount ? `（${usage.keyCount} 个键）` : ""}
+          按类别{snapshot.keyCount ? `（${snapshot.keyCount} 个键）` : ""}
         </div>
-        {usage.modules.length === 0 ? (
+        {snapshot.categories.length === 0 ? (
           <div className="mt-1 ui-caption">本机还没有存储内容。</div>
         ) : (
           <ul className="mt-1 flex flex-col gap-1">
-            {usage.modules.map((m) => (
+            {snapshot.categories.map((category) => (
               <li
-                key={m.name}
+                key={category.id}
                 className="flex items-baseline justify-between gap-2 border-b border-line-soft pb-1 text-ui-xs last:border-b-0"
               >
                 <span className="min-w-0 truncate text-body">
-                  {m.name}
-                  <span className="ml-1 text-ui-xs text-muted">{m.keys} 键</span>
+                  {category.name}
+                  <span className="ml-1 text-ui-xs text-muted">{category.keys} 键</span>
+                  <span className="ml-1 text-ui-xs text-muted">{locationOf(category.id)}</span>
                 </span>
                 <span className="shrink-0 font-mono text-muted">
-                  {formatBytes(m.bytes)}
-                  <span className="ml-1 text-ui-xs text-muted">{formatExactBytes(m.bytes)} 字节</span>
+                  {formatBytes(category.bytes)}
+                  <span className="ml-1 text-ui-xs text-muted">
+                    {formatExactBytes(category.bytes)} 字节
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
         )}
-        {/* 消息缓存的落盘形态（已加密 / 未加密+原因 / 无法解密）：不谎报、不把「解不开」说成「没加密」。 */}
         {encryptionLine && (
           <div
             role="status"
@@ -566,46 +727,42 @@ export function StorageUsageCard({ storage }: { storage?: EnumerableStorage }) {
         )}
       </div>
 
-      {/* 清理入口：只给可再生的 */}
+      {/* 按类别清理：全部走门面已有的 clearPrefix / removeItem。 */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        {CLEAR_TARGETS.map((target) => (
+          <Button
+            key={target.id}
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setPending(target.id);
+            }}
+            size="md"
+            variant="ghost"
+            className="text-danger"
+          >
+            清理{target.label}
+          </Button>
+        ))}
         <Button
           type="button"
-          onClick={() => {
-            setNotice(null);
-            setPending("cache");
-          }}
-          size="md" variant="ghost" className="text-danger"
+          onClick={onRefresh}
+          disabled={refreshing}
+          size="sm"
+          variant="ghost"
+          className="disabled:opacity-60"
         >
-          清理消息缓存
-        </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            setNotice(null);
-            setPending("tasks");
-          }}
-          size="md" variant="ghost" className="text-danger"
-        >
-          清理任务记录
-        </Button>
-        <Button
-          type="button"
-          onClick={onProbe}
-          disabled={probing}
-          size="sm" variant="ghost" className="disabled:opacity-60"
-        >
-          {probing ? "检测中…" : "重新检测"}
+          {refreshing ? "刷新中…" : "刷新用量"}
         </Button>
         <span className="ui-caption">
-          「重新检测」会临时写入最多约 32MB 以实测配额，写完即删。
+          「刷新用量」只读实际占用与浏览器配额，不会写入探针数据。
         </span>
       </div>
 
-      {/* 不可再生的东西不给入口——这里说清楚为什么，否则用户会以为漏了功能。 */}
       <div className="mt-2 ui-caption">
-        记忆条目与加密会话的私钥、棘轮不可再生（丢了就是永久丢），所以不提供清理入口；
-        更早版本留下的备份也不提供清理入口（它们可能是唯一的可恢复副本）；
-        上面两个按钮只清理能重新生成的内容。
+        记忆条目、加密会话的私钥与棘轮、轻量偏好（主题 / 登录 Token / UI 折叠）都不可再生或删了会破坏登录状态，
+        所以不提供清理入口；迁移期备份键也不清理（它们可能是唯一的可恢复副本）。
+        以上按钮只清理能重新生成或重建的本机数据。
       </div>
 
       {notice && (
@@ -614,32 +771,39 @@ export function StorageUsageCard({ storage }: { storage?: EnumerableStorage }) {
         </div>
       )}
 
-      {pending && (
-        <ConfirmDialog
-          title={`清理${CLEAR_TARGETS[pending].label}`}
-          onCancel={() => setPending(null)}
-          footer={
-            <>
-              <Button
-                type="button"
-                onClick={() => setPending(null)}
-                size="md" variant="ghost" className="ui-caption"
-              >
-                取消
-              </Button>
-              <Button
-                type="button"
-                onClick={() => runClear(pending)}
-                size="sm" variant="danger"
-              >
-                清理
-              </Button>
-            </>
-          }
-        >
-          <p className="text-ui-sm leading-6">{CLEAR_TARGETS[pending].explain}</p>
-        </ConfirmDialog>
-      )}
+      {pending && (() => {
+        const target = CLEAR_TARGETS.find((item) => item.id === pending);
+        if (!target) return null;
+        return (
+          <ConfirmDialog
+            title={`清理${target.label}`}
+            onCancel={() => setPending(null)}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  onClick={() => setPending(null)}
+                  size="md"
+                  variant="ghost"
+                  className="ui-caption"
+                >
+                  取消
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void runClear(target)}
+                  size="sm"
+                  variant="danger"
+                >
+                  清理
+                </Button>
+              </>
+            }
+          >
+            <p className="text-ui-sm leading-6">{target.explain}</p>
+          </ConfirmDialog>
+        );
+      })()}
     </section>
   );
 }

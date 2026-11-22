@@ -29,6 +29,7 @@ import { useModalA11y } from "../useModalA11y.js";
 import { XIcon } from "../icons.js";
 import { CHIP, ERROR_TEXT, HINT } from "../plugins/shared.js";
 import { EmptyState } from "../ui/EmptyState.js";
+import { Dialog } from "../ui/Dialog.js";
 import { useUiStore } from "../../store/ui.js";
 import { Button } from "../../components/ui/Button.js";
 
@@ -203,7 +204,7 @@ function KeyDialog({
           <button
             type="button"
             aria-label="关闭社区 Key"
-            className="ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
+            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
             onClick={onClose}
           >
             <XIcon width={14} height={14} />
@@ -325,8 +326,6 @@ function HubDetailDialog({
   onClose: () => void;
   onInstall: (detail: SkillHubDetail) => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  useModalA11y(panelRef, onClose, { active: true });
   const [state, setState] = useState<{ loading: boolean; detail: SkillHubDetail | null; error: string | null }>(
     { loading: true, detail: null, error: null },
   );
@@ -351,119 +350,25 @@ function HubDetailDialog({
   const detail = state.detail;
   const detailHomepage = safeExternalUrl(detail?.homepage);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`社区技能 ${skill.name}`}
-        className="flex max-h-[88vh] w-[min(720px,94vw)] flex-col overflow-hidden rounded-xl bg-surface shadow-xl"
-      >
-        <div className="flex items-start gap-2 border-b border-line-soft px-4 py-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-ui-base font-semibold">{skill.name}</span>
-              <span className={CHIP}>v{skill.version || "—"}</span>
-              {skill.status === "official" && <span className={CHIP}>官方</span>}
-              {skill.status === "trial" && <span className={CHIP}>试用</span>}
-              {installed && <span className={CHIP}>已安装</span>}
-            </div>
-            <p className={`mt-0.5 ${HINT}`}>
-              {skill.ownerName || "未知作者"} · 更新于 {formatDate(skill.updatedAt)}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭社区技能详情"
-            className="ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
-            onClick={onClose}
-          >
-            <XIcon width={14} height={14} />
-          </button>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <p className="ui-body-sm text-muted">{detail?.description || skill.description || "暂无描述"}</p>
-
-          <section aria-label="技能信息" className="mt-3 rounded-lg border border-line-soft p-3">
-            <h3 className="ui-body-sm font-semibold">技能信息</h3>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 ui-caption">
-              {(detail?.categories ?? skill.categories).map((item) => (
-                <span key={`cat:${item}`} className={CHIP}>
-                  分类 · {item}
-                </span>
-              ))}
-              {(detail?.tags ?? skill.tags).map((item) => (
-                <span key={`tag:${item}`} className={CHIP}>
-                  标签 · {item}
-                </span>
-              ))}
-              <span className={CHIP}>下载 {formatCount(detail?.downloads ?? skill.downloads)}</span>
-              <span className={CHIP}>收藏 {formatCount(detail?.stars ?? skill.stars)}</span>
-              {detail?.versionCount !== undefined && (
-                <span className={CHIP}>版本数 {detail.versionCount}</span>
-              )}
-            </div>
-            <div className="mt-2">
-              <span className={HINT}>触发词：</span>
-              {(detail?.triggers ?? skill.triggers).length > 0 ? (
-                (detail?.triggers ?? skill.triggers).map((item) => (
-                  <span key={`trigger:${item}`} className={`${CHIP} mr-1`}>
-                    {item}
-                  </span>
-                ))
-              ) : (
-                <span className={HINT}>上游没有提供触发词</span>
-              )}
-            </div>
-            {detailHomepage && (
-              <a
-                className="ui-link mt-2 inline-block"
-                href={detailHomepage}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                在社区查看原文
-              </a>
-            )}
-          </section>
-
-          <section aria-label="安全信息" className="mt-3 rounded-lg border border-line-soft p-3">
-            <h3 className="ui-body-sm font-semibold">安全信息</h3>
-            {state.loading ? (
-              <p className={`mt-1 ${HINT}`}>正在读取安全信息…</p>
-            ) : state.error ? (
-              <div className="mt-1">
-                <p role="alert" className={ERROR_TEXT}>
-                  详情加载失败：{state.error}
-                </p>
-                <button type="button" className="ui-link mt-1" onClick={() => setRetryTick((n) => n + 1)}>
-                  重试
-                </button>
-              </div>
-            ) : detail?.securityStatus ? (
-              <p className="mt-1 ui-body-sm">
-                上游安全结论：<span className={CHIP}>{detail.securityStatus}</span>
-              </p>
-            ) : (
-              <p className={`mt-1 ${HINT}`}>上游未提供安全检测结论，请自行判断内容是否可信。</p>
-            )}
-            {detail?.securityReport && (
-              <details className="mt-2">
-                <summary className="cursor-pointer ui-caption">查看安全报告</summary>
-                <div className="mt-1 ui-body-sm leading-6">
-                  <MarkdownMessage text={detail.securityReport} />
-                </div>
-              </details>
-            )}
-          </section>
-
-          <p className={`mt-3 ${HINT}`}>
-            社区技能是第三方提供的**指令文本**；和鸣不会执行随技能下发的代码，安装后默认启用、对话时按需匹配。
-          </p>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-line-soft px-4 py-2.5">
+    <Dialog
+      ariaLabel={`社区技能 ${skill.name}`}
+      title={
+        <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
+          <span>{skill.name}</span>
+          <span className={CHIP}>v{skill.version || "—"}</span>
+          {skill.status === "official" && <span className={CHIP}>官方</span>}
+          {skill.status === "trial" && <span className={CHIP}>试用</span>}
+          {installed && <span className={CHIP}>已安装</span>}
+        </span>
+      }
+      description={`${skill.ownerName || "未知作者"} · 更新于 ${formatDate(skill.updatedAt)}`}
+      size="xl"
+      maxHeightVh={88}
+      bodyClassName="px-4 py-3"
+      closeLabel="关闭社区技能详情"
+      onClose={onClose}
+      footer={
+        <>
           {skill.requiresApiKey && <span className={`mr-auto ${HINT}`}>该技能需要自备社区 Key</span>}
           <Button type="button" size="md" variant="ghost" onClick={onClose}>
             关闭
@@ -478,9 +383,88 @@ function HubDetailDialog({
           >
             安装
           </Button>
+        </>
+      }
+    >
+      <p className="ui-body-sm text-muted">{detail?.description || skill.description || "暂无描述"}</p>
+
+      <section aria-label="技能信息" className="mt-3 rounded-lg border border-line-soft p-3">
+        <h3 className="ui-body-sm font-semibold">技能信息</h3>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 ui-caption">
+          {(detail?.categories ?? skill.categories).map((item) => (
+            <span key={`cat:${item}`} className={CHIP}>
+              分类 · {item}
+            </span>
+          ))}
+          {(detail?.tags ?? skill.tags).map((item) => (
+            <span key={`tag:${item}`} className={CHIP}>
+              标签 · {item}
+            </span>
+          ))}
+          <span className={CHIP}>下载 {formatCount(detail?.downloads ?? skill.downloads)}</span>
+          <span className={CHIP}>收藏 {formatCount(detail?.stars ?? skill.stars)}</span>
+          {detail?.versionCount !== undefined && (
+            <span className={CHIP}>版本数 {detail.versionCount}</span>
+          )}
         </div>
-      </div>
-    </div>
+        <div className="mt-2">
+          <span className={HINT}>触发词：</span>
+          {(detail?.triggers ?? skill.triggers).length > 0 ? (
+            (detail?.triggers ?? skill.triggers).map((item) => (
+              <span key={`trigger:${item}`} className={`${CHIP} mr-1`}>
+                {item}
+              </span>
+            ))
+          ) : (
+            <span className={HINT}>上游没有提供触发词</span>
+          )}
+        </div>
+        {detailHomepage && (
+          <a
+            className="ui-link mt-2 inline-block"
+            href={detailHomepage}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            在社区查看原文
+          </a>
+        )}
+      </section>
+
+      <section aria-label="安全信息" className="mt-3 rounded-lg border border-line-soft p-3">
+        <h3 className="ui-body-sm font-semibold">安全信息</h3>
+        {state.loading ? (
+          <p className={`mt-1 ${HINT}`}>正在读取安全信息…</p>
+        ) : state.error ? (
+          <div className="mt-1">
+            <p role="alert" className={ERROR_TEXT}>
+              详情加载失败：{state.error}
+            </p>
+            <button type="button" className="ui-link mt-1" onClick={() => setRetryTick((n) => n + 1)}>
+              重试
+            </button>
+          </div>
+        ) : detail?.securityStatus ? (
+          <p className="mt-1 ui-body-sm">
+            上游安全结论：<span className={CHIP}>{detail.securityStatus}</span>
+          </p>
+        ) : (
+          <p className={`mt-1 ${HINT}`}>上游未提供安全检测结论，请自行判断内容是否可信。</p>
+        )}
+        {detail?.securityReport && (
+          <details className="mt-2">
+            <summary className="cursor-pointer ui-caption">查看安全报告</summary>
+            <div className="mt-1 ui-body-sm leading-6">
+              <MarkdownMessage text={detail.securityReport} />
+            </div>
+          </details>
+        )}
+      </section>
+
+      <p className={`mt-3 ${HINT}`}>
+        社区技能是第三方提供的**指令文本**；和鸣不会执行随技能下发的代码，安装后默认启用、对话时按需匹配。
+      </p>
+    </Dialog>
   );
 }
 
@@ -512,7 +496,7 @@ function InstallPreviewDialog({
           <button
             type="button"
             aria-label="关闭安装预览"
-            className="ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
+            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
             onClick={onCancel}
           >
             <XIcon width={14} height={14} />
@@ -609,14 +593,14 @@ function BulkUpdateDialog({
         role="dialog"
         aria-modal="true"
         aria-label="批量更新社区技能"
-        className="flex max-h-[86vh] w-[min(620px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl"
+        className="flex max-h-[86vh] w-[min(620px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow"
       >
         <div className="flex items-center gap-2 border-b border-line-soft px-4 py-3">
           <span className="text-ui-md font-semibold">批量更新社区技能</span>
           <button
             type="button"
             aria-label="关闭批量更新"
-            className="ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3 disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3 disabled:cursor-not-allowed disabled:opacity-40"
             disabled={running}
             onClick={onClose}
           >

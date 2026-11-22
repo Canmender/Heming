@@ -246,6 +246,14 @@ async function gradeOne(grader: Grader, testCase: EvalCase, obs: CaseObservation
         : fail(`回合数 ${obs.rounds} 少于下限 ${min}（看是不是续跑没生效，被上限提前收口了）`);
     }
 
+    case "max_rounds_hit": {
+      // REQ-008：长循环兜底的直接证据——runAgentMentions 收口时回报 maxRounds=true。
+      // 只看回合数上限不够：那可能只是脚本恰好写短了，不代表保险丝真的生效。
+      return obs.maxRoundsHit === true
+        ? pass("长循环兜底触发：settled.maxRounds=true")
+        : fail("未触发长循环兜底（settled.maxRounds 未置位）");
+    }
+
     case "todo_state": {
       // 任务清单的终态（d.163）：d.155 的 todo_write 只能从「工具返回了什么」看出被调用过，
       // 看不出清单最后是不是模型声称的那个样子（比如把「已完成」写成 pending）。

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/yetone/magpie/internal/clistyle"
 
 	"github.com/yetone/magpie/internal/agent"
 	"github.com/yetone/magpie/internal/catalog"
@@ -1138,7 +1138,7 @@ func groups() error {
 			r.uses = green.Render("  ← " + strings.Join(u, ", "))
 		}
 		for i, s := range []string{r.name, r.id, r.how} {
-			w[i] = max(w[i], lipgloss.Width(s))
+			w[i] = max(w[i], clistyle.Width(s))
 		}
 		rows = append(rows, r)
 	}

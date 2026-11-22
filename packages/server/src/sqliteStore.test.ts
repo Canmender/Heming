@@ -1,9 +1,16 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createSqliteStore } from "./sqliteStore.js";
+import { dirname, join, resolve } from "node:path";
+import {
+  blobKeyFor,
+  createSqliteStore,
+  defaultBlobsDir,
+  migrateSharedFilesToBlobs,
+  resolveBlobPath,
+} from "./sqliteStore.js";
 import { SYSTEM_AGENT_ID } from "@heming/shared";
 import { openDb, initSchema, resolveDbPath } from "./db.js";
 
@@ -234,5 +241,133 @@ describe("sqlite 持久化专项", () => {
     expect(s2.clearTeamActivities(a.id)).toBe(1);
     expect(s2.listTeamActivities()).toEqual([]);
     s2.close();
+  });
+});
+
+/** REQ-025：共享文件二进制外置 + 路径夹逼 + 旧库迁移 + DB 体积回归。 */
+describe("REQ-025 共享文件 blobs 外置", () => {
+  const meta = (id: string, size: number) => ({
+    id,
+    owner: "u1",
+    name: `${id}.bin`,
+    mime: "application/octet-stream",
+    size,
+    updatedAt: "2026-11-22T00:00:00.000Z",
+  });
+
+  it("新行：字节写进 <dataDir>/blobs/，SQLite 只留元数据/哈希；读取、列举、删除一致", () => {
+    const dbPath = newDbPath();
+    const bytes = Buffer.from("REQ-025 二进制载荷".repeat(40), "utf8");
+    const b64 = bytes.toString("base64");
+    const m = meta("file-1", bytes.length);
+    const s = createSqliteStore(dbPath);
+    expect(s.addFile(m, b64)).toEqual(m);
+
+    const raw = new DatabaseSync(dbPath);
+    const row = raw.prepare("SELECT content_base64, blob_key, content_hash FROM shared_files WHERE id = ?").get(m.id) as {
+      content_base64: string;
+      blob_key: string;
+      content_hash: string;
+    };
+    raw.close();
+    expect(row.content_base64).toBe("");
+    expect(row.blob_key).toBe(blobKeyFor(m.id));
+    expect(row.content_hash).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(statSync(join(defaultBlobsDir(dbPath), row.blob_key)).size).toBe(bytes.length);
+
+    expect(s.getFile(m.id)).toEqual({ meta: m, contentBase64: b64 });
+    expect(s.listFiles()).toEqual([m]);
+    expect(s.deleteFile(m.id)).toBe(true);
+    expect(existsSync(join(defaultBlobsDir(dbPath), row.blob_key))).toBe(false);
+    expect(s.getFile(m.id)).toBeNull();
+    expect(s.deleteFile(m.id)).toBe(false);
+    s.close();
+  });
+
+  it("旧行：blob_key 为空时惰性读 content_base64；一键迁移后清空该列且可重复跑", () => {
+    const dbPath = newDbPath();
+    const bytes = Buffer.from("legacy payload", "utf8");
+    const b64 = bytes.toString("base64");
+    const legacy = openDb(dbPath);
+    legacy.exec(
+      `INSERT INTO shared_files (id, owner, name, mime, size, updated_at, content_base64)
+       VALUES ('old', 'u1', 'old.txt', 'text/plain', ${bytes.length}, '2026-01-01T00:00:00.000Z', '${b64}')`,
+    );
+    legacy.close();
+
+    const s1 = createSqliteStore(dbPath);
+    expect(s1.getFile("old")?.contentBase64).toBe(b64);
+    s1.close();
+
+    expect(migrateSharedFilesToBlobs(dbPath)).toEqual({ migrated: 1, skipped: 0 });
+    const raw = new DatabaseSync(dbPath);
+    const row = raw.prepare("SELECT content_base64, blob_key, content_hash FROM shared_files WHERE id = 'old'").get() as {
+      content_base64: string;
+      blob_key: string;
+      content_hash: string;
+    };
+    raw.close();
+    expect(row.content_base64).toBe("");
+    expect(row.blob_key).toBe(blobKeyFor("old"));
+    expect(row.content_hash).toBe(createHash("sha256").update(bytes).digest("hex"));
+
+    // 幂等：已迁移行只跳过，不重搬、不覆盖 blob。
+    expect(migrateSharedFilesToBlobs(dbPath)).toEqual({ migrated: 0, skipped: 1 });
+    const s2 = createSqliteStore(dbPath);
+    expect(s2.getFile("old")?.contentBase64).toBe(b64);
+    s2.close();
+  });
+
+  it("路径夹逼：越界/绝对/带分隔符的键一律拒绝；DB 被篡改也不会越界读写", () => {
+    const root = join(tmpdir(), "heming-blob-confine-root");
+    const valid = blobKeyFor("safe-id");
+    expect(resolveBlobPath(root, valid)).toBe(join(resolve(root), valid));
+    const bad = [
+      "../secret.blob",
+      "..\\secret.blob",
+      "sub/secret.blob",
+      `${resolve(root)}/secret.blob`,
+      "not-a-blobkey",
+      "A".repeat(64) + ".blob",
+      "",
+    ];
+    for (const key of bad) expect(() => resolveBlobPath(root, key)).toThrow();
+
+    // 真实 DB 行被篡改成越界键：getFile 拒绝读取，deleteFile 绝不删 blobs 目录外的文件。
+    const dbPath = newDbPath();
+    const outside = join(dirname(dbPath), "secret.blob");
+    writeFileSync(outside, "outside-body", "utf8");
+    const m = meta("file-tampered", 2);
+    const s1 = createSqliteStore(dbPath);
+    s1.addFile(m, Buffer.from("ok").toString("base64"));
+    s1.close();
+    const raw = new DatabaseSync(dbPath);
+    raw.prepare("UPDATE shared_files SET blob_key = ?, content_base64 = '' WHERE id = ?").run("../secret.blob", m.id);
+    raw.close();
+
+    const s2 = createSqliteStore(dbPath);
+    expect(s2.getFile(m.id)).toBeNull();
+    expect(s2.deleteFile(m.id)).toBe(true);
+    expect(existsSync(outside)).toBe(true);
+    s2.close();
+  });
+
+  it("大文件：1 MiB 载荷写 blob，SQLite 体积不随二进制线性增长", () => {
+    const dbPath = newDbPath();
+    const s = createSqliteStore(dbPath);
+    s.addFile(meta("warmup", 1), "QQ==");
+    const before = statSync(dbPath).size;
+
+    const bytes = randomBytes(1024 * 1024);
+    const b64 = bytes.toString("base64");
+    expect(b64.length).toBeGreaterThan(1_000_000); // 若按旧方案整串入 TEXT，至少 1.3MB
+    const m = meta("big", bytes.length);
+    s.addFile(m, b64);
+    const after = statSync(dbPath).size;
+
+    expect(statSync(join(defaultBlobsDir(dbPath), blobKeyFor(m.id))).size).toBe(bytes.length);
+    expect(after - before).toBeLessThan(64 * 1024); // 只增元数据行，不增 ~1.4MB base64
+    expect(s.getFile(m.id)?.contentBase64).toBe(b64);
+    s.close();
   });
 });

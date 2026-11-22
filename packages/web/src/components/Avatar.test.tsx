@@ -34,4 +34,19 @@ describe("Avatar 圆形头像", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toBe("鲍");
   });
+
+  it("color 变体：首字母走 --avatar-on 而非写死的 white，且同一名字颜色稳定", () => {
+    const { container } = render(<Avatar name="Claude" variant="color" size={24} />);
+    const span = container.querySelector("span")!;
+    expect(span.className).toContain("text-avatar-on");
+    expect(span.className).not.toContain("text-white");
+    const palette = [1, 2, 3, 4, 5, 6].map((n) => `var(--avatar-${n})`);
+    expect(palette).toContain(span.style.backgroundColor);
+    expect(span.textContent).toBe("C");
+
+    const again = render(<Avatar name="Claude" variant="color" size={24} />);
+    expect(again.container.querySelector("span")!.style.backgroundColor).toBe(
+      span.style.backgroundColor,
+    );
+  });
 });

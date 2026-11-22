@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "../store/auth.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
+import { isDesktop } from "../lib/localGuest.js";
 import { Wordmark } from "./Wordmark.js";
 import { Button } from "../components/ui/Button.js";
 
@@ -19,6 +20,9 @@ export function LoginPage() {
   const error = useAuthStore((s) => s.error);
   const login = useAuthStore((s) => s.login);
   const clearError = useAuthStore((s) => s.clearError);
+  const enterLocalGuest = useAuthStore((s) => s.enterLocalGuest);
+  /** 只有桌面壳（Electron）才有本机工作台；浏览器里不显示这个入口。 */
+  const desktop = isDesktop();
   const userRef = useRef<HTMLInputElement>(null);
 
   /**
@@ -65,7 +69,11 @@ export function LoginPage() {
           onSubmit={submit}
           className="w-[min(400px,100%)]"
         >
-          <h1 className="text-ui-xl font-semibold leading-10 tracking-tight text-ink">和鸣</h1>
+          {/* REQ-026：衬线标题 + 朱砂小印，只点睛不铺色；印章对读屏隐藏。 */}
+          <div className="flex items-center gap-3">
+            <h1 className="font-display text-ui-xl font-semibold leading-10 tracking-tight text-ink">和鸣</h1>
+            <span className="ui-seal-stamp" aria-hidden="true">和</span>
+          </div>
           <p className="mt-1 text-ui-base text-muted">登录你的账号</p>
           <div className="mt-9 flex flex-col gap-4">
             {/*
@@ -138,6 +146,21 @@ export function LoginPage() {
             </Button>
             {/* 登录页没有注册入口（服务端默认关闭公开注册）：说清去哪儿要账号，别让新用户干瞪眼 */}
             <p className="ui-caption">账号由团队管理员开通。</p>
+            {desktop && (
+              <div className="mt-2 border-t border-line-soft pt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={enterLocalGuest}
+                  className={`w-full ${FOCUS_RING}`}
+                >
+                  离线使用本地工作台（无需账号）
+                </Button>
+                <p className="ui-caption mt-2 text-muted">
+                  数据只保存在这台设备；团队看板与跨端同步不可用，之后可随时登录团队账号。
+                </p>
+              </div>
+            )}
           </div>
         </form>
       </div>
@@ -147,6 +170,8 @@ export function LoginPage() {
           与品牌栏的 hidden/min-[900px]:flex/items-center/justify-center
           都被回归用例钉住，原样保留。 */}
       <div className="hidden flex-1 flex-col items-center justify-center overflow-hidden bg-ink p-6 min-[900px]:flex">
+        {/* REQ-026：字标上方一道铜色发丝线，暗色用 --editorial-rule 的提亮变体。 */}
+        <div className="ui-editorial-rule mb-8 w-16" aria-hidden="true" />
         <Wordmark className="h-auto w-[min(360px,26vw)] text-surface" />
         <p className="mt-10 max-w-[min(360px,26vw)] text-center text-ui-lg leading-relaxed text-surface">
           让智能体接手重复的事，把判断留给你。

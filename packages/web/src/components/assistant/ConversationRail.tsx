@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Conversation, Message, Workspace } from "@heming/shared";
 import { EmptyState } from "../ui/EmptyState.js";
@@ -24,6 +24,7 @@ import {
   hitsOutsideList,
   shouldSearchContent,
 } from "../../lib/conversationSearch.js";
+import { useUiStore } from "../../store/ui.js";
 
 /**
  * 会话左栏（单智能体 · 会话模式，对齐 Codex / Claude Code）。
@@ -156,6 +157,12 @@ export function ConversationRail({
   topNav,
   footer,
 }: ConversationRailProps) {
+  /**
+   * REQ-019：宽度由全局偏好驱动。TopBar 的 Ctrl/⌘+B 与收起态的展开按钮都改同一个
+   * store 字段，这里只负责呈现；宽度过渡交给 CSS（`transition-[width]`），不做 JS 动画。
+   */
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -504,7 +511,7 @@ export function ConversationRail({
             aria-haspopup="menu"
             aria-expanded={menuFor === conv.id}
             onClick={() => setMenuFor((cur) => (cur === conv.id ? null : conv.id))}
-            className={`mr-1 rounded-md p-1 text-muted transition-opacity hover:bg-subtle-3 hover:text-ink focus:opacity-100 ${
+            className={`ui-hit mr-1 rounded-md p-1 text-muted transition-opacity hover:bg-subtle-3 hover:text-ink focus:opacity-100 ${
               menuFor === conv.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"
             }`}
           >
@@ -616,7 +623,7 @@ export function ConversationRail({
             title={`在 ${group.name} 新建对话`}
             data-workspace-add={groupId}
             onClick={() => onNewConversation(group.path)}
-            className="mr-1 flex h-6 w-6 items-center justify-center rounded-md text-muted opacity-0 transition-opacity hover:bg-subtle-3 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+            className="ui-hit mr-1 flex h-6 w-6 items-center justify-center rounded-md text-muted opacity-0 transition-opacity hover:bg-subtle-3 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
           >
             <PlusIcon width={12} height={12} aria-hidden="true" />
           </button>
@@ -633,19 +640,11 @@ export function ConversationRail({
   const renderEmpty = () => {
     if (sorted.length === 0) {
       return (
+        // 无会话态只做文案引导：主操作是栏头那颗唯一的「+ 新对话」，这里不再复制一颗主按钮。
         <EmptyState
           className="px-2 py-6"
           title="还没有会话"
-          actions={
-            <Button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              busy={opening}
-              size="sm" variant="primary" className="w-full"
-            >
-              新建会话
-            </Button>
-          }
+          desc="用上方「新对话」开始第一段会话；也可以直接在右侧输入第一句话。"
         />
       );
     }
@@ -668,11 +667,70 @@ export function ConversationRail({
     (hasQuery && visible.length === 0 && outsideHits.length === 0);
 
   return (
-    <aside className="flex w-[268px] shrink-0 flex-col border-r border-line-soft bg-subtle">
+    <aside
+      data-testid="conversation-rail"
+      data-collapsed={sidebarCollapsed ? "true" : "false"}
+      className={`flex shrink-0 flex-col border-r border-line-soft bg-subtle transition-[width] duration-base ease-in-out motion-reduce:transition-none ${
+        sidebarCollapsed ? "w-[52px] items-center" : "w-[268px]"
+      }`}
+    >
       {/* 栏顶：常驻主导航（由 Sidebar 组装；插件页接在知识库之后）。 */}
       {topNav}
 
-      <header className="flex items-center gap-1 px-3 pb-1 pt-2">
+      {sidebarCollapsed ? (
+        /* 收起态：只留能「回得去」的两个动作——展开与新对话，不渲染搜索框与会话
+           列表（52px 里强行塞文字只会溢出）。工作区选择菜单仍可复用。 */
+        <div className="flex w-full flex-col items-center gap-1 py-1.5">
+          <button
+            type="button"
+            aria-label="展开侧栏（Ctrl+B）"
+            title="展开侧栏（Ctrl+B）"
+            onClick={toggleSidebarCollapsed}
+            className="ui-hit flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
+          >
+            <ChevronIcon width={16} height={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="新建会话"
+            title="新建会话"
+            aria-haspopup="menu"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((open) => !open)}
+            className="ui-hit flex h-8 w-8 items-center justify-center rounded-md bg-accent text-accent-on transition-colors hover:opacity-90"
+          >
+            <PlusIcon width={16} height={16} aria-hidden="true" />
+          </button>
+          {pickerOpen ? (
+            <div
+              role="menu"
+              aria-label="选择工作区"
+              data-testid="new-conversation-workspace-menu"
+              className="absolute left-[52px] top-24 z-30 max-h-[280px] w-[216px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
+            >
+              {workspaceChoices.map((choice) => {
+                const current = choice.path === newConversationWorkspace;
+                return (
+                  <button
+                    key={choice.path ?? UNGROUPED_ID}
+                    type="button"
+                    role="menuitem"
+                    aria-current={current ? "true" : undefined}
+                    title={choice.path ?? undefined}
+                    onClick={() => startIn(choice.path)}
+                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-2 hover:text-ink focus-visible:bg-subtle-2 focus-visible:text-ink"
+                  >
+                    <FolderIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
+                    <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <header className="flex items-center gap-1 px-3 pb-1 pt-2">
         {/* 栏头只有「工作区」+ 两个图标：文件夹分组是本栏的一级结构，
             产品名已经在顶栏的手写标志里，这里不再复读（d.147.4.89 的纪律）。 */}
         <h2 className="min-w-0 flex-1 truncate text-ui-sm font-medium text-muted">工作区</h2>
@@ -739,7 +797,7 @@ export function ConversationRail({
             role="menu"
             aria-label="选择工作区"
             data-testid="new-conversation-workspace-menu"
-            className="absolute left-2 right-2 top-full z-20 -mt-1 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 shadow-lg"
+            className="absolute left-2 right-2 top-full z-20 -mt-1 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
           >
             <p className="px-2 pb-1 pt-1 text-ui-xs text-muted">新对话建在</p>
             {workspaceChoices.map((choice) => {
@@ -866,6 +924,9 @@ export function ConversationRail({
       )}
       {/* 栏底：设置入口 + 账户（头像 + 菜单）。原来这里是一行「本机运行 · Key 与
           记忆不出设备」的隐私声明——按用户要求去掉正文，位置让给身份与设置。 */}
+        </>
+      )}
+
       {footer ? (
         <div className="shrink-0 border-t border-line-soft p-1.5">{footer}</div>
       ) : null}

@@ -79,7 +79,11 @@ describe("个人库笔记 → 发布到团队（Phase C）", () => {
 
   it("个人库有团队且有活动笔记时显示「发布到团队」，确认走 createTeamKnowledge", async () => {
     render(<KnowledgePage store={fakeStore()} />);
-    const btn = await screen.findByRole("button", { name: "发布当前笔记到团队" });
+    // REQ-019：低频动作收进「更多操作」菜单，先展开菜单。
+    const more = screen.getByRole("button", { name: "更多操作" });
+    fireEvent.pointerDown(more);
+    fireEvent.click(more);
+    const btn = await screen.findByRole("menuitem", { name: "发布当前笔记到团队" });
     fireEvent.click(btn);
     expect(await screen.findByText(/只发布这一次快照/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "确认发布" }));
@@ -92,7 +96,10 @@ describe("个人库笔记 → 发布到团队（Phase C）", () => {
 
   it("有未保存修改时拒绝发布并提示先保存", async () => {
     render(<KnowledgePage store={fakeStore({ dirty: new Set(["notes/source.md"]) })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "发布当前笔记到团队" }));
+    const more = screen.getByRole("button", { name: "更多操作" });
+    fireEvent.pointerDown(more);
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "发布当前笔记到团队" }));
     fireEvent.click(screen.getByRole("button", { name: "确认发布" }));
     await waitFor(() => expect(createTeamKnowledge).not.toHaveBeenCalled());
     expect(await screen.findByText(/请先保存当前笔记/)).toBeTruthy();

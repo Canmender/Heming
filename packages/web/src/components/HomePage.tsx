@@ -12,6 +12,7 @@ import {
   type OnboardingTarget,
 } from "../lib/onboarding.js";
 import { fetchTeam, fetchTeamActivities, resolveUrl } from "../lib/api.js";
+import { isLocalGuest } from "../lib/localGuest.js";
 import { Button } from "./ui/Button.js";
 import { PageShell } from "./layout/PageShell.js";
 import { Stat } from "./ui/Stat.js";
@@ -47,6 +48,8 @@ function probeHealth(): Promise<"正常" | "失败"> {
  */
 export function HomePage() {
   const user = useAuthStore((s) => s.user);
+  /** 本地单机模式：团队/探活接口一律不打，状态改成软提示而非阻塞错误。 */
+  const guestMode = isLocalGuest(user);
   const { loadWorkspace } = useChatStore();
   /** 首帧是否已拉到工作区 / 首载失败原因（store 只在首帧写，后台刷新失败不推翻已就绪）。 */
   const workspaceReady = useChatStore((s) => s.workspaceReady);
@@ -61,7 +64,9 @@ export function HomePage() {
   const hitlPending = useHitlStore((s) => s.pending);
   const onboardingDismissedAt = useOnboardingStore((s) => s.dismissedAt);
   const dismissOnboarding = useOnboardingStore((s) => s.dismiss);
-  const [cloud, setCloud] = useState<"检测中" | "正常" | "失败">("检测中");
+  const [cloud, setCloud] = useState<"检测中" | "正常" | "失败" | "本地单机模式">(
+    guestMode ? "本地单机模式" : "检测中",
+  );
   /** 已绑定的可写根数量：首页「系统状态」不再写死「未绑定」（用户其实可能在设置区配过）。 */
   const [writeRootCount, setWriteRootCount] = useState(() => fileRootsStore.writeRoots().length);
   const [members, setMembers] = useState<TeamMember[]>([]);
@@ -91,6 +96,7 @@ export function HomePage() {
   };
 
   const loadTeam = () => {
+    if (guestMode) return; // 团队数据属于远端账号，本机模式既不拉取也不报错
     void Promise.all([fetchTeam(), fetchTeamActivities({ limit: 100 })])
       .then(([roster, feed]) => {
         setMembers(roster.members);
@@ -107,16 +113,22 @@ export function HomePage() {
   };
 
   useEffect(() => {
+    if (guestMode) return;
     loadTeam();
     // 首页停留期间不轮询：动向是「看一眼」的信息，切回首页/点重试时刷新即可。
     const onFocus = () => loadTeam();
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [guestMode]);
 
   // 服务可用性只在挂载时探一次；失败不再是一次性的死状态——页脚给原因与「重试」（F-14）。
+  // 本地单机模式没有服务端可探，直接落软状态，不打 /api/health。
   useEffect(() => {
+    if (guestMode) {
+      setCloud("本地单机模式");
+      return;
+    }
     let alive = true;
     void probeHealth().then((status) => {
       if (alive) setCloud(status);
@@ -124,16 +136,17 @@ export function HomePage() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [guestMode]);
 
   /**
    * 页脚「重试」：重探服务 + 重读可写根（文件目录绑定可能在设置区刚改过）。
    * 探活走同一条 probeHealth，文案由页脚统一渲染，避免两处各说各话。
    */
   const retryService = () => {
+    if (guestMode) return; // 本机模式没有服务端可重连
     setCloud("检测中");
     setWriteRootCount(fileRootsStore.writeRoots().length);
-    void probeHealth().then(setCloud);
+    void probeHealth().then((status) => setCloud(status));
   };
 
   const { today } = useMemo(() => {
@@ -177,7 +190,7 @@ export function HomePage() {
     if (first) useUiStore.getState().focusTask(first.id, first.conversationId);
     // d.138：没有在跑的任务时，「查看任务」指向团队页看板——任务列表在那里，
     // 而不是对话页一个早就不存在的 tasks 视图。
-    else setPage("team", "board");
+    else if (!guestMode) setPage("team", "board"); // 单机模式没有团队看板可去
   };
 
   const greeting = (() => {
@@ -244,7 +257,8 @@ export function HomePage() {
     <PageShell
       title={
         <>
-          {greeting}，{user?.displayName ?? ""}
+          {/* REQ-026：主标题走编辑部衬线展示栈；日期仍是无障碍朗读里断开的元信息。 */}
+          <span className="font-display">{greeting}，{user?.displayName ?? ""}</span>
           {/* d.138：日期此前是紧贴标题的 span，无障碍树把标题读成
               「下午好，设计评审2026-11-12 周四」；分隔点两侧留空格，视觉与朗读都断开。 */}
           <span className="ui-caption font-normal"> · {today}</span>
@@ -262,9 +276,11 @@ export function HomePage() {
           <Button size="sm" variant="primary" onClick={() => setPage("chat")}>
             新对话
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setPage("team", "board")}>
-            派任务
-          </Button>
+          {!guestMode && (
+            <Button size="sm" variant="ghost" onClick={() => setPage("team", "board")}>
+              派任务
+            </Button>
+          )}
         </>
       }
     >
@@ -276,6 +292,15 @@ export function HomePage() {
           两块劝进只留一块：引导卡在场时，最近对话空态（同样劝「去会话页」）不再出现。
           顺序也有意为之——先给「马上要处理的」，再给「上次干到哪」，最后才是引导（新用户没有前置项）。 */}
       <div data-testid="home-focus" className="flex flex-col gap-3">
+        {/* 本地单机模式的软提示：不是错误，不阻塞任何本机能力；只说清远端能力为什么不在。 */}
+        {guestMode && (
+          <div role="status" className="ui-alert flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1">
+              本地单机模式：会话与消息只保存在这台设备；团队看板、跨端同步暂不可用。
+            </span>
+          </div>
+        )}
+
         {/* 0. 首载失败：断网几秒回来时列表是空的，不说清楚会被读成「记录/智能体丢了」。
             只认 store 的首帧错误——已经成功拉到过一次之后，后台刷新失败不提示（旧数据仍可用）。 */}
         {!workspaceReady && workspaceError && (
@@ -340,9 +365,9 @@ export function HomePage() {
           />
           <Stat
             label="今日动向"
-            value={teamError ? "—" : todayActivities}
-            hint={teamError ? "团队数据加载失败" : undefined}
-            onOpen={teamError ? undefined : () => setPage("team")}
+            value={guestMode ? "—" : teamError ? "—" : todayActivities}
+            hint={guestMode ? "本地单机模式不可用" : teamError ? "团队数据加载失败" : undefined}
+            onOpen={guestMode || teamError ? undefined : () => setPage("team")}
             actionLabel="打开团队页"
           />
         </div>
@@ -356,7 +381,8 @@ export function HomePage() {
             模块运行时下线后这里是首页唯一的内置能力入口来源。 */}
         <PluginHomeCards />
 
-        {/* 3. 团队动向：成员共享的任务与日程摘要（对话正文不上传） */}
+        {/* 3. 团队动向：成员共享的任务与日程摘要（对话正文不上传）——单机模式不渲染 */}
+        {!guestMode && (
         <TeamActivityCard
           activities={humanActivities}
           members={members}
@@ -368,6 +394,7 @@ export function HomePage() {
           onOpenTeam={() => setPage("team")}
           onOpenBoard={() => setPage("team", "board")}
         />
+        )}
       </section>
 
       {/* 7. 底部：服务状态 + 文件目录 + 更新日志入口（一行，异常时才变醒目）。
@@ -376,8 +403,8 @@ export function HomePage() {
           F-14：探活原本是一次性的，「失败」既是无信息量的一个词、也没有重试入口，
           服务恢复后不刷新页面就一直停在失败。现在失败态 = 原因 + 就地重试。 */}
       <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 ui-micro">
-        <span>服务：{cloud === "失败" ? "连接失败" : cloud}</span>
-        {cloud === "失败" && (
+        <span>服务：{guestMode ? "本地单机模式" : cloud === "失败" ? "连接失败" : cloud}</span>
+        {!guestMode && cloud === "失败" && (
           <>
             <span className="ui-body-sm text-muted">连不上本机服务，可能刚重启或网络中断</span>
             <Button type="button" size="sm" variant="ghost" className="ui-hit" onClick={retryService}>

@@ -1,6 +1,7 @@
 "use strict";
 const {
   splashCloseDelayMs,
+  fastSplashCloseDelayMs,
   isFatalLoadFailure,
   LOAD_WATCHDOG_MS,
 } = require("./splash-config");
@@ -31,9 +32,20 @@ const BOOT_WAVE_SNIPPET =
  * @param {(fn: Function, ms: number) => any} deps.setTimer
  * @param {(id: any) => void} deps.clearTimer
  * @param {boolean} [deps.reducedMotion] 系统是否开启「减弱动态效果」（初值，通常随后由 setReducedMotion 校正）
- * @returns {{ abort: () => void, setReducedMotion: (v: boolean) => void }}
+ * @param {boolean} [deps.fast] 非首次启动：did-finish-load 后只等一段最短过渡（≤600ms），不播完整时间轴
+ * @param {() => void} [deps.onBootDone] splash 收尾后回调（主进程据此恢复主窗口后台节流）
+ * @returns {{ abort: () => void, setReducedMotion: (v: boolean) => void, skip: () => void, notifyBootDone: () => void }}
  */
-function attachSplashLifecycle({ splash, mainWin, now, setTimer, clearTimer, reducedMotion = false }) {
+function attachSplashLifecycle({
+  splash,
+  mainWin,
+  now,
+  setTimer,
+  clearTimer,
+  reducedMotion = false,
+  fast = false,
+  onBootDone,
+}) {
   // 第一段动画从 splash 创建即开始计时（splash.html 加载完成后立刻自播）。
   const splashStartedAt = now();
   let closeTimer = null;
@@ -41,6 +53,8 @@ function attachSplashLifecycle({ splash, mainWin, now, setTimer, clearTimer, red
   // 只表示「splash 何时关」已定，与「是否发启动信号」无关（后者每次加载都要发）。
   let splashSettled = false;
   let reduced = !!reducedMotion;
+  // 恢复后台节流只做一次：四条收尾路径 + 用户跳过 + 外部 bootDone 信号都可能到达。
+  let bootDoneSignaled = false;
 
   const clearTimers = () => {
     if (closeTimer !== null) {
@@ -60,11 +74,29 @@ function attachSplashLifecycle({ splash, mainWin, now, setTimer, clearTimer, red
     if (res && typeof res.catch === "function") res.catch(() => {});
   };
 
+  /**
+   * 通知「启动阶段结束」。主窗口在 splash 遮挡期间必须关掉后台节流，否则 BootWave 的
+   * rAF/定时器会被 Chromium 暂停；splash 一关，遮挡消失，就恢复标准节能策略。
+   * 幂等：重复调用（skip / did-finish-load / 看门狗 / 外部 bootDone 信号）只生效一次。
+   */
+  const notifyBootDone = () => {
+    if (bootDoneSignaled) return;
+    bootDoneSignaled = true;
+    if (typeof onBootDone === "function") {
+      try {
+        onBootDone();
+      } catch {
+        // 恢复节流失败不该拖住 splash 收尾（窗口可能已销毁）
+      }
+    }
+  };
+
   // 关闭 splash 并露出主窗口。主窗口以 show:false 创建（否则先于 splash 显示会闪白），
   // 故每条收尾路径都必须负责把它 show 出来。
   const closeSplash = () => {
     if (!splash.isDestroyed()) splash.close();
     if (!mainWin.isDestroyed() && !mainWin.isVisible()) mainWin.show();
+    notifyBootDone();
   };
 
   // 正常路径：主窗口加载完成 → 补足粒子聚拢段时长 → 关闭 splash + 触发声波段
@@ -81,11 +113,30 @@ function attachSplashLifecycle({ splash, mainWin, now, setTimer, clearTimer, red
       clearTimer(watchdog);
       watchdog = null;
     }
+    const elapsed = now() - splashStartedAt;
+    // 首次启动：完整 3.2s 手写+粒子段；非首次启动：did-finish-load + ≤600ms 最短过渡。
+    // 减弱动态偏好下 splash 是静止画面，两种模式都立刻收尾。
+    const delay = reduced ? 0 : fast ? fastSplashCloseDelayMs(elapsed) : splashCloseDelayMs(elapsed);
     closeTimer = setTimer(() => {
       closeTimer = null;
       closeSplash();
       signalBootWave();
-    }, reduced ? 0 : splashCloseDelayMs(now() - splashStartedAt));
+    }, delay);
+  }
+
+  /**
+   * 用户主动跳过（splash 上点击 / Esc / Space / Enter）。与主进程注入的键盘监听配合，
+   * 无论 did-finish-load 到没到都立刻收尾；已经收尾则只做幂等通知。
+   */
+  function skip() {
+    if (splashSettled && closeTimer === null) {
+      notifyBootDone();
+      return;
+    }
+    splashSettled = true;
+    clearTimers();
+    closeSplash();
+    signalBootWave();
   }
 
   /**
@@ -137,7 +188,7 @@ function attachSplashLifecycle({ splash, mainWin, now, setTimer, clearTimer, red
   // 它随主窗口销毁一并回收。
   splash.once("closed", clearTimers);
 
-  return { abort: abortSplash, setReducedMotion };
+  return { abort: abortSplash, setReducedMotion, skip, notifyBootDone };
 }
 
 module.exports = { attachSplashLifecycle, BOOT_WAVE_SNIPPET };

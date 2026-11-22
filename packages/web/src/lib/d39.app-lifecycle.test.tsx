@@ -219,11 +219,14 @@ describe("F. 未知会话点击", () => {
     });
     expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().activeConversationId).toBe("ghost-conv");
-    // 会话行已不存在 → 会话页回落到「开始新会话」空态，而不是崩或挂一个空壳聊天。
+    // 会话行已不存在 → 会话页回落到问候语 + 就地输入栏，而不是崩或挂一个空壳聊天。
     // （单智能体产品没有「智能体选择页」了。）
-    // 限定在主内容区：左侧会话栏也有「新建会话」按钮，全局查会命中多个。
+    // 限定在主内容区：左侧会话栏是另一棵树。
     expect(
-      await within(screen.getByRole("main")).findByText("开始新会话"),
+      await within(screen.getByRole("main")).findByRole("heading", {
+        level: 2,
+        name: "有什么可以帮你的？",
+      }),
     ).toBeInTheDocument();
   });
 });

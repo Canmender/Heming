@@ -1,9 +1,10 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Message } from "@heming/shared";
 import { ContextView } from "./ContextView.js";
 import { useChatStore } from "../../store/chat.js";
 import { useTokenUsageStore } from "../../store/tokenUsage.js";
+import { MemoryStore } from "../../lib/memory/index.js";
 import { RecallLog } from "../../lib/memory/recallLog.js";
 import { rolloutLog } from "../../lib/rollout/index.js";
 import { ROW_TOKEN_OVERHEAD, estimateTokens } from "../../lib/agentContext/tokens.js";
@@ -348,6 +349,63 @@ describe("ContextView · 记忆注入（P3-T17）", () => {
     render(<ContextView conversationId="c1" />);
     expect(screen.queryByRole("list", { name: "记忆注入" })).toBeNull();
     expect(screen.queryByText("记忆注入")).toBeNull();
+  });
+
+  it("注入条目带行内编辑 / 遗忘此条，直接改 MemoryStore（REQ-017 §2）", async () => {
+    // RecallActions 内部用默认 store（localStore 门面），这里用同一门面播种。
+    const db = new MemoryStore();
+    const sem = db.upsertSemantic({
+      agentId: "a1",
+      key: "发布窗口",
+      value: "每周四 20:00",
+      source: "manual",
+    });
+    new RecallLog().record({
+      ...recallInput("c1"),
+      injected: [{ id: sem.id, layer: "semantic", content: "每周四 20:00", truncated: false }],
+    });
+    render(<ContextView conversationId="c1" />);
+
+    const editBtn = screen.getByRole("button", { name: `编辑召回 ${sem.id}` });
+    fireEvent.click(editBtn);
+    const input = screen.getByLabelText(`编辑召回 ${sem.id}`);
+    fireEvent.change(input, { target: { value: "每周五 19:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(new MemoryStore().findSemantic("a1", "发布窗口")?.value).toBe("每周五 19:00");
+
+    fireEvent.click(screen.getByRole("button", { name: `遗忘召回 ${sem.id}` }));
+    expect(new MemoryStore().findSemantic("a1", "发布窗口")).toBeUndefined();
+  });
+
+  it("下一次渲染读到的召回条目反映已修改的记忆（编辑后 refresh 注入内容）", () => {
+    const db = new MemoryStore();
+    const sem = db.upsertSemantic({
+      agentId: "a1",
+      key: "发布窗口",
+      value: "每周四 20:00",
+      source: "manual",
+    });
+    new RecallLog().record({
+      ...recallInput("c1"),
+      injected: [{ id: sem.id, layer: "semantic", content: "每周四 20:00", truncated: false }],
+    });
+    render(<ContextView conversationId="c1" />);
+
+    fireEvent.click(screen.getByRole("button", { name: `编辑召回 ${sem.id}` }));
+    fireEvent.change(screen.getByLabelText(`编辑召回 ${sem.id}`), { target: { value: "每周六 10:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    // 编辑动作直接落库；下一轮召回读到的就是新值（面板快照本身不会自动回改）。
+    const refreshed = new MemoryStore().findSemantic("a1", "发布窗口");
+    expect(refreshed?.value).toBe("每周六 10:00");
+    cleanup();
+    new RecallLog().record({
+      ...recallInput("c1"),
+      injected: [{ id: sem.id, layer: "semantic", content: refreshed!.value, truncated: false }],
+    });
+    render(<ContextView conversationId="c1" />);
+    expect(within(screen.getByRole("list", { name: "记忆注入" })).getAllByText(/每周六 10:00/).length).toBeGreaterThan(0);
   });
 });
 

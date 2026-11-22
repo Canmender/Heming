@@ -1,6 +1,14 @@
 import { create } from "zustand";
-import type { Agent, Conversation, Message, Workspace, WsServerEvent } from "@heming/shared";
 import {
+  SYSTEM_AGENT,
+  type Agent,
+  type Conversation,
+  type Message,
+  type Workspace,
+  type WsServerEvent,
+} from "@heming/shared";
+import {
+  api,
   fetchConversations,
   createAgentConversation,
   fetchMessages,
@@ -16,9 +24,31 @@ import { listAgents } from "../lib/agentsApi.js";
 import type { RouteAttempt } from "../lib/llmClient.js";
 import type { DenyCause } from "../lib/hitl/types.js";
 import { sealMessage, msgCache, type E2eDeps, type PlainEnvelope } from "../lib/e2eSession.js";
+import {
+  createGuestConversation,
+  isLocalGuestActive,
+  loadGuestConversations,
+  loadGuestMessages,
+  loadGuestWorkspaces,
+  removeGuestMessages,
+  saveGuestConversations,
+  saveGuestMessages,
+  saveGuestWorkspaces,
+} from "../lib/localGuest.js";
+import { localStore } from "../lib/localStore/idb.js";
 
 // —— E2E Task 4：收信解密注入面（store 不 import e2eSession 的 openMessage 实现，
 //    由 ChatPage 组装 deps 后经 setOpenHandler 注入——避免渲染层与会话层的循环依赖）——
+
+/** REQ-011：loadMessages 的可选参数（第二参也接受老式 `alive` 回调）。 */
+export interface LoadMessagesOptions {
+  /** 只要每个会话最近的 N 条；走服务端 `?limit=N`，不再整段拉取后本地切。 */
+  limit?: number;
+  /** 静默预取：不写 messagesLoading / messagesError（避免首 token 前列表闪骨架）。 */
+  silent?: boolean;
+  /** 组件卸载/切会话的存活检查，语义同老式第二参。 */
+  alive?: () => boolean;
+}
 
 /** 解密 handler 的入参：服务端信封（SealedEnvelope 结构）+ 所属会话 id。 */
 export interface E2eOpenInput {
@@ -166,6 +196,79 @@ export interface TranscriptStep {
 /** 带转录字段的消息：字段可选 ⇒ 与共享 `Message` 结构兼容；运行时才可能带这两个键。 */
 export type TranscriptMessage = Message & MessageTranscript;
 
+/* ------------------------------------------------------------------ REQ-021 */
+
+/** 默认分支（没有分支概念的历史消息都归它）。 */
+export const DEFAULT_BRANCH_ID = "1";
+
+/**
+ * 分叉点之前、两条分支共用的历史消息标记。
+ *
+ * 这些消息不属于任何单一分支：切到分支 2 时也要看得到，否则新分支的提问
+ * 没有上文，用户没法对照「改之前/改之后」。只在 createBranch 里给前缀改标，
+ * 消息本身一条不删——分支 1 的快照仍然完整。
+ */
+export const SHARED_BRANCH_ID = "*";
+
+/** 消息运行时字段：标记它属于哪条分支（与 transcript 一样是本机字段，不进服务端契约）。 */
+export type BranchMessage = Message & { branchId?: string };
+
+/** 读一条消息的分支号；旧消息没有字段 → 默认分支 1。 */
+export function branchOf(message: Message): string {
+  return (message as BranchMessage).branchId ?? DEFAULT_BRANCH_ID;
+}
+
+/** 给消息贴分支号；已有标记保持不动（历史回放不能把新分支的旧消息改标）。 */
+function tagBranch(message: Message, branchId: string): Message {
+  if ((message as BranchMessage).branchId) return message;
+  return { ...message, branchId } as Message;
+}
+
+/** 一条会话内分支的元数据。 */
+export interface ConversationBranch {
+  /** 分支号："1" 为原分支，之后按创建顺序递增。 */
+  id: string;
+  /** 切换器上的 1 基序号。 */
+  index: number;
+  /** 从哪条用户消息分叉；原分支为 null。 */
+  forkFrom: string | null;
+  /** 新分支里编辑后提问的消息 id（发出后由 WS 回填补上）。 */
+  forkMessageId: string | null;
+  /** 编辑后的提问正文（切分支时给对照提示用）。 */
+  prompt: string | null;
+  /** 编辑重发时带来的附件（原样保留，分支 1 的附件不受影响）。 */
+  file: Message["payload"]["file"] | null;
+  /** 分叉时原分支的全部消息 id——切回去必须是这些完整历史，一条不少。 */
+  originalIds: string[];
+  createdAt: string;
+}
+
+/** 一个会话的分支注册中心。 */
+export interface ConversationBranches {
+  branches: ConversationBranch[];
+  activeId: string;
+}
+
+/** `createBranch` 的入参：只有 forkFrom / prompt 必填。 */
+export interface CreateBranchInput {
+  convId: string;
+  /** 被编辑的那条已发送用户消息。 */
+  forkFrom: string;
+  prompt: string;
+  file?: Message["payload"]["file"];
+  /** 分叉瞬间原分支的消息快照 id（由调用方从 plan.original 取得）。 */
+  originalIds?: readonly string[];
+}
+
+export type CreateBranchResult =
+  | { ok: true; branchId: string }
+  | { ok: false; reason: string };
+
+/** 当前会话的可见分支号（没有分支注册中心时即默认分支 1）。 */
+export function activeBranchId(branches: Record<string, ConversationBranches>, convId: string): string {
+  return branches[convId]?.activeId ?? DEFAULT_BRANCH_ID;
+}
+
 /**
  * 转录体积上限（防止长工具结果把 localStorage 与消息内存撑爆）。
  *
@@ -188,7 +291,7 @@ export const TRANSCRIPT_LIMITS = {
 /** 单会话转录落盘条数上限：超出淘汰最早写入的（等于消息窗口的两倍量级）。 */
 export const MAX_TRANSCRIPTS_PER_CONVERSATION = 120;
 
-/** 转录落盘键（本机 localStorage，与 E2E msgCache/草稿同层；不是服务端契约）。 */
+/** 转录落盘键（REQ-018：统一本地存储，与 E2E msgCache/草稿同层；不是服务端契约）。 */
 const TRANSCRIPT_STORAGE_PREFIX = "heming.transcript.";
 
 /** 会话列表每页条数（d.130）：首屏只拉一页，翻到底再续。 */
@@ -196,13 +299,12 @@ const CONVERSATIONS_PAGE_SIZE = 30;
 
 const TOOL_STATUSES = new Set<ToolTrace["status"]>(["running", "ok", "error", "denied"]);
 
-/** localStorage 兜底读取（隐私模式/无 DOM 环境返回 null，绝不让转录读写打断对话）。 */
-function transcriptStorage(): Storage | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
+/**
+ * REQ-018：统一存储门面。同步 API 由启动水合的内存缓存保证，写操作排队异步落盘；
+ * 无可用后端时门面自行降级到 localStorage。恒返回存储对象，避免转录读写被打断。
+ */
+function transcriptStorage(): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
+  return localStore;
 }
 
 /** 单条工具轨迹清洗+截断：形状不合法的条目直接丢弃（防御手改/旧格式 JSON）。 */
@@ -420,6 +522,11 @@ interface ChatState {
   /** 左栏工作区清单（本机文件夹；「未分组」是隐式组，不在清单里）。 */
   workspaces: Workspace[];
   messages: Record<string, Message[]>;
+  /**
+   * REQ-021：每个会话的分支注册中心。原分支消息从不删除，新分支消息按 branchId 标记，
+   * 切换只是视图过滤。纯客户端能力——服务端仍只有一份消息流。
+   */
+  branches: Record<string, ConversationBranches>;
   /** 名册全量（GET /api/agents；智能体页列表与编辑弹窗取 owner/description 用）。 */
   agentsRoster: Agent[];
   /** 各会话历史拉取进行中（ChatPage 首屏骨架的数据源；按 convId 分桶防切会话串态）。 */
@@ -472,6 +579,10 @@ interface ChatState {
   deleteConversation: (convId: string) => Promise<void>;
   loadAgentsRoster: () => Promise<void>;
   appendMessage: (m: Message) => void;
+  /** REQ-021：编辑一条已发送的用户消息 → 建分支 2（或更多），并切到新分支。 */
+  createBranch: (input: CreateBranchInput) => CreateBranchResult;
+  /** REQ-021：切换当前会话的可见分支；不做任何删除，消息全留着。 */
+  switchBranch: (convId: string, branchId: string) => void;
   /** 历史消息入列（按 id 与本地独有条目合并；不改动消息的转录字段）。 */
   setMessages: (convId: string, msgs: Message[]) => void;
   /**
@@ -497,7 +608,15 @@ interface ChatState {
    * 返回合并后的列表（store 状态同步写入）；alive 为假（组件已卸载/切会话）则不写 store
    * ——晚到的 fetch 结果不得污染新挂载的状态。
    */
-  loadMessages: (convId: string, alive?: () => boolean) => Promise<Message[]>;
+  /**
+   * REQ-011：第二参既兼容老的 `alive` 回调，也可传选项：
+   * `limit` 走服务端窗口化读取（`?limit=N`），`silent:true` 不点亮全局 loading
+   * （首 token 前的静默预取不能让列表闪成骨架屏）。
+   */
+  loadMessages: (
+    convId: string,
+    options?: (() => boolean) | LoadMessagesOptions,
+  ) => Promise<Message[]>;
   /**
    * 断线重连之后的「对齐」（d.300）：拉一次历史，以服务端为准**替换**这一会话的消息，
    * 而不是只做合并。
@@ -555,17 +674,37 @@ interface ChatState {
 export const useChatStore = create<ChatState>((set, get) => {
   // —— E2E Task 4 内部辅助（解密结果应用 / pending 重试）——
 
-  /** 解密成功后的入列（替换或追加）：defer 占位 → 明文补齐靠同 id 替换完成。 */
+  /**
+   * 解密成功后的入列（替换或追加）：defer 占位 → 明文补齐靠同 id 替换完成。
+   * REQ-021：新到的消息贴当前分支；替换既有 id 时沿用原分支，避免解密补齐把分叉消息改标。
+   */
   const upsertMessage = (m: Message) => {
     const list = get().messages[m.conversationId] ?? [];
     const i = list.findIndex((x) => x.id === m.id);
+    const activeId = get().branches[m.conversationId]?.activeId ?? DEFAULT_BRANCH_ID;
+    const tagged = tagBranch(m, i >= 0 ? branchOf(list[i]!) : activeId);
     if (i === -1) {
-      set({ messages: { ...get().messages, [m.conversationId]: [...list, m] } });
+      set({ messages: { ...get().messages, [m.conversationId]: [...list, tagged] } });
+      noteForkMessage(m.conversationId, tagged, branchOf(tagged));
       return;
     }
     const next = [...list];
-    next[i] = m;
+    next[i] = tagged;
     set({ messages: { ...get().messages, [m.conversationId]: next } });
+  };
+
+  /**
+   * 新分支的第一条用户消息 id 由服务端 echo（E2E）或本地生成（guest）决定，
+   * 建分支时拿不到——第一条用户消息入列时在这里补记，供 UI 在它上面渲染切换器。
+   */
+  const noteForkMessage = (convId: string, message: Message, branchId: string) => {
+    if (message.senderType !== "user") return;
+    const registry = get().branches[convId];
+    const at = registry?.branches.findIndex((b) => b.id === branchId) ?? -1;
+    if (!registry || at < 0 || registry.branches[at]!.forkMessageId !== null) return;
+    const branches = [...registry.branches];
+    branches[at] = { ...branches[at]!, forkMessageId: message.id };
+    set({ branches: { ...get().branches, [convId]: { ...registry, branches } } });
   };
 
   const recordPlain = (convId: string, msgId: string, plain: PlainEnvelope) => {
@@ -642,10 +781,22 @@ export const useChatStore = create<ChatState>((set, get) => {
    */
   const resolveHistory = async (
     convId: string,
+    limit?: number,
   ): Promise<{ ok: true; list: Message[]; landed: boolean } | { ok: false; error: string }> => {
     let fetched: Message[];
     try {
-      fetched = await fetchMessages(convId);
+      if (isLocalGuestActive()) {
+        const all = loadGuestMessages(convId);
+        fetched = limit && limit > 0 ? all.slice(-limit) : all;
+      } else if (limit && limit > 0) {
+        // REQ-011：窗口化读取。api.ts 的 fetchMessages 保持老签名不动，
+        // 这里直接带查询串调用同一 fetch 面（后端与内存 store 口径一致）。
+        fetched = await api<Message[]>(
+          `/api/conversations/${convId}/messages?limit=${Math.floor(limit)}`,
+        );
+      } else {
+        fetched = await fetchMessages(convId);
+      }
     } catch (err) {
       return { ok: false, error: err instanceof Error && err.message ? err.message : "网络异常" };
     }
@@ -702,6 +853,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   return {
   conversations: [],
   messages: {},
+  branches: {},
   agentsRoster: [],
   messagesLoading: {},
   messagesError: {},
@@ -716,6 +868,16 @@ export const useChatStore = create<ChatState>((set, get) => {
   conversationsLoadingMore: false,
   workspaceError: null,
   async loadWorkspace() {
+    // 本地单机模式：左栏完全来自 heming.localGuest.conversations，不碰 /api/*。
+    if (isLocalGuestActive()) {
+      set({
+        conversations: loadGuestConversations(),
+        conversationsHasMore: false,
+        workspaceReady: true,
+        workspaceError: null,
+      });
+      return;
+    }
     // 首帧才管状态：之后的每次刷新（WS 事件、建会话后）都只更新数据，
     // 失败也保留旧列表——为一次后台刷新失败把整页打回重试态是倒退。
     const first = !get().workspaceReady;
@@ -737,6 +899,10 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async loadWorkspaces() {
+    if (isLocalGuestActive()) {
+      set({ workspaces: loadGuestWorkspaces() });
+      return;
+    }
     try {
       set({ workspaces: await fetchWorkspaces() });
     } catch {
@@ -745,6 +911,14 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async addWorkspace(path) {
+    if (isLocalGuestActive()) {
+      const list = loadGuestWorkspaces();
+      if (!list.some((w) => w.path === path)) {
+        saveGuestWorkspaces([...list, { path, updatedAt: new Date().toISOString() }]);
+      }
+      await get().loadWorkspaces();
+      return;
+    }
     try {
       await addWorkspaceApi(path);
     } finally {
@@ -753,10 +927,29 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async removeWorkspace(path) {
+    if (isLocalGuestActive()) {
+      // 与服务端同口径：还有会话挂在下面时拒绝删除（否则会话会变成游离状态）。
+      if (loadGuestConversations().some((c) => c.workspace === path)) {
+        throw new Error("该工作区下还有会话");
+      }
+      saveGuestWorkspaces(loadGuestWorkspaces().filter((w) => w.path !== path));
+      await get().loadWorkspaces();
+      return;
+    }
     await removeWorkspaceApi(path);
     await get().loadWorkspaces();
   },
   async moveConversation(convId, workspace) {
+    if (isLocalGuestActive()) {
+      const next = loadGuestConversations().map((c) =>
+        c.id === convId
+          ? { ...c, ...(workspace ? { workspace } : { workspace: undefined }) }
+          : c,
+      );
+      saveGuestConversations(next);
+      set({ conversations: next });
+      return;
+    }
     const updated = await updateConversationWorkspace(convId, workspace);
     set({
       conversations: get().conversations.map((c) =>
@@ -766,7 +959,10 @@ export const useChatStore = create<ChatState>((set, get) => {
       ),
     });
   },
-  async loadMoreConversations() {    const { conversations, conversationsHasMore, conversationsLoadingMore } = get();
+  async loadMoreConversations() {
+    // 本机会话一次性全在内存里，没有分页概念。
+    if (isLocalGuestActive()) return;
+    const { conversations, conversationsHasMore, conversationsLoadingMore } = get();
     if (!conversationsHasMore || conversationsLoadingMore) return;
     set({ conversationsLoadingMore: true });
     try {
@@ -786,6 +982,13 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async openAgent(agentId, options = {}) {
+    if (isLocalGuestActive()) {
+      const list = loadGuestConversations();
+      const conv = createGuestConversation({ ...options, existing: list });
+      if (!list.some((c) => c.id === conv.id)) saveGuestConversations([conv, ...list]);
+      await get().loadWorkspace();
+      return conv.id;
+    }
     const conv = await createAgentConversation(agentId, options);
     // 服务端幂等：已存在则返回原会话。这里仍走一次全量刷新而不是就地插入——
     // 就地插入要自己补 unreadCount 等字段，与服务端口径容易漂移。
@@ -793,6 +996,15 @@ export const useChatStore = create<ChatState>((set, get) => {
     return conv.id;
   },
   async renameConversation(convId, title) {
+    if (isLocalGuestActive()) {
+      const clean = title.trim().slice(0, 80);
+      const next = loadGuestConversations().map((c) =>
+        c.id === convId ? { ...c, ...(clean ? { title: clean } : { title: undefined }) } : c,
+      );
+      saveGuestConversations(next);
+      set({ conversations: next });
+      return;
+    }
     const updated = await updateConversationTitle(convId, title);
     // 服务端口径为准（trim/截断在服务端做），本地只替换这一条，避免整表刷新打断正在看的会话。
     set({
@@ -804,10 +1016,25 @@ export const useChatStore = create<ChatState>((set, get) => {
     });
   },
   async deleteConversation(convId) {
+    if (isLocalGuestActive()) {
+      removeGuestMessages(convId);
+      try {
+        localStore.removeItem(TRANSCRIPT_STORAGE_PREFIX + convId);
+      } catch {
+        /* 同上：本机存储不可用时不影响删除会话本身 */
+      }
+      get().clearStreamsForConversation(convId);
+      const next = loadGuestConversations().filter((c) => c.id !== convId);
+      saveGuestConversations(next);
+      const nextMessages = { ...get().messages };
+      delete nextMessages[convId];
+      set({ conversations: next, messages: nextMessages });
+      return;
+    }
     await deleteConversationApi(convId);
     // 本机会话级残留一起清：转录缓存、该会话的流式项与流归属；否则换设备前一直占 localStorage。
     try {
-      localStorage.removeItem(TRANSCRIPT_STORAGE_PREFIX + convId);
+      localStore.removeItem(TRANSCRIPT_STORAGE_PREFIX + convId);
     } catch {
       /* 隐私模式/无 storage：删服务器成功即算成功，本地清不掉不影响结果 */
     }
@@ -815,12 +1042,19 @@ export const useChatStore = create<ChatState>((set, get) => {
     get().clearStreamsForConversation(convId);
     const nextMessages = { ...get().messages };
     delete nextMessages[convId];
+    const nextBranches = { ...get().branches };
+    delete nextBranches[convId];
     set({
       conversations: get().conversations.filter((c) => c.id !== convId),
       messages: nextMessages,
+      branches: nextBranches,
     });
   },
   async loadAgentsRoster() {
+    if (isLocalGuestActive()) {
+      set({ agentsRoster: [SYSTEM_AGENT] }); // 本机只有内置智能体
+      return;
+    }
     const agentsRoster = await listAgents();
     set({ agentsRoster });
   },
@@ -841,21 +1075,92 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
     const list = get().messages[m.conversationId] ?? [];
     if (list.some((x) => x.id === m.id)) return;
-    set({ messages: { ...get().messages, [m.conversationId]: [...list, m] } });
+    const activeId = activeBranchId(get().branches, m.conversationId);
+    const tagged = tagBranch(m, activeId);
+    const next = [...list, tagged];
+    set({ messages: { ...get().messages, [m.conversationId]: next } });
+    noteForkMessage(m.conversationId, tagged, activeId);
+    if (isLocalGuestActive()) saveGuestMessages(m.conversationId, next);
+  },
+  /**
+   * REQ-021：编辑已发送的用户消息 → 建派生分支并切过去。
+   * 原分支的 id 快照写进 `originalIds`，原消息一条不删；新消息由调用方发出后
+   * 经 appendMessage/upsertMessage 自动贴上新分支号。
+   */
+  createBranch(input) {
+    const { convId, forkFrom, prompt } = input;
+    const registry = get().branches[convId];
+    const existing = registry?.branches ?? [];
+    const now = new Date().toISOString();
+    const originalIds = input.originalIds
+      ? [...input.originalIds]
+      : (get().messages[convId] ?? []).map((m) => m.id);
+    // 分叉点之前的历史对所有分支可见：把前缀标成共享，而不是复制或删除。
+    const forkIndex = (get().messages[convId] ?? []).findIndex((m) => m.id === forkFrom);
+    if (forkIndex > 0) {
+      const list = get().messages[convId] ?? [];
+      const shared = list.map((m, i) =>
+        i < forkIndex ? ({ ...m, branchId: SHARED_BRANCH_ID } as Message) : m,
+      );
+      set({ messages: { ...get().messages, [convId]: shared } });
+    }
+    const base: ConversationBranch[] = existing.length
+      ? existing
+      : [
+          {
+            id: DEFAULT_BRANCH_ID,
+            index: 1,
+            forkFrom: null,
+            forkMessageId: null,
+            prompt: null,
+            file: null,
+            originalIds,
+            createdAt: now,
+          },
+        ];
+    const branchId = String(base.length + 1);
+    const branch: ConversationBranch = {
+      id: branchId,
+      index: base.length + 1,
+      forkFrom,
+      forkMessageId: null,
+      prompt,
+      file: input.file ?? null,
+      originalIds,
+      createdAt: now,
+    };
+    set({
+      branches: {
+        ...get().branches,
+        [convId]: { branches: [...base, branch], activeId: branchId },
+      },
+    });
+    return { ok: true, branchId };
+  },
+  switchBranch(convId, branchId) {
+    const registry = get().branches[convId];
+    if (!registry?.branches.some((b) => b.id === branchId) || registry.activeId === branchId) return;
+    set({
+      branches: {
+        ...get().branches,
+        [convId]: { ...registry, activeId: branchId },
+      },
+    });
   },
   setMessages(convId, msgs) {
     // 历史响应落定前可能已有 message_new 入列（fetch 与 WS 交错）：
     // 以历史为底，保留本地独有的条目（按 id 去重，按 createdAt 插回原时间位）
-    const localOnly = (get().messages[convId] ?? []).filter(
-      (m) => !msgs.some((x) => x.id === m.id),
-    );
-    const merged = [...msgs];
+    const previous = get().messages[convId] ?? [];
+    const tagsById = new Map(previous.map((m) => [m.id, branchOf(m)]));
+    const localOnly = previous.filter((m) => !msgs.some((x) => x.id === m.id));
+    const merged = msgs.map((m) => tagBranch(m, tagsById.get(m.id) ?? DEFAULT_BRANCH_ID));
     for (const m of localOnly) {
       const at = merged.findIndex((x) => x.createdAt > m.createdAt);
       if (at === -1) merged.push(m);
       else merged.splice(at, 0, m);
     }
     set({ messages: { ...get().messages, [convId]: merged } });
+    if (isLocalGuestActive()) saveGuestMessages(convId, merged);
   },
   removeMessages(convId, ids) {
     if (ids.length === 0) return;
@@ -865,6 +1170,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     // 一条都没少就不写 state：避免无意义的整树重渲染
     if (kept.length === list.length) return;
     set({ messages: { ...get().messages, [convId]: kept } });
+    if (isLocalGuestActive()) saveGuestMessages(convId, kept);
   },
   recordTranscript(convId, messageId, transcript) {
     const clean = truncateTranscript(transcript);
@@ -883,17 +1189,23 @@ export const useChatStore = create<ChatState>((set, get) => {
     // 注入即冲刷：handler 建立前到达的 e2e 占位（loadMessages/WS 竞态窗口）现在可解
     if (fn) for (const convId of Object.keys(get().pendingE2e)) void retryPending(convId);
   },
-  async loadMessages(convId, alive) {
+  async loadMessages(convId, options) {
+    const opts: LoadMessagesOptions =
+      typeof options === "function" ? { alive: options } : (options ?? {});
+    const alive = opts.alive;
     // A1：加载中/失败是可见状态。只有「加载成功且为空」才该显示「还没有消息」。
-    set({
-      messagesLoading: { ...get().messagesLoading, [convId]: true },
-      messagesError: { ...get().messagesError, [convId]: null },
-    });
-    const result = await resolveHistory(convId);
+    // REQ-011：silent 预取（发消息前的历史窗口）不点亮 loading，否则输入框旁会闪骨架。
+    if (!opts.silent) {
+      set({
+        messagesLoading: { ...get().messagesLoading, [convId]: true },
+        messagesError: { ...get().messagesError, [convId]: null },
+      });
+    }
+    const result = await resolveHistory(convId, opts.limit);
     if (!result.ok) {
       // 自己吞异常并落错误（此前直接抛给未 await 的调用方 = unhandled rejection）。
       // 组件卸载/切会话后的晚到失败不写（同下方 alive 口径），但仍把结果返回给调用方。
-      if (!alive || alive()) {
+      if (!opts.silent && (!alive || alive())) {
         set({
           messagesLoading: { ...get().messagesLoading, [convId]: false },
           messagesError: { ...get().messagesError, [convId]: result.error },
@@ -903,10 +1215,12 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
     if (alive && !alive()) return result.list; // 卸载/切会话后晚到：结果返回但不写 store
     get().setMessages(convId, result.list);
-    set({
-      messagesLoading: { ...get().messagesLoading, [convId]: false },
-      messagesError: { ...get().messagesError, [convId]: null },
-    });
+    if (!opts.silent) {
+      set({
+        messagesLoading: { ...get().messagesLoading, [convId]: false },
+        messagesError: { ...get().messagesError, [convId]: null },
+      });
+    }
     if (result.landed) void retryPending(convId);
     return result.list;
   },

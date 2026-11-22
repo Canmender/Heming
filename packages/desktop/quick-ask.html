@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>和鸣 · 随手问</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #1d2129;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --accent: #2563eb;
+      --accent-text: #ffffff;
+      --danger: #dc2626;
+      --shadow: 0 18px 48px rgba(15, 23, 42, .22);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #14161a;
+        --panel: #1d2026;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --line: #30343c;
+        --accent: #60a5fa;
+        --accent-text: #10151d;
+        --shadow: 0 18px 48px rgba(0, 0, 0, .5);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+    }
+    header {
+      -webkit-app-region: drag;
+      display: flex; align-items: center; gap: 8px;
+      height: 40px; padding: 0 10px 0 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+    header .title { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+    header .hint { color: var(--muted); font-size: 11px; margin-left: auto; }
+    header button {
+      -webkit-app-region: no-drag;
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 16px; line-height: 1; width: 26px; height: 26px; border-radius: 6px; cursor: pointer;
+    }
+    header button:hover { background: var(--line); color: var(--text); }
+    main { display: flex; flex-direction: column; height: calc(100% - 40px); padding: 12px 14px 14px; gap: 10px; }
+    .composer { display: flex; gap: 8px; align-items: flex-end; }
+    textarea {
+      flex: 1; min-height: 58px; max-height: 140px; resize: vertical;
+      padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--panel); color: var(--text); font: inherit; outline: none;
+    }
+    textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); }
+    button.primary {
+      border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-text);
+      padding: 9px 14px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    button.primary:disabled { opacity: .55; cursor: default; }
+    .status { min-height: 18px; color: var(--muted); font-size: 11px; }
+    .status.error { color: var(--danger); }
+    .results { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .empty { color: var(--muted); text-align: center; padding: 28px 8px; font-size: 12px; }
+    .hit { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 9px 10px; }
+    .hit-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .hit-ref { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hit-badge { color: var(--accent); font-size: 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; padding: 0 6px; flex: none; }
+    .hit-snippet { margin: 0 0 8px; white-space: pre-wrap; word-break: break-word; max-height: 7.5em; overflow: hidden; font-size: 12px; }
+    .hit-actions { display: flex; justify-content: flex-end; }
+    .hit-actions button {
+      border: 1px solid var(--accent); background: transparent; color: var(--accent);
+      border-radius: 6px; padding: 3px 9px; font: inherit; font-size: 11px; cursor: pointer;
+    }
+    .hit-actions button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    footer { color: var(--muted); font-size: 10px; text-align: center; }
+    @media (prefers-color-scheme: dark) { footer { color: #6b7280; } }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="dot"></span>
+    <span class="title">随手问 · Quick Ask</span>
+    <span class="hint">Alt+Space 唤出 · Esc 收起</span>
+    <button id="close" title="收起" aria-label="收起">×</button>
+  </header>
+  <main>
+    <div class="composer">
+      <textarea id="question" rows="2" placeholder="问一句，搜本地知识库…" autofocus></textarea>
+      <button class="primary" id="ask">检索</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <div class="results" id="results">
+      <div class="empty">输入问题后回车检索。选中片段可「转入主会话」继续追问。</div>
+    </div>
+    <footer>检索完全在本机完成 · 片段含文件与行/页引用</footer>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      var bridge = window.__heming_quickAskUI;
+      var input = document.getElementById("question");
+      var askButton = document.getElementById("ask");
+      var statusEl = document.getElementById("status");
+      var resultsEl = document.getElementById("results");
+      var currentHits = [];
+      var currentQuestion = "";
+
+      function setStatus(text, isError) {
+        statusEl.textContent = text || "";
+        statusEl.classList.toggle("error", !!isError);
+      }
+
+      function referenceOf(hit) {
+        var parts = [];
+        if (hit.line !== undefined && hit.line !== null) parts.push("L" + hit.line);
+        if (hit.page !== undefined && hit.page !== null) parts.push("P" + hit.page);
+        return parts.length ? " · " + parts.join(" ") : "";
+      }
+
+      function render(hits) {
+        currentHits = Array.isArray(hits) ? hits : [];
+        resultsEl.textContent = "";
+        if (!currentHits.length) {
+          var empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = currentQuestion ? "没有找到相关片段，换个说法试试。" : "输入问题后回车检索。";
+          resultsEl.appendChild(empty);
+          return;
+        }
+        currentHits.forEach(function (hit, index) {
+          var card = document.createElement("article");
+          card.className = "hit";
+
+          var head = document.createElement("div");
+          head.className = "hit-head";
+          var ref = document.createElement("span");
+          ref.className = "hit-ref";
+          ref.textContent = (hit.rel || "(未知文件)") + referenceOf(hit);
+          ref.title = ref.textContent;
+          head.appendChild(ref);
+          if (hit.heading) {
+            var badge = document.createElement("span");
+            badge.className = "hit-badge";
+            badge.textContent = hit.heading.slice(0, 40);
+            head.appendChild(badge);
+          }
+          card.appendChild(head);
+
+          var snippet = document.createElement("p");
+          snippet.className = "hit-snippet";
+          snippet.textContent = hit.snippet || "";
+          card.appendChild(snippet);
+
+          var actions = document.createElement("div");
+          actions.className = "hit-actions";
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "转入主会话";
+          button.addEventListener("click", function () {
+            if (!bridge) return;
+            bridge.transfer(currentQuestion, currentHits[index]);
+            setStatus("已转入主会话");
+            bridge.close();
+          });
+          actions.appendChild(button);
+          card.appendChild(actions);
+          resultsEl.appendChild(card);
+        });
+      }
+
+      function runAsk() {
+        if (!bridge) { setStatus("Quick Ask 桥未就绪", true); return; }
+        var question = input.value.trim();
+        if (!question) { setStatus("请输入问题", true); input.focus(); return; }
+        currentQuestion = question;
+        setStatus("检索中…");
+        askButton.disabled = true;
+        bridge.ask(question).then(function (payload) {
+          askButton.disabled = false;
+          if (!payload || payload.error) {
+            setStatus((payload && payload.error) || "检索失败", true);
+            render([]);
+            return;
+          }
+          setStatus("找到 " + (payload.hits || []).length + " 个片段");
+          render(payload.hits || []);
+        }).catch(function (error) {
+          askButton.disabled = false;
+          setStatus("检索失败：" + ((error && error.message) || error), true);
+        });
+      }
+
+      askButton.addEventListener("click", runAsk);
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); runAsk(); }
+        if (event.key === "Escape") { event.preventDefault(); if (bridge) bridge.close(); }
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && document.activeElement !== input) {
+          if (bridge) bridge.close();
+        }
+      });
+      document.getElementById("close").addEventListener("click", function () {
+        if (bridge) bridge.close();
+      });
+      if (bridge && typeof bridge.getShortcut === "function") {
+        bridge.getShortcut().then(function (shortcut) {
+          if (typeof shortcut === "string" && shortcut) {
+            document.querySelector("header .hint").textContent = shortcut + " 唤出 · Esc 收起";
+          }
+        }).catch(function () { /* 提示文案用默认值即可 */ });
+      }
+      input.focus();
+    })();
+  </script>
+</body>
+</html>

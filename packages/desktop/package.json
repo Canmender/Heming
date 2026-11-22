@@ -48,6 +48,8 @@
       "plugin-engine.js",
       "widget-preload.js",
       "widget-frame-bridge.js",
+      "quickAsk.js",
+      "quick-ask.html",
       "splash.html",
       "title-bar.js",
       "mcp-stdio.js",
@@ -83,7 +85,9 @@
       "magpie-proxy.js",
       "widget-theme.js",
       "magpie-cli.js",
-      "magpie-domestic.js"
+      "magpie-domestic.js",
+      "on-demand.js",
+      "ondemand-specs.json"
     ],
     "extraResources": [
       {

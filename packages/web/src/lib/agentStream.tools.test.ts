@@ -5,6 +5,8 @@ import {
   TOOL_SEARCH_LIMIT,
   TOOL_SEARCH_NAME,
   runAgentMentions,
+  DEFAULT_MAX_ROUNDS,
+  CONSECUTIVE_ERROR_FUSE,
 } from "./agentStream.js";
 import type { ChatMessage } from "./llmClient.js";
 import type { LlmProfile } from "../store/llm.js";
@@ -30,8 +32,10 @@ function makeDeps(rounds: Round[], opts: {
     /** 本工具真的落盘了哪些文件（d.176 的「本轮改动可撤回」靠它）。 */
     writes?: string[];
   }>;
-  /** 收口观察（d.176：撤回条的数据来源）。 */
-  onSettled?: (result: { status: string; writes?: string[] }) => void;
+  /** 收口观察（d.176：撤回条的数据来源；REQ-008：轮次上限标志）。 */
+  onSettled?: (result: { status: string; writes?: string[]; maxRounds?: boolean }) => void;
+  /** REQ-008：覆盖本次运行的工具轮上限（续跑窗口 / 测试用小窗口）。 */
+  maxRounds?: number;
   risk?: (name: string) => "read" | "write" | "danger";
   rollout?: (item: { type: string; [k: string]: unknown }) => void;
   /** 工具目录（名字列表）；缺省只有一个 `srv__x`。 */
@@ -78,6 +82,7 @@ function makeDeps(rounds: Round[], opts: {
     deps: {
       getProfile: () => opts.profile ?? profile,
       getPrompt: () => "sys",
+      ...(opts.maxRounds !== undefined ? { maxRounds: opts.maxRounds } : {}),
       fetchHistory: async () => [],
       streamChat: streamChat as never,
       send,
@@ -221,6 +226,103 @@ describe("工具轮不再有内部上限（d.350）", () => {
     expect(text).not.toContain("预算上限");
     expect(settled.at(-1)?.budgetStop).toBeUndefined();
     expect(settled.at(-1)?.maxRounds).toBeUndefined();
+  });
+});
+
+/**
+ * REQ-008：长循环兜底。
+ *
+ * 关键在「确定性」：脚本化的 streamChat 每轮都给出 tool_calls（永不自己收口），
+ * 工具要么恒成功（走轮次上限）要么恒失败（走保险丝）。没有兜底时这个循环不会终止，
+ * 测试会挂住；有了兜底则必须在有界次数内停下来并置 maxRoundsHit。
+ */
+describe("REQ-008 安全轮次上限与连续失败保险丝", () => {
+  it("默认上限 40 轮：工具一直成功但模型永不收口时，第 40 轮后终止并置 maxRoundsHit", async () => {
+    const toolRound: Round = { text: "", calls: [{ id: "x", name: "srv__x" }] };
+    // 远多于上限的脚本轮——若兜底失效，streamChat 会被调 100 次而测试永不结束。
+    const rounds: Round[] = Array.from({ length: DEFAULT_MAX_ROUNDS + 60 }, () => toolRound);
+    const settled: { status: string; maxRounds?: boolean }[] = [];
+    const { deps, streamChat } = makeDeps(rounds, {
+      risk: () => "read",
+      onSettled: (result) => settled.push(result),
+      execute: async () => ({ text: "ok", ok: true }),
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    // 恰好在第 40 轮工具调用后收口（第 41 次请求不会发生）
+    expect(streamChat).toHaveBeenCalledTimes(DEFAULT_MAX_ROUNDS);
+    expect(settled.at(-1)?.status).toBe("ok");
+    expect(settled.at(-1)?.maxRounds).toBe(true);
+    const text = finishText(deps.send);
+    expect(text).toContain("回复「继续」可以接着做");
+  });
+
+  it("用户设置覆盖上限：maxRounds=20 时恰好 20 轮后收口（有界续跑窗口）", async () => {
+    const toolRound: Round = { text: "", calls: [{ id: "x", name: "srv__x" }] };
+    const rounds: Round[] = Array.from({ length: 60 }, () => toolRound);
+    const settled: { status: string; maxRounds?: boolean }[] = [];
+    const { deps, streamChat } = makeDeps(rounds, {
+      maxRounds: 20,
+      risk: () => "read",
+      onSettled: (result) => settled.push(result),
+      execute: async () => ({ text: "ok", ok: true }),
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(streamChat).toHaveBeenCalledTimes(20);
+    expect(settled.at(-1)?.maxRounds).toBe(true);
+  });
+
+  it("连续失败保险丝：工具恒报错时第 5 轮即软暂停，不必等到 40 轮", async () => {
+    const toolRound: Round = { text: "", calls: [{ id: "x", name: "srv__x" }] };
+    const rounds: Round[] = Array.from({ length: DEFAULT_MAX_ROUNDS + 10 }, () => toolRound);
+    const settled: { status: string; maxRounds?: boolean }[] = [];
+    const { deps, streamChat } = makeDeps(rounds, {
+      risk: () => "read",
+      onSettled: (result) => settled.push(result),
+      execute: async () => ({ text: "工具坏了", ok: false }),
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    // 同名同参反复失败：连续失败计数与「原地打转」判定都会在第 5 轮触发
+    expect(streamChat).toHaveBeenCalledTimes(CONSECUTIVE_ERROR_FUSE);
+    expect(settled.at(-1)?.status).toBe("ok");
+    expect(settled.at(-1)?.maxRounds).toBe(true);
+  });
+
+  it("偶尔成功的工具调用会打断连续失败保险丝（不误伤真实长任务）", async () => {
+    // K-1 轮失败 → 1 轮成功 → 再 K-1 轮失败 → 正常给出最终答案。
+    // 成功轮把连续失败计数归零，两个失败段都没达到 K=5；每段用不同 args，
+    // 同一失败调用也不会累计到 K。因此不应触发任何软暂停，正常收口。
+    const beforeSuccess = CONSECUTIVE_ERROR_FUSE - 1;
+    const rounds: Round[] = [
+      ...Array.from({ length: beforeSuccess }, (_, i) => ({
+        text: "",
+        calls: [{ id: `f${i}`, name: "srv__x", args: JSON.stringify({ i: `fail-${i}` }) }],
+      })),
+      { text: "", calls: [{ id: "ok", name: "srv__x", args: '{"i":"ok"}' }] },
+      ...Array.from({ length: beforeSuccess }, (_, i) => ({
+        text: "",
+        calls: [{ id: `g${i}`, name: "srv__x", args: JSON.stringify({ i: `fail2-${i}` }) }],
+      })),
+      { text: "答完了", calls: [] },
+    ];
+    const settled: { status: string; maxRounds?: boolean }[] = [];
+    const { deps, streamChat } = makeDeps(rounds, {
+      risk: () => "read",
+      onSettled: (result) => settled.push(result),
+      execute: async (_call) => ({ text: "x", ok: _call.arguments === '{"i":"ok"}' }),
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    // 两个失败段各 4 轮都被成功轮打断，模型最终自己收口——没有被保险丝误伤。
+    expect(streamChat).toHaveBeenCalledTimes(beforeSuccess * 2 + 2);
+    expect(settled.at(-1)?.maxRounds).toBeUndefined();
+    expect(finishText(deps.send)).toContain("答完了");
   });
 });
 

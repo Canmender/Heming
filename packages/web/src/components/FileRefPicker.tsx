@@ -3,29 +3,95 @@ import { Dialog } from "./ui/Dialog.js";
 import { Button } from "./ui/Button.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { MAX_FILE_REFS } from "../lib/fileEdit/fileRefs.js";
+import type { FileRefCandidate } from "../lib/fileEdit/fileRefs.js";
 import type { FileFsBridge } from "../lib/fileEdit/bridge.js";
 import type { FileRoot } from "../lib/fileEdit/paths.js";
 import { relFromRoot, toPosixPath } from "../lib/fileEdit/paths.js";
 
 /**
- * 选工作区文件（d.175）。
+ * REQ-021：输入框里的 `@` 轻量补全浮层。
  *
- * ## 为什么是一个对话框而不是输入框里的 `@`
+ * 键盘（↑↓ / Enter / Esc）由输入区统一处理，这里只负责渲染候选和响应点击——
+ * 这样输入法组合期间不会有两个地方抢按键。`activeIndex` 由输入区传入，
+ * 鼠标移入时用 `onHover` 同步高亮，避免键盘与鼠标两套选中状态。
  *
- * 和鸣的输入框已经有一套 mention 机制（智能体 mention，`runAgentMentions` 那条线），
- * 再塞一套键盘驱动的 `@` 弹层会和它抢按键、抢候选列表。对话框是确定性的：点一下、
- * 勾几个、确定，没有「浮层跟着光标漂」的坑，也不需要处理 IME。
+ * 只列候选、不读正文：内容仍在发送时由 `fileEdit/fileRefs.ts` 按预算读取。
+ */
+export function FileRefSuggestions({
+  query,
+  candidates,
+  activeIndex,
+  onPick,
+  onClose,
+  onHover,
+}: {
+  query: string;
+  candidates: readonly FileRefCandidate[];
+  activeIndex: number;
+  onPick: (value: string) => void;
+  onClose: () => void;
+  onHover?: (index: number) => void;
+}) {
+  if (candidates.length === 0) return null;
+  return (
+    <div
+      role="listbox"
+      aria-label="文件与笔记补全"
+      data-testid="file-ref-suggest"
+      className="absolute bottom-full left-0 z-30 mb-2 w-[min(28rem,90vw)] overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-xl"
+    >
+      <div className="flex items-center justify-between px-2 py-1 text-ui-xs text-muted">
+        <span>{query ? `匹配 @${query}` : "引用工作区文件或知识库笔记"}</span>
+        <span className="text-muted">↑↓ 选择 · Enter 插入 · Esc 关闭</span>
+      </div>
+      <ul className="max-h-60 overflow-y-auto">
+        {candidates.map((item, index) => (
+          <li key={item.value} role="option" aria-selected={index === activeIndex}>
+            <button
+              type="button"
+              // mousedown 会把光标从 textarea 挪走，补一条 preventDefault 保住输入位置。
+              onMouseDown={(event) => event.preventDefault()}
+              onMouseEnter={() => onHover?.(index)}
+              onClick={() => onPick(item.value)}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${
+                index === activeIndex ? "bg-subtle-2 text-ink" : "text-body hover:bg-subtle-2"
+              }`}
+            >
+              <span
+                className={`shrink-0 rounded border px-1 py-0.5 text-ui-xs ${
+                  item.kind === "note"
+                    ? "border-accent/40 bg-accent/10 text-accent"
+                    : "border-line-soft text-muted"
+                }`}
+              >
+                {item.kind === "note" ? "笔记" : "文件"}
+              </span>
+              <span className="truncate font-medium">{item.label}</span>
+              <span className="ml-auto truncate text-ui-xs text-muted">{item.hint}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClose}
+        className={`w-full rounded px-2 py-1 text-left text-ui-xs text-muted hover:text-ink ${FOCUS_RING}`}
+      >
+        Esc 关闭补全
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 选工作区文件的完整对话框（REQ-021 后与输入框 `@` 补全并存）。
  *
- * ## 只列出、不读取
+ * 对话框适合「一次挑好几个、要看到完整相对路径」的场景；输入框 `@` 适合
+ * 打字时顺手带一个。两者共用 `fileRefsRef` 与同一条注入通道，不重复读文件。
  *
- * 这里只用 `bridge.glob` 拿路径（一次最多 200 条）；**内容由发送时
- * `fileEdit/fileRefs.ts` 读**——原因有两个：①用户可能勾了又删，读早了是白读；
- * ②读取要按「根内可读」校验一遍，放在发送路径上只做一次。
- *
- * ## 上限与空态
- *
- * 最多 3 个（`MAX_FILE_REFS`）；列表为空时明说「这个工作区里没有可引用的文件」，
- * 不要给一个永远转圈的加载态——没有桥（浏览器端）时直接说明不可用。
+ * 只列出、不读取：内容由发送时 `fileEdit/fileRefs.ts` 读，根内可读校验只做一次。
+ * 最多 3 个（`MAX_FILE_REFS`）；没有桥（浏览器端）时直接说明不可用。
  */
 export function FileRefPicker({
   bridge,

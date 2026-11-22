@@ -2,21 +2,21 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { RoundLimitHint } from "./RoundLimitHint.js";
-import { LONG_TASK_MAX_ROUNDS, LONG_TASK_MAX_SEGMENTS } from "../lib/agentRuntime/longTask.js";
+import { DEFAULT_MAX_ROUNDS } from "../lib/agentStream.js";
 
-describe("RoundLimitHint（d.167.4.103）", () => {
-  it("说明这一轮用满多少轮、分几段，而不是只说「到上限了」", () => {
+describe("RoundLimitHint（d.167.4.103，REQ-008 文案更新）", () => {
+  it("说明这一轮的轮次上限 / 软暂停，而不是只说「到上限了」", () => {
     render(<RoundLimitHint onContinue={() => {}} />);
     const hint = screen.getByRole("status");
-    expect(hint).toHaveTextContent(`${LONG_TASK_MAX_ROUNDS} 轮`);
-    expect(hint).toHaveTextContent(`${LONG_TASK_MAX_SEGMENTS} 段`);
+    expect(hint).toHaveTextContent(`${DEFAULT_MAX_ROUNDS} 轮工具`);
+    expect(hint).toHaveTextContent("连续失败");
     expect(hint).toHaveTextContent("任务可能还没做完");
   });
 
-  it("点「继续」调一次 onContinue（继续 = 续写，不是重发原提问）", () => {
+  it("点「继续再跑 20 轮」调一次 onContinue（续跑是有界窗口，不是重发原提问）", () => {
     const onContinue = vi.fn();
     render(<RoundLimitHint onContinue={onContinue} />);
-    fireEvent.click(screen.getByRole("button", { name: "继续" }));
+    fireEvent.click(screen.getByRole("button", { name: "继续再跑 20 轮" }));
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
@@ -45,8 +45,8 @@ describe("RoundLimitHint（d.167.4.103）", () => {
     const bar = screen.getByRole("status");
     expect(bar.textContent).toContain("工具返回的内容太多");
     expect(bar.textContent).toContain("预算");
-    expect(bar.textContent).not.toContain("36 轮");
-    // 入口不变：仍然是一次点击的「继续」。
-    expect(screen.getByRole("button", { name: "继续" })).toBeInTheDocument();
+    expect(bar.textContent).not.toContain(`${DEFAULT_MAX_ROUNDS} 轮工具`);
+    // 入口不变：仍然是一次点击的有界续跑。
+    expect(screen.getByRole("button", { name: "继续再跑 20 轮" })).toBeInTheDocument();
   });
 });

@@ -240,11 +240,28 @@ func wontLoad(bun string, err error) *BunUnstartableError {
 	return nil
 }
 
-// Bun is the bun to run plugins with: $MAGPIE_BUN when set, else the one
-// magpie downloaded and keeps up to date, downloading it now when there
-// is none yet.
+// envBun returns $MAGPIE_BUN only when it names an existing file. The desktop
+// shell (packages/desktop/magpie-domestic.js) sets it to an on-demand Bun under
+// <userData>/bin once the first download finished; a stale value (user cleaned
+// the directory, or a download still in flight) must not stop us from fetching
+// a usable Bun below. The name stays magpie-bun* so the proxy's PROCESS-NAME
+// rule keeps identifying plugin traffic.
+func envBun() string {
+	b := os.Getenv("MAGPIE_BUN")
+	if b == "" {
+		return ""
+	}
+	if fi, err := os.Stat(b); err == nil && !fi.IsDir() {
+		return b
+	}
+	return ""
+}
+
+// Bun is the bun to run plugins with: an existing $MAGPIE_BUN (the desktop
+// shell's on-demand copy when present), else the one magpie downloads on first
+// plugin use and keeps up to date. No 82MB Bun is bundled with the installer.
 func Bun(ctx context.Context) (string, error) {
-	if b := os.Getenv("MAGPIE_BUN"); b != "" {
+	if b := envBun(); b != "" {
 		return b, nil
 	}
 	bunMu.Lock()
@@ -262,7 +279,7 @@ func Bun(ctx context.Context) (string, error) {
 
 // HasBun is whether a Bun is at hand without a download.
 func HasBun() bool {
-	if os.Getenv("MAGPIE_BUN") != "" {
+	if envBun() != "" {
 		return true
 	}
 	bunMu.Lock()

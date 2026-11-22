@@ -3,9 +3,16 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import { highlightCode } from "../lib/markdown/highlight.js";
+import { currentHighlightTheme, highlightCode, type HighlightTheme } from "../lib/markdown/highlight.js";
 import { splitMarkdownBlocksFrom, type MarkdownBlocksMemo } from "../lib/markdown/blocks.js";
 import { useModalA11y } from "./useModalA11y.js";
+// REQ-020：可预览语言的判定与产物 id 必须与右侧产物栏共用同一套规则。
+// ArtifactPreviewPanel 不反向依赖本文件，依赖方向单向，不会形成循环。
+import {
+  artifactKindOf,
+  makeArtifact,
+  requestArtifactPreview,
+} from "./chat/ArtifactPreviewPanel.js";
 
 /**
  * 消息正文的 markdown 渲染。
@@ -39,6 +46,20 @@ function CodeBlock({
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // REQ-002：<html data-theme> 翻转时重新高亮，否则浅色 HTML 会留在暗色代码块上。
+  // 主题只从 highlight.ts 的 helper 读取，DOM 读取逻辑不在此处复制。
+  const [theme, setTheme] = useState<HighlightTheme>(() => currentHighlightTheme());
+
+  useEffect(() => {
+    // SSR / jsdom 等环境可能没有 MutationObserver 或 document，直接跳过订阅
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => setTheme(currentHighlightTheme()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     // 流式中不高等亮：内容还在变，高亮结果立刻过期
@@ -51,7 +72,7 @@ function CodeBlock({
     //   没有 catch 时拒绝会变成 **unhandled rejection**——
     //   在 Electron 渲染进程里这是未捕获错误，会干扰全局错误处理。
     //   失败时的正确行为是**降级成纯文本**（html 保持 null，组件会走无高亮分支）。
-    void highlightCode(code, lang)
+    void highlightCode(code, lang, theme)
       .then((result) => {
         // 组件已卸载或内容已变——丢弃这次结果，避免把旧高亮盖到新内容上
         if (alive) setHtml(result);
@@ -63,7 +84,7 @@ function CodeBlock({
     return () => {
       alive = false;
     };
-  }, [code, lang, streaming]);
+  }, [code, lang, streaming, theme]);
 
   // 卸载时清掉计时器，避免对已卸载组件 setState
   useEffect(() => () => {
@@ -96,19 +117,36 @@ function CodeBlock({
   };
 
   const label = lang?.trim() || "text";
+  // REQ-020：只有识别得出的语言才给「在右侧预览」入口；流式中代码块还在变，先不开放。
+  const artifactKind = streaming ? null : artifactKindOf(lang);
 
   return (
     <div className="my-1.5 overflow-hidden rounded-lg border border-line bg-subtle-2">
       <div className="flex items-center justify-between border-b border-line-soft px-2 py-1">
         <span className="text-ui-xs font-medium text-muted">{label}</span>
-        <button
-          type="button"
-          aria-label="复制代码"
-          onClick={() => void copy()}
-          className="rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body"
-        >
-          {copied ? "已复制" : "复制"}
-        </button>
+        <div className="flex items-center gap-1">
+          {artifactKind ? (
+            <button
+              type="button"
+              aria-label="在右侧预览"
+              title="在右侧预览"
+              onClick={() =>
+                requestArtifactPreview(makeArtifact(artifactKind, lang, code))
+              }
+              className="rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body"
+            >
+              在右侧预览
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label="复制代码"
+            onClick={() => void copy()}
+            className="rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body"
+          >
+            {copied ? "已复制" : "复制"}
+          </button>
+        </div>
       </div>
       {html ? (
         // shiki 输出的 HTML 由本库生成（代码内容已转义），不含用户可注入的标签

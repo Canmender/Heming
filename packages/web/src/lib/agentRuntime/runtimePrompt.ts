@@ -17,14 +17,19 @@
 
 // d.350：轮次上限已取消，本文件不再依赖 longTask 的「段 × 轮」常量。
 
+import { coreToolNames } from "./coreTools.js";
+
 /**
  * 工具清单最多逐条列出的数量：再多就折成「还有 N 个，可用 tool_search 检索」。
  *
  * d.347 从 12 提到 14：编排类工具（`agent_task` / `agent_team`）与工作流是排在
  * 目录末尾追加上来的，12 条时正好被折进「还有 N 个」里——模型看得见授权、看不见
  * 名字，就不会派活。这条上限的作用是控体积，不是藏工具。
+ *
+ * REQ-022 提到 24：内置核心工具已有 16 个（`coreTools.CORE_TOOL_NAMES`），
+ * 再叠加编排/插件工具后 14 会把它们折进「还有 N 个」；24 可保证全部内置工具直出。
  */
-export const MAX_LISTED_TOOLS = 14;
+export const MAX_LISTED_TOOLS = 24;
 
 /** 清单回灌上限（与 `lib/todo/store.ts` 的 `MAX_TODOS` 对齐；这里写死是为了不反向依赖）。 */
 export const MAX_TODOS_IN_PROMPT = 20;
@@ -392,7 +397,16 @@ export function buildRuntimeSection(input: RuntimeSectionInput): string {
     );
   }
 
-  const tools = (input.tools ?? []).filter((t) => t && typeof t.name === "string" && t.name);
+  const allTools = (input.tools ?? []).filter((t) => t && typeof t.name === "string" && t.name);
+  // REQ-022：核心工具先列出。目录顺序由提供者决定（MCP 常在前），不排序时
+  // 超过 MAX_LISTED_TOOLS 后本地能力会被折成「还有 N 个」；排序后即使装了很多
+  // 第三方服务，内置工具也一定在提示词里直出。
+  const coreOrder = coreToolNames(allTools.map((t) => t.name));
+  const byName = new Map(allTools.map((t) => [t.name, t]));
+  const tools = [
+    ...coreOrder.map((name) => byName.get(name)!),
+    ...allTools.filter((t) => !coreOrder.includes(t.name)),
+  ];
   if (tools.length) {
     lines.push("");
     const shown = tools.slice(0, MAX_LISTED_TOOLS);

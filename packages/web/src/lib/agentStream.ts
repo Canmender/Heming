@@ -38,6 +38,27 @@ import type { ToolFailure } from "./toolError.js";
 export const MAX_TOOL_ROUNDS = 12;
 
 /**
+ * REQ-008：工具轮的默认安全上限。
+ *
+ * d.350 把轮次上限整个拿掉后，模型一旦陷入「调用工具 → 失败 → 再调用」的循环就没有任何
+ * 编排层的兜底，界面上的 `<RoundLimitHint>` 也因为 `maxRoundsHit` 永远为 false 成了死代码。
+ * 这里恢复一个有界的窗口：**默认 40 轮**，调用方可通过 `TriggerDeps.maxRounds` 覆盖
+ * （例如用户点「继续再跑 20 轮」时传 20——每次续跑是一个新的有界窗口，不是无界循环）。
+ *
+ * 注意：这不是 d.350 之前的 12 轮「业务上限」。40 只拦真正跑不停的循环，正常长任务
+ * （读十几份文件再改再验证）不会碰到它。
+ */
+export const DEFAULT_MAX_ROUNDS = 40;
+
+/**
+ * REQ-008：软暂停保险丝的阈值——连续 K 轮「工具全部报错」或同一失败调用重复 K 次即收口。
+ *
+ * 与 {@link DEFAULT_MAX_ROUNDS} 的区别：轮次上限是「跑了很久」，保险丝是「在原地转」。
+ * 两者触发后都置 `maxRoundsHit = true`，交给界面给一次「继续」入口。
+ */
+export const CONSECUTIVE_ERROR_FUSE = 5;
+
+/**
  * 历史上单次运行回灌工具结果的 token 上限（d.350 起**不再执行**）。
  *
  * 保留导出只为兼容旧引用；预算账本仍在别处用于历史裁剪，但不会在这次运行中途
@@ -57,7 +78,11 @@ const turnCaps = DEFAULT_TURN_CAPS;
 export const TOOL_SEARCH_THRESHOLD = 20;
 
 /** 发现模式下默认展示多少个工具（其余靠检索）。 */
-export const MAX_VISIBLE_TOOLS = 20;
+/**
+ * 按需发现模式下首批可见的工具数（REQ-022：与 runtimePrompt.MAX_LISTED_TOOLS 对齐到 24）。
+ * 16 个内置核心工具常驻后仍有余量给本轮相关度命中的第三方工具。
+ */
+export const MAX_VISIBLE_TOOLS = 24;
 
 /** 检索工具的名字（内部工具，不来自 MCP）。 */
 export const TOOL_SEARCH_NAME = "tool_search";
@@ -392,6 +417,18 @@ export interface TurnProgressEvent {
 export interface TriggerDeps {
   getProfile: (agentId: string) => LlmProfile | undefined;
   getPrompt: (agentId: string) => string;
+  /**
+   * REQ-008：本次运行的工具轮上限（用户可配置 / 续跑窗口）。缺省 {@link DEFAULT_MAX_ROUNDS}。
+   *
+   * 调用方要「继续再跑 20 轮」时传 20：这是一个**新的有界窗口**，不是把上一轮的循环放开。
+   * 必须是 >= 1 的整数，非法值忽略并回落默认值。
+   */
+  maxRounds?: number;
+  /**
+   * REQ-008：连续失败保险丝阈值。缺省 {@link CONSECUTIVE_ERROR_FUSE}。
+   * 连续 N 轮「所有工具调用都失败」触发软暂停（同样置 maxRoundsHit，由界面给「继续」）。
+   */
+  consecutiveErrorFuse?: number;
   /**
    * 历史（按调用方给的 profile 组装）：视觉模型才会把图片片附进历史，
    * 因此这里把 profile 透传下去，而不是先取一份与模型无关的历史。
@@ -916,8 +953,55 @@ export function runAgentMentions(
         const enqueue = (job: () => Promise<void>) => {
           sealTail = sealTail.then(job, job);
         };
+        /*
+         * REQ-012(b)：封条上行按 75ms 时间窗 / 64 字符合并。
+         * 本地打字机（onLocalDelta）仍逐帧触发，只有「加密 + 上行」被合批；
+         * 索引在 flush 时按缓冲顺序分配，enqueue 保持先进先出，跨窗口绝不乱序。
+         */
+        const SEAL_BATCH_MS = 75;
+        const SEAL_BATCH_CHARS = 64;
+        let sealBuffer = "";
+        let sealTimer: ReturnType<typeof setTimeout> | null = null;
+        const flushSealBuffer = () => {
+          if (sealTimer !== null) {
+            clearTimeout(sealTimer);
+            sealTimer = null;
+          }
+          if (!sealBuffer) return;
+          const text = sealBuffer;
+          sealBuffer = "";
+          const index = idx++;
+          enqueue(async () => {
+            let sealed: Awaited<ReturnType<NonNullable<TriggerDeps["sealChunk"]>>> = null;
+            try {
+              sealed = await sealChunkHook!(streamId, index, text);
+            } catch {
+              return; // 封失败：跳过该片（finish 全文兜底，绝不发明文片）
+            }
+            if (!sealed) return;
+            deps.send({
+              type: "agent_chunk",
+              conversationId,
+              agentId: m.agentId,
+              streamId,
+              text: "",
+              index,
+              cipher: sealed.cipher,
+              ...(sealed.chainKid !== undefined ? { chainKid: sealed.chainKid } : {}),
+              ...(sealed.n !== undefined ? { n: sealed.n } : {}),
+            });
+          });
+        };
+        const armSealFlush = (delay: number) => {
+          if (sealTimer !== null) return;
+          sealTimer = setTimeout(() => {
+            sealTimer = null;
+            flushSealBuffer();
+          }, delay);
+        };
         /** 错误上行：注入 sealError → message 置空带信封；封失败只发通用文案（不发明文原文）。 */
         const sendError = async (code: string, message: string) => {
+          flushSealBuffer(); // 错误上行前先把残留预览片送出，避免尾片丢失
           const base = {
             type: "agent_error" as const,
             conversationId,
@@ -1072,6 +1156,20 @@ export function runAgentMentions(
         let toolFailureCount = 0;
         let deniedCount = 0;
         let maxRoundsHit = false;
+        /**
+         * REQ-008：本次运行的工具轮上限与连续失败保险丝。
+         * 调用方可通过 deps 覆盖（用户设置 / 续跑的「再跑 20 轮」窗口），非法值回落默认。
+         */
+        const effectiveMaxRounds =
+          Number.isInteger(deps.maxRounds) && (deps.maxRounds as number) >= 1
+            ? (deps.maxRounds as number)
+            : DEFAULT_MAX_ROUNDS;
+        const effectiveErrorFuse =
+          Number.isInteger(deps.consecutiveErrorFuse) && (deps.consecutiveErrorFuse as number) >= 1
+            ? (deps.consecutiveErrorFuse as number)
+            : CONSECUTIVE_ERROR_FUSE;
+        /** 连续「本轮所有工具调用都失败」的轮数（REQ-008 软暂停保险丝）。 */
+        let consecutiveAllFailRounds = 0;
   /** 预算收口（d.176.4.105）：工具结果累计超过单轮预算而提前收口。 */
   let budgetHit = false;
   /** 本回合真正落盘的文件（d.176）：撤回落在这个集合上，收口时一并带出去。 */
@@ -1236,27 +1334,9 @@ export function runAgentMentions(
             });
             return;
           }
-          const index = idx++;
-          enqueue(async () => {
-            let sealed: Awaited<ReturnType<typeof sealChunkHook>> = null;
-            try {
-              sealed = await sealChunkHook(streamId, index, d);
-            } catch {
-              return; // 封失败：跳过该片（finish 全文信封兜底展示，绝不发明文片）
-            }
-            if (!sealed) return;
-            deps.send({
-              type: "agent_chunk",
-              conversationId,
-              agentId: m.agentId,
-              streamId,
-              text: "",
-              index,
-              cipher: sealed.cipher,
-              ...(sealed.chainKid !== undefined ? { chainKid: sealed.chainKid } : {}),
-              ...(sealed.n !== undefined ? { n: sealed.n } : {}),
-            });
-          });
+          // 合批：本地已逐帧回调过，这里只缓存待加密文本。
+          sealBuffer += d;
+          armSealFlush(sealBuffer.length >= SEAL_BATCH_CHARS ? 0 : SEAL_BATCH_MS);
         };
 
         /**
@@ -1280,6 +1360,12 @@ export function runAgentMentions(
          * 再同一检索」，跨轮才看得出来。溢出重试会重新进 `once()`，这里自然重开计数。
          */
         const repeatedCalls = new Map<string, number>();
+        /**
+         * REQ-008：失败的同一调用（同名同参）累计次数，用来识别「原地打转」。
+         * 只数**失败**的调用：成功的重复读取是合法行为（d.350 的 15 轮读盘用例），
+         * 不能被保险丝误伤。溢出重试会重新进 `once()`，这里随之清空。
+         */
+        const failingCallCounts = new Map<string, number>();
 
         /**
          * 一次尝试。只有第 1 次尝试上行 chunk / onLocalDelta——重试若重复上行，
@@ -1311,8 +1397,10 @@ export function runAgentMentions(
           toolFailureCount = 0;
           deniedCount = 0;
           maxRoundsHit = false;
+          consecutiveAllFailRounds = 0;
           evidencePairs.length = 0;
           repeatedCalls.clear();
+          failingCallCounts.clear();
           /**
            * 工具目录构建失败不能带走整轮对话。
            *
@@ -1956,10 +2044,24 @@ export function runAgentMentions(
             );
             // 失败归因计数（P3/T16）：被拒（人/闸门挡住）与工具报错（工具坏了/参数错）
             // 分开数——两者修法完全不同，混在一起会让报表没法指导动作。
+            // REQ-008：本轮是否「所有真实执行的调用都失败」（被闸门/hooks 拒绝的不算——
+            // 那是用户主动挡的，不是工具在转圈）。只要有一个成功调用就打断连续失败。
+            let roundHadExecutedCall = false;
+            let roundAllFailed = true;
             calls.forEach((_call, i) => {
               // hooks 拒绝也是「被拒」，不是「工具失败」——修法完全不同。
-              if (outcomes?.[i]?.kind === "deny" || hookDenials.has(i)) deniedCount += 1;
-              else if (!results[i]?.ok) toolFailureCount += 1;
+              const denied = outcomes?.[i]?.kind === "deny" || hookDenials.has(i);
+              if (denied) deniedCount += 1;
+              else if (!results[i]?.ok) {
+                toolFailureCount += 1;
+                // REQ-008：只在「真正执行过」的失败调用上累计打转计数（被拒的不算）。
+                roundHadExecutedCall = true;
+                const callKey = `${calls[i].function.name}\u0000${calls[i].function.arguments}`;
+                failingCallCounts.set(callKey, (failingCallCounts.get(callKey) ?? 0) + 1);
+              } else {
+                roundHadExecutedCall = true;
+                roundAllFailed = false;
+              }
               const result = results[i];
               if (result) {
                 evidencePairs.push({
@@ -1969,6 +2071,18 @@ export function runAgentMentions(
                 });
               }
             });
+            /**
+             * REQ-008：连续失败保险丝。
+             * - 连续 K 轮「所有执行过的调用都失败」→ 软暂停；
+             * - 或同一个失败的调用（同名同参）累计到 K 次 → 判定为原地打转，软暂停。
+             * 两者都置 maxRoundsHit，让界面给出「继续」入口——不是把循环放开，而是交回用户决策。
+             * 只有「本轮确实执行过调用」才计连续失败轮：纯拒绝轮不该推进这个计数。
+             */
+            if (roundHadExecutedCall && roundAllFailed) consecutiveAllFailRounds += 1;
+            else if (roundHadExecutedCall) consecutiveAllFailRounds = 0;
+            const spinning = [...failingCallCounts.values()].some((n) => n >= effectiveErrorFuse);
+            const fuseTripped =
+              consecutiveAllFailRounds >= effectiveErrorFuse || spinning;
             // 按调用顺序收集来源（不按 Promise 完成顺序），脚注顺序才可复现。
             // 被拒/失败的结果不算「引用过」——它们根本没读到内容。
             for (const result of results) {
@@ -2082,16 +2196,32 @@ export function runAgentMentions(
               0,
             );
             /**
-             * 到上限：先把本轮的调用执行完，再判定收口还是续跑（d.161 修）。
+             * REQ-008：安全收口判定。放在轮末——本轮的调用已执行、结果已回灌，
+             * 到顶那一轮不会像 d.161 之前那样被整批丢掉（d.161 修的教训）。
              *
-             * 旧实现把判定放在执行**之前**：到顶那一轮模型请求的工具调用被整批丢掉，
-             * 于是「读了 12 份还差 1 份」时那一份既没读也没回结果，模型只看到自己的
-             * 请求石沉大海。清单续跑把这个坑放大了（续跑＝接着请求下一段，丢的是跨段边界）。
+             * 两种触发都置 `maxRoundsHit = true`：
+             * - 轮次到上限：本轮是第 effectiveMaxRounds 轮工具调用（round 从 0 计）；
+             * - 保险丝：连续 K 轮全失败，或同一失败调用重复 K 次（原地打转）。
+             *
+             * 收口时明确告诉用户「可以用继续接着做」，但编排层不再自动续跑——
+             * 交回用户决策（点「继续」= 另起一个有界窗口），不是把循环放开。
              */
-            // d.350：工具轮次不再设上限，也不再「自动接着做」或提示「达到上限」。
-            // 什么时候停由模型自己决定（它不再调用工具、给出最终答复即收口）；
-            // 编排层只负责把每一轮真实结果交回去。用户明确要求不要出现
-            // 「任务清单还有未完成项，正在自动接着做…」「本次已连续调用 N 轮工具…」这类文案。
+            const capReached = round + 1 >= effectiveMaxRounds;
+            if (capReached || fuseTripped) {
+              maxRoundsHit = true;
+              // d.362：正文分片已在 onDelta 里逐片上行，这里绝不重发 roundChunks，
+              // 否则用户会看到整段过程说明出现两遍。只补一条收口说明。
+              const reason = fuseTripped
+                ? spinning
+                  ? "连续多次重复调用同一工具且失败，疑似原地打转"
+                  : `连续 ${effectiveErrorFuse} 轮工具调用全部失败`
+                : `本次已连续调用 ${effectiveMaxRounds} 轮工具`;
+              emitDelta(`\n\n（${reason}，先给出当前结论。回复「继续」可以接着做。）`, aggressive);
+              console.warn(
+                `REQ-008 安全收口：${reason}（工具轮 ${round + 1}/${effectiveMaxRounds}）`,
+              );
+              return;
+            }
           }
         };
         /**
@@ -2137,6 +2267,7 @@ export function runAgentMentions(
             }
           }
           if (failure) throw failure;
+          flushSealBuffer(); // 尾片不等 75ms 定时器，先入闸
           await sealTail; // 片全部落闸后再 finish（同一发送链推进有序）
           // 成功文本取本次尝试的全文（重试成功时不含首次尝试的失败文本）
           const text = local || acc;
@@ -2204,6 +2335,7 @@ export function runAgentMentions(
           }
         } catch (e) {
           const err = e as Error;
+          flushSealBuffer(); // 错误收口前强制冲刷残留缓冲
           await sealTail.catch(() => undefined);
           // finish-partial：服务端拒空文本（F2），partial 为空则只报 error；
           // 文本优先取「已上行」的累积（与接收端所见一致），重试一字未上行时回落本次尝试的本地累积；

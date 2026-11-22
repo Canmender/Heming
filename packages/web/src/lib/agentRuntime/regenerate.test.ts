@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildRegeneratePlanMap,
   describeRegenerateConfirm,
   planRegenerate,
   type RegenerateMessage,
@@ -98,6 +99,48 @@ describe("planRegenerate", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toContain("空的");
+  });
+});
+
+describe("buildRegeneratePlanMap", () => {
+  /** 对每条消息逐一比对：map 里有 ⇒ 与 planRegenerate 的 plan 深度相等；没有 ⇒ 原函数失败。 */
+  function expectAligned(messages: readonly RegenerateMessage[]): void {
+    const map = buildRegeneratePlanMap(messages);
+    for (const m of messages) {
+      const expected = planRegenerate(messages, m.id);
+      if (expected.ok) {
+        expect(map.get(m.id)).toEqual(expected.plan);
+      } else {
+        expect(map.has(m.id)).toBe(false);
+      }
+    }
+  }
+
+  it("与逐条 planRegenerate 完全对齐（覆盖所有拒绝分支）", () => {
+    expectAligned([
+      agent("opening", "开场白"), // 无前置提问
+      user("u1", "第一问"),
+      agent("a1", "答1"),
+      agent("a2", "答2"),
+      user("u2", "带附件", { id: "f1", name: "a.csv" }),
+      agent("a3", "附件轮的答"), // 附件 → 拒绝
+      user("u3", "   "),
+      agent("a4", "空提问轮的答"), // 空提问 → 拒绝
+      user("u4", "  第四问\n"),
+      agent("a5", "答4"),
+      user("u5", "第五问"),
+      agent("a6", "答5"),
+      user("u6", "末问"), // 用户自己不会进 map
+    ]);
+  });
+
+  it("长对话多轮：O(N) 结果与逐条调用一致", () => {
+    const messages: RegenerateMessage[] = [];
+    for (let i = 0; i < 400; i += 1) {
+      messages.push(user(`u${i}`, i % 7 === 0 ? "  " : `问题 ${i}`));
+      for (let j = 0; j < 3; j += 1) messages.push(agent(`a${i}-${j}`, `回答 ${i}-${j}`));
+    }
+    expectAligned(messages);
   });
 });
 

@@ -35,7 +35,7 @@ import {
   type TeamPlanItem,
   type TeamTask,
 } from "@heming/shared";
-import type { Store } from "./store.js";
+import { MAX_MESSAGES_PER_PAGE, type Store } from "./sqliteStore.js";
 import {
   issueToken,
   userIdFromToken,
@@ -2003,12 +2003,41 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     res.json({ hits, truncated, scanned });
   });
 
+  /**
+   * REQ-011：历史消息窗口化读取。
+   * 无参数 → 全量（向后兼容）；?limit=N → 按时间升序的最后 N 条；
+   * ?before=<messageId> → 该条之前的消息（可与 limit 叠加）。
+   * limit 非法（非正整数 / 超过 MAX_MESSAGES_PER_PAGE）→ 400，不静默改写调用方的意图。
+   */
   app.get("/api/conversations/:id/messages", authOnly, (req, res) => {
     if (!store.isMember(req.params.id, userId(req))) {
       res.status(403).json({ error: "forbidden" });
       return;
     }
-    res.json(store.listMessages(req.params.id));
+    let limit: number | undefined;
+    if (req.query.limit !== undefined) {
+      if (typeof req.query.limit !== "string" || !/^[0-9]+$/.test(req.query.limit)) {
+        res.status(400).json({ error: "invalid limit" });
+        return;
+      }
+      const parsed = Number(req.query.limit);
+      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_MESSAGES_PER_PAGE) {
+        res.status(400).json({ error: `limit must be between 1 and ${MAX_MESSAGES_PER_PAGE}` });
+        return;
+      }
+      limit = parsed;
+    }
+    const rawBefore = req.query.before;
+    if (rawBefore !== undefined && typeof rawBefore !== "string") {
+      res.status(400).json({ error: "invalid before" });
+      return;
+    }
+    res.json(
+      store.listMessages(req.params.id, {
+        ...(limit !== undefined ? { limit } : {}),
+        ...(rawBefore ? { before: rawBefore } : {}),
+      }),
+    );
   });
 
   /**

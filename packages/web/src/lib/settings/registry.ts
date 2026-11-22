@@ -113,6 +113,12 @@ export const SETTINGS_CARDS: readonly SettingsCardMeta[] = [
     keywords: ["主题", "主题色", "页面颜色", "颜色", "配色", "accent", "色板", "自定义颜色", "恢复默认"],
     section: "appearance",
   },
+  {
+    id: "boot-sound",
+    title: "启动动画与提示音",
+    keywords: ["启动", "开屏", "动画", "提示音", "声音", "音效", "boot", "sound", "启动动画与提示音"],
+    section: "appearance",
+  },
   // d.136：原先这里注册的「桌面小组件」卡已撤掉——设置 → 外观区不再有那张卡，
   // 窗口设置（显示/缩放/穿透/重置位置/插件 settings.fields）挪进了插件区「插件详情」。
   // 这里不能只删锚点却留着元数据：卡片搜索会命中一个不存在的卡，点了没有任何反应。

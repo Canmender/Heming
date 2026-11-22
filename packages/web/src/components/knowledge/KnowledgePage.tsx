@@ -37,10 +37,12 @@ import {
   ChevronIcon,
   FolderIcon,
   GearIcon,
+  MoreIcon,
   PlusIcon,
   RouteIcon,
   SearchIcon,
   TrashIcon,
+  XIcon,
 } from "../icons.js";
 import {
   DEFAULT_DAILY_TEMPLATE,
@@ -170,6 +172,11 @@ function KnowledgePageShell({
   const [searchQuery, setSearchQuery] = useState("");
   const [graphOpen, setGraphOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(true);
+  /** REQ-019：窄屏反链抽屉（<1280px 时右栏改为按需浮层）。 */
+  const [backlinkDrawerOpen, setBacklinkDrawerOpen] = useState(false);
+  /** REQ-019：低频页头动作收进溢出菜单，保证 1024px 下页头只占一行。 */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
   // 发布到团队：个人库笔记 → 团队知识库（人显式确认，不自动同步）。
@@ -614,6 +621,23 @@ function KnowledgePageShell({
     [store.activeVaultId],
   );
 
+  /** 溢出菜单：点外部或 Esc 关闭（与账户菜单同一套交互纪律）。 */
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: Event) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [moreOpen]);
+
   // Ctrl/⌘+O：页面内快速切换（离开知识库页卸载监听，不劫持全站快捷键）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -763,6 +787,25 @@ function KnowledgePageShell({
     );
   }
 
+  /**
+   * REQ-019：同一份反链内容在两种布局里复用——宽屏是常驻右栏，窄屏是按需抽屉。
+   * 没有打开文件时返回 null：右栏的空占位文案（「反链 · 出链 · …」）整块撤掉，
+   * 把 264px 让给中栏编辑器。
+   */
+  const backlinkPane = activeRel ? (
+    <BacklinkPane
+      rel={activeRel}
+      backlinks={store.backlinksOf(activeRel)}
+      outlinks={store.outlinksOf(activeRel)}
+      unresolved={store.unresolvedOf(activeRel)}
+      headings={activePage?.headings ?? []}
+      frontmatter={activePage?.frontmatter ?? {}}
+      onOpen={requestOpen}
+      onCreatePage={createPage}
+      onJumpToLine={(line) => jumpToLine(line + (store.lineOffsetOf?.(activeRel) ?? 0))}
+    />
+  ) : null;
+
   return (
     <PageShell
       title="知识库"
@@ -773,10 +816,10 @@ function KnowledgePageShell({
       scroll={false}
       actions={
         <>
-          {/* 审计 F2（页头控件预算）：原来这里并排 11 个控件（9 个文字按钮 + 1 个下拉 + 1 个链接），
-              主操作「新建笔记」和「标准检查」「图谱」一样重。现在收敛成
-              「库下拉 + 1 个主操作 + 图标工具组」，图标按钮仍是 32×32、有 aria-label 与 title，
-              命中区没有变小，视觉重量交给主操作。 */}
+          {/* REQ-019 页头预算：1024px 下必须一行。保留「库切换 + 新建笔记 +
+              搜索/图谱/侧栏开关 + 更多」，其余低频动作（日记、标准检查、设置、
+              换库、移除、发布）进「更多操作」菜单。原来这些动作并排 11 个控件，
+              在 1024px 会被 PageShell 的 flex-wrap 挤到第二行。 */}
           <select
             aria-label="切换知识库"
             className="ui-input w-[168px]"
@@ -808,31 +851,12 @@ function KnowledgePageShell({
             <PlusIcon width={14} height={14} />
             新建笔记
           </Button>
-          {sourceKind === "personal" && activeRel && knowledgeTeams.length > 0 ? (
-            <Button
-              type="button"
-              size="sm" variant="ghost"
-              aria-label="发布当前笔记到团队"
-              onClick={openPublish}
-            >
-              发布到团队
-            </Button>
-          ) : null}
-          <span className="flex items-center gap-0.5">
-            <IconButton
-              label="打开今天的日记"
-              icon={<BookIcon width={16} height={16} />}
-              onClick={() => void openToday()}
-            />
+          {/* 常用图标：搜索 / 图谱 / 右侧面板。保持 32×32 命中区，不缩水。 */}
+          <span className="flex shrink-0 items-center gap-0.5">
             <IconButton
               label="快速切换笔记（Ctrl+O）"
               icon={<SearchIcon width={16} height={16} />}
               onClick={() => setQuickOpenOpen(true)}
-            />
-            <IconButton
-              label="标准检查"
-              icon={<CheckIcon width={16} height={16} />}
-              onClick={openStandardCheck}
             />
             <IconButton
               label="图谱"
@@ -842,35 +866,100 @@ function KnowledgePageShell({
               onClick={() => setGraphOpen((prev) => !prev)}
             />
             <IconButton
-              label="知识库设置"
-              icon={<GearIcon width={16} height={16} />}
-              onClick={() => setSettingsOpen(true)}
-            />
-            <IconButton
               label={rightOpen ? "折叠右侧面板" : "展开右侧面板"}
               icon={<ChevronIcon width={16} height={16} className={rightOpen ? "rotate-180" : ""} />}
               onClick={() => setRightOpen((prev) => !prev)}
             />
           </span>
-          <Button
-            type="button"
-            size="sm" variant="ghost"
-            onClick={() => void store.pickVault()}
-          >
-            <FolderIcon width={14} height={14} />
-            打开其它库
-          </Button>
-          {activeMeta ? (
-            <button
-              type="button"
-              className="ui-link"
-              aria-label={`移除知识库 ${activeMeta.name}（不删除文件）`}
-              onClick={() => setRemoveConfirm(true)}
-            >
-              <TrashIcon width={14} height={14} />
-              移除
-            </button>
-          ) : null}
+          <div ref={moreRef} className="relative shrink-0">
+            <IconButton
+              label="更多操作"
+              icon={<MoreIcon width={16} height={16} />}
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+            />
+            {moreOpen ? (
+              <div
+                role="menu"
+                aria-label="更多操作"
+                className="absolute right-0 top-full z-40 mt-1 w-[196px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void openToday();
+                  }}
+                >
+                  打开今天的日记
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    openStandardCheck();
+                  }}
+                >
+                  标准检查
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                >
+                  知识库设置
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    void store.pickVault();
+                  }}
+                >
+                  打开其它库
+                </button>
+                {sourceKind === "personal" && activeRel && knowledgeTeams.length > 0 ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-label="发布当前笔记到团队"
+                    className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      openPublish();
+                    }}
+                  >
+                    发布到团队
+                  </button>
+                ) : null}
+                {activeMeta ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-danger transition-colors hover:bg-subtle-3"
+                    aria-label={`移除知识库 ${activeMeta.name}（不删除文件）`}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setRemoveConfirm(true);
+                    }}
+                  >
+                    移除知识库
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           {store.indexStatus === "indexing" ? (
             <span className="ui-caption" aria-live="polite">
@@ -923,7 +1012,7 @@ function KnowledgePageShell({
         ) : null}
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {/* ── 左栏 ── */}
         <aside
           data-testid="knowledge-left"
@@ -1076,7 +1165,7 @@ function KnowledgePageShell({
                       type="button"
                       aria-label={`关闭标签 ${baseName(rel)}`}
                       onClick={() => requestClose(rel)}
-                      className="flex h-6 w-5 items-center justify-center rounded-sm text-muted hover:bg-subtle-4 hover:text-ink"
+                      className="ui-hit flex h-6 w-5 items-center justify-center rounded-sm text-muted hover:bg-subtle-4 hover:text-ink"
                     >
                       ×
                     </button>
@@ -1226,31 +1315,56 @@ function KnowledgePageShell({
           )}
         </main>
 
-        {/* ── 右栏 ── */}
+        {/* ── 右栏 / 窄屏反链抽屉 ──
+            宽屏（>=1280px）：保留原来的常驻 264px 右栏；无文件时不再渲染空占位。
+            窄屏（<1280px）：右栏整体收进浮层，只有打开文件时才出现触发按钮，
+            中栏因此多得 264px——1024px 下编辑区不再被挤成 244px。 */}
+        {rightOpen && backlinkPane ? (
+          <button
+            type="button"
+            aria-label="打开反链面板"
+            title="反链与大纲"
+            onClick={() => setBacklinkDrawerOpen(true)}
+            className="ui-hit absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-lg border border-line-soft bg-surface text-muted shadow-sm transition-colors hover:text-ink min-[1280px]:hidden"
+          >
+            <BookIcon width={16} height={16} aria-hidden="true" />
+          </button>
+        ) : null}
+
         {rightOpen ? (
           <aside
             data-testid="knowledge-right"
-            className="flex w-[264px] shrink-0 flex-col border-l border-line-soft bg-panel"
+            className="hidden w-[264px] shrink-0 flex-col border-l border-line-soft bg-panel min-[1280px]:flex"
           >
             <h2 className="sr-only">笔记预览与反链</h2>
-            {activeRel ? (
-              <BacklinkPane
-                rel={activeRel}
-                backlinks={store.backlinksOf(activeRel)}
-                outlinks={store.outlinksOf(activeRel)}
-                unresolved={store.unresolvedOf(activeRel)}
-                headings={activePage?.headings ?? []}
-                frontmatter={activePage?.frontmatter ?? {}}
-                onOpen={requestOpen}
-                onCreatePage={createPage}
-                onJumpToLine={(line) =>
-                  jumpToLine(line + (store.lineOffsetOf?.(activeRel) ?? 0))
-                }
-              />
-            ) : (
-              <div className="p-3 ui-caption">反链 · 出链 · 未解析链接 · 大纲 · 属性</div>
-            )}
+            {backlinkPane}
           </aside>
+        ) : null}
+
+        {backlinkDrawerOpen && backlinkPane ? (
+          <div className="absolute inset-0 z-30 min-[1280px]:hidden">
+            <button
+              type="button"
+              aria-label="关闭反链面板"
+              className="absolute inset-0 h-full w-full cursor-default bg-ink/30"
+              onClick={() => setBacklinkDrawerOpen(false)}
+            />
+            <aside
+              data-testid="knowledge-backlink-drawer"
+              aria-label="反链与大纲"
+              className="absolute right-0 top-0 flex h-full w-[264px] max-w-[85%] flex-col border-l border-line-soft bg-panel ui-overlay-shadow"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
+                <h2 className="text-ui-sm font-medium text-ink">反链与大纲</h2>
+                <IconButton
+                  label="关闭反链面板"
+                  icon={<XIcon width={16} height={16} />}
+                  onClick={() => setBacklinkDrawerOpen(false)}
+                />
+              </div>
+              <div className="min-h-0 flex-1 overflow-hidden">{backlinkPane}</div>
+            </aside>
+          </div>
         ) : null}
       </div>
 

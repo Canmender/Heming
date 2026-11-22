@@ -1,7 +1,7 @@
 import type { Server as HttpServer, IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { WsClientEventSchema, type WsServerEvent } from "@heming/shared";
-import type { Store } from "./store.js";
+import type { Store } from "./sqliteStore.js";
 import { userIdFromToken } from "./auth.js";
 import { presence } from "./presence.js";
 import { subscribeBroadcasts } from "./events.js";

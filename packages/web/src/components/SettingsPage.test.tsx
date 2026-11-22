@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { SettingsPage, SETTINGS_HIGHLIGHT_MS, appVersionLabel } from "./SettingsPage.js";
+import { BOOT_SOUND_KEY } from "./BootWave.js";
 import { useAuthStore } from "../store/auth.js";
 import { useThemeStore } from "../store/theme.js";
 import { useUiStore } from "../store/ui.js";
 import { setToken } from "../lib/api.js";
-import { CHANGELOG, stripInline } from "../lib/changelog.js";
+import { stripInline } from "../lib/changelogUi.js";
+import { CHANGELOG } from "../generated/changelog.js";
 import { RELEASE_NOTES } from "../generated/releaseNotes.js";
 import { getThemeMode, setThemeMode } from "../lib/theme.js";
 import { resetSecureStorageState, secureGetItem, secureSetItem } from "../lib/secureStorage.js";
@@ -21,6 +23,14 @@ const alice = { id: "u1", username: "alice", displayName: "爱丽丝" };
  */
 function goTab(name: "个人资料" | "高级" | "外观" | "关于"): void {
   fireEvent.click(screen.getByRole("tab", { name }));
+}
+
+/** REQ-009：更新日志改为按需加载，测试需先点入口再等异步列表出现。 */
+async function openChangelogArchive(): Promise<void> {
+  fireEvent.click(screen.getByRole("button", { name: "查看更新日志" }));
+  await waitFor(() => {
+    expect(screen.getAllByRole("button", { name: /^更新日志 d\./ }).length).toBeGreaterThan(0);
+  });
 }
 
 function jsonRes(body: unknown, status = 200): Response {
@@ -379,11 +389,22 @@ describe("设置区 · 更新日志卡", () => {
     delete window.__heming_version;
   });
 
-  it("默认只列最近 20 条并可展开更早；版本对不上时不认「当前」，全部收起", () => {
+  it("首屏只给轻量摘要，点「查看更新日志」才加载完整列表", async () => {
+    render(<SettingsPage />);
+    goTab("关于");
+    const card = screen.getByRole("region", { name: "更新日志" });
+    expect(card).toHaveTextContent("最近版本");
+    expect(screen.queryByRole("button", { name: /^更新日志 d\./ })).not.toBeInTheDocument();
+    await openChangelogArchive();
+    expect(screen.getAllByRole("button", { name: /^更新日志 d\./ })).toHaveLength(20);
+  });
+
+  it("默认只列最近 20 条并可展开更早；版本对不上时不认「当前」，全部收起", async () => {
     window.__heming_version = "d.0.0.9.9";
     render(<SettingsPage />);
     goTab("关于");
     expect(screen.getByRole("region", { name: "更新日志" })).toBeInTheDocument();
+    await openChangelogArchive();
     // 111 条平铺是一面墙（审计 P1-4）：默认只渲染最近 20 条
     expect(screen.getAllByRole("button", { name: /^更新日志 d\./ })).toHaveLength(20);
     for (const b of screen.getAllByRole("button", { name: /^更新日志 d\./ })) {
@@ -396,13 +417,14 @@ describe("设置区 · 更新日志卡", () => {
     expect(screen.getByRole("button", { name: "更新日志 d.3.0.3.0" })).toBeInTheDocument();
   });
 
-  it("点条目展开/收起：展开显示用户版发布说明，不展示工程细节", () => {
+  it("点条目展开/收起：展开显示用户版发布说明，不展示工程细节", async () => {
     // 最新一条必须有用户版说明（docs/RELEASE-NOTES.md 与 CHANGELOG 同版本维护）
     const latestNotes = RELEASE_NOTES.find((n) => n.version === CHANGELOG[0].version);
     expect(latestNotes).toBeTruthy();
     window.__heming_version = CHANGELOG[0].version;
     render(<SettingsPage />);
     goTab("关于");
+    await openChangelogArchive();
     const btn = screen.getByRole("button", { name: `更新日志 ${CHANGELOG[0].version}` });
     // 当前版本默认展开
     expect(btn).toHaveAttribute("aria-expanded", "true");
@@ -417,7 +439,7 @@ describe("设置区 · 更新日志卡", () => {
     expect(btn).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("没有用户版说明的版本：展开只给「工程记录见 CHANGELOG.md」，不端出根因", () => {
+  it("没有用户版说明的版本：展开只给「工程记录见 CHANGELOG.md」，不端出根因", async () => {
     // 找一个未收录进 RELEASE-NOTES 的版本（历史版本）
     const missing = CHANGELOG.find((e) => !RELEASE_NOTES.some((n) => n.version === e.version));
     expect(missing).toBeTruthy();
@@ -425,6 +447,7 @@ describe("设置区 · 更新日志卡", () => {
     window.__heming_version = CHANGELOG[0].version;
     render(<SettingsPage />);
     goTab("关于");
+    await openChangelogArchive();
     // 默认只列最近 20 条，先把完整的日志展开
     fireEvent.click(
       screen.getByRole("button", { name: new RegExp(`^显示更早的 ${CHANGELOG.length - 20} 个版本$`) }),
@@ -436,10 +459,11 @@ describe("设置区 · 更新日志卡", () => {
     expect(card).toHaveTextContent("这一版还没有用户版说明");
   });
 
-  it("给当前版本打「当前」徽标", () => {
+  it("给当前版本打「当前」徽标", async () => {
     window.__heming_version = CHANGELOG[0].version;
     render(<SettingsPage />);
     goTab("关于");
+    await openChangelogArchive();
     const card = screen.getByRole("region", { name: "更新日志" });
     const current = card.querySelector(`button[aria-label='更新日志 ${CHANGELOG[0].version}']`);
     expect(current?.textContent).toContain("当前");
@@ -602,7 +626,7 @@ describe("设置区 · 外观与恢复默认外观", () => {
     const ids = Array.from(container.querySelectorAll<HTMLElement>("[data-settings-id]")).map(
       (el) => el.dataset.settingsId,
     );
-    expect(ids).toEqual(["theme-mode", "accent-color"]);
+    expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound"]);
     // d.136：桌面小组件的窗口设置挪到了插件区「插件详情」，外观区不该再有这张卡
     expect(container.querySelector('[data-settings-id="widgets"]')).toBeNull();
     expect(container.querySelector('[data-settings-id="nav-mode"]')).toBeNull();
@@ -618,7 +642,29 @@ describe("设置区 · 外观与恢复默认外观", () => {
     expect(wrap).not.toBeNull();
     expect(wrap!.className).toContain("flex-col");
     expect(wrap!.className).toContain("gap-3");
-    expect(wrap!.querySelectorAll(":scope > [data-settings-id]").length).toBe(2);
+    expect(wrap!.querySelectorAll(":scope > [data-settings-id]").length).toBe(3);
+  });
+
+  // REQ-026：启动音的 localStorage 钥匙此前只被 BootWave 读，设置页没有可见入口。
+  it("启动动画与提示音开关可见，且与 BOOT_SOUND_KEY 双向同步", () => {
+    const first = render(<SettingsPage />);
+    goTab("外观");
+    const sw = screen.getByRole("switch", { name: "启动动画与提示音" });
+    // 缺省开启（BootWave 的 legacyless 口径：非 "off" 即开）
+    expect(sw).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(sw);
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    expect(localStorage.getItem(BOOT_SOUND_KEY)).toBe("off");
+
+    // 重新挂载后从 localStorage 恢复：不是只改了本地 UI 状态
+    first.unmount();
+    render(<SettingsPage />);
+    goTab("外观");
+    const again = screen.getByRole("switch", { name: "启动动画与提示音" });
+    expect(again).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(again);
+    expect(localStorage.getItem(BOOT_SOUND_KEY)).toBe("on");
+    expect(again).toHaveAttribute("aria-checked", "true");
   });
 
   it("「恢复默认外观」二次确认：取消不动，确认后主题模式/主题色一起复位", () => {
@@ -649,6 +695,53 @@ describe("设置区 · 外观与恢复默认外观", () => {
       "aria-checked",
       "true",
     );
+  });
+});
+
+/** REQ-023：全局随手问快捷键设置项（高级分组），桌面桥缺失时只读、存在时可读写。 */
+describe("SettingsPage · 全局随手问快捷键（REQ-023）", () => {
+  type Bridge = {
+    getShortcut?: () => Promise<string>;
+    setShortcut?: (shortcut: string) => Promise<{ ok: boolean; shortcut: string }>;
+  };
+  const win = () => window as Window & { __heming_quickAsk?: Bridge };
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+    setToken("t1");
+    useAuthStore.setState({ token: "t1", user: { ...alice }, status: "authed", error: null });
+    delete win().__heming_quickAsk;
+  });
+  afterEach(() => {
+    delete win().__heming_quickAsk;
+  });
+
+  it("无桌面桥时显示默认值且只读，不谎称已生效", () => {
+    render(<SettingsPage />);
+    goTab("高级");
+    const input = screen.getByLabelText("随手问快捷键");
+    expect(input).toHaveValue("Alt+Space");
+    expect(input).toBeDisabled();
+    expect(screen.getByRole("button", { name: "保存快捷键" })).toBeDisabled();
+    expect(screen.getByText("仅在桌面版可修改")).toBeInTheDocument();
+  });
+
+  it("有桌面桥时回填已保存快捷键并保存新值", async () => {
+    const setShortcut = vi.fn().mockResolvedValue({ ok: true, shortcut: "Ctrl+K" });
+    win().__heming_quickAsk = {
+      getShortcut: vi.fn().mockResolvedValue("Ctrl+J"),
+      setShortcut,
+    };
+    render(<SettingsPage />);
+    goTab("高级");
+
+    const input = screen.getByLabelText("随手问快捷键") as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("Ctrl+J"));
+    fireEvent.change(input, { target: { value: "Ctrl+K" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存快捷键" }));
+    await waitFor(() => expect(setShortcut).toHaveBeenCalledWith("Ctrl+K"));
+    await waitFor(() => expect(screen.getByText("已保存")).toBeInTheDocument());
   });
 });
 

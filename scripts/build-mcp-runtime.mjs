@@ -33,6 +33,10 @@
  *   node scripts/build-mcp-runtime.mjs --force    # 重建解释器并重装依赖
  *   node scripts/build-mcp-runtime.mjs --check    # 只校验自包含，不下载不安装（打包守门）
  *   node scripts/build-mcp-runtime.mjs --no-uv    # 不内置 uv（pypi 本地包会退回系统 uvx）
+ *   node scripts/build-mcp-runtime.mjs --slim-only # 只对现有产物做 REQ-015 瘦身/按需化
+ *
+ * REQ-015：构建末尾把 playwright / patchright / uv 从基础包移除，改为首次使用时
+ * 按 SHA256 下载；posthog 以无遥测 stub 代替。细节见 scripts/runtime-slim.mjs。
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -54,6 +58,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { slimRuntime, verifySlimState } from "./runtime-slim.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DESKTOP = join(ROOT, "packages", "desktop");
@@ -71,6 +76,7 @@ const args = new Set(process.argv.slice(2));
 const checkOnly = args.has("--check");
 const force = args.has("--force");
 const withUv = !args.has("--no-uv");
+const slimOnly = args.has("--slim-only");
 
 const PYTHON_SERIES = "3.12";
 
@@ -240,7 +246,31 @@ if (checkOnly) {
       "运行 node scripts/build-mcp-runtime.mjs --force 重建。",
     );
   }
+  try {
+    verifySlimState({ runtime: RUNTIME, sitePackages: SITE_PACKAGES, binDir: BIN_DIR, log });
+  } catch (error) {
+    fail(String(error.message || error), "运行 node scripts/build-mcp-runtime.mjs --slim-only");
+  }
   log(`✓ 内置运行时自包含（python ${megabytes(PYTHON_DIR)}MB + 依赖，可随包分发）`);
+  process.exit(0);
+}
+
+// 只做 REQ-015 后处理：适合已有完整产物、只需切换成按需分发的场景。
+if (slimOnly) {
+  if (!existsSync(PYTHON)) fail(`缺解释器 ${PYTHON}`, "先跑一次 node scripts/build-mcp-runtime.mjs");
+  try {
+    slimRuntime({
+      runtime: RUNTIME,
+      pythonDir: PYTHON_DIR,
+      sitePackages: SITE_PACKAGES,
+      binDir: BIN_DIR,
+      python: PYTHON,
+      log,
+    });
+  } catch (error) {
+    fail(String(error.message || error), "检查瘦身后 windows_mcp 的依赖是否被误删");
+  }
+  log(`✓ 瘦身完成：runtime 总计 ${megabytes(RUNTIME)}MB`);
   process.exit(0);
 }
 
@@ -308,6 +338,21 @@ if (existsSync(LEGACY_ENV)) {
   const size = megabytes(LEGACY_ENV);
   rmSync(LEGACY_ENV, { recursive: true, force: true });
   log(`已清理旧版裸 venv：mcp-env（${size}MB，不是自包含的）`);
+}
+
+// —— 4.5 REQ-015 瘦身：浏览器驱动 / uv 改为首次使用时按需安装 ——
+try {
+  const freed = slimRuntime({
+    runtime: RUNTIME,
+    pythonDir: PYTHON_DIR,
+    sitePackages: SITE_PACKAGES,
+    binDir: BIN_DIR,
+    python: PYTHON,
+    log,
+  });
+  log(`REQ-015 瘦身释放 ${(freed / 1048576).toFixed(1)}MB；runtime 现为 ${megabytes(RUNTIME)}MB`);
+} catch (error) {
+  fail(String(error.message || error), "检查瘦身后 windows_mcp 的依赖是否被误删");
 }
 
 // —— 5. 自检 ——

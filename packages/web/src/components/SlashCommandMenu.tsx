@@ -21,7 +21,7 @@ export function SlashCommandMenu({
       <ul
         role="listbox"
         aria-label="可用命令"
-        className="overflow-hidden rounded-md border border-line bg-surface shadow-sm"
+        className="overflow-hidden rounded-md border border-line bg-surface ui-overlay-shadow"
       >
         {items.map((item, index) => {
           const active = index === Math.min(activeIndex, items.length - 1);

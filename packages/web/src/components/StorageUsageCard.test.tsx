@@ -1,7 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
-import { StorageUsageCard, encryptionStatusLine, type EnumerableStorage } from "./StorageUsageCard.js";
+import {
+  StorageUsageCard,
+  encryptionStatusLine,
+  type EnumerableStorage,
+  type StorageUsageCardProps,
+  type UsageStore,
+} from "./StorageUsageCard.js";
 import { utf8Length } from "../lib/memory/storage.js";
+import type { LocalStoreStatus } from "../lib/localStore/idb.js";
 import { resetMsgCacheState } from "../lib/e2eSession.js";
 
 /** 可控桥：密文 = `enc:` + base64（状态判定只看外壳，不需要真解密）。 */
@@ -18,31 +25,12 @@ function uninstallBridge(): void {
   delete (window as unknown as { __heming_secrets?: unknown }).__heming_secrets;
 }
 
-/** 模拟浏览器抛的配额异常（构造带 name 的 Error，避免依赖 DOMException 全局）。 */
-function quotaError(): Error {
-  const e = new Error("quota exceeded");
-  e.name = "QuotaExceededError";
-  return e;
-}
-
-/**
- * 可枚举的假存储。
- *
- * 为什么不用 jsdom 的 localStorage：它没有配额概念，做不出「超 95%」这种读数；
- * 而且要在 setItem 上精确抛 `QuotaExceededError` 才能测配额探测的两条路径。
- */
+/** 可枚举的假存储；`getItem` 计数用来钉住「每键只读一次」。 */
 class FakeStorage implements EnumerableStorage {
-  private readonly map = new Map<string, string>();
-  /** 已用字节数。 */
-  used = 0;
-  /** 配额上限（字节）：0 = 不限。 */
-  quotaBytes = 0;
-  /** 一律写不进去（模拟隐私模式 / 配额已满到探针都写不进）。 */
-  alwaysFailWrite = false;
-  /** 这些键的 getItem 会抛（模拟坏数据 / 读异常）。 */
+  protected readonly map = new Map<string, string>();
   readonly brokenKeys = new Set<string>();
-  /** getItem 调用次数：用来钉住「只读一次值」。 */
   getItemCalls = 0;
+  readonly removeItemCalls: string[] = [];
 
   get length(): number {
     return this.map.size;
@@ -50,33 +38,81 @@ class FakeStorage implements EnumerableStorage {
   key(index: number): string | null {
     return [...this.map.keys()][index] ?? null;
   }
+  keys(): string[] {
+    return [...this.map.keys()];
+  }
   getItem(k: string): string | null {
     this.getItemCalls += 1;
     if (this.brokenKeys.has(k)) throw new Error("读取失败");
     return this.map.get(k) ?? null;
   }
   setItem(k: string, v: string): void {
-    if (this.alwaysFailWrite) throw quotaError();
-    const bytes = utf8Length(v);
-    const prev = this.map.get(k);
-    const prevBytes = prev == null ? 0 : utf8Length(prev);
-    if (this.quotaBytes > 0 && this.used - prevBytes + bytes > this.quotaBytes) {
-      throw quotaError();
-    }
-    this.used += bytes - prevBytes;
     this.map.set(k, v);
   }
   removeItem(k: string): void {
-    const prev = this.map.get(k);
-    if (prev != null) this.used -= utf8Length(prev);
+    this.removeItemCalls.push(k);
     this.map.delete(k);
   }
-  /** 直接塞数据（绕过一次 getItem 计数：只 set 不读）。 */
   put(k: string, v: string): void {
-    this.setItem(k, v);
+    this.map.set(k, v);
   }
   has(k: string): boolean {
     return this.map.has(k);
+  }
+  totalBytes(): number {
+    let total = 0;
+    for (const [key, value] of this.map) {
+      if (this.brokenKeys.has(key)) continue;
+      total += utf8Length(value);
+    }
+    return total;
+  }
+}
+
+/** 模拟统一存储门面：后端状态、estimateBytes、clearPrefix、flush 都可注入/断言。 */
+class FakeUsageStore extends FakeStorage implements UsageStore {
+  status: Partial<LocalStoreStatus>;
+  isDurable: boolean;
+  /** null = 按真实键值计算；数字 = 模拟「后端报告的实际写入量」。 */
+  estimateValue: number | null = null;
+  readonly estimateBytesCalls: string[] = [];
+  readonly clearPrefixCalls: string[] = [];
+  flushCalls = 0;
+  origin: { usage: number; quota: number } | null = null;
+
+  constructor(options: {
+    backend?: LocalStoreStatus["backend"];
+    durable?: boolean;
+    error?: string | null;
+    ready?: boolean;
+    estimate?: number | null;
+    origin?: { usage: number; quota: number } | null;
+  } = {}) {
+    super();
+    this.status = {
+      backend: options.backend ?? "localStorage",
+      durable: options.durable ?? false,
+      ready: options.ready ?? true,
+      error: options.error ?? null,
+      migration: { scanned: 0, imported: 0, removed: 0, errors: 0 },
+    };
+    this.isDurable = options.durable ?? false;
+    this.estimateValue = options.estimate ?? null;
+    this.origin = options.origin ?? null;
+  }
+
+  async estimateBytes(): Promise<number> {
+    this.estimateBytesCalls.push("estimateBytes");
+    return this.estimateValue ?? this.totalBytes();
+  }
+  async clearPrefix(prefix: string): Promise<number> {
+    this.clearPrefixCalls.push(prefix);
+    const victims = this.keys().filter((key) => key.startsWith(prefix));
+    for (const key of victims) this.map.delete(key);
+    return victims.length;
+  }
+  async flush(): Promise<void> {
+    this.flushCalls += 1;
   }
 }
 
@@ -85,38 +121,42 @@ function card(): HTMLElement {
   return screen.getByRole("region", { name: "本机存储" });
 }
 
-/**
- * 取叶子节点的文本（`children.length === 0` 的那些）。
- *
- * 为什么不用 `getByText`：模块行里「字节数」和外层 span 的 textContent 互相包含，
- * 正则匹配会一次命中好几个元素。叶子节点筛选后每个文本只对应一个元素。
- */
+/** 类别名（每个 li 的第一个文本节点）。 */
+function categoryNames(): string[] {
+  return Array.from(card().querySelectorAll("ul li")).map((li) => {
+    const first = li.querySelector("span");
+    return (first?.firstChild?.textContent ?? "").trim();
+  });
+}
+
+/** 取叶子节点的文本，避开父子 span 的 textContent 互相包含。 */
 function leafTexts(re: RegExp): string[] {
   return Array.from(document.querySelectorAll("*"))
     .filter((el) => el.children.length === 0 && re.test(el.textContent ?? ""))
     .map((el) => el.textContent ?? "");
 }
 
-/** 模块名按显示顺序取出来（明细按字节数降序）。 */
-function moduleNames(): string[] {
-  return Array.from(card().querySelectorAll("ul li")).map(
-    (li) => (li.querySelector("span")?.textContent ?? "").replace(/\d+ 键$/, "").trim(),
-  );
-}
-
-/** 已用字节数（从水位条的 aria-valuetext 里取，最不容易被文案改动带偏）。 */
+/** 已用字节数（从水位条的 aria-valuetext 里取）。 */
 function usedBytesFromBar(): number {
   const bar = screen.getByRole("progressbar", { name: "本机存储用量" });
-  const text = bar.getAttribute("aria-valuetext") ?? "";
-  const m = /已用 ([\d,]+) 字节/.exec(text);
+  const m = /已用 ([\d,]+) 字节/.exec(bar.getAttribute("aria-valuetext") ?? "");
   return m ? Number(m[1].replace(/,/g, "")) : NaN;
 }
 
-describe("StorageUsageCard", () => {
-  let storage: FakeStorage;
+/** 渲染并等待异步配额/后端读数落定。 */
+async function renderCard(props: StorageUsageCardProps): Promise<void> {
+  render(<StorageUsageCard {...props} />);
+  await waitFor(() => expect(screen.getByLabelText("配额来源").textContent).toContain("配额来源："));
+}
 
+/** 点确认并等待异步清理（clearPrefix/removeItem → flush → 重算 → 提示）全部落定。 */
+async function confirmCleanup(dialog: HTMLElement): Promise<void> {
+  fireEvent.click(within(dialog).getByRole("button", { name: "清理" }));
+  await waitFor(() => expect(screen.getByLabelText("操作结果").textContent).toContain("已清理"));
+}
+
+describe("StorageUsageCard", () => {
   beforeEach(() => {
-    storage = new FakeStorage();
     uninstallBridge();
     resetMsgCacheState();
   });
@@ -126,335 +166,360 @@ describe("StorageUsageCard", () => {
     resetMsgCacheState();
   });
 
-  it("渲染出用量条与模块明细", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-    storage.put("heming.tasks.v1", "b".repeat(2000));
-    storage.put("heming.memory.semantic.v1", "c".repeat(3000));
+  describe("类别统计", () => {
+    it("按 7 个迁移类别 + 任务/其它分别列占用，备份键计入消息缓存", async () => {
+      const store = new FakeUsageStore({ origin: null });
+      store.put("heming.memory.working.v1", "a".repeat(3000));
+      store.put("heming.rewindCheckpoints.v1", "b".repeat(1500));
+      store.put("heming.transcript.t1", "c".repeat(1200));
+      store.put("heming.msgCache.c1", "d".repeat(1000));
+      store.put("heming.msgCache.c1.__heming_plaintext_backup", "e".repeat(500));
+      store.put("heming.tokenUsage.v1", "f".repeat(800));
+      store.put("heming.rollout.v1.t1", "g".repeat(600));
+      store.put("heming.theme.v1", "h".repeat(300));
+      store.put("heming.tasks.v1", "i".repeat(2000));
+      store.put("heming.other.v1", "j".repeat(100));
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store });
 
-    const bar = screen.getByRole("progressbar", { name: "本机存储用量" });
-    expect(bar).toBeInTheDocument();
-    expect(bar).toHaveAttribute("aria-valuenow", expect.stringMatching(/^\d+$/));
+      expect(categoryNames()).toEqual(
+        expect.arrayContaining([
+          "记忆",
+          "回退检查点",
+          "会话转录",
+          "消息缓存",
+          "用量统计",
+          "回放日志",
+          "轻量偏好",
+          "任务记录",
+          "其它",
+        ]),
+      );
+      // 备份键占的 500 字节算在消息缓存里（1000 + 500）
+      expect(leafTexts(/1,500 字节/).length).toBeGreaterThan(0);
+      expect(leafTexts(/3,000 字节/).length).toBeGreaterThan(0);
+      expect(usedBytesFromBar()).toBe(11_000);
+    });
 
-    // 明细按字节数降序：记忆(3000) → 任务(2000) → 消息缓存(1000)
-    expect(moduleNames()).toEqual(["记忆", "任务", "消息缓存"]);
-    // 具体数字要显示出来（不能只有条）
-    expect(leafTexts(/3,000 字节/).length).toBeGreaterThan(0);
-    expect(leafTexts(/已用/).join(" ")).toContain("6,000 字节");
+    it("tokenUsage 不被轻量偏好的 heming.token 前缀抢走", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.tokenUsage.v1", "a".repeat(700));
+      store.put("heming.token", "b".repeat(200));
+
+      await renderCard({ store });
+
+      const rows = Array.from(card().querySelectorAll("ul li"));
+      const row = (name: string) => rows.find((li) => li.textContent?.includes(name));
+      expect(row("用量统计")?.textContent).toContain("700 字节");
+      expect(row("轻量偏好")?.textContent).toContain("200 字节");
+    });
+
+    it("每个键只读一次值，不重复读消息缓存正文", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "a".repeat(100));
+      store.put("heming.tasks.v1", "b".repeat(100));
+      store.put("heming.memory.working.v1", "c".repeat(100));
+
+      await renderCard({ store });
+
+      expect(store.getItemCalls).toBe(3);
+    });
+
+    it("坏数据（读异常 / 非 JSON）不抛，统计照常渲染", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "这不是 JSON，是垃圾");
+      store.put("heming.tasks.v1", "x".repeat(1000));
+      store.brokenKeys.add("heming.broken.v1");
+      store.put("heming.broken.v1", "z");
+
+      await expect(renderCard({ store })).resolves.toBeUndefined();
+
+      expect(screen.getByRole("progressbar", { name: "本机存储用量" })).toBeInTheDocument();
+      expect(categoryNames()).toContain("消息缓存");
+      expect(categoryNames()).toContain("其它");
+    });
+
+    it("空存储：显示空态且不抛", async () => {
+      await renderCard({ store: new FakeUsageStore() });
+
+      expect(card().textContent).toContain("本机还没有存储内容。");
+      // 降级口径下仍有 5MB 参考水位，但用量必须是 0；桌面/IDB 分支另有断言。
+      expect(usedBytesFromBar()).toBe(0);
+    });
   });
 
-  it("默认用 5MB 保守估算值并标注「估算」", () => {
-    storage.put("heming.tasks.v1", "x".repeat(1024));
+  describe("真实配额来源与降级", () => {
+    it("桌面 SQLite：不画 5MB 进度条，标明本地文件与磁盘空间", async () => {
+      const store = new FakeUsageStore({ backend: "sqlite", durable: true, estimate: 12 * 1024 * 1024 });
+      store.put("heming.memory.working.v1", "a".repeat(100));
+      const originEstimate = vi.fn(async () => null);
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store, originEstimate });
 
-    const bar = screen.getByRole("progressbar", { name: "本机存储用量" });
-    expect(bar.getAttribute("aria-valuetext")).toContain("配额 5,242,880 字节");
-    expect(leafTexts(/配额 5\.00 MB/).length).toBeGreaterThan(0);
-    expect(leafTexts(/估算/).length).toBeGreaterThan(0);
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("配额来源").textContent).toContain("本地 SQLite 文件");
+      expect(card().textContent).toContain("不受浏览器 5MB 预算限制");
+      expect(card().textContent).not.toContain("5.00 MB");
+      expect(card().textContent).toContain("本地 SQLite 文件");
+      expect(originEstimate).toHaveBeenCalled();
+    });
+
+    it("IndexedDB + 整源估算：进度条用 navigator.storage.estimate 的真实配额", async () => {
+      const store = new FakeUsageStore({ backend: "indexeddb", durable: true });
+      store.put("heming.msgCache.c1", "a".repeat(100));
+      const originEstimate = vi.fn(async () => ({ usage: 12 * 1024 * 1024, quota: 100 * 1024 * 1024 }));
+
+      await renderCard({ store, originEstimate });
+
+      const bar = screen.getByRole("progressbar", { name: "本机存储用量" });
+      expect(bar.getAttribute("aria-valuetext")).toContain("104,857,600 字节");
+      expect(screen.getByLabelText("配额来源").textContent).toContain("navigator.storage.estimate");
+      expect(Array.from(card().querySelectorAll("ul li"))[0].textContent).toContain("IndexedDB");
+    });
+
+    it("IndexedDB 但浏览器不给配额：只报实际写入字节，不套 5MB 预算", async () => {
+      const store = new FakeUsageStore({ backend: "indexeddb", durable: true, estimate: 9 * 1024 * 1024 });
+      store.put("heming.msgCache.c1", "a".repeat(100));
+
+      await renderCard({ store, originEstimate: async () => null });
+
+      expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+      expect(card().textContent).toContain("配额未知");
+      expect(card().textContent).toContain("9.00 MB");
+      expect(card().textContent).not.toContain("5.00 MB");
+      expect(card().textContent).toContain("不套用 localStorage 的 5MB 预算");
+    });
+
+    it("localStorage 降级 + 后端报错：如实显示错误并保留 5MB 水位", async () => {
+      const store = new FakeUsageStore({ backend: "localStorage", error: "IDB blocked" });
+      store.put("heming.tasks.v1", "a".repeat(1024));
+
+      await renderCard({ store, originEstimate: async () => null });
+
+      expect(card().textContent).toContain("IndexedDB 不可用，已回退 localStorage：IDB blocked");
+      expect(screen.getByLabelText("配额来源").textContent).toContain("localStorage 同源预算");
+      expect(usedBytesFromBar()).toBe(1024);
+      expect(screen.getByRole("status", { name: "存储水位" }).className).toContain("text-warn");
+    });
+
+    it("localStorage 降级且无整源估算：默认 5MB 并标注估算", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.tasks.v1", "a".repeat(1024));
+
+      await renderCard({ store, originEstimate: async () => null });
+
+      const bar = screen.getByRole("progressbar", { name: "本机存储用量" });
+      expect(bar.getAttribute("aria-valuetext")).toContain("配额 5,242,880 字节");
+      expect(leafTexts(/估算/).length).toBeGreaterThan(0);
+    });
+
+    it("阈值：≥80% 变黄", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "x".repeat(4_300_000));
+      await renderCard({ store, originEstimate: async () => null });
+
+      const status = screen.getByRole("status", { name: "存储水位" });
+      expect(status.textContent).toContain("本机存储已用掉八成以上");
+      expect(status.className).toContain("text-warn");
+      expect(status.className).not.toContain("text-danger");
+    });
+
+    it("阈值：≥95% 变红", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "x".repeat(5_000_000));
+      await renderCard({ store, originEstimate: async () => null });
+
+      const status = screen.getByRole("status", { name: "存储水位" });
+      expect(status.textContent).toContain("本机存储快满了");
+      expect(status.className).toContain("text-danger");
+    });
+
+    it("阈值：低水位不用红黄", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.tasks.v1", "x".repeat(1000));
+      await renderCard({ store, originEstimate: async () => null });
+
+      const status = screen.getByRole("status", { name: "存储水位" });
+      expect(status.textContent).toContain("本机存储还有余量");
+      expect(status.className).toContain("text-muted");
+      expect(status.className).not.toContain("text-danger");
+      expect(status.className).not.toContain("text-warn");
+    });
   });
 
-  it("用量 ≥ 80% ⇒ 变黄并给提示", () => {
-    // 5MB 配额的 80% = 4,194,304 字节，这里放 4,300,000（约 82%）
-    storage.put("heming.msgCache.c1", "x".repeat(4_300_000));
+  describe("按类别清理（调用已有 API + 确认框）", () => {
+    it.each([
+      ["会话转录", "heming.transcript.", "heming.transcript.t1"],
+      ["回退检查点", "heming.rewind", "heming.rewindCheckpoints.v1"],
+      ["回放日志", "heming.rollout", "heming.rollout.v1.t1"],
+      ["用量统计", "heming.tokenUsage", "heming.tokenUsage.v1"],
+    ])("清理%s 调用 clearPrefix(%s)", async (label, prefix, key) => {
+      const store = new FakeUsageStore();
+      store.put(key, "a".repeat(1000));
+      store.put("heming.memory.working.v1", "b".repeat(500));
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store, originEstimate: async () => null });
+      fireEvent.click(screen.getByRole("button", { name: `清理${label}` }));
+      const dialog = screen.getByRole("dialog", { name: `清理${label}` });
+      expect(store.clearPrefixCalls).toEqual([]);
+      await confirmCleanup(dialog);
 
-    const status = screen.getByRole("status", { name: "存储水位" });
-    expect(status.textContent).toContain("本机存储已用掉八成以上");
-    expect(status.className).toContain("text-warn");
-    // 黄，不是红
-    expect(status.className).not.toContain("text-danger");
+      expect(store.clearPrefixCalls).toEqual([prefix]);
+      expect(store.has(key)).toBe(false);
+      expect(store.has("heming.memory.working.v1")).toBe(true);
+      expect(store.flushCalls).toBe(1);
+      expect(screen.getByLabelText("操作结果").textContent).toContain("已清理");
+    });
+
+    it("消息缓存逐键 removeItem，备份键与 clearPrefix 都不碰", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "a".repeat(1000));
+      store.put("heming.msgCache.c2", "a".repeat(1000));
+      store.put("heming.msgCache.c1.__heming_plaintext_backup", "b".repeat(500));
+      store.put("heming.msgCache.c2.__heming_undecryptable", "c".repeat(400));
+
+      await renderCard({ store, originEstimate: async () => null });
+      fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
+      const dialog = screen.getByRole("dialog", { name: "清理消息缓存" });
+      // 旧口径的可恢复边界说明不能丢
+      expect(dialog.textContent).toContain("窗口内");
+      expect(dialog.textContent).toContain("无法解密");
+      expect(dialog.textContent).toContain("不可再生");
+      await confirmCleanup(dialog);
+
+      expect(store.clearPrefixCalls).toEqual([]);
+      expect(store.removeItemCalls).toEqual(["heming.msgCache.c1", "heming.msgCache.c2"]);
+      expect(store.has("heming.msgCache.c1.__heming_plaintext_backup")).toBe(true);
+      expect(store.has("heming.msgCache.c2.__heming_undecryptable")).toBe(true);
+      expect(categoryNames()).toContain("消息缓存"); // 备份仍占字节
+    });
+
+    it("取消确认框不调用任何清理 API", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.transcript.t1", "a".repeat(1000));
+
+      await renderCard({ store, originEstimate: async () => null });
+      fireEvent.click(screen.getByRole("button", { name: "清理会话转录" }));
+      fireEvent.click(
+        within(screen.getByRole("dialog", { name: "清理会话转录" })).getByRole("button", {
+          name: "取消",
+        }),
+      );
+
+      expect(store.clearPrefixCalls).toEqual([]);
+      expect(store.removeItemCalls).toEqual([]);
+      expect(store.has("heming.transcript.t1")).toBe(true);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("门面没有 clearPrefix 时退化为逐键 removeItem（老式 storage 注入）", async () => {
+      const storage = new FakeStorage();
+      storage.put("heming.rollout.v1.t1", "a".repeat(800));
+      storage.put("heming.memory.working.v1", "b".repeat(500));
+
+      await renderCard({ storage, originEstimate: async () => null });
+      fireEvent.click(screen.getByRole("button", { name: "清理回放日志" }));
+      await confirmCleanup(screen.getByRole("dialog", { name: "清理回放日志" }));
+
+      expect(storage.removeItemCalls).toEqual(["heming.rollout.v1.t1"]);
+      expect(storage.has("heming.memory.working.v1")).toBe(true);
+    });
+
+    it("不可再生类别没有清理按钮，且界面解释原因", async () => {
+      await renderCard({ store: new FakeUsageStore(), originEstimate: async () => null });
+
+      expect(screen.queryByRole("button", { name: "清理记忆" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "清理轻量偏好" })).not.toBeInTheDocument();
+      expect(card().textContent).toContain("私钥");
+      expect(card().textContent).toContain("不可再生");
+    });
+
+    it("任务记录只删流水，不动模板", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.tasks.v1", "b".repeat(2000));
+      store.put("heming.taskTemplates.v1", "c".repeat(500));
+
+      await renderCard({ store, originEstimate: async () => null });
+      fireEvent.click(screen.getByRole("button", { name: "清理任务记录" }));
+      await confirmCleanup(screen.getByRole("dialog", { name: "清理任务记录" }));
+
+      expect(store.has("heming.tasks.v1")).toBe(false);
+      expect(store.has("heming.taskTemplates.v1")).toBe(true);
+    });
   });
 
-  it("用量 ≥ 95% ⇒ 变红并给提示", () => {
-    // 5MB 配额的 95% = 4,980,736 字节，这里放 5,000,000（约 95.4%）
-    storage.put("heming.msgCache.c1", "x".repeat(5_000_000));
+  describe("消息缓存加密状态", () => {
+    it("密文容器 + 桥可用 ⇒ 已加密", async () => {
+      installBridge();
+      const store = new FakeUsageStore();
+      store.put(
+        "heming.msgCache.c1",
+        JSON.stringify({ __hemingMsgCache: "v2", items: [{ id: "m-1", d: "cipher" }] }),
+      );
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store, originEstimate: async () => null });
 
-    const status = screen.getByRole("status", { name: "存储水位" });
-    expect(status.textContent).toContain("本机存储快满了");
-    expect(status.className).toContain("text-danger");
-  });
+      const status = screen.getByRole("status", { name: "消息缓存加密状态" });
+      expect(status.textContent).toContain("消息缓存已加密");
+      expect(status.textContent).not.toContain("未加密");
+    });
 
-  it("用量 < 80% ⇒ 正常态（不用红黄）", () => {
-    storage.put("heming.tasks.v1", "x".repeat(1000));
+    it("浏览器无桥 + 明文 ⇒ 如实说未加密及原因", async () => {
+      const store = new FakeUsageStore();
+      store.put(
+        "heming.msgCache.c1",
+        JSON.stringify([{ id: "m-1", senderId: "u", at: 1, plain: { kind: "text", text: "明文" } }]),
+      );
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store, originEstimate: async () => null });
 
-    const status = screen.getByRole("status", { name: "存储水位" });
-    expect(status.textContent).toContain("本机存储还有余量");
-    expect(status.className).toContain("text-muted");
-    expect(status.className).not.toContain("text-[#b45309]");
-    expect(status.className).not.toContain("text-[#b42318]");
-  });
+      const status = screen.getByRole("status", { name: "消息缓存加密状态" });
+      expect(status.textContent).toContain("未加密");
+      expect(status.textContent).toContain("浏览器端没有可用的系统安全存储");
+    });
 
-  it("统计只读键名与值各一次，不重复读", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(100));
-    storage.put("heming.tasks.v1", "b".repeat(100));
-    storage.put("heming.memory.working.v1", "c".repeat(100));
+    it("密文外壳但解不开 ⇒ 说无法解密，不说未加密", async () => {
+      const store = new FakeUsageStore();
+      store.put("heming.msgCache.c1", "{ 这不是容器也不是明文数组");
 
-    render(<StorageUsageCard storage={storage} />);
+      await renderCard({ store, originEstimate: async () => null });
 
-    // 3 个键 ⇒ 3 次 getItem（不是每键读两遍，更不是反复读）
-    expect(storage.getItemCalls).toBe(3);
-  });
+      const status = screen.getByRole("status", { name: "消息缓存加密状态" });
+      expect(status.textContent).toContain("无法解密");
+      expect(status.textContent).not.toContain("未加密");
+    });
 
-  it("坏数据（值是垃圾 / 超长 / 读取抛错）⇒ 统计不抛", () => {
-    storage.put("heming.msgCache.c1", "这不是 JSON，是垃圾");
-    storage.put("heming.tasks.v1", "x".repeat(2_000_000));
-    storage.put("heming.other.v1", "y");
-    storage.brokenKeys.add("heming.broken.v1");
-    storage.put("heming.broken.v1", "z");
-
-    expect(() => render(<StorageUsageCard storage={storage} />)).not.toThrow();
-
-    expect(screen.getByRole("progressbar", { name: "本机存储用量" })).toBeInTheDocument();
-    expect(moduleNames()).toContain("消息缓存");
-    expect(moduleNames()).toContain("其它");
-  });
-
-  it("清理消息缓存：先弹确认框，确认后才删键并刷新数字", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-    storage.put("heming.msgCache.c2", "a".repeat(1000));
-    storage.put("heming.tasks.v1", "b".repeat(2000));
-
-    render(<StorageUsageCard storage={storage} />);
-    const before = usedBytesFromBar();
-
-    fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
-
-    // 确认框先出来，此时一个键都还没删
-    const dialog = screen.getByRole("dialog", { name: "清理消息缓存" });
-    expect(dialog).toBeInTheDocument();
-    expect(storage.has("heming.msgCache.c1")).toBe(true);
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "清理" }));
-
-    expect(storage.has("heming.msgCache.c1")).toBe(false);
-    expect(storage.has("heming.msgCache.c2")).toBe(false);
-    // 界面数字更新
-    expect(usedBytesFromBar()).toBeLessThan(before);
-    expect(usedBytesFromBar()).toBe(2000);
-    expect(moduleNames()).not.toContain("消息缓存");
-  });
-
-  it("清理消息缓存：取消确认框则不删任何键", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-
-    render(<StorageUsageCard storage={storage} />);
-    fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "清理消息缓存" })).getByRole("button", {
-        name: "取消",
-      }),
-    );
-
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(storage.has("heming.msgCache.c1")).toBe(true);
-  });
-
-  it("清理任务记录：删掉 heming.tasks.v1，其它键不动", () => {
-    storage.put("heming.tasks.v1", "b".repeat(2000));
-    storage.put("heming.taskTemplates.v1", "c".repeat(500));
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-
-    render(<StorageUsageCard storage={storage} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "清理任务记录" }));
-    const dialog = screen.getByRole("dialog", { name: "清理任务记录" });
-    expect(storage.has("heming.tasks.v1")).toBe(true);
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "清理" }));
-
-    expect(storage.has("heming.tasks.v1")).toBe(false);
-    // 模板不是任务流水，不该跟着删
-    expect(storage.has("heming.taskTemplates.v1")).toBe(true);
-    expect(usedBytesFromBar()).toBe(1500);
-  });
-
-  it("不可再生的键（记忆、E2E 私钥与棘轮）清理后仍在", () => {
-    storage.put("heming.memory.semantic.v1", "c".repeat(3000));
-    storage.put("heming.memory.working.v1", "d".repeat(2000));
-    storage.put("heming.e2e.identity", "e".repeat(1000));
-    storage.put("heming.x3dh.v1", "f".repeat(800));
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-    storage.put("heming.tasks.v1", "b".repeat(2000));
-
-    render(<StorageUsageCard storage={storage} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "清理消息缓存" })).getByRole("button", {
-        name: "清理",
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "清理任务记录" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "清理任务记录" })).getByRole("button", {
-        name: "清理",
-      }),
-    );
-
-    // 用户资产与密钥：一次都不能少
-    expect(storage.has("heming.memory.semantic.v1")).toBe(true);
-    expect(storage.has("heming.memory.working.v1")).toBe(true);
-    expect(storage.has("heming.e2e.identity")).toBe(true);
-    expect(storage.has("heming.x3dh.v1")).toBe(true);
-    // 可再生的两个确实没了
-    expect(storage.has("heming.msgCache.c1")).toBe(false);
-    expect(storage.has("heming.tasks.v1")).toBe(false);
-  });
-
-  it("界面上说明为什么记忆与私钥不给清理入口", () => {
-    render(<StorageUsageCard storage={storage} />);
-
-    expect(document.body.textContent).toContain("不可再生");
-    expect(document.body.textContent).toContain("私钥");
-    // 只有两个清理按钮
-    expect(screen.getByRole("button", { name: "清理消息缓存" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "清理任务记录" })).toBeInTheDocument();
-  });
-
-  it("重新检测：实测配额，探针临时键写完即删", async () => {
-    storage.put("heming.tasks.v1", "b".repeat(1000));
-    storage.quotaBytes = 200_000; // 只放得下 3 个 64KB 块
-
-    render(<StorageUsageCard storage={storage} />);
-    const keysBefore = storage.length;
-
-    fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
-
-    // 实测值：3 块 × 64KB + 已用 1000 = 197,608 字节 = 193.0 KB
-    // 等**最终态**文案「配额已实测」，不能等 /实测/：卡片底部的说明文案
-    // 「…临时写入最多约 32MB 以实测配额…」是常驻静态文本，永远命中 /实测/，
-    // 会让 waitFor 在探测完成前就放行，后续断言随机拿到空串（jsdom 30 变慢后暴露）。
-    await waitFor(() => expect(leafTexts(/配额已实测/).length).toBeGreaterThan(0));
-    expect(leafTexts(/配额已实测/).join(" ")).toContain("193.0 KB");
-    expect(leafTexts(/配额已实测/).join(" ")).toContain("197,608 字节");
-    // 探针键没留下
-    expect(storage.length).toBe(keysBefore);
-  });
-
-  it("重新检测：先渲染「检测中…」再探测（阻塞的探测不再吞掉中间态）", async () => {
-    storage.put("heming.tasks.v1", "b".repeat(1000));
-    storage.quotaBytes = 200_000;
-
-    render(<StorageUsageCard storage={storage} />);
-    fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
-
-    // 探测被推迟到下一轮事件循环：此刻按钮必须已经显示进行态
-    const busy = screen.getByRole("button", { name: "检测中…" });
-    expect(busy).toBeDisabled();
-
-    await waitFor(() => expect(leafTexts(/配额已实测/).length).toBeGreaterThan(0));
-    expect(screen.getByRole("button", { name: "重新检测" })).toBeEnabled();
-  });
-
-  it("重新检测：写不进去（隐私模式）⇒ 回落到估算值且不抛", async () => {
-    storage.put("heming.tasks.v1", "b".repeat(1000));
-    storage.alwaysFailWrite = true;
-
-    render(<StorageUsageCard storage={storage} />);
-
-    expect(() => fireEvent.click(screen.getByRole("button", { name: "重新检测" }))).not.toThrow();
-    await waitFor(() => expect(leafTexts(/实测失败/).join(" ")).toContain("5.00 MB"));
-    expect(leafTexts(/估算/).length).toBeGreaterThan(0);
-  });
-
-  it("重新检测按钮旁写明会临时写入数据", () => {
-    render(<StorageUsageCard storage={storage} />);
-
-    expect(document.body.textContent).toContain("临时写入");
-  });
-
-  it("清理说明如实写清可恢复边界（B1）：只有窗口内近期消息能重新解密", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-    render(<StorageUsageCard storage={storage} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
-    const dialog = screen.getByRole("dialog", { name: "清理消息缓存" });
-    const text = dialog.textContent ?? "";
-    expect(text).toContain("窗口内");
-    expect(text).toContain("无法解密"); // 「更早的消息会永久显示为无法解密」
-    expect(text).toContain("不可再生"); // 自己发出的消息不可再生
-    // 旧口径「重新拉取并解密即可恢复」是错的，不能再出现
-    expect(text).not.toContain("重新拉取并解密即可恢复");
-  });
-
-  it("迁移期备份键不在清理入口里：主键删掉、备份原样留下", () => {
-    storage.put("heming.msgCache.c1", "a".repeat(1000));
-    storage.put("heming.msgCache.c1.__heming_plaintext_backup", "b".repeat(500));
-    storage.put("heming.msgCache.c2.__heming_undecryptable", "c".repeat(400));
-
-    render(<StorageUsageCard storage={storage} />);
-    fireEvent.click(screen.getByRole("button", { name: "清理消息缓存" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "清理消息缓存" })).getByRole("button", { name: "清理" }),
-    );
-
-    expect(storage.has("heming.msgCache.c1")).toBe(false); // 可再生主键被清
-    expect(storage.has("heming.msgCache.c1.__heming_plaintext_backup")).toBe(true); // 备份留着
-    expect(storage.has("heming.msgCache.c2.__heming_undecryptable")).toBe(true);
-    // 备份仍计入「消息缓存」组（它们确实占字节）
-    expect(moduleNames()).toContain("消息缓存");
-    expect(document.body.textContent).toContain("备份");
-  });
-
-  it("加密状态标注：磁盘是密文容器且桥可用 ⇒ 显示「已加密」", () => {
-    installBridge();
-    storage.put(
-      "heming.msgCache.c1",
-      JSON.stringify({ __hemingMsgCache: "v2", items: [{ id: "m-1", d: "cipher" }] }),
-    );
-
-    render(<StorageUsageCard storage={storage} />);
-
-    const status = screen.getByRole("status", { name: "消息缓存加密状态" });
-    expect(status.textContent).toContain("消息缓存已加密");
-    expect(status.textContent).not.toContain("未加密");
-  });
-
-  it("加密状态标注：浏览器无桥且磁盘是明文 ⇒ 如实说「未加密」+原因", () => {
-    storage.put(
-      "heming.msgCache.c1",
-      JSON.stringify([{ id: "m-1", senderId: "u", at: 1, plain: { kind: "text", text: "明文" } }]),
-    );
-
-    render(<StorageUsageCard storage={storage} />);
-
-    const status = screen.getByRole("status", { name: "消息缓存加密状态" });
-    expect(status.textContent).toContain("未加密");
-    expect(status.textContent).toContain("浏览器端没有可用的系统安全存储");
-  });
-
-  it("加密状态标注：密文外壳但本机解不开 ⇒ 说「无法解密」而不是「未加密」", () => {
-    storage.put("heming.msgCache.c1", "{ 这不是容器也不是明文数组");
-
-    render(<StorageUsageCard storage={storage} />);
-
-    const status = screen.getByRole("status", { name: "消息缓存加密状态" });
-    expect(status.textContent).toContain("无法解密");
-    expect(status.textContent).not.toContain("未加密");
-  });
-
-  it("加密状态文案：配额不足时按 Q2 明说「为保住消息，本次以明文保存」", () => {
-    const line = encryptionStatusLine([
-      {
-        convId: "c1",
-        state: {
-          desktop: true,
-          available: true,
-          form: "plaintext",
-          encrypted: false,
-          reason: "quota",
+    it("纯函数文案：配额不足时说明为保住消息以明文保存", () => {
+      const line = encryptionStatusLine([
+        {
+          convId: "c1",
+          state: {
+            desktop: true,
+            available: true,
+            form: "plaintext",
+            encrypted: false,
+            reason: "quota",
+          },
         },
-      },
-    ]);
-    expect(line?.text).toContain("未加密");
-    expect(line?.text).toContain("配额不足");
-    expect(line?.text).toContain("为保住消息，本次以明文保存");
+      ]);
+      expect(line?.text).toContain("未加密");
+      expect(line?.text).toContain("配额不足");
+      expect(line?.text).toContain("为保住消息，本次以明文保存");
+    });
+  });
+
+  describe("刷新用量", () => {
+    it("重新读取实际占用，不写入探针数据", async () => {
+      const store = new FakeUsageStore({ estimate: 2048 });
+      store.put("heming.tasks.v1", "a".repeat(100));
+
+      await renderCard({ store, originEstimate: async () => null });
+      expect(store.estimateBytesCalls.length).toBeGreaterThan(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "刷新用量" }));
+      await waitFor(() => expect(store.estimateBytesCalls.length).toBeGreaterThan(1));
+      expect(store.removeItemCalls).toEqual([]);
+      expect(card().textContent).not.toContain("临时写入");
+    });
   });
 });

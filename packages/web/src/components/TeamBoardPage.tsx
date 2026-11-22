@@ -156,7 +156,7 @@ export function TeamBoardView({
             onClick={() => onSelectMember(null)}
             className={`ui-hit inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 py-1 text-ui-xs ${
               selectedId === null
-                ? "border-ink bg-ink text-white"
+                ? "border-ink bg-ink text-accent-on"
                 : "border-line text-muted hover:bg-surface"
             }`}
           >
@@ -170,7 +170,7 @@ export function TeamBoardView({
               onClick={() => onSelectMember(m.user.id === selectedId ? null : m.user.id)}
               className={`ui-hit flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-ui-xs ${
                 m.user.id === selectedId
-                  ? "border-ink bg-ink text-white"
+                  ? "border-ink bg-ink text-accent-on"
                   : "border-line text-body hover:bg-surface"
               }`}
             >

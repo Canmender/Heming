@@ -7,14 +7,18 @@
  * 点「接入」时联网 `plugin add`——构建机在境内既拉不动 GitHub 上的 Bun，用户机器
  * 也未必能连 npm，换台电脑就用不了。
  *
- * 这个脚本在**构建期**把运行时需要的一切做成一个离线包：
- *   1. 从 npm 镜像下载 Bun 1.4.2，按 magpie 写死的 SHA-256 校验（bun.go:bunSums）；
+ * 这个脚本在**构建期**只把 6 个国产插件包（合计 <1MB）做成一个离线包：
+ *   1. 从 npm 镜像临时下载 Bun 1.4.2，按 magpie 写死的 SHA-256 校验（bun.go:bunSums），
+ *      仅供构建期 `plugin add` 用，**不会随包分发**；
  *   2. 用随包的 magpie-core.exe + 临时配置目录，把 6 个国产插件 `plugin add` 一遍，
  *      让 magpie 自己生成 plugins.json / plugin-providers.json / plugins/ 这套状态；
- *   3. 把它们连同 Bun 一起放进 packages/desktop/resources/magpie-domestic/，随安装包分发。
+ *   3. 把这些状态放进 packages/desktop/resources/magpie-domestic/，随安装包分发。
  *
- * 运行期由 packages/desktop/magpie-domestic.js 幂等地把这些文件补进用户配置目录，
- * 并把 MAGPIE_BUN 指向随包的 bun.exe——于是新机开箱即用，登录一次就能用额度。
+ * 82MB 的 Bun 改为按需下载：首次启用国产免密通道时，由
+ * packages/desktop/magpie-domestic.js:ensureBun() 从镜像下载、SHA-256 校验，
+ * 落到 <userData>/bin/magpie-bun.exe；若没走 JS 路径，内核 bun.go:Bun() 也会
+ * 在插件首次运行时自行下载（同样带校验/超时/重试）。运行时模块同时幂等地把
+ * 插件状态补进用户配置目录——新机不必联网装插件，登录一次就能用额度。
  *
  * 用法：
  *   node scripts/build-magpie-domestic.mjs            # 按需构建（清单/产物齐全则跳过）
@@ -176,8 +180,14 @@ function check() {
   const manifest = readJson(MANIFEST);
   const problems = [];
   if (!manifest) problems.push(`缺 ${MANIFEST}`);
-  if (!existsSync(join(OUT_DIR, "bun", process.platform === "win32" ? "magpie-bun.exe" : "magpie-bun"))) {
-    problems.push("缺随包 bun.exe");
+  // REQ-014：基础包里绝不能再出现 82MB 的 Bun；只在用户可写目录按需下载。
+  if (existsSync(join(OUT_DIR, "bun"))) problems.push("预置包里仍有 bun/（REQ-014 禁止随包分发）");
+  // 旧 manifest 没有 onDemand 字段，但只要 bun/ 已删除就视为已迁移（不要求重建）。
+  if (manifest && manifest.bun && manifest.bun.onDemand === false) {
+    problems.push("manifest.bun.onDemand 不能为 false（Bun 改为按需下载）");
+  }
+  if (manifest && manifest.bun && manifest.bun.sha256 !== BUN_SUMS[bunTarget()]) {
+    problems.push("manifest.bun.sha256 与 bun.go / magpie-domestic.js 的校验和不一致");
   }
   const providers = readJson(join(OUT_DIR, "plugin-providers.json"));
   const plugins = readJson(join(OUT_DIR, "plugins.json"));
@@ -197,7 +207,7 @@ function check() {
     console.error("[magpie-domestic] 预置包不齐全，运行 node scripts/build-magpie-domestic.mjs");
     return 1;
   }
-  console.log(`[magpie-domestic] 已就绪：${OUT_DIR}（bun ${manifest.bun.version}）`);
+  console.log(`[magpie-domestic] 已就绪：${OUT_DIR}（Bun ${manifest.bun.version} 改为按需下载）`);
   return 0;
 }
 
@@ -209,10 +219,7 @@ function build() {
     const { configDir } = installPlugins(bun.exe, work);
 
     rmSync(OUT_DIR, { recursive: true, force: true });
-    mkdirSync(join(OUT_DIR, "bun"), { recursive: true });
-
-    const bunName = process.platform === "win32" ? "magpie-bun.exe" : "magpie-bun";
-    copyFileSync(bun.exe, join(OUT_DIR, "bun", bunName));
+    // 注意：bun.exe 只在构建期临时目录里用于 plugin add，绝不拷进 OUT_DIR。
 
     for (const name of ["plugins.json", "plugin-providers.json", "plugins.yml"]) {
       const from = join(configDir, name);
@@ -224,7 +231,7 @@ function build() {
 
     const manifest = {
       generatedAt: new Date().toISOString(),
-      bun: { version: BUN_VERSION, target: bun.target, sha256: bun.sha256 },
+      bun: { version: BUN_VERSION, target: bun.target, sha256: bun.sha256, onDemand: true, mirror: BUN_MIRROR },
       packages: [...DOMESTIC_PLUGIN_PACKAGES],
     };
     writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");

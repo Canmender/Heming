@@ -23,6 +23,12 @@ const WIDTH_STEP = 16;
  *  而不是猜旧数据是什么格式。 */
 const STORAGE_KEY = "heming.progress.width.v1";
 
+/**
+ * REQ-020：右侧那一列的两个页签。两者共用本文件的 `<aside>`、宽度偏好和拖拽手柄，
+ * 所以任何时刻都只有一列；产物预览不会再开一条栏去挤会话区。
+ */
+export type RightPanelTab = "progress" | "artifacts";
+
 function clampWidth(px: number, max: number): number {
   return Math.min(Math.max(Math.round(px), MIN_WIDTH), max);
 }
@@ -99,9 +105,18 @@ export function ProgressPanel({
   onRevealPath,
   agentNote,
   changes,
+  tab = "progress",
+  onTabChange,
+  artifacts,
 }: {
   conversationId: string | null;
   onClose: () => void;
+  /** 当前右栏页签；默认进度，保持既有调用方与测试契约不变。 */
+  tab?: RightPanelTab;
+  /** 传了才显示页签条；不传时页面与从前完全一致。 */
+  onTabChange?: (tab: RightPanelTab) => void;
+  /** 产物页签的内容（ArtifactPreviewPanel）；只有切到该页签才渲染。 */
+  artifacts?: ReactNode;
   /** 在资源管理器里定位工具涉及的文件（d.235）；不传就不显示「定位」。 */
   onRevealPath?: (path: string) => void;
   /**
@@ -224,7 +239,7 @@ export function ProgressPanel({
 
   return (
     <aside
-      aria-label="会话进度"
+      aria-label={tab === "artifacts" ? "产物预览" : "会话进度"}
       style={{ width: effectiveWidth }}
       className="relative flex shrink-0 flex-col border-l border-line-soft bg-subtle"
     >
@@ -249,9 +264,51 @@ export function ProgressPanel({
         }`}
       />
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-soft px-3">
-        <h2 className="ui-section-title min-w-0 flex-1 truncate">会话进度</h2>
-        <IconButton label="关闭会话进度" icon={<XIcon />} onClick={onClose} />
+        <h2 className="ui-section-title min-w-0 flex-1 truncate">
+          {tab === "artifacts" ? "产物预览" : "会话进度"}
+        </h2>
+        <IconButton
+          label={tab === "artifacts" ? "关闭产物预览" : "关闭会话进度"}
+          icon={<XIcon />}
+          onClick={onClose}
+        />
       </div>
+      {/* REQ-020：进度 / 产物共用这一列的 host。只在调用方传了 onTabChange 时出现，
+          既有调用方（与既有测试）看到的 DOM 一字未变。 */}
+      {onTabChange ? (
+        <div role="tablist" aria-label="右侧面板" className="flex shrink-0 border-b border-line-soft px-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "progress"}
+            onClick={() => onTabChange("progress")}
+            className={`border-b-2 px-2 py-1.5 text-ui-xs ${
+              tab === "progress"
+                ? "border-accent text-ink"
+                : "border-transparent text-muted hover:text-body"
+            }`}
+          >
+            会话进度
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "artifacts"}
+            onClick={() => onTabChange("artifacts")}
+            className={`border-b-2 px-2 py-1.5 text-ui-xs ${
+              tab === "artifacts"
+                ? "border-accent text-ink"
+                : "border-transparent text-muted hover:text-body"
+            }`}
+          >
+            产物预览
+          </button>
+        </div>
+      ) : null}
+      {tab === "artifacts" ? (
+        <div className="min-h-0 flex-1 overflow-hidden">{artifacts}</div>
+      ) : (
+        <>
       {/* 谁、为什么打开了这一栏（d.245）：说清楚来源，用户才不会以为栏在自己弹。 */}
       {agentNote !== undefined ? (
         <p
@@ -350,6 +407,8 @@ export function ProgressPanel({
           </div>
         )}
       </div>
+        </>
+      )}
     </aside>
   );
 }

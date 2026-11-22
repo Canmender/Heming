@@ -3,6 +3,7 @@ import { useUiStore, type Page } from "./store/ui.js";
 import { initTheme } from "./store/theme.js";
 import { useAuthStore } from "./store/auth.js";
 import { getToken } from "./lib/api.js";
+import { isLocalGuest } from "./lib/localGuest.js";
 import { SYSTEM_AGENT, SYSTEM_AGENT_ID } from "@heming/shared";
 // 常驻壳与登录页保持同步导入：它们是首帧就要画出来的东西（顶栏/登录表单），
 // 拆成异步反而会让首屏先闪一块占位。下面所有**页面**都改成路由级懒加载。
@@ -339,6 +340,8 @@ function AppShell({
   const restoreError = useAuthStore((s) => s.restoreError);
   const restore = useAuthStore((s) => s.restore);
   const logout = useAuthStore((s) => s.logout);
+  /** 本地单机模式（桌面专属）：外壳照常渲染，但团队页与远端同步入口不可用。 */
+  const guestMode = isLocalGuest(authUser);
 
   useEffect(() => {
     void restore();
@@ -415,7 +418,9 @@ function AppShell({
 
   // 模型路由页已删除：旧存储/旧链接里的 `modelroute` 同样回落主页。
   // d.124：插件页面同一条纪律——入口不在注册表里、或已停用/卸载，一律回主页。
-  const resolvedPage: Page = page === "modelroute" ? "home" : page;
+  // 单机模式没有团队看板：旧链接/侧栏点进来也回首页，而不是打一堆失败的 /api/team。
+  const resolvedPage: Page =
+    page === "modelroute" || (guestMode && page === "team") ? "home" : page;
   const pluginPageAvailable =
     !isPluginPagePage(resolvedPage) || pluginPageEntry(pluginPageEntries, resolvedPage)?.available === true;
   const currentPage: Page = pluginPageAvailable ? resolvedPage : "home";
@@ -587,6 +592,21 @@ function AppShell({
       {/* 顶栏是唯一常驻的全局控件条：手写标志兼作桌面拖拽区，右侧是命令面板/
           快捷键帮助/通知。页面导航与账户各有归属（会话侧栏顶部 / 侧栏左下角）。 */}
       <TopBar onOpenSearch={onOpenSearch} onOpenShortcuts={onOpenShortcuts} />
+      {guestMode && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-1 ui-caption text-muted"
+        >
+          <span>本地单机模式 · 数据仅保存在这台设备，团队看板与跨端同步不可用</span>
+          <button
+            type="button"
+            className="ui-link ui-hit"
+            onClick={() => useAuthStore.getState().exitLocalGuest()}
+          >
+            随时登录团队账号同步
+          </button>
+        </div>
+      )}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* 会话侧栏常驻：所有页面左侧都保持会话入口（导航轨删除后的主要导航面）。 */}
         <Sidebar />

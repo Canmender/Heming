@@ -19,7 +19,7 @@ export function RunningTurnBadge({ conversationId }: { conversationId: string })
   if (!running.has(conversationId)) return null;
   return (
     <span
-      className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-heming-accent"
+      className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-accent"
       title="这一轮还在跑：模型或工具正在工作"
       aria-label="正在跑"
       role="img"

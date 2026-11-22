@@ -13,7 +13,6 @@ import { FILE_ROOTS_KEY } from "../lib/fileEdit/roots.js";
 import { resetPluginHomeCards } from "../lib/plugins/homeCards.js";
 import { fetchTeam, fetchTeamActivities, fetchTeamUsage, uploadTeamUsage } from "../lib/api.js";
 import { DEFAULT_TEAM_SHARE, useTeamShareStore } from "../lib/team/share.js";
-import { latestUserUpdates } from "../lib/changelog.js";
 
 // 团队名册与动向走 lib/api（首页真实数据优先）；health 探测仍走裸 fetch，单独 spy。
 vi.mock("../lib/api.js", async (importOriginal) => {

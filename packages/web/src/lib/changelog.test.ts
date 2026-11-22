@@ -15,6 +15,12 @@ import {
 import { parseChangelog } from "../../../../scripts/changelog-parser.mjs";
 // @ts-expect-error 同上
 import { renderChangelogModule } from "../../../../scripts/changelog-parser.mjs";
+// @ts-expect-error 同上
+import { renderChangelogSummaryModule } from "../../../../scripts/changelog-parser.mjs";
+import {
+  CURRENT_CHANGELOG_VERSION,
+  LATEST_USER_UPDATES,
+} from "../generated/changelogSummary.js";
 
 describe("logOpenState / toggleLog", () => {
   it("其它条目动没动过，都不该改变当前版本的默认展开", () => {
@@ -187,6 +193,30 @@ describe("parseChangelog · 硬折行与条目内小标题", () => {
     const md = ["## d.1.0.0.0（2026-11-04）", "", "第一段。", "", "第二段。"].join("\n");
     const entries = parseChangelog(md);
     expect(entries[0].paragraphs).toEqual(["第一段。", "第二段。"]);
+  });
+});
+
+describe("renderChangelogSummaryModule · REQ-009 首屏轻量摘要", () => {
+  it("摘要只含版本/日期/标题，用户版说明标题优先，不含 bullets/paragraphs", () => {
+    const notes = [
+      { version: "d.3.1.0.0", date: "2026-10-19", title: "用户视角标题", bullets: [], paragraphs: [] },
+    ];
+    const out = renderChangelogSummaryModule(parseChangelog(SAMPLE), notes, 2);
+    expect(out).toContain('export const CURRENT_CHANGELOG_VERSION: string = "d.3.1.0.0"');
+    expect(out).toContain("export interface UserUpdateSummary");
+    expect(out).toContain("用户视角标题");
+    expect(out).toContain('"version": "d.3.0.3.0"'); // 未收录的版本回落 CHANGELOG
+    expect(out).not.toContain('"bullets"');
+    expect(out).not.toContain('"paragraphs"');
+  });
+
+  it("生成的摘要与 latestUserUpdates / CHANGELOG 保持同源", () => {
+    expect(CURRENT_CHANGELOG_VERSION).toBe(CHANGELOG[0].version);
+    expect(LATEST_USER_UPDATES.length).toBeGreaterThan(0);
+    expect(LATEST_USER_UPDATES.length).toBeLessThanOrEqual(20);
+    expect(latestUserUpdates(2)).toEqual(
+      LATEST_USER_UPDATES.slice(0, 2).map((u) => ({ version: u.version, date: u.date, title: u.title })),
+    );
   });
 });
 

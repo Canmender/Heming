@@ -1,4 +1,4 @@
-﻿import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { transcriptOf, useChatStore } from "../../store/chat.js";
 import {
   recordsForConversation,
@@ -10,6 +10,7 @@ import { rolloutLog } from "../../lib/rollout/index.js";
 import { failureCounts, streamUsageTotals, toolTimings } from "../../lib/rollout/view.js";
 import type { RolloutTurnFailure } from "../../lib/rollout/types.js";
 import { ROW_TOKEN_OVERHEAD, estimateTokens } from "../../lib/agentContext/tokens.js";
+import { MemoryStore } from "../../lib/memory/store.js";
 import { RecallLog } from "../../lib/memory/recallLog.js";
 import { RECALL_DROP_LABELS, explainRecalls, recallLayerLabel } from "../../lib/memory/explain.js";
 import { DEFAULT_RESERVED_TOKENS } from "../../lib/agentContext/budget.js";
@@ -38,6 +39,87 @@ interface TurnUsageRow {
 }
 
 const MAX_TURN_ROWS = 5;
+
+/** REQ-017：召回条目的行内「编辑 / 遗忘此条」直接改 MemoryStore（无独立弹窗）。 */
+function RecallActions({ runId, itemId, layer, initialContent }: {
+  runId: string;
+  itemId: string;
+  layer: string;
+  initialContent: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(initialContent);
+
+  if (!["semantic", "episodic"].includes(layer) || itemId === "focus") return null;
+
+  const store = new MemoryStore();
+
+  const commit = () => {
+    const next = value.trim();
+    if (!next) return;
+    try {
+      if (layer === "semantic") store.updateSemantic("", itemId, { value: next });
+      else store.updateEpisodic("", itemId, { summary: next });
+    } catch {
+      /* 记忆写失败不影响查看 */
+    }
+    setEditing(false);
+  };
+
+  const forget = () => {
+    try {
+      if (layer === "semantic") store.removeSemantic("", itemId);
+      else store.removeEpisodic("", itemId);
+    } catch {
+      /* 同上 */
+    }
+    setEditing(false);
+  };
+
+  return (
+    <span data-recall-run={runId} data-recall-item={itemId}>
+      {editing ? (
+        <span className="ml-1 inline-flex items-center gap-1">
+          <input
+            aria-label={`编辑召回 ${itemId}`}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") setEditing(false);
+            }}
+            className="rounded border border-line bg-surface px-1 text-ui-xs text-ink"
+          />
+          <button type="button" className="ui-btn ui-btn-sm underline" onClick={commit}>
+            保存
+          </button>
+          <button type="button" className="ui-btn ui-btn-sm underline" onClick={() => setEditing(false)}>
+            取消
+          </button>
+        </span>
+      ) : (
+        <span className="ml-1 inline-flex gap-1">
+          <button
+            type="button"
+            aria-label={`编辑召回 ${itemId}`}
+            className="ui-btn ui-btn-sm bg-ink text-accent-on"
+            onClick={() => setEditing(true)}
+          >
+            编辑
+          </button>
+          <button
+            type="button"
+            aria-label={`遗忘召回 ${itemId}`}
+            className="ui-btn ui-btn-sm bg-danger text-danger-on"
+            onClick={forget}
+          >
+            遗忘此条
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
 
 /**
  * 把本会话的记账记录按回合（streamId）折叠，并尽量补上回放日志里的
@@ -105,10 +187,10 @@ function ContextRing({ percent }: { percent: number }) {
   const radius = 24;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, percent));
-  const tone = clamped >= 80 ? "var(--heming-warn, #d97706)" : "var(--heming-accent, #2563eb)";
+  const tone = clamped >= 80 ? "var(--warn, #d97706)" : "var(--heming-accent, #2563eb)";
   return (
     <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" className="shrink-0">
-      <circle cx="28" cy="28" r={radius} fill="none" stroke="var(--heming-line-soft, #e5e7eb)" strokeWidth="4" />
+      <circle cx="28" cy="28" r={radius} fill="none" stroke="var(--line-soft, #e5e7eb)" strokeWidth="4" />
       <circle
         cx="28"
         cy="28"
@@ -408,7 +490,7 @@ export function ContextView({
       {fold ? (
         <p
           data-testid="context-fold"
-          className="mt-3 rounded-md border border-line-soft bg-subtle-1 px-2 py-1.5 text-ui-xs leading-5 text-muted"
+          className="mt-3 rounded-md border border-line-soft bg-subtle px-2 py-1.5 text-ui-xs leading-5 text-muted"
         >
           {foldNoticeText(fold.foldedCount)}
           <span className="ml-1 tabular-nums">（{formatFoldAgeMinutes(foldAgeMinutes(fold))}）</span>
@@ -515,6 +597,7 @@ export function ContextView({
                           [{recallLayerLabel(item.layer)}] {item.content}
                           {item.truncated ? "（已截断）" : ""}
                           {item.score !== undefined ? ` · 分 ${item.score.toFixed(2)}` : ""}
+                          <RecallActions runId={run.id} itemId={item.id} layer={item.layer} initialContent={item.content} />
                         </li>
                       ))}
                     </ul>

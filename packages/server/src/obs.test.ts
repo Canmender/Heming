@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
-import { createMemoryStore } from "./store.js";
+import { createSqliteStore } from "./sqliteStore.js";
 import { createApp } from "./app.js";
 import { createObservability, isLoopbackAddress, normalizeRoute } from "./obs.js";
 
@@ -108,12 +108,12 @@ describe("可观测性纯函数", () => {
 
 describe("request id 与结构化日志（d.236）", () => {
   let app: App;
-  let store: ReturnType<typeof createMemoryStore>;
+  let store: ReturnType<typeof createSqliteStore>;
   const lines: Array<Record<string, unknown>> = [];
 
   beforeEach(() => {
     lines.length = 0;
-    store = createMemoryStore();
+    store = createSqliteStore(":memory:");
     app = createApp(store, {
       allowRegister: true,
       logger: (line) => lines.push(JSON.parse(line) as Record<string, unknown>),
@@ -183,7 +183,7 @@ describe("GET /api/metrics（d.236）", () => {
   });
 
   it("内存指标：总数、状态码段、归一化路由、p50/p95、错误数", async () => {
-    const app = createApp(createMemoryStore(), { allowRegister: true });
+    const app = createApp(createSqliteStore(":memory:"), { allowRegister: true });
     const a = await register(app, "alice");
     await request(app).get("/api/health");
     await request(app).get("/api/no-such-route");
@@ -208,14 +208,14 @@ describe("GET /api/metrics（d.236）", () => {
   });
 
   it("未配置令牌：回环地址可读（supertest 即回环）", async () => {
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     const res = await request(app).get("/api/metrics");
     expect(res.status).toBe(200);
   });
 
   it("配置 HEMING_METRICS_TOKEN：缺失/错误一律 404（不暴露存在性），正确才 200", async () => {
     process.env[ENV] = "metrics-secret";
-    const app = createApp(createMemoryStore());
+    const app = createApp(createSqliteStore(":memory:"));
     try {
       const missing = await request(app).get("/api/metrics");
       expect(missing.status).toBe(404);

@@ -1,9 +1,10 @@
-﻿import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Conversation } from "@heming/shared";
 import { ConversationRail, type ConversationRailProps } from "./ConversationRail.js";
 import { markTurnRunning, resetResumePoint } from "../../lib/agentRuntime/resumePoint.js";
 import { useChatStore, type AgentStreamState } from "../../store/chat.js";
+import { useUiStore } from "../../store/ui.js";
 import type { ConversationContentSearchResult } from "../../lib/api.js";
 
 const agent = { id: "a1", owner_id: null, name: "和鸣", avatar: null, description: "" };
@@ -51,6 +52,25 @@ function groupHeaderNames(): string[] {
 
 afterEach(() => {
   cleanup();
+  useUiStore.setState({ sidebarCollapsed: false });
+});
+
+describe("ConversationRail · 收起态（REQ-019）", () => {
+  it("收起后只保留展开与新对话，展开恢复完整列表", () => {
+    useUiStore.setState({ sidebarCollapsed: true });
+    renderRail({ conversations: [conv("c1", "周会纪要")] });
+
+    const rail = screen.getByTestId("conversation-rail");
+    expect(rail).toHaveAttribute("data-collapsed", "true");
+    expect(rail).toHaveClass("w-[52px]");
+    expect(screen.getByRole("button", { name: "展开侧栏（Ctrl+B）" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "打开会话：周会纪要" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开侧栏（Ctrl+B）" }));
+    expect(rail).toHaveAttribute("data-collapsed", "false");
+    expect(rail).toHaveClass("w-[268px]");
+    expect(screen.getByRole("button", { name: "打开会话：周会纪要" })).toBeInTheDocument();
+  });
 });
 
 describe("ConversationRail · 工作区分组", () => {
@@ -277,13 +297,14 @@ describe("ConversationRail · 新对话的工作区选择菜单（d.147.4.92.11�
     expect(props.onNewConversation).not.toHaveBeenCalled();
   });
 
-  it("空列表时空态里的「新建会话」也先开菜单，不直接建会话", () => {
+  it("空列表只有栏头一颗「新对话」主按钮，空态降级为纯文案引导", () => {
     const props = renderRail();
     expect(screen.getByText("还没有会话")).toBeInTheDocument();
-    // [0] 是栏头主按钮，[1] 是空态里的那颗。
+    expect(screen.getByText(/用上方「新对话」开始第一段会话/)).toBeInTheDocument();
+    // 空态不再复制主按钮：整条 rail 只有栏头这一颗新建入口。
     const buttons = screen.getAllByRole("button", { name: "新建会话" });
-    expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[1]!);
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
     const menu = screen.getByTestId("new-conversation-workspace-menu");
     expect(within(menu).getByRole("menuitem", { name: "未分组" })).toBeInTheDocument();
     expect(props.onNewConversation).not.toHaveBeenCalled();

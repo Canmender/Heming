@@ -42,6 +42,14 @@ const {
   MAX_WALK_DEPTH,
   decodeTextBytes,
   revealFile,
+  isGitWorkspace,
+  createWorktree,
+  worktreeDiff,
+  mergeWorktree,
+  discardWorktree,
+  runInWorktree,
+  listWorktrees,
+  WORKTREE_CHANNELS,
 } = require("./file-fs.js");
 
 /** 一个临时工作区：一个可写根 + 一个只读根。 */
@@ -135,6 +143,8 @@ function register(deps = {}) {
     defaultRootDir: deps.defaultRootDir,
     shell: deps.shell,
     backupDir: deps.backupDir,
+    execFile: deps.execFile,
+    worktreeStateDir: deps.worktreeStateDir,
   });
   return ipc;
 }
@@ -548,9 +558,19 @@ test("源码（剥注释后）不含任何网络能力：fetch / http / https / 
   assert.ok(!/XMLHttpRequest/.test(src), "file-fs.js 不应使用 XMLHttpRequest");
   assert.ok(!/\bnew\s+WebSocket\b/.test(src), "file-fs.js 不应建 WebSocket");
   assert.ok(!/require\(\s*["'](?:node:)?(?:http|https|net|dgram|dns|tls)["']\s*\)/.test(src));
-  // require 白名单：只允许文件系统/路径/加密与共享路径判定
+  // require 白名单：文件系统/路径/加密/共享路径判定，以及 REQ-024 Worktree 需要的
+  // os（临时目录）、child_process（只用 execFile + 参数数组，不给 shell）、util（promisify）。
   const required = [...src.matchAll(/require\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1]);
-  const allowed = new Set(["node:fs", "node:fs/promises", "node:path", "node:crypto", "./path-guard"]);
+  const allowed = new Set([
+    "node:fs",
+    "node:fs/promises",
+    "node:os",
+    "node:path",
+    "node:crypto",
+    "node:child_process",
+    "node:util",
+    "./path-guard",
+  ]);
   for (const mod of required) assert.ok(allowed.has(mod), `file-fs.js 引入了非白名单模块：${mod}`);
 });
 
@@ -1728,3 +1748,208 @@ test("IPC file:reveal：正常定位；非可信来源被拒（fail-closed）", 
     assert.equal(blocked.ok, false);
     assert.equal(blocked.code, "untrusted-sender");
   }));
+
+/* ───────────────── Worktree 沙箱（REQ-024） ─────────────────
+ * git 全部用假执行器：测试既不依赖真实仓库，也绝不会在本仓库上跑任何 git 变更命令。
+ * 假执行器同时断言「file === git 且 args 是数组」，把 shell 拼接挡在测试层。 */
+function fakeGit(options = {}) {
+  const calls = [];
+  const applied = [];
+  const execFile = async (file, args, opts) => {
+    assert.equal(file, "git", "只能通过 execFile 调用 git，不能走 shell");
+    assert.ok(Array.isArray(args), "git 参数必须是数组");
+    calls.push({ args: [...args], cwd: opts.cwd });
+    const cwd = opts.cwd;
+    const [verb, ...rest] = args;
+    if (verb === "rev-parse" && rest[0] === "--is-inside-work-tree") {
+      if (options.notGit) {
+        const err = new Error("fatal: not a git repository");
+        err.code = 128;
+        err.stderr = "fatal: not a git repository (or any of the parent directories): .git";
+        throw err;
+      }
+      return { stdout: "true\n", stderr: "" };
+    }
+    if (verb === "rev-parse" && rest[0] === "--show-toplevel") return { stdout: `${cwd}\n`, stderr: "" };
+    if (verb === "symbolic-ref") return { stdout: "main\n", stderr: "" };
+    if (verb === "worktree" && rest[0] === "add") {
+      fs.mkdirSync(rest[3], { recursive: true });
+      return { stdout: "", stderr: "" };
+    }
+    if (verb === "worktree" && rest[0] === "remove") {
+      fs.rmSync(rest[2], { recursive: true, force: true });
+      return { stdout: "", stderr: "" };
+    }
+    if (verb === "worktree" && rest[0] === "prune") return { stdout: "", stderr: "" };
+    if (verb === "ls-files") return { stdout: options.untracked ?? "notes.txt\n", stderr: "" };
+    if (verb === "add") return { stdout: "", stderr: "" };
+    if (verb === "diff") {
+      return {
+        stdout: options.diff ?? "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+task output\n",
+        stderr: "",
+      };
+    }
+    if (verb === "apply") {
+      applied.push(fs.readFileSync(rest[rest.length - 1], "utf8"));
+      if (options.applyFails) {
+        const err = new Error("patch failed");
+        err.code = 1;
+        err.stderr = "error: patch failed: notes.txt:1";
+        throw err;
+      }
+      return { stdout: "", stderr: "" };
+    }
+    if (verb === "branch") return { stdout: "", stderr: "" };
+    throw new Error(`unexpected git command: ${args.join(" ")}`);
+  };
+  return { execFile, calls, applied };
+}
+
+/** 每个用例一份独立状态目录，互不串味。 */
+function withWorktreeState(fn) {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "heming-wt-test-"));
+  return Promise.resolve(fn(stateDir)).finally(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+}
+
+test("Worktree 开关：非 Git 工作区不可用、不创建任何 Worktree", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit({ notGit: true });
+      const opts = { execFile: git.execFile, stateDir };
+      const checked = await isGitWorkspace(ws.roots, ws.writeRoot, opts);
+      assert.equal(checked.ok, true);
+      assert.equal(checked.available, false);
+      assert.equal(checked.code, "not-a-git-repository");
+
+      const created = await createWorktree(ws.roots, ws.writeRoot, opts);
+      assert.equal(created.ok, false);
+      assert.equal(created.code, "not-a-git-repository");
+      assert.deepEqual(fs.readdirSync(stateDir), []);
+      assert.equal(git.calls.some((c) => c.args[0] === "worktree"), false);
+    }),
+  ));
+
+test("Worktree：Git 工作区创建唯一分支 + 导出统一 diff（含未跟踪文件）", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit();
+      const opts = { execFile: git.execFile, stateDir };
+      const created = await createWorktree(ws.roots, ws.writeRoot, opts);
+      assert.equal(created.ok, true);
+      assert.match(created.branch, /^heming\/wt-/);
+      assert.equal(path.dirname(created.path), path.resolve(stateDir));
+      assert.deepEqual(
+        git.calls.find((c) => c.args[0] === "worktree").args,
+        ["worktree", "add", "-b", created.branch, created.path, "HEAD"],
+      );
+
+      const diff = await worktreeDiff(ws.roots, created.id, opts);
+      assert.equal(diff.ok, true);
+      assert.match(diff.diff, /^diff --git a\/notes\.txt b\/notes\.txt/m);
+      assert.deepEqual(diff.files, ["notes.txt"]);
+      assert.ok(git.calls.some((c) => c.args[0] === "add" && c.args.includes("notes.txt")));
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 1);
+      await discardWorktree(ws.roots, created.id, opts);
+    }),
+  ));
+
+test("IPC worktree:*：merge 把 diff 打回原工作树并清理；discard 只丢弃", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit();
+      const ipc = register({ execFile: git.execFile, worktreeStateDir: stateDir });
+      const payload = { roots: ws.roots, path: ws.writeRoot };
+
+      const created = await ipc.invoke("worktree:create", payload);
+      assert.equal(created.ok, true);
+      const diff = await ipc.invoke("worktree:diff", { roots: ws.roots, id: created.id });
+      assert.equal(diff.ok, true);
+
+      const merged = await ipc.invoke("worktree:merge", { roots: ws.roots, id: created.id });
+      assert.equal(merged.ok, true);
+      assert.equal(merged.merged, true);
+      assert.equal(merged.cleaned, true);
+      assert.equal(git.applied.length, 1);
+      assert.match(git.applied[0], /^\+task output$/m);
+      assert.ok(git.calls.some((c) => c.args[0] === "apply"));
+      assert.equal(fs.existsSync(created.path), false);
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+
+      const second = await ipc.invoke("worktree:create", payload);
+      assert.equal(second.ok, true);
+      const discarded = await ipc.invoke("worktree:discard", { roots: ws.roots, id: second.id });
+      assert.deepEqual(discarded, { ok: true, id: second.id, cleaned: true });
+      assert.equal(fs.existsSync(second.path), false);
+      assert.ok(git.calls.some((c) => c.args[0] === "branch" && c.args[1] === "-d"));
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+    }),
+  ));
+
+test("Worktree：合并冲突时保留沙箱供用户检查，显式 discard 才清理", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit({ applyFails: true });
+      const opts = { execFile: git.execFile, stateDir };
+      const created = await createWorktree(ws.roots, ws.writeRoot, opts);
+      const merged = await mergeWorktree(ws.roots, created.id, opts);
+      assert.equal(merged.ok, false);
+      assert.equal(merged.code, "merge-failed");
+      assert.match(merged.diff, /diff --git/);
+      assert.equal(fs.existsSync(created.path), true, "冲突不能把用户改动跟着删掉");
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 1);
+      assert.equal((await discardWorktree(ws.roots, created.id, opts)).ok, true);
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+    }),
+  ));
+
+test("runInWorktree：任务失败 / 取消都清理沙箱，不留半成品", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit();
+      const opts = { execFile: git.execFile, stateDir };
+      let ran = 0;
+      const failed = await runInWorktree(ws.roots, ws.writeRoot, async () => {
+        ran += 1;
+        throw new Error("task exploded");
+      }, opts);
+      assert.equal(failed.ok, false);
+      assert.equal(failed.code, "task-failed");
+      assert.equal(failed.cleaned, true);
+      assert.equal(ran, 1);
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+      assert.ok(git.calls.some((c) => c.args[0] === "worktree" && c.args[1] === "remove"));
+
+      const cancelled = await runInWorktree(ws.roots, ws.writeRoot, () => {
+        ran += 1;
+      }, { ...opts, signal: { aborted: true } });
+      assert.equal(cancelled.ok, false);
+      assert.equal(cancelled.code, "cancelled");
+      assert.equal(ran, 1, "已取消的任务不应执行");
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+    }),
+  ));
+
+test("Worktree：越界/只读工作区与未知 id 被拒；所有通道 fail-closed", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit();
+      const opts = { execFile: git.execFile, stateDir };
+      const outside = path.join(ws.base, "outside");
+      fs.mkdirSync(outside, { recursive: true });
+      assert.equal((await isGitWorkspace(ws.roots, outside, opts)).code, "outside-root");
+      assert.equal(
+        (await isGitWorkspace([{ name: "只读", path: ws.writeRoot, mode: "read" }], ws.writeRoot, opts)).code,
+        "read-only-root",
+      );
+      assert.equal((await worktreeDiff(ws.roots, "not-a-session", opts)).code, "worktree-not-found");
+
+      for (const channel of WORKTREE_CHANNELS) {
+        const blocked = await register({ execFile: git.execFile, worktreeStateDir: stateDir, isTrustedSender: () => false }).invoke(
+          channel,
+          { roots: ws.roots, path: ws.writeRoot, id: "not-a-session" },
+        );
+        assert.deepEqual(blocked, { ok: false, code: "untrusted-sender", error: "未授权的调用来源" }, channel);
+      }
+      assert.deepEqual(fs.readdirSync(stateDir), []);
+    }),
+  ));

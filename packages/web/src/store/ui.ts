@@ -237,6 +237,15 @@ export interface MessageJumpRequest {
 interface UiState {
   page: Page;
   /**
+   * REQ-019：常驻左栏是否收起（268px ↔ 52px）。
+   *
+   * 这是用户偏好而非会话瞬态，所以落 localStorage（与 page/activeConversationId 的
+   * sessionStorage 刷新恢复口径不同）：关窗再开仍保持上次选的宽度。
+   */
+  sidebarCollapsed: boolean;
+  /** 切换左栏收起/展开（TopBar 按钮、Ctrl/⌘+B 与收起态的展开按钮共用）。 */
+  toggleSidebarCollapsed: () => void;
+  /**
    * 宿主页要激活的视图（一次性意图，消费即清）。
    * 只由 `setPage(page, view)` / 旧页面名折叠写入；页面用 `consumePageView` 取走。
    */
@@ -484,9 +493,58 @@ export function writeSessionView(
 
 const INITIAL_SESSION_VIEW = readSessionView();
 
+/* ══════════════════════════════════════════════════════════════════════
+ * REQ-019：左栏宽度的长期偏好（localStorage）
+ * ══════════════════════════════════════════════════════════════════════
+ * 用独立的键而不是塞进 session view：页面/会话是「这一次使用」，宽度是偏好。
+ * 存储不可用时静默退回默认展开（与 viewStorage 同样的容错口径）。
+ */
+export const SIDEBAR_COLLAPSED_KEY = "heming.sidebar.collapsed.v1";
+
+function sidebarStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readSidebarCollapsed(
+  storage: Pick<Storage, "getItem"> | null = sidebarStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function writeSidebarCollapsed(
+  collapsed: boolean,
+  storage: Pick<Storage, "setItem"> | null = sidebarStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+  } catch {
+    /* 隐私模式/配额满：内存态已生效，刷新回默认值不是错误 */
+  }
+}
+
+const INITIAL_SIDEBAR_COLLAPSED = readSidebarCollapsed();
+
 export const useUiStore = create<UiState>((set, get) => ({
   // 默认落在会话页：外壳重构成「会话 + 内容」布局后，打开应用就该能直接开始聊。
   page: INITIAL_SESSION_VIEW?.page ?? "chat",
+  sidebarCollapsed: INITIAL_SIDEBAR_COLLAPSED,
+  toggleSidebarCollapsed: () =>
+    set((state) => {
+      const next = !state.sidebarCollapsed;
+      writeSidebarCollapsed(next);
+      return { sidebarCollapsed: next };
+    }),
   pageView: null,
   automationTab: null,
   workflowFocusId: null,

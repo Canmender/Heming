@@ -10,7 +10,10 @@ const {
   isValidBounds,
   isOnVisibleDisplay,
   loadWindowState,
+  loadWindowMaximized,
+  hasSavedWindowState,
   saveWindowState,
+  saveWindowMaximized,
 } = require("./window-state");
 
 const PRIMARY = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -107,4 +110,53 @@ test("saveWindowState 自动创建父目录", () => {
   const file = path.join(dir, "nested", "deep", "window-state.json");
   assert.equal(saveWindowState(file, { x: 1, y: 2, width: 900, height: 700 }), true);
   assert.equal(fs.existsSync(file), true);
+});
+
+// ── REQ-013：最大化状态与「首次启动」判定 ──
+test("没有 state 文件即首次启动，最大化标记默认 false", () => {
+  const file = tmpFile();
+  assert.equal(hasSavedWindowState(file), false);
+  assert.equal(loadWindowMaximized(file), false);
+  saveWindowState(file, { x: 10, y: 20, width: 1000, height: 700 });
+  assert.equal(hasSavedWindowState(file), true);
+  assert.equal(loadWindowMaximized(file), false, "旧版/未写标记的 state 视为未最大化");
+});
+
+test("saveWindowState 第三个参数持久化 isMaximized", () => {
+  const file = tmpFile();
+  const bounds = { x: 30, y: 40, width: 1100, height: 760 };
+  assert.equal(saveWindowState(file, bounds, true), true);
+  assert.equal(loadWindowMaximized(file), true);
+  assert.deepEqual(loadWindowState(file, [PRIMARY]), bounds, "bounds 不能被标记污染");
+  assert.equal(saveWindowState(file, bounds, false), true);
+  assert.equal(loadWindowMaximized(file), false);
+});
+
+test("省略第三个参数的 saveWindowState 保留已有最大化标记", () => {
+  const file = tmpFile();
+  const bounds = { x: 0, y: 0, width: 1300, height: 800 };
+  saveWindowState(file, bounds, true);
+  saveWindowState(file, { ...bounds, x: 5, y: 6 });
+  assert.equal(loadWindowMaximized(file), true);
+  assert.equal(loadWindowState(file, [PRIMARY]).x, 5);
+});
+
+test("saveWindowMaximized 读—改—写不破坏 bounds", () => {
+  const file = tmpFile();
+  const bounds = { x: 80, y: 90, width: 1440, height: 900 };
+  saveWindowState(file, bounds, false);
+  assert.equal(saveWindowMaximized(file, true), true);
+  assert.equal(loadWindowMaximized(file), true);
+  assert.deepEqual(loadWindowState(file, [PRIMARY]), bounds);
+  assert.equal(saveWindowMaximized(file, false), true);
+  assert.equal(loadWindowMaximized(file), false);
+  assert.deepEqual(loadWindowState(file, [PRIMARY]), bounds);
+});
+
+test("损坏的 state 文件：loadWindowMaximized 回落 false，不抛错", () => {
+  const file = tmpFile();
+  fs.writeFileSync(file, "{ 坏 JSON", "utf8");
+  assert.equal(hasSavedWindowState(file), true);
+  assert.equal(loadWindowMaximized(file), false);
+  assert.deepEqual(loadWindowState(file, [PRIMARY]), { ...DEFAULT_BOUNDS });
 });

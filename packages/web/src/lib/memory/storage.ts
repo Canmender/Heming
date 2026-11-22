@@ -1,3 +1,4 @@
+import { localStore } from "../localStore/idb.js";
 import type { StorageLike } from "./types.js";
 
 /**
@@ -54,21 +55,15 @@ export function createMemoryStorage(): StorageLike {
 }
 
 /**
- * 默认存储：浏览器/Electron 走 localStorage；不可用（SSR、隐私模式抛错、
- * 配额已满到连探针都写不进）时降级为纯内存，绝不抛出。
+ * REQ-018：默认存储改为统一本地存储门面（web=IndexedDB / 桌面=SQLite 桥）。
+ *
+ * 为什么返回同步门面而不是 AsyncKVStore：`readJson/writeJson` 与全部调用方都是
+ * 同步的；门面在启动时 hydrate 到内存，读写同步命中内存，写入在后台串行落盘。
+ * 门面在没有持久后端时会如实降级并暴露 `status.error`，不会假装持久化。
+ * SSR / 无 DOM 环境门面退化为纯内存（localStorage 也访问不到），依旧绝不抛出。
  */
 export function createDefaultStorage(): StorageLike {
-  try {
-    if (typeof localStorage !== "undefined" && localStorage) {
-      const probe = "heming.memory.probe";
-      localStorage.setItem(probe, "1");
-      localStorage.removeItem(probe);
-      return localStorage;
-    }
-  } catch {
-    /* 隐私模式/配额异常 → 降级纯内存 */
-  }
-  return createMemoryStorage();
+  return localStore;
 }
 
 /** 读取 JSON：缺键、损坏、结构不符一律回退 fallback（与 store/llm.ts 同策略）。 */

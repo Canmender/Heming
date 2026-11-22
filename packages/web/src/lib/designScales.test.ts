@@ -213,7 +213,7 @@ describe("设计刻度：语义色只走命名类", () => {
       "info", "info-soft", "info-line", "scrim",
       "console-bg", "console-ink", "mark-bg", "mark-ink",
       "chart-1", "chart-2", "chart-grid", "chart-label",
-      "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6",
+      "avatar-1", "avatar-2", "avatar-3", "avatar-4", "avatar-5", "avatar-6", "avatar-on",
       "heming-accent", "heming-on-accent", "editorial-rule", "editorial-surface",
     ];
     const utility = "(?:bg|text|border|ring|ring-offset|outline|fill|stroke|divide|from|via|to)";
@@ -229,5 +229,73 @@ describe("设计刻度：语义色只走命名类", () => {
       if (hits.length > 0) offenders.push(`${file}: ${hits.slice(0, 4).join(", ")}`);
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+/*
+ * ── REQ-026：编辑部品牌 token + De-boxing 之后的残留守卫 ────────
+ * 上面的字号守卫只扫 .ts/.tsx；ui-* 组件类的字号写在 index.css 里，
+ * 曾经 .ui-table th 还留着 text-[11px]、input 留着 text-[13px]。
+ * 两边必须都钉住，否则「源码过了、CSS 没过」。
+ */
+describe("REQ-026：暖纸朱砂 token 与旧字号残留", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("index.css 不再出现 text-[Npx] 字面量（11/13 已收进 --text-ui-*）", () => {
+    const hits = [...new Set(css.match(/text-\[\d+px\]/g) ?? [])];
+    expect(hits).toEqual([]);
+  });
+
+  it("暖纸/朱砂/衬线 token 齐备，且暗色 seal 是提亮变体", () => {
+    expect(css).toMatch(/--subtle:\s*#f7f6f2;/i);
+    expect(css).toMatch(/--panel:\s*#fbfaf7;/i);
+    expect(css).toMatch(/--seal:\s*#a63d2e;/i);
+    expect(css).toMatch(/--editorial-rule:\s*#9a5a33;/i);
+    expect(css).toMatch(/--font-display:\s*var\(--heming-font-display\)/);
+    expect(css).toMatch(/--heming-font-display:[^;]*Songti SC/);
+    // #a63d2e 在暗底 #16171a 上只有 2.84:1，暗色必须换 token 值（#e0785f ≈ 5.99:1）。
+    // 从第一个 --seal 之后找暗色段：文件头注释与 :root 上方注释都提到过这个选择器。
+    const darkStart = css.indexOf('[data-theme="dark"]', css.indexOf("--seal:"));
+    expect(darkStart).toBeGreaterThan(-1);
+    const rootSeal = css.slice(0, darkStart).match(/--seal:\s*(#[0-9a-f]{6})/i)?.[1];
+    const darkSeal = css.slice(darkStart).match(/--seal:\s*(#[0-9a-f]{6})/i)?.[1];
+    expect(rootSeal?.toLowerCase()).toBe("#a63d2e");
+    expect(darkSeal).toBeDefined();
+    expect(darkSeal?.toLowerCase()).not.toBe(rootSeal?.toLowerCase());
+  });
+
+  it("WikiGraphView 不再写死 AI 紫，节点标签 ≥12px 且字重 ≤600", () => {
+    const graph = readFileSync(join(process.cwd(), SRC, "components", "WikiGraphView.tsx"), "utf8");
+    expect(graph).not.toContain("#8b5cf6");
+    expect((graph.match(/var\(--chart-[1-4]\)/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    const sizes = [...graph.matchAll(/fontSize=\{(\d+(?:\.\d+)?)\}/g)].map((m) => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
+    expect(graph).not.toMatch(/fontWeight=\{(?:700|800|900)\}/);
+  });
+});
+
+/*
+ * ── d.413 REQ-004：失效类名 / 未定义 CSS 变量的回归守卫 ────────
+ *
+ * 这些 token 在 Tailwind config / index.css 里都不存在，写上去没有任何视觉生效，
+ * 且审查时极易被误认为「已经处理过」。编译器不会报错，所以只能靠静态扫描钉住。
+ */
+describe("设计刻度：禁止失效 token 回归", () => {
+  it("源码里不再出现那些已下线的类名与变量", () => {
+    // 故意拆开拼：让仓库级 grep 守卫也能保持 0 命中（守卫自身不能成为误报源）。
+    const dead = [
+      ["bg-subtle", "1"].join("-"),
+      ["text-heming", "accent"].join("-"),
+      ["", "heming-warn"].join("--"),
+      ["", "heming-line-soft"].join("--"),
+    ];
+    const offenders: string[] = [];
+    for (const file of files) {
+      const text = readFileSync(file, "utf8");
+      const hits = dead.filter((token) => text.includes(token));
+      if (hits.length > 0) offenders.push(`${file}: ${hits.join(", ")}`);
+    }
+    expect(offenders.join("\n")).toBe("");
   });
 });

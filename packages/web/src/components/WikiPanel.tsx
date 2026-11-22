@@ -219,7 +219,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
               aria-label={`知识库视图 ${VIEW_LABEL[v]}`}
               onClick={() => setView(v)}
               className={`ui-hit min-h-8 ${i > 0 ? "border-l border-line" : ""} px-3 py-1.5 text-ui-sm ${
-                view === v ? "bg-ink font-semibold text-white" : "text-muted hover:bg-subtle-2"
+                view === v ? "bg-ink font-semibold text-accent-on" : "text-muted hover:bg-subtle-2"
               }`}
             >
               {VIEW_LABEL[v]}
