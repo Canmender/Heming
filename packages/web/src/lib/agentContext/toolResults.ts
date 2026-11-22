@@ -70,7 +70,10 @@ export function summarizeToolResult(row: ChatMessage): string {
   const points = [...firstLine];
   const clipped = points.length > 80 ? `${points.slice(0, 80).join("")}…` : firstLine;
   const name = row?.name ?? "工具";
-  return `（较早的 ${name} 结果已折叠为单行摘要：${clipped || "（空）"}；原文 ${text.length} 字符，如需重查请再次调用该工具）`;
+  // 字符数同样按码点报：首行已经按码点截，原文长度若用 UTF-16 码元计，
+  // emoji 会被算成两个「字符」，模型据此误判需要重查。
+  const charCount = Array.from(text).length;
+  return `（较早的 ${name} 结果已折叠为单行摘要：${clipped || "（空）"}；原文 ${charCount} 字符，如需重查请再次调用该工具）`;
 }
 
 /**

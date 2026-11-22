@@ -160,6 +160,13 @@ describe("foldToolResults · 同名工具合并（P2-T10）", () => {
     expect(summary).toContain(emoji);
   });
 
+  it("摘要里的原文长度按码点报，不把 emoji 算成两个字符（A139）", () => {
+    const emoji = "\u{1F600}";
+    const summary = summarizeToolResult(namedToolRow("file_read", "a", `路径\n${emoji.repeat(100)}`));
+    expect(summary).toContain("原文 103 字符"); // 路径 2 + 换行 1 + 100 个 emoji
+    expect(summary).not.toContain("原文 203 字符");
+  });
+
   it("默认只留最近 1 条同名工具全文（公开常量）", () => {
     expect(KEEP_RECENT_SAME_TOOL).toBe(1);
   });
