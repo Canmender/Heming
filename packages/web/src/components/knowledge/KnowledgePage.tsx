@@ -95,7 +95,12 @@ export interface KnowledgePageProps {
 type LeftTab = "files" | "search" | "tags";
 
 /** 未保存拦截的待执行动作。 */
-type PendingAction = { label: string; run: () => void | Promise<void> };
+type PendingAction = {
+  label: string;
+  run: () => void | Promise<void>;
+  /** 「保存并继续」要保存的文件；缺省表示保存当前活动文件（切文件场景）。 */
+  saveRel?: string;
+};
 
 /* ------------------------------------------------------------------ 实时 store 外壳 */
 
@@ -293,9 +298,11 @@ function KnowledgePageShell({
   /** 关闭标签：有未保存修改时先问一句。 */
   const requestClose = useCallback(
     (rel: string) => {
-      const run = () => store.closeFile(rel);
+      // 走到这里的脏标签已经问过用户（保存 / 不保存），force 只用来越过 closeFile 的二次守卫；
+      // 否则「不保存」会原地弹「有未保存的修改」而关不掉。
+      const run = () => store.closeFile(rel, { force: true });
       if (store.dirty.has(rel)) {
-        setPending({ label: "关闭这个标签", run });
+        setPending({ label: "关闭这个标签", run, saveRel: rel });
         return;
       }
       run();
@@ -308,8 +315,10 @@ function KnowledgePageShell({
     const action = pending;
     setPending(null);
     if (!action) return;
-    if (mode === "save" && activeRel) {
-      const ok = await store.saveFile(activeRel);
+    if (mode === "save") {
+      const target = action.saveRel ?? activeRel;
+      if (!target) return;
+      const ok = await store.saveFile(target);
       if (!ok) return; // 保存失败：store.error 已是中文原因，停在这里不继续
     }
     await action.run();

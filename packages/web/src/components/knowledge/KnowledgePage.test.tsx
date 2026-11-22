@@ -260,6 +260,26 @@ describe("知识库页 · 未保存拦截", () => {
     expect(store.saveFile).not.toHaveBeenCalled();
   });
 
+  it("关标签时保存的是被关闭的脏标签，不是当前活动文件（A150）", async () => {
+    const { store } = renderPage({
+      openFiles: ["notes/source.md", "notes/other.md"],
+      activeRel: "notes/other.md",
+      dirty: new Set(["notes/source.md"]),
+      docs: new Map([["notes/source.md", doc]]),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "关闭标签 source.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存并关闭" }));
+    await waitFor(() => expect(store.saveFile).toHaveBeenCalledWith("notes/source.md"));
+    expect(store.saveFile).not.toHaveBeenCalledWith("notes/other.md");
+  });
+
+  it("关标签时「不保存」强制关闭脏标签（A150）", async () => {
+    const { store } = renderPage({ dirty: new Set(["notes/source.md"]) });
+    fireEvent.click(screen.getByRole("button", { name: "关闭标签 source.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "不保存" }));
+    await waitFor(() => expect(store.closeFile).toHaveBeenCalledWith("notes/source.md", { force: true }));
+  });
+
   it("关标签时提示：保存失败就停住（不关闭）", async () => {
     const { store } = renderPage({
       dirty: new Set(["notes/source.md"]),
