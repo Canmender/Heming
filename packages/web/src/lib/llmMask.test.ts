@@ -121,6 +121,14 @@ describe("maskText：自定义词表（magpie redactWords）", () => {
     expect(r.text).toContain("axxxb");
   });
 
+  it("词表里有前缀词时先匹配更长的词，不泄露剩余部分（A142）", () => {
+    setMaskWords(["secret", "secretkey"]);
+    const r = maskText("token=secretkey");
+    expect(r.hits).toBe(1);
+    expect(r.text).not.toContain("key");
+    expect(maskLedger().map((x) => x.original)).toEqual(["secretkey"]);
+  });
+
   it("自定义词不会把已生成的占位符再打一次码（A94）", () => {
     // 「隐去」是占位符文案的一部分；逐词扫描时若不保护既有占位符，
     // 第二个循环会把刚生成的 〔隐去-tag-1〕 改写成嵌套占位符，对照表与出站文本错位。

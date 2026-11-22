@@ -162,7 +162,14 @@ export function maskText(text: string): { text: string; hits: number } {
       stash.push({ text: ph, word: false });
       return tokenOf(stash.length - 1);
     });
-    const wordRe = new RegExp(words.map(escapeRe).join("|"), "gi");
+    // 交替匹配按出现顺序取第一个分支：若词表同时含 "secret" 与 "secretkey"，
+    // 短词会先命中，把长凭据的后半截 "key" 留在出站文本里。长的排前面，
+    // 保证有包含关系的词优先整串打码；相同长度的顺序不影响结果。
+    // 交替匹配按出现顺序取第一个分支：若词表同时含 "secret" 与 "secretkey"，
+    // 短词会先命中，把长凭据的后半截 "key" 留在出站文本里。长的排前面，
+    // 保证有包含关系的词优先整串打码；相同长度的顺序不影响结果。
+    const ordered = [...words].sort((a, b) => b.length - a.length);
+    const wordRe = new RegExp(ordered.map(escapeRe).join("|"), "gi");
     out = out.replace(wordRe, (m) => {
       hits++;
       stash.push({ text: m, word: true });
