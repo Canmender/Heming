@@ -176,6 +176,15 @@ describe("run_command 工具（d.164）", () => {
     expect(payloadChars).toBeLessThanOrEqual(SHELL_MAX_OUTPUT_CHARS);
   });
 
+  it("前台截断的省略字数按码点报，不把 emoji 算两个字符（A140）", async () => {
+    const stdout = "a".repeat(13_900) + "😀".repeat(200) + "b".repeat(6_000);
+    const res = await run(bridgeOf(ok(stdout)), { command: "cat big" });
+    expect(res.ok).toBe(true);
+    // 总码点 20100 - head 13977 - tail 5990 = 133；按 UTF-16 码元会报 334。
+    expect(res.text).toContain("中间省略 133 字符");
+    expect(res.text).not.toContain("中间省略 334 字符");
+  });
+
   it("timeout_ms 被夹到 [1000, 120000]", async () => {
     const bridge = bridgeOf(ok());
     await run(bridge, { command: "ls", timeout_ms: 999_999 });

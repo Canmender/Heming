@@ -209,21 +209,19 @@ function parseArgs(raw: unknown): ParsedArgs {
 
 /** 把输出截到上限，并说清「截了」。 */
 function clip(text: string, budget: number): { text: string; truncated: boolean } {
-  if (text.length <= budget) return { text, truncated: false };
+  const points = Array.from(text);
+  if (points.length <= budget) return { text, truncated: false };
   // 给「…（中间省略 N 字符）…」提示预留位置，保证拼完不超 budget。
   const body = Math.max(0, budget - 32);
   const headCount = Math.floor(body * 0.7);
   const tailCount = Math.floor(body * 0.3);
-  let head = headCount > 0 ? text.slice(0, headCount) : "";
-  let tail = tailCount > 0 ? text.slice(-tailCount) : "";
-  // 按 UTF-16 切可能落在 emoji 的代理对中间：head 末尾落单高代理就退一格，
-  // tail 开头落单低代理就丢一格，避免把坏字符串喂给模型。
-  const last = head.charCodeAt(head.length - 1);
-  if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);
-  const first = tail.charCodeAt(0);
-  if (first >= 0xdc00 && first <= 0xdfff) tail = tail.slice(1);
+  // 全程按码点切：天然不会劈开 emoji；省略数也按「字」而不是 UTF-16 码元报，
+  // 否则 200 个 emoji 会被说成省掉了 400 个字符，模型会高估丢失的内容。
+  const head = headCount > 0 ? points.slice(0, headCount).join("") : "";
+  const tail = tailCount > 0 ? points.slice(points.length - tailCount).join("") : "";
+  const dropped = Math.max(0, points.length - headCount - tailCount);
   return {
-    text: `${head}\n…（中间省略 ${text.length - head.length - tail.length} 字符）…\n${tail}`,
+    text: `${head}\n…（中间省略 ${dropped} 字符）…\n${tail}`,
     truncated: true,
   };
 }
