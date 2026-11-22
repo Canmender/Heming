@@ -243,6 +243,12 @@ describe("展示辅助", () => {
     expect(first >= 0xdc00 && first <= 0xdfff).toBe(false);
   });
 
+  it("tailText 的省略字数按码点报，不把 emoji 算两个字符（A141）", () => {
+    const out = tailText("😀".repeat(30) + "y", 10);
+    expect(out).toContain("前 21 字符已省略"); // 31 个字 - 尾部 10 个字
+    expect(out).not.toContain("前 52 字符已省略");
+  });
+
   it("formatCommand 仅供展示", () => {
     expect(formatCommand(["provider", "add", "deepseek", "sk-x"])).toBe(
       "模型服务 provider add deepseek sk-x",
