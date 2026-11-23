@@ -659,20 +659,16 @@ function StatusDot({ status }: { status: ToolTrace["status"] }) {
   // UPG-CHAT-BADGE-014：与 progress/status.ts 统一——running→accent、ok→success、
   // denied→warn、error→danger。此前这里把 running 涂成 warn、denied 涂成 danger，
   // 与进度面板同状态两种颜色，读起来自相矛盾。
-  const color =
-    status === "running"
-      ? "bg-accent"
-      : status === "ok"
-        ? "bg-success"
-        : status === "denied"
-          ? "bg-warn"
-          : "bg-danger";
+  // UPG-CHAT-MOTION-009：跑动中的点改用 .ui-live-dot（1.6s 透明度呼吸，与 .ui-chip--live 同一节拍），
+  // 不再用 Tailwind 默认的 2s animate-pulse——同一个「还在跑」的语义，全站只能有一种频率。
+  if (status === "running") {
+    return <span aria-hidden="true" className="ui-live-dot" />;
+  }
+  const color = status === "ok" ? "bg-success" : status === "denied" ? "bg-warn" : "bg-danger";
   return (
     <span
       aria-hidden="true"
-      className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${color}${
-        status === "running" ? " animate-pulse motion-reduce:animate-none" : ""
-      }`}
+      className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${color}`}
     />
   );
 }

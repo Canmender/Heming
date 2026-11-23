@@ -619,7 +619,9 @@ describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
 
   it("进度条用 --ratio + scaleX，零 width 布局动画", () => {
     expect(css).toMatch(/\.ui-bar-fill \{[^}]*transform-origin: left center;[^}]*transform: scaleX\(var\(--ratio, 0\)\)/s);
-    expect(css).toMatch(/\.ui-bar-fill \{[^}]*transition: transform 400ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/s);
+    expect(css).toMatch(
+      /\.ui-bar-fill \{[^}]*transition: transform var\(--m-panel\) var\(--m-ease\)/s,
+    );
     for (const file of [
       join(SRC, "components", "model", "WindowBar.tsx"),
       join(SRC, "components", "ModelUsageView.tsx"),
@@ -1933,5 +1935,83 @@ describe("Editorial Ink 2.5：Markdown 阅读面与图片灯箱不倒退（UPG-C
     expect(src).toContain("ui-skeleton mt-1 h-28 w-44 rounded-lg");
     expect(src).toContain("ui-skeleton mt-1 h-9 w-56 rounded-md");
     expect(src).not.toContain("if (!url) return null;");
+  });
+});
+
+describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MOTION-009/010/011/006）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+
+  it("三条进度条都走 scaleX + --ratio，不再动画 width（MOTION-009）", () => {
+    const style = css();
+    const at = style.indexOf(".ui-bar-fill {");
+    expect(at).toBeGreaterThan(0);
+    const bar = style.slice(at, at + 420);
+    expect(bar).toContain("transform: scaleX(var(--ratio, 0))");
+    expect(bar).toContain("transition: transform var(--m-panel) var(--m-ease)");
+
+    const progress = strip(read("components/ProgressPanel.tsx"));
+    const todo = strip(read("components/TodoPanel.tsx"));
+    const context = strip(read("components/chat/ContextView.tsx"));
+    for (const src of [progress, todo, context]) {
+      expect(src).toContain("ui-bar-fill");
+      expect(src).toContain('"--ratio"');
+    }
+    expect(progress).not.toContain("transition-all duration-base");
+    expect(todo).not.toContain("transition-all");
+    expect(context).not.toContain("transition-[width]");
+  });
+
+  it("循环节拍统一：跑动点 1.6s、转圈 700ms（MOTION-009）", () => {
+    // `//` 行注释里会提到旧类名，先剥掉再断言「实现里不再用」。
+    const code = (src: string) => strip(src).replace(/^\s*\/\/.*$/gm, "");
+    const bubble = code(read("components/AgentStreamBubble.tsx"));
+    expect(bubble).toContain("ui-live-dot");
+    expect(bubble).not.toContain("animate-pulse");
+    const flow = strip(read("components/progress/FlowDiagram.tsx"));
+    expect(flow).toContain("[animation-duration:700ms]");
+    expect(flow).not.toContain("[animation-duration:1s]");
+    const badge = strip(read("components/RunningTurnBadge.tsx"));
+    expect(badge).toContain("[animation-duration:700ms]");
+  });
+
+  it("悬停显隐带指针门控与非对称时长，触屏常显（MOTION-011）", () => {
+    const style = css();
+    const revealAt = style.indexOf(".ui-reveal {");
+    expect(revealAt).toBeGreaterThan(0);
+    const reveal = style.slice(revealAt, revealAt + 900);
+    expect(reveal).toContain("@media (hover: hover) and (pointer: fine)");
+    expect(reveal).toContain("pointer-events: none");
+    expect(reveal).toContain("transition-duration: var(--m-out)");
+    expect(reveal).toContain(".group:hover .ui-reveal");
+    expect(style).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[\s\S]{0,200}\.ui-reveal,[\s\S]{0,80}transition: none/,
+    );
+
+    const row = strip(read("components/chat/MessageRow.tsx"));
+    expect(row).toContain("ui-reveal");
+    expect(row).not.toContain("opacity-0 transition-opacity");
+
+    const rail = strip(read("components/assistant/ConversationRail.tsx"));
+    expect(rail).toContain("ui-reveal");
+    expect(rail).not.toContain("transition-[width]");
+    expect(rail).not.toContain("group-hover:opacity-100");
+    // 浮层与搜索条补 200ms 入场（宽度瞬时切换后，动效落到真正弹出的那一层）
+    expect(rail).toContain("ui-menu-pop");
+    expect(rail).toContain("ui-enter-pop ui-drop-enter relative mx-2");
+  });
+
+  it("减少动态效果时平滑滚动与焦点环都立刻停/出现（MOTION-006）", () => {
+    const runtime = strip(read("components/chat/ChatPageRuntime.tsx"));
+    expect(runtime).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches');
+    expect(runtime).toContain('prefersReduced ? "auto" : "smooth"');
+    expect(runtime).toContain("ui-reveal-soft");
+    expect(runtime).not.toContain("justify-center opacity-0 transition-opacity");
+
+    const style = css();
+    const focusAt = style.indexOf(".ui-composer-shell:focus-within");
+    expect(focusAt).toBeGreaterThan(0);
+    expect(style.slice(focusAt, focusAt + 260)).toContain("transition-duration: 0s");
   });
 });

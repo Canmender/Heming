@@ -198,7 +198,7 @@ function MessageRowImpl({
                     : "撤掉这个回答，用同一句提问重新答一次"
                 }
                 disabled={regenBusy || !canRegenerate}
-                className="ui-hit pointer-events-none shrink-0 rounded-sm border border-line bg-surface px-1.5 py-0.5 text-ui-xs text-muted opacity-0 transition-opacity duration-fast hover:text-ink disabled:cursor-not-allowed disabled:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                className="ui-hit ui-reveal shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-ui-sm text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-100"
                 onClick={() => onAskRegenerate(m.id, regenPlan)}
               >
                 {regenBusy ? "重答中…" : "重答"}
@@ -208,7 +208,7 @@ function MessageRowImpl({
               <button
                 type="button"
                 aria-label="复制消息"
-                className="ui-hit pointer-events-none shrink-0 rounded-sm border border-line bg-surface px-1.5 py-0.5 text-ui-xs text-muted opacity-0 transition-opacity duration-fast hover:text-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+                className="ui-hit ui-reveal shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-ui-sm text-muted hover:text-ink"
                 onClick={() => onCopyMessage(m)}
               >
                 {copied ? "已复制" : "复制"}

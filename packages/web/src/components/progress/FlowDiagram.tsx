@@ -95,7 +95,7 @@ export function StepStatusDot({ status }: { status: ProgressStepStatus }) {
             height="18"
             viewBox="0 0 18 18"
             fill="none"
-            className="absolute inset-0 animate-spin motion-reduce:animate-none [animation-duration:1s] [animation-timing-function:linear]"
+            className="absolute inset-0 animate-spin motion-reduce:animate-none [animation-duration:700ms] [animation-timing-function:linear]"
           >
             <path d="M16 9A7 7 0 0 0 9 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { transcriptOf, useChatStore } from "../../store/chat.js";
 import {
   recordsForConversation,
@@ -434,10 +434,8 @@ export function ContextView({
           className="h-2.5 w-full overflow-hidden rounded-full bg-subtle-3"
         >
           <div
-            className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${
-              used >= budget ? "bg-warn" : "bg-accent"
-            }`}
-            style={{ width: `${Math.round(occupancy * 100)}%` }}
+            className={`ui-bar-fill h-full rounded-full ${used >= budget ? "bg-warn" : "bg-accent"}`}
+            style={{ "--ratio": occupancy } as CSSProperties}
           />
         </div>
         <p className="mt-2 text-ui-sm tabular-nums text-ink">

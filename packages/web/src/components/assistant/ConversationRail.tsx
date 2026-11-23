@@ -159,7 +159,8 @@ export function ConversationRail({
 }: ConversationRailProps) {
   /**
    * REQ-019：宽度由全局偏好驱动。TopBar 的 Ctrl/⌘+B 与收起态的展开按钮都改同一个
-   * store 字段，这里只负责呈现；宽度过渡交给 CSS（`transition-[width]`），不做 JS 动画。
+   * store 字段，这里只负责呈现；宽度**不做过渡**（UPG-CHAT-MOTION-010：动画 width 会
+   * 每帧重排整个右栏），收起/展开瞬时切换，动效只留给浮层与搜索条。
    */
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
@@ -511,8 +512,8 @@ export function ConversationRail({
             aria-haspopup="menu"
             aria-expanded={menuFor === conv.id}
             onClick={() => setMenuFor((cur) => (cur === conv.id ? null : conv.id))}
-            className={`ui-hit mr-1 rounded-md p-1 text-muted transition-opacity hover:bg-subtle-3 hover:text-ink focus:opacity-100 ${
-              menuFor === conv.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+            className={`ui-hit mr-1 rounded-md p-1 text-muted transition-colors hover:bg-subtle-3 hover:text-ink ${
+              menuFor === conv.id ? "" : "ui-reveal"
             }`}
           >
             <MoreIcon width={14} height={14} aria-hidden="true" />
@@ -521,7 +522,7 @@ export function ConversationRail({
             <div
               role="menu"
               data-conv-menu
-              className="absolute right-1 top-full z-30 mt-1 w-40 rounded-lg border border-line bg-surface p-1 text-ui-sm ui-overlay-shadow"
+              className="ui-menu-pop ui-menu-pop--right absolute right-1 top-full z-30 mt-1 w-40 rounded-lg border border-line bg-surface p-1 text-ui-sm ui-overlay-shadow"
           >
             <button
               type="button"
@@ -623,7 +624,7 @@ export function ConversationRail({
             title={`在 ${group.name} 新建对话`}
             data-workspace-add={groupId}
             onClick={() => onNewConversation(group.path)}
-            className="ui-hit mr-1 flex h-6 w-6 items-center justify-center rounded-md text-muted opacity-0 transition-opacity hover:bg-subtle-3 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+            className="ui-hit ui-reveal mr-1 flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-subtle-3 hover:text-ink"
           >
             <PlusIcon width={12} height={12} aria-hidden="true" />
           </button>
@@ -670,7 +671,10 @@ export function ConversationRail({
     <aside
       data-testid="conversation-rail"
       data-collapsed={sidebarCollapsed ? "true" : "false"}
-      className={`flex shrink-0 flex-col border-r border-line-soft bg-subtle transition-[width] duration-base ease-in-out motion-reduce:transition-none ${
+      /* UPG-CHAT-MOTION-010：宽度不做过渡。此前 `transition-[width]` 会在 180ms 内
+       * 每帧重排整个右栏（消息流跟着抖），基准明确禁止 width 动画。收起/展开是用户
+       * 明确点出来的动作，瞬时切换反而更像「换了一屏」；浮层与搜索条各自补 200ms 入场。 */
+      className={`flex shrink-0 flex-col border-r border-line-soft bg-subtle ${
         sidebarCollapsed ? "w-[52px] items-center" : "w-[268px]"
       }`}
     >
@@ -706,7 +710,7 @@ export function ConversationRail({
               role="menu"
               aria-label="选择工作区"
               data-testid="new-conversation-workspace-menu"
-              className="absolute left-[52px] top-24 z-30 max-h-[280px] w-[216px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
+              className="ui-menu-pop absolute left-[52px] top-24 z-30 max-h-[280px] w-[216px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
             >
               {workspaceChoices.map((choice) => {
                 const current = choice.path === newConversationWorkspace;
@@ -789,7 +793,7 @@ export function ConversationRail({
             role="menu"
             aria-label="选择工作区"
             data-testid="new-conversation-workspace-menu"
-            className="absolute left-2 right-2 top-full z-20 -mt-1 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
+            className="ui-menu-pop absolute left-2 right-2 top-full z-20 -mt-1 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
           >
             <p className="px-2 pb-1 pt-1 text-ui-xs text-muted">新对话建在</p>
             {workspaceChoices.map((choice) => {
@@ -836,7 +840,7 @@ export function ConversationRail({
 
       {/* 搜索：默认收起，点栏头放大镜才展开（对齐参考图的图标式入口，不占一行）。
           `#assistant-conversation-search` 容器常驻，`aria-controls` 永远指向存在的节点。 */}
-      <div id="assistant-conversation-search" className="relative mx-2">
+      <div id="assistant-conversation-search" className="ui-enter-pop ui-drop-enter relative mx-2">
         {searchOpen ? (
           <>
             <span className="pointer-events-none absolute left-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center text-muted">

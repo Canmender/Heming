@@ -12,7 +12,7 @@
  * - **只读**：清单的所有权在模型（整份替换），这里不给用户编辑入口——两处都能改会导致
  *   「模型以为自己在做 A、清单显示 B」的分裂。用户要改就下一句话告诉它。
  */
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { countTodos, type TodoItem } from "../lib/todo/store.js";
 import { useTodos } from "../lib/todo/useTodos.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
@@ -64,7 +64,6 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
 
   const counts = countTodos(items);
   const allDone = counts.completed === counts.total;
-  const percent = counts.total === 0 ? 0 : Math.round((counts.completed / counts.total) * 100);
 
   return (
     <section
@@ -99,8 +98,8 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
       {/* 进度条：始终显示（折叠时它是唯一的进度信息），纯装饰，读屏走上面那行数字。 */}
       <div aria-hidden="true" className="mt-1.5 h-1 overflow-hidden rounded-full bg-subtle-4">
         <div
-          className={`h-full rounded-full transition-all ${allDone ? "bg-success" : "bg-ink"}`}
-          style={{ width: `${percent}%` }}
+          className={`ui-bar-fill h-full rounded-full ${allDone ? "bg-success" : "bg-ink"}`}
+          style={{ "--ratio": counts.total === 0 ? 0 : counts.completed / counts.total } as CSSProperties}
         />
       </div>
       {open ? (

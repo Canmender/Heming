@@ -1,4 +1,5 @@
 import type {
+  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -348,8 +349,8 @@ export function ProgressPanel({
                   className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle-3"
                 >
                   <div
-                    className="h-full rounded-full bg-success transition-all duration-base motion-reduce:transition-none"
-                    style={{ width: `${Math.round((done / total) * 100)}%` }}
+                    className="ui-bar-fill h-full rounded-full bg-success"
+                    style={{ "--ratio": total > 0 ? done / total : 0 } as CSSProperties}
                   />
                 </div>
               ) : null}

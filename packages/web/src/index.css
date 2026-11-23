@@ -479,13 +479,14 @@
     transition-duration: var(--m-press);
   }
 
-  /* 进度/配额条：UPG-MODEL-MOTION-005——用 transform: scaleX 动画，零 width 布局抖动。
-   * 元素本体铺满轨道（width:100%），靠 --ratio 缩放；transform-origin:left 保证从左长。 */
+  /* 进度/配额条：UPG-MODEL-MOTION-005 / UPG-CHAT-MOTION-009——用 transform: scaleX 动画，
+   * 零 width 布局抖动。元素本体铺满轨道（width:100%），靠 --ratio 缩放；
+   * transform-origin:left 保证从左长。时长对齐 --m-panel(200ms)，落在基准要求的 180–240ms。 */
   .ui-bar-fill {
     width: 100%;
     transform-origin: left center;
     transform: scaleX(var(--ratio, 0));
-    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--m-panel) var(--m-ease);
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-bar-fill {
@@ -959,6 +960,9 @@ samp {
     box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
   }
   .ui-composer-shell:focus-within {
+    /* UPG-CHAT-MOTION-006：焦点环必须 0s 出现（基准的 focus snap），不能等过渡跑完——
+     * 键盘用户敲进去的第一帧就该看见「焦点在这」，延迟 150ms 会像卡了一下。 */
+    transition-duration: 0s;
     border-color: var(--heming-accent);
     box-shadow:
       0 0 0 1px var(--heming-accent),
@@ -1624,6 +1628,49 @@ samp {
     .group:hover .ui-row-action,
     .ui-row-action:focus-visible {
       opacity: 1;
+    }
+  }
+
+  /* UPG-CHAT-MOTION-011：通用的「悬停显隐」。
+   * 与 .ui-row-action 同一套指针门控，但只动 opacity（不限 display/inline-flex），
+   * 收起时补 pointer-events:none，避免看不见的按钮仍然吃点击。
+   * 进 150ms / 出 120ms 非对称（CSS 过渡按目标态取时长）。
+   * .ui-reveal-soft 给拖拽手柄这类「弱提示」用：触屏下留 45% 可见度，不至于完全摸不到。 */
+  .ui-reveal {
+    opacity: 1;
+    transition: opacity var(--m-in) var(--m-ease);
+  }
+  .ui-reveal-soft {
+    opacity: 0.45;
+    transition: opacity var(--m-in) var(--m-ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-reveal {
+      opacity: 0;
+      pointer-events: none;
+      transition-duration: var(--m-out);
+    }
+    .ui-reveal-soft {
+      opacity: 0.3;
+      transition-duration: var(--m-out);
+    }
+    .group:hover .ui-reveal,
+    .group:focus-within .ui-reveal,
+    .ui-reveal:focus-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transition-duration: var(--m-in);
+    }
+    .group:hover .ui-reveal-soft,
+    .ui-reveal-soft:focus-visible {
+      opacity: 1;
+      transition-duration: var(--m-in);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-reveal,
+    .ui-reveal-soft {
+      transition: none !important;
     }
   }
 

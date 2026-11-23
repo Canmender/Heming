@@ -5980,10 +5980,16 @@ export function ChatPageRuntime({
 
   /** 主动回到底部（浮动按钮/切会话用）：同时重置贴底状态，后续继续跟随。 */
   const scrollToLatest = useCallback(
-    (behavior: ScrollBehavior = "smooth") => {
+    (behavior?: ScrollBehavior) => {
       atBottomRef.current = true;
       setNewBelow(false);
-      scrollListToBottom(behavior);
+      // UPG-CHAT-MOTION-006：系统开了「减少动态效果」时不要再强行 smooth——
+      // 平滑滚动本质上也是一段位移动画，开了这个偏好的用户明确要求不要动。
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      scrollListToBottom(behavior ?? (prefersReduced ? "auto" : "smooth"));
     },
     [scrollListToBottom],
   );
@@ -6985,7 +6991,10 @@ export function ChatPageRuntime({
           role="separator"
           aria-label="调整输入栏高度"
           aria-orientation="horizontal"
-          className="group flex h-2 cursor-row-resize items-center justify-center opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+          /* UPG-CHAT-MOTION-006：拖拽把手在触屏上没有 hover，原来 opacity-0 等于永远摸不到。
+           * 改用 .ui-reveal-soft：触屏留 45%、精细指针下 30% 淡影，悬停/聚焦升到 1，
+           * 进出分别 150ms / 120ms，减少动态效果时直接不动。 */
+          className="group ui-reveal-soft flex h-2 cursor-row-resize items-center justify-center hover:opacity-100 focus-visible:opacity-100"
           onPointerDown={onComposerDragStart}
           onPointerMove={onComposerDragMove}
           onPointerUp={onComposerDragEnd}
