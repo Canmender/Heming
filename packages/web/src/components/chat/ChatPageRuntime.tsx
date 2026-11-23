@@ -6676,14 +6676,18 @@ export function ChatPageRuntime({
             最多 2 行 +「还有 N 条」——此前四五条各占一行，能把输入区顶出可视区。 */}
         {listening ? (
           // 独立 mic 按钮退场后，「识别中」需要一处可见落点（d.147.4.90）。
-          <div className="flex items-center gap-3 px-chat-gutter pt-2 ui-body-sm">
+          <div className="ui-enter-pop ui-drop-enter flex items-center gap-3 px-chat-gutter pt-2 ui-body-sm">
+            {/* UPG-CHAT-MOTION-004：识别中原来是一行静止文字，没有任何「正在发生」的信号。 */}
+            <span aria-hidden="true" className="ui-live-dot" />
             <span role="status">识别中…说完会自动填进输入框</span>
             <Button size="sm" variant="ghost" aria-label="停止语音输入" onClick={toggleVoice}>
               停止
             </Button>
           </div>
         ) : recording ? (
-          <div className="flex items-center gap-3 px-chat-gutter pt-2 ui-body-sm">
+          <div className="ui-enter-pop ui-drop-enter flex items-center gap-3 px-chat-gutter pt-2 ui-body-sm">
+            {/* 录音态用同节拍的呼吸点，但取 danger 语义色：麦克风正被占用。 */}
+            <span aria-hidden="true" className="ui-live-dot ui-live-dot--danger" />
             <span role="status">录音中…（最长 60 秒）</span>
             <Button size="sm" variant="ghost" aria-label="停止录音" onClick={stopRecording}>
               停止
@@ -6700,8 +6704,13 @@ export function ChatPageRuntime({
           </div>
         ) : uploading ? (
           // A8：上传进行中占住提示位，四个入口已禁用
-          <p role="status" className="px-chat-gutter pt-2 ui-body-sm text-muted">
-            上传中…（≤6MB）
+          <p
+            role="status"
+            className="ui-enter-pop ui-drop-enter flex items-center gap-2 px-chat-gutter pt-2 ui-body-sm text-muted"
+          >
+            {/* UPG-CHAT-MOTION-004：上传是真正的异步等待，给 12px 转圈而不是一行静止文字。 */}
+            <span aria-hidden="true" className="ui-spin shrink-0" />
+            <span>上传中…（≤6MB）</span>
           </p>
         ) : visibleNotices.length > 0 ? (
           <div className="px-chat-gutter pt-2">
@@ -6710,7 +6719,7 @@ export function ChatPageRuntime({
                 <div
                   key={n.key}
                   role={n.tone === "error" ? "alert" : "status"}
-                  className={`flex items-center gap-2 border-l-2 pl-2 ui-body-sm ${
+                  className={`ui-enter-pop ui-drop-enter flex items-center gap-2 border-l-2 pl-2 ui-body-sm ${
                     n.tone === "error"
                       ? "border-danger text-danger"
                       : n.tone === "warn"
@@ -7235,7 +7244,7 @@ export function ChatPageRuntime({
                 safetyConfirmRef.current = false;
                 setSafetyOpen((v) => !v);
               }}
-              className={`ui-hit inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm transition-colors ${
+              className={`ui-hit ui-composer-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm ${
                 safetyScope === "full" ? "bg-warn-soft text-warn" : "text-muted hover:bg-subtle-2"
               } ${FOCUS_RING_TIGHT}`}
             >
@@ -7317,7 +7326,7 @@ export function ChatPageRuntime({
             aria-pressed={planMode}
             title={planMode ? "计划模式已开启：这一轮不会改文件" : "开启计划模式：先看方案，不改文件"}
             onClick={togglePlanMode}
-            className={`ui-hit inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm transition-colors ${planMode ? "bg-subtle-3 text-accent" : "text-muted hover:bg-subtle-2"} ${FOCUS_RING_TIGHT}`}
+            className={`ui-hit ui-composer-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm ${planMode ? "bg-subtle-3 text-accent" : "text-muted hover:bg-subtle-2"} ${FOCUS_RING_TIGHT}`}
           >
             {/* UPG-CHAT-BADGE-002：两个 Unicode 圆圈字形在不同回退字体里粗细与
                 基线都不同，改成矢量图标 + 6px 状态点（关闭态是 --muted 灰点，
@@ -7336,7 +7345,7 @@ export function ChatPageRuntime({
             aria-label={`当前模型：${composerModelLabel}`}
             title={composerModelLabel}
             onClick={() => setModelSwitcherOpen(true)}
-            className={`inline-flex h-8 min-w-0 items-center gap-1 rounded-full px-2 text-ui-sm transition-colors hover:bg-subtle-2 ${FOCUS_RING_TIGHT}`}
+            className={`ui-composer-btn inline-flex h-8 min-w-0 items-center gap-1 rounded-full px-2 text-ui-sm hover:bg-subtle-2 ${FOCUS_RING_TIGHT}`}
           >
             <span
               className={`max-w-[min(160px,38vw)] truncate ${unboundAgent ? "text-warn" : "text-muted"}`}
@@ -7363,7 +7372,7 @@ export function ChatPageRuntime({
               aria-label="停止生成"
               title="停止这一轮生成"
               onClick={abortRuns}
-              className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle-3 text-ink transition-colors hover:bg-subtle-2 ${FOCUS_RING}`}
+              className={`ui-composer-btn ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle-3 text-ink hover:bg-subtle-2 ${FOCUS_RING}`}
             >
               {/* UPG-CHAT-BADGE-005：停止图标原来是 CSS 拼出来的方块，居中与
                   描边都随行高漂；改用集中到 icons.tsx 的 StopSquareIcon。 */}
@@ -7385,7 +7394,7 @@ export function ChatPageRuntime({
                   ? unboundNoticeText(unboundAgent.name)
                   : "发送"
               }
-              className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
+              className={`ui-composer-btn ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-surface hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
               {/* UPG-CHAT-BADGE-005：原来这里是一段一次性内联 `<svg>`（16px / 1.6px 描边），
                   和 icons.tsx 里的图标不是同一套；换成统一的 ArrowUpIcon（24 viewBox / 1.5px）。 */}

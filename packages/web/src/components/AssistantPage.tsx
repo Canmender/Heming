@@ -140,13 +140,15 @@ export function AssistantPage() {
               />
               <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
                 <span className="text-ui-sm text-muted">发出第一句即自动新建会话</span>
-                <Button type="submit" size="sm" disabled={!input.trim() || sending}>
+                {/* UPG-CHAT-MOTION-005：异步提交必须把 busy 传给 Button，
+                    这样按钮内是转圈而不是「变灰但看不出在干嘛」，宽度也不会跳。 */}
+                <Button type="submit" size="sm" disabled={!input.trim() || sending} busy={sending}>
                   发送
                 </Button>
               </div>
             </form>
             {sendError ? (
-              <p role="alert" className="mt-2 text-ui-sm text-danger">
+              <p role="alert" className="ui-alert ui-alert-danger ui-enter-pop ui-drop-enter mt-2">
                 {sendError}
               </p>
             ) : null}

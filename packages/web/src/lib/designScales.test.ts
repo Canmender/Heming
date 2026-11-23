@@ -2064,3 +2064,56 @@ describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT
     expect(src).toContain('className="font-medium tabular-nums text-ink"');
   });
 });
+describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UPG-CHAT-MOTION-004/005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+
+  it("识别/录音/上传三个异步态各有可动信号（MOTION-004）", () => {
+    const src = runtime();
+    // 识别中：1.6s 呼吸点
+    expect(src).toMatch(/<span aria-hidden="true" className="ui-live-dot" \/>\s*<span role="status">识别中/);
+    // 录音中：同节拍但 danger 语义色
+    expect(src).toContain('<span aria-hidden="true" className="ui-live-dot ui-live-dot--danger" />');
+    // 上传中：12px 转圈
+    expect(src).toMatch(/<span aria-hidden="true" className="ui-spin shrink-0" \/>\s*<span>上传中/);
+    // 三个状态行与提示条都有入场
+    expect(src.match(/ui-enter-pop ui-drop-enter/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
+
+    const style = css();
+    const liveAt = style.indexOf(".ui-live-dot {");
+    const dangerAt = style.indexOf(".ui-live-dot--danger {");
+    expect(liveAt).toBeGreaterThan(0);
+    // 变体必须排在基类之后，否则 background 会被基类覆盖
+    expect(dangerAt).toBeGreaterThan(liveAt);
+    expect(style.slice(dangerAt, dangerAt + 90)).toContain("background-color: var(--danger)");
+  });
+
+  it("输入区按钮走统一按压基元：精细指针才抬起、90ms 回弹（MOTION-005）", () => {
+    const style = css();
+    const at = style.indexOf(".ui-composer-btn {");
+    expect(at).toBeGreaterThan(0);
+    const block = style.slice(at, at + 800);
+    expect(block).toContain("transition-duration: var(--m-out)");
+    expect(block).toContain("@media (hover: hover) and (pointer: fine)");
+    expect(block).toContain("transform: translateY(-1px)");
+    expect(block).toContain("transition-duration: var(--m-in)");
+    expect(block).toContain("transform: translateY(1px) scale(0.985)");
+    expect(block).toContain("transition-duration: var(--m-press)");
+    expect(block).toContain("@media (prefers-reduced-motion: reduce)");
+
+    const src = runtime();
+    // 五个输入区按钮全部挂基元，且不再用会盖掉 transform 的 transition-colors / transition-opacity
+    expect(src.match(/ui-composer-btn/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+    expect(src).not.toMatch(/px-2 text-ui-sm transition-colors/);
+    expect(src).not.toContain("text-surface transition-opacity");
+  });
+
+  it("AssistantPage 首句提交按钮有 busy 转圈，失败提示走语义条（MOTION-005）", () => {
+    const src = strip(read("components/AssistantPage.tsx"));
+    expect(src).toContain("busy={sending}");
+    expect(src).toContain("ui-alert ui-alert-danger ui-enter-pop ui-drop-enter mt-2");
+    expect(src).not.toContain('className="mt-2 text-ui-sm text-danger"');
+  });
+});
