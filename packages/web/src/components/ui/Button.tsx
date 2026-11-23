@@ -21,7 +21,15 @@ import { CheckIcon } from "../icons.js";
  * 居中的 12px `.ui-spin`（busy）或绿色对勾（done）覆盖其上，杜绝「保存」→
  * 「保存中…」的横向抖动。覆盖层 aria-hidden、无文本，不改变按钮可访问名。
  */
-export type ButtonVariant = "primary" | "ghost" | "danger";
+/**
+ * UPG-CHAT-BUTTON-013：新增 `text` 变体。
+ *
+ * 状态条里的「收起 / 继续讨论 / 清除 / 保留」是**放弃推进**的动作，此前和「继续」
+ * 一样用 ghost（描边 + 底色），同一条横幅里两个等重按钮，用户得先读文案才能判断
+ * 哪个是主路径。text 变体只留文字，hover 才压一层墨色，把视觉重量让给 primary。
+ * 尺寸仍走 `ui-btn-sm`，所以 32px 命中区与其余小按钮一致。
+ */
+export type ButtonVariant = "primary" | "ghost" | "danger" | "text";
 export type ButtonSize = "sm" | "md";
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> {

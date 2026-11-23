@@ -1,9 +1,9 @@
-﻿# 和鸣视觉美术升级 · 落地报告（Editorial Ink 2.5）
+# 和鸣视觉美术升级 · 落地报告（Editorial Ink 2.5）
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）、S4 KNOW 属性表/浮层边界/文本域基元（第二十三轮）、S4 KNOW 表单字段/菜单键控/清除键（第二十四轮）、S4 KNOW 分段控件与页签统一（第二十五轮）、自绘下拉选择基元与六处原生 select 迁移（第二十六轮）、聊天页浮层入场与首屏骨架（第二十七轮）、聊天子面板控件与徽标统一（第二十八轮）、聊天页切换器与补全浮层统一（第二十九轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`、第二十二轮 `af450cbb`、第二十三轮 `c20c5248`、第二十四轮 `e0027d90`、第二十五轮 `a16c521e`、第二十六轮 `8be486ed`、第二十七轮 `60de3558`、第二十八轮 `da237ad7`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）、S4 KNOW 属性表/浮层边界/文本域基元（第二十三轮）、S4 KNOW 表单字段/菜单键控/清除键（第二十四轮）、S4 KNOW 分段控件与页签统一（第二十五轮）、自绘下拉选择基元与六处原生 select 迁移（第二十六轮）、聊天页浮层入场与首屏骨架（第二十七轮）、聊天子面板控件与徽标统一（第二十八轮）、聊天页切换器与补全浮层统一（第二十九轮）、输入区横幅统一与按钮主次（第三十轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`、第二十二轮 `af450cbb`、第二十三轮 `c20c5248`、第二十四轮 `e0027d90`、第二十五轮 `a16c521e`、第二十六轮 `8be486ed`、第二十七轮 `60de3558`、第二十八轮 `da237ad7`、第二十九轮 `2ecf5f2a`）
 
 ## 一、本轮目标与策略
 
@@ -50,7 +50,7 @@
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：二十三轮合计新增 103 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：三十轮合计新增 145 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -517,11 +517,29 @@
 - 测试同步：`TrajectoryView.test.tsx` 的「时长/等宽」用例改为定位 `role="group"` + 两颗分段按钮并断言 `aria-pressed` 互斥；`req021.completion.test.tsx` 的键位提示断言改为脚标文案 + `aria-label="关闭补全"`。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（499 文件 / 7360 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 三十四、第三十轮：输入区横幅统一与按钮主次（DESIGN-017、BUTTON-013）
+
+输入区上方那一摞通知条（目标、计划已就绪、后台作业、续跑、轮次上限、本会话改动、子代理进度、本轮可撤回、作业清单）此前**各写各的壳**：外边距 `mx-3`/`mx-4` 混用、圆角 `rounded-md`/`rounded-lg` 混用、描边 `border-line`/`border-subtle-3` 混用、正文 `text-ui-sm`/`text-ui-md` 混用，底色从 `--subtle` 到 `--subtle-2` 随手挑；按钮侧则**全员 `variant="ghost"`**，主推进（继续 / 接受计划）和放弃推进（收起 / 清除）视觉等重。
+
+本轮按「先建基元、再逐条收口」的老路子落地两条条目：
+
+- 新增 `packages/web/src/components/chat/ComposerBanner.tsx`：单一横幅壳——`mx-chat-gutter`（1.5rem，窄屏 0.75rem）/ `rounded-lg` / hairline 描边 / `px-3 py-2` / 13px 正文 / 一个 6px 语义点（或调用方给的语义图标）/ 右侧动作区；五档语调 `neutral | accent | info | warn | danger` 只表达急迫度，不占用品牌色。
+- 八条横幅 + 作业清单全部改走该基元：`GoalBar`（accent）、`PlanReadyBar`（accent + ListChecksIcon）、`JobReadyBar`（待续 accent / 在跑 info）、`ResumeBar`（warn）、`RoundLimitHint`（warn，原先是 `border-subtle-3 + bg-subtle` 的孤例）、`SessionChangesBar`（neutral）、`SubagentRuns`（info）、`JobPanel`（neutral）、`TurnUndoBar`（warn）。
+- 按钮主次分家：`Button` 新增 `text` 变体（`.ui-btn-text`，只留字、hover 提亮，尺寸沿用 `ui-btn-sm` 的 28px 视觉 + 32px 命中区）。「接受计划，开始执行」「继续」「查看进展」「继续再跑 20 轮」升 `primary`；「继续讨论」「收起」「清除」「保留」降 `text`；`TurnUndoBar` 的「撤回本轮改动」与行级「撤回」用 tonal warn（`border-warn-line bg-warn-soft`）——有底色、明示影响面，但不与主推进争朱砂。
+- 口径说明：`查看改动`（会话回顾入口）与 `停止`（中断子代理/作业）**刻意保持 ghost**——它们不推进这一轮，做成朱砂主按钮等于给每条横幅造一个「该点我」的假入口。
+- `ContextMeter` 补 `tabular-nums` 并把 `px-4` 换成 `px-chat-gutter`，与横幅同一条竖向网格。
+- 行内 12px 小字（作业命令/输出预览/改动清单路径）统一抬到 13px 地板。
+
+### 回归守卫与验证
+
+- `designScales.test.ts` 新增 describe「Editorial Ink 2.5：输入区横幅与按钮主次不倒退（UPG-CHAT-DESIGN-017、UPG-CHAT-BUTTON-013）」4 项守卫：基元壳的固定类串与五档语调；八条横幅全部 `import ComposerBanner` 且旧壳 `className="mx-[34] (mb|mt)-…"` 与 `text-ui-md … text-ink` 已消失；按钮变体四选一 + 四条主推进为 `primary` + 四条放弃推进为 `text` + 撤回 tonal warn；`ContextMeter` 的 `tabular-nums`/`px-chat-gutter`。守卫总数 124 → **128**。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（499 文件 / **7364** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-二十九轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）以及 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫）和 S4 KNOW 嵌套地面/画布焦点/语义提示（DESIGN-005/007/008、编辑部引用块 + `.ui-table` 13px 地板 + SVG 焦点光环 + 强调色选中 + 四色语义提示条 + 4 守卫）以及 S4 KNOW 属性表/浮层边界/文本域基元（DESIGN-010/011、属性表走 `.ui-table` + 多值 chip + 右键菜单视口夹取 + 文本域收口基元 + 3 守卫）以及 S2 CHAT 聊天页切换器与补全浮层统一（SELECT-010 右侧面板页签回 PAGE_TABLIST + 产物预览改分段控件 + SELECT-011 轨迹工具栏三种语义分家 + SELECT-012 两个补全浮层同壳同键帽 + 4 守卫）和 S2 CHAT 聊天子面板控件与徽标统一（SELECT-007 原生 select 三改分段 + SELECT-008 勾选框命中区 + BADGE-016 四标签几何收口 + BADGE-017 进度行状态点/模型徽标 + 4 守卫）和 S2 CHAT 聊天页入场与首屏骨架（MOTION-001/002/003 + SELECT-005、`.ui-enter-pop` 一套基元三个起手方向 + 四个浮层入场 + 骨架按消息形态占位 + 折叠说明去原生三角 + 6 守卫）以及 S4 KNOW 表单字段/菜单键控/清除键（DESIGN-009 + BUTTON-006/007/008、`.ui-field-*` 三基元 + 空值行内告警 + 页头 CTA 齐平 + 清除键 28px/32px 命中 + 两个菜单 32px 化与 roving focus + 5 守卫）。**至此 S4 KNOW 分片 43 项（BADGE 9 / MOTION 7 / SELECT 8 / BUTTON 8 / DESIGN 11）已全部落地**，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+三十轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）以及 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫）和 S4 KNOW 嵌套地面/画布焦点/语义提示（DESIGN-005/007/008、编辑部引用块 + `.ui-table` 13px 地板 + SVG 焦点光环 + 强调色选中 + 四色语义提示条 + 4 守卫）以及 S4 KNOW 属性表/浮层边界/文本域基元（DESIGN-010/011、属性表走 `.ui-table` + 多值 chip + 右键菜单视口夹取 + 文本域收口基元 + 3 守卫）以及 S2 CHAT 聊天页切换器与补全浮层统一（SELECT-010 右侧面板页签回 PAGE_TABLIST + 产物预览改分段控件 + SELECT-011 轨迹工具栏三种语义分家 + SELECT-012 两个补全浮层同壳同键帽 + 4 守卫）和 S2 CHAT 聊天子面板控件与徽标统一（SELECT-007 原生 select 三改分段 + SELECT-008 勾选框命中区 + BADGE-016 四标签几何收口 + BADGE-017 进度行状态点/模型徽标 + 4 守卫）和 S2 CHAT 聊天页入场与首屏骨架（MOTION-001/002/003 + SELECT-005、`.ui-enter-pop` 一套基元三个起手方向 + 四个浮层入场 + 骨架按消息形态占位 + 折叠说明去原生三角 + 6 守卫）以及 S4 KNOW 表单字段/菜单键控/清除键（DESIGN-009 + BUTTON-006/007/008、`.ui-field-*` 三基元 + 空值行内告警 + 页头 CTA 齐平 + 清除键 28px/32px 命中 + 两个菜单 32px 化与 roving focus + 5 守卫）以及 S2 CHAT 输入区横幅统一与按钮主次（DESIGN-017 + BUTTON-013、`ComposerBanner` 单一壳 + 九处横幅收口 + `text` 按钮变体 + 主推进升 primary + 4 守卫）。**至此 S4 KNOW 分片 43 项（BADGE 9 / MOTION 7 / SELECT 8 / BUTTON 8 / DESIGN 11）已全部落地**，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
-1. **S2 CHAT 剩余约 53 项** — 消息气泡、工具卡片、BUTTON 与 DESIGN 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统、BADGE 族、MOTION-001/002/003、SELECT-005/007/008/010/011/012 与 BADGE-016/017 已完成）。
+1. **S2 CHAT 剩余约 51 项** — 消息气泡、工具卡片、BUTTON 与 DESIGN 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统、BADGE 族、MOTION-001/002/003、SELECT-005/007/008/010/011/012、BADGE-016/017、DESIGN-017 与 BUTTON-013 已完成）。
 2. **S3 MODEL（28 项）** — 模型卡的字号/字重/描边收口（S4 KNOW 43 项已全部落地）。
 3. **S5 PLG+TEAM（42 项）** — 插件卡片与团队看板的 SELECT/BUTTON 类收口（注意排除 `plugin-kit/`、`plugins-catalog/`、`vendor/magpie-core/plugins/` 等被排除目录）。
 4. **SELECT 类跨页 56 项** — CORE 三条 + S3 MODEL（32+ 原生 select 元素皮肤 + 7 checkbox）已落地；剩 S4 KNOW、S5 PLG/TEAM 等分片可复用 `select.ui-input` 元素皮肤与 `.ui-check/.ui-radio` 类逐页收口。

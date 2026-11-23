@@ -35,7 +35,7 @@ export function ContextMeter({
       role="status"
       aria-label="上下文用量"
       title={title}
-      className={`px-4 pb-1 text-right text-ui-sm ${tone}`}
+      className={`px-chat-gutter pb-1 text-right text-ui-sm tabular-nums ${tone}`}
     >
       {meter.text}
     </p>

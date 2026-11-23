@@ -1,4 +1,5 @@
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
 import type { PanelJob } from "../lib/shell/jobPanel.js";
 
 /** 命令压成一行：面板一行要同时放下状态、耗时、退出码。 */
@@ -36,6 +37,10 @@ function statusText(job: PanelJob, now: number): string {
  * - 不编进度：只显示真实的状态、耗时、退出码。
  * - 不假装日志全：主进程因 512KB 上限丢过内容时必须写出来（`dropped > 0`），
  *   预览被截时也要写出来。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`（neutral）；行内
+ * 「日志 / 停止」保持 ghost——它们是行级操作，条级主推进并不存在，硬造一个朱砂按钮
+ * 只会让每条在跑的作业都长出一个「该点我」的假入口。
  */
 export function JobPanel({
   jobs,
@@ -58,29 +63,21 @@ export function JobPanel({
   if (jobs.length === 0) return null;
   const running = jobs.filter((job) => job.running).length;
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label="后台作业"
-      data-testid="job-panel"
-      className="mx-4 mb-1 flex flex-col gap-1 rounded-md border border-line bg-subtle-2 px-3 py-1.5 text-ui-sm text-body"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="shrink-0 font-medium">
+    <ComposerBanner tone="neutral" testId="job-panel" ariaLabel="后台作业">
+      <ul className="min-w-0 flex-1 basis-full space-y-1">
+        <li className="font-medium">
           后台作业 · {jobs.length} 条{running > 0 ? `（${running} 条在跑）` : "（都已结束）"}
-        </span>
-      </div>
-      <ul className="space-y-1">
+        </li>
         {jobs.map((job) => (
           <li key={job.id} data-testid={`job-row-${job.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`ui-chip shrink-0 ${job.running ? "ui-chip--warn ui-chip--live" : "ui-chip--plain"}`}>
               {statusText(job, now)}
             </span>
-            <code className="min-w-0 max-w-full flex-1 basis-48 truncate font-mono text-ui-xs text-body" title={job.command}>
+            <code className="min-w-0 max-w-full flex-1 basis-48 truncate font-mono text-ui-sm text-body" title={job.command}>
               {shortCommand(job.command)}
             </code>
             {job.dropped > 0 ? (
-              <span className="shrink-0 text-ui-xs text-warn" title="输出超过 512KB，最早的内容已被丢弃">
+              <span className="shrink-0 text-ui-sm text-warn" title="输出超过 512KB，最早的内容已被丢弃">
                 日志不全（丢 {(job.dropped / 1024).toFixed(1)}KB）
               </span>
             ) : null}
@@ -98,17 +95,19 @@ export function JobPanel({
               <div className="basis-full">
                 <pre
                   data-testid={`job-output-${job.id}`}
-                  className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded border border-line bg-subtle px-2 py-1 font-mono text-ui-xs text-muted"
+                  className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-line-soft bg-panel px-2 py-1 font-mono text-ui-sm text-muted"
                 >
                   {job.preview}
                 </pre>
-                {job.previewCut ? <p className="text-ui-xs text-muted">（只显示最后一段；要完整输出让它读 command_output）</p> : null}
+                {job.previewCut ? (
+                  <p className="text-ui-sm text-muted">（只显示最后一段；要完整输出让它读 command_output）</p>
+                ) : null}
               </div>
             ) : null}
           </li>
         ))}
       </ul>
-      {notice ? <p className="text-ui-xs text-warn">{notice}</p> : null}
-    </div>
+      {notice ? <p className="basis-full text-ui-sm text-warn">{notice}</p> : null}
+    </ComposerBanner>
   );
 }

@@ -1667,3 +1667,81 @@ describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-C
     expect(slash).toMatch(/<Kbd className="ml-1\.5">Enter<\/Kbd>/);
   });
 });
+
+describe("Editorial Ink 2.5：输入区横幅与按钮主次不倒退（UPG-CHAT-DESIGN-017、UPG-CHAT-BUTTON-013）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** 输入区上方这八条横幅 + 作业清单：壳必须全部走同一个基元。 */
+  const BANNERS = [
+    "components/GoalBar.tsx",
+    "components/PlanReadyBar.tsx",
+    "components/JobReadyBar.tsx",
+    "components/ResumeBar.tsx",
+    "components/RoundLimitHint.tsx",
+    "components/SessionChangesBar.tsx",
+    "components/SubagentRuns.tsx",
+    "components/JobPanel.tsx",
+    "components/TurnUndoBar.tsx",
+  ];
+
+  it("横幅基元只有一个壳：1.5rem 侧边距 + rounded-lg + hairline + 13px + 6px 语义点", () => {
+    const banner = read("components/chat/ComposerBanner.tsx");
+    expect(banner).toContain('role="status"');
+    expect(banner).toContain('aria-live="polite"');
+    expect(banner).toContain("mx-chat-gutter mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2 text-ui-sm text-ink");
+    // 五档语调：neutral/accent/info/warn/danger，底色只用这几支 token
+    for (const tone of ["neutral", "accent", "info", "warn", "danger"]) {
+      expect(banner).toContain(`${tone}:`);
+    }
+    expect(banner).toContain("border-line-soft bg-subtle-2");
+    expect(banner).toContain("border-warn-line bg-warn-soft");
+    expect(banner).toContain("border-danger-line bg-danger-soft");
+    // 6px 语义点：不允许再写 8px/10px 的「圆点装饰」
+    expect(banner).toContain("h-1.5 w-1.5 rounded-full");
+  });
+
+  it("八条横幅全部改走 ComposerBanner，且不再各自手拼壳（mx-3/mx-4、rounded-md、text-ui-md）", () => {
+    for (const file of BANNERS) {
+      const src = read(file);
+      expect(src, `${file} 没有走 ComposerBanner`).toContain("<ComposerBanner");
+      expect(src, `${file} 仍手拼旧的横幅壳`).not.toMatch(/className="mx-[34] (mb|mt)-/);
+      expect(src, `${file} 正文仍是 text-ui-md`).not.toMatch(/text-ui-md[^\n]*text-ink/);
+    }
+    // JobPanel 巨大的说明块也不再自造 rounded-md 壳（改由基元给）
+    expect(read("components/JobPanel.tsx")).not.toContain('<div role="status"');
+  });
+
+  it("按钮主次不再扁平：推进动作升 primary，收起/继续讨论/清除/保留降文字变体", () => {
+    const button = read("components/ui/Button.tsx");
+    expect(button).toContain('"primary" | "ghost" | "danger" | "text"');
+    const style = css();
+    expect(style).toContain(".ui-btn-text {");
+    expect(style).toMatch(/\.ui-btn-text:hover:not\(:disabled\) \{[^}]*color: var\(--ink\)/);
+
+    // 主推进：等用户按一下才继续的四条
+    for (const file of [
+      "components/PlanReadyBar.tsx",
+      "components/JobReadyBar.tsx",
+      "components/ResumeBar.tsx",
+      "components/RoundLimitHint.tsx",
+    ]) {
+      expect(read(file), `${file} 的主推进按钮没升 primary`).toContain('variant="primary"');
+    }
+    expect(read("components/PlanReadyBar.tsx")).toMatch(/variant="primary"[^>]*>\s*接受计划，开始执行/);
+    // 二次动作：文字变体
+    expect(read("components/PlanReadyBar.tsx")).toMatch(/variant="text"[^>]*>\s*继续讨论/);
+    expect(read("components/GoalBar.tsx")).toMatch(/variant="text"[^>]*>\s*清除/);
+    expect(read("components/TurnUndoBar.tsx")).toMatch(/variant="text"[^>]*>\s*保留/);
+    expect(read("components/RoundLimitHint.tsx")).toMatch(/variant="text"[^>]*>\s*收起/);
+    // 撤回是 tonal warn（有底色、不抢主按钮）
+    expect(read("components/TurnUndoBar.tsx")).toContain("border-warn-line bg-warn-soft text-ink");
+  });
+
+  it("上下文用量条补上 tabular-nums 与统一侧边距", () => {
+    const meter = read("components/ContextMeter.tsx");
+    expect(meter).toContain("px-chat-gutter");
+    expect(meter).toContain("tabular-nums");
+    expect(meter).not.toContain("px-4 pb-1 text-right");
+  });
+});

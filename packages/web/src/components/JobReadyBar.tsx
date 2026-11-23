@@ -4,9 +4,13 @@
  * 和 `RoundLimitHint` 同一产品口径：**只提供入口，不偷偷替用户花 token**。
  * 模型在长任务里起了构建/测试作业后往往先收口（作业不会被 await），这条提示把
  * 「现在可以继续了」摆到眼前，点一下才发下一轮。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`；正文从 text-ui-md
+ * 收到 13px（和其余七条一致）；「继续」升 primary，「收起」降文字变体。
  */
 
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
 import { summarizeWatchedJobs, type WatchedJob } from "../lib/shell/jobWatch.js";
 
 export interface JobReadyBarProps {
@@ -27,29 +31,27 @@ export function JobReadyBar({ jobs, pending = false, onContinue, onDismiss }: Jo
     : `后台作业已结束（${finishedCount}/${jobs.length}）：`;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mx-3 mb-2 flex flex-col gap-1.5 rounded-md border border-line bg-subtle-2 px-3 py-2 text-ui-md text-ink"
-    >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-medium">{headline}</div>
-          <pre className="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-all font-mono text-ui-sm text-muted">
-            {summary}
-          </pre>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={onContinue}>
+    <ComposerBanner
+      tone={pending ? "info" : "accent"}
+      actions={
+        <>
+          <Button variant="primary" size="sm" onClick={onContinue}>
             {pending ? "查看进展" : "继续"}
           </Button>
           {onDismiss ? (
-            <Button variant="ghost" size="sm" onClick={onDismiss}>
+            <Button variant="text" size="sm" onClick={onDismiss}>
               收起
             </Button>
           ) : null}
-        </div>
+        </>
+      }
+    >
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{headline}</div>
+        <pre className="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-all font-mono text-ui-sm text-muted">
+          {summary}
+        </pre>
       </div>
-    </div>
+    </ComposerBanner>
   );
 }

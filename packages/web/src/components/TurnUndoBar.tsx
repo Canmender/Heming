@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
+
+/** 行级「撤回」：tonal warn（有底色但不抢主按钮视线）。 */
+const ROW_UNDO_CLASS =
+  "border-warn-line bg-warn-soft text-ink hover:bg-warn-soft hover:text-ink";
 
 /**
  * 本轮改动可撤回（d.176；d.185 起可以逐个文件撤）。
@@ -22,6 +27,10 @@ import { Button } from "./ui/Button.js";
  * - 撤回仍然是逐个文件走 `file_undo`（一份备份只能用一次），所以失败要给理由，
  *   不能说「已撤回」了事：可能那份备份已经被用过、或这轮只删了文件。
  * - 撤回结果用一句话说清成功数与失败数，不弹对话框——用户下一步还要继续干活。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`（warn：改动刚落地，可能撤）。
+ * 按钮分级：「撤回本轮改动」是 tonal warn（有底色、明示影响面）；「看清单」ghost；
+ * 「保留」= 放弃撤回，降文字变体。行内「改动 / 定位」仍是 ghost，「撤回」tonal warn。
  */
 export function TurnUndoBar({
   paths,
@@ -65,17 +74,10 @@ export function TurnUndoBar({
   const expandable = onUndoOne !== undefined && paths.length > 0;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="mx-4 mb-1 rounded-lg border border-line bg-subtle-2 px-3 py-1.5 text-ui-sm text-ink"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-0 truncate" title={paths.join("\n")}>
-          本轮改了 {preview}
-          {more}——改错了可以撤回。
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+    <ComposerBanner
+      tone="warn"
+      actions={
+        <>
           {expandable ? (
             <Button
               variant="ghost"
@@ -87,66 +89,73 @@ export function TurnUndoBar({
               {open ? "收起清单" : "看清单"}
             </Button>
           ) : null}
-          <Button variant="ghost" size="sm" onClick={onDismiss} disabled={busy}>
+          <Button variant="text" size="sm" onClick={onDismiss} disabled={busy}>
             保留
           </Button>
-          <Button size="sm" onClick={onUndo} disabled={busy}>
+          <Button variant="ghost" size="sm" className={ROW_UNDO_CLASS} onClick={onUndo} disabled={busy}>
             {busy ? "正在撤回…" : "撤回本轮改动"}
           </Button>
-        </div>
+        </>
+      }
+    >
+      <div className="min-w-0 flex-1">
+        <span className="block truncate" title={paths.join("\n")}>
+          本轮改了 {preview}
+          {more}——改错了可以撤回。
+        </span>
+        {open && expandable ? (
+          <ul aria-label="本轮改动的文件" className="mt-1.5 space-y-0.5 border-t border-line-soft pt-1.5">
+            {paths.map((path) => {
+              const name = path.split("/").pop() ?? path;
+              const rowBusy = busyPath === path;
+              return (
+                <li key={path} className="flex items-center gap-2">
+                  <span className="min-w-0 truncate font-mono text-ui-sm" title={path}>
+                    {name}
+                  </span>
+                  <span className="min-w-0 truncate text-ui-sm text-muted" title={path}>
+                    {path.slice(0, path.length - name.length).replace(/\/$/, "")}
+                  </span>
+                  {onPreview ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={onReveal ? undefined : "ml-auto"}
+                      aria-label={`看 ${name} 改成了什么`}
+                      onClick={() => onPreview(path)}
+                      disabled={busy}
+                    >
+                      改动
+                    </Button>
+                  ) : null}
+                  {onReveal ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={onPreview ? undefined : "ml-auto"}
+                      aria-label={`在文件夹里显示 ${name}`}
+                      onClick={() => onReveal(path)}
+                      disabled={busy}
+                    >
+                      定位
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={onPreview || onReveal ? ROW_UNDO_CLASS : `${ROW_UNDO_CLASS} ml-auto`}
+                    aria-label={`撤回 ${name}`}
+                    onClick={() => onUndoOne?.(path)}
+                    disabled={busy || rowBusy}
+                  >
+                    {rowBusy ? "撤回中…" : "撤回"}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </div>
-      {open && expandable ? (
-        <ul aria-label="本轮改动的文件" className="mt-1.5 space-y-0.5 border-t border-line pt-1.5">
-          {paths.map((path) => {
-            const name = path.split("/").pop() ?? path;
-            const rowBusy = busyPath === path;
-            return (
-              <li key={path} className="flex items-center gap-2">
-                <span className="min-w-0 truncate font-mono text-ui-xs" title={path}>
-                  {name}
-                </span>
-                <span className="min-w-0 truncate text-ui-xs text-muted" title={path}>
-                  {path.slice(0, path.length - name.length).replace(/\/$/, "")}
-                </span>
-                {onPreview ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={onReveal ? undefined : "ml-auto"}
-                    aria-label={`看 ${name} 改成了什么`}
-                    onClick={() => onPreview(path)}
-                    disabled={busy}
-                  >
-                    改动
-                  </Button>
-                ) : null}
-                {onReveal ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={onPreview ? undefined : "ml-auto"}
-                    aria-label={`在文件夹里显示 ${name}`}
-                    onClick={() => onReveal(path)}
-                    disabled={busy}
-                  >
-                    定位
-                  </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={onPreview || onReveal ? undefined : "ml-auto"}
-                  aria-label={`撤回 ${name}`}
-                  onClick={() => onUndoOne?.(path)}
-                  disabled={busy || rowBusy}
-                >
-                  {rowBusy ? "撤回中…" : "撤回"}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-    </div>
+    </ComposerBanner>
   );
 }

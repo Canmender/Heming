@@ -1,4 +1,5 @@
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
 
 export type ResumeReason = "aborted" | "interrupted";
 
@@ -11,6 +12,9 @@ export type ResumeReason = "aborted" | "interrupted";
  *
  * 为什么不自动继续：续跑会立刻产生一次真实请求和一堆工具调用，用户可能只是想停下看看。
  * 这里只给入口，按一下才动。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`（warn 语调：这一轮没跑完）；
+ * 「继续」升 primary，「收起」降文字变体。
  */
 export function ResumeBar({
   reason,
@@ -26,21 +30,23 @@ export function ResumeBar({
       ? "这一轮被你停下了，任务可能还没做完。"
       : "上次这一轮没有跑完（窗口关闭或应用重启过），任务可能还没做完。";
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label="继续上次的任务"
-      className="mx-4 mb-1 flex flex-wrap items-center gap-2 rounded-md border border-line bg-subtle-2 px-3 py-1.5 text-ui-sm text-body"
+    <ComposerBanner
+      tone="warn"
+      ariaLabel="继续上次的任务"
+      actions={
+        <>
+          <Button variant="primary" size="sm" onClick={onContinue}>
+            继续
+          </Button>
+          {onDismiss ? (
+            <Button variant="text" size="sm" onClick={onDismiss}>
+              收起
+            </Button>
+          ) : null}
+        </>
+      }
     >
       <span className="min-w-0 flex-1">{headline}</span>
-      <Button variant="ghost" size="sm" onClick={onContinue}>
-        继续
-      </Button>
-      {onDismiss ? (
-        <Button variant="ghost" size="sm" onClick={onDismiss}>
-          收起
-        </Button>
-      ) : null}
-    </div>
+    </ComposerBanner>
   );
 }

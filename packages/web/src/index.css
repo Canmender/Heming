@@ -1239,6 +1239,18 @@ samp {
   .ui-btn-ghost:hover:not(:disabled) {
     background-color: var(--subtle-2);
   }
+  /* UPG-CHAT-BUTTON-013：文字变体（放弃推进的动作：收起 / 继续讨论 / 清除 / 保留）。
+     只留字，hover 才把颜色提亮；不用 ghost，避免和同一条横幅里的主推进按钮等重。
+     高度沿用 ui-btn-sm（28px 视觉 + 32px 命中区），不新增第二种尺寸。 */
+  .ui-btn-text {
+    @apply border-transparent;
+    background-color: transparent;
+    color: var(--muted);
+  }
+  .ui-btn-text:hover:not(:disabled) {
+    background-color: transparent;
+    color: var(--ink);
+  }
   /* d.138：危险按钮改走 --danger token（此前写死 #c43d3d/#b03535，暗色下
      和 --danger-soft 的红不是同一支，按钮比提示条更亮、也更像「营销红」）。
      hover 用 brightness 而不是第二个写死色值，主题换色时不用再改这里。 */

@@ -1,4 +1,5 @@
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
 import type { SessionChange } from "../lib/fileEdit/sessionChanges.js";
 
 /**
@@ -16,6 +17,9 @@ import type { SessionChange } from "../lib/fileEdit/sessionChanges.js";
  *   具体内容对照仍走写盘备份通道，点进去才读。
  * - 不显示「改动行数」：跨轮累计的行数没有可靠来源（备份是一份一份的），宁可不给。
  * - 没有任何记录时不渲染（不占屏幕）。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`（neutral：只是入口，不催）；
+ * 「查看改动」保持 ghost——它打开回顾弹窗、不推进这一轮，升 primary 会和真正的推进动作争主次。
  */
 export function SessionChangesBar({
   changes,
@@ -34,21 +38,19 @@ export function SessionChangesBar({
   const more = changes.length > 3 ? ` 等 ${changes.length} 个` : "";
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="session-changes"
-      className="mx-4 mb-1 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-subtle-2 px-3 py-1.5 text-ui-sm text-ink"
-    >
-      <span className="min-w-0 truncate" title={changes.map((item) => item.path).join("\n")}>
-        本会话改过 {preview}
-        {more}
-      </span>
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+    <ComposerBanner
+      tone="neutral"
+      testId="session-changes"
+      actions={
         <Button variant="ghost" size="sm" onClick={onOpen}>
           查看改动
         </Button>
-      </div>
-    </div>
+      }
+    >
+      <span className="min-w-0 flex-1 truncate" title={changes.map((item) => item.path).join("\n")}>
+        本会话改过 {preview}
+        {more}
+      </span>
+    </ComposerBanner>
   );
 }

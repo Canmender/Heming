@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Button } from "./ui/Button.js";
+import { ComposerBanner } from "./chat/ComposerBanner.js";
 import type { SubagentRun } from "../lib/agentRuntime/subagentRuns.js";
 import {
   listSubagentJobs,
@@ -30,6 +31,9 @@ function statusLine(run: SubagentRun): string {
  * 为什么要「停止」：两个子代理各吃 4 轮，用户可能已经知道答案了，只想停掉它们
  * 把主对话要回来。停止只中断子代理（`withSubagentTool` 的 `createSignal`），
  * 主对话那一轮照常继续。
+ *
+ * UPG-CHAT-DESIGN-017 / BUTTON-013：壳改走 `ComposerBanner`（info：正在进行时的事实，
+ * 不催人动手）；「停止」保持 ghost——它是中断，不该做成朱砂主按钮诱导点击。
  */
 export function SubagentRuns({
   runs,
@@ -48,12 +52,15 @@ export function SubagentRuns({
   const queued = jobs.filter((job) => job.status === "queued").length;
   if (running.length === 0 && queued === 0) return null;
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-label={writable ? "可写子代理进度" : "只读子代理进度"}
-      data-testid="subagent-runs"
-      className="mx-4 mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-subtle-2 px-3 py-1.5 text-ui-sm text-body"
+    <ComposerBanner
+      tone="info"
+      testId="subagent-runs"
+      ariaLabel={writable ? "可写子代理进度" : "只读子代理进度"}
+      actions={
+        <Button variant="ghost" size="sm" onClick={onStop}>
+          停止
+        </Button>
+      }
     >
       <span className="shrink-0 font-medium">
         {writable ? "子代理（可写）" : "只读子代理"} · {running.length} 个在跑
@@ -67,9 +74,6 @@ export function SubagentRuns({
           </li>
         ))}
       </ul>
-      <Button variant="ghost" size="sm" onClick={onStop}>
-        停止
-      </Button>
-    </div>
+    </ComposerBanner>
   );
 }
