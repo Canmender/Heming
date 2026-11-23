@@ -1,6 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { VaultEntry } from "../../lib/vault/types.js";
-import { ChevronIcon, FileIcon, FolderIcon, ImageIcon, MoreIcon, PlusIcon } from "../icons.js";
+import {
+  ChevronIcon,
+  FileIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  ImageIcon,
+  MoreIcon,
+  PlusIcon,
+  RefreshIcon,
+  TrashIcon,
+} from "../icons.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { PromptDialog } from "./PromptDialog.js";
 import { ancestorsOf, baseName, ensureMdExt, findEntry, isDir, joinRel, parentOf } from "./model.js";
@@ -274,10 +284,12 @@ export function FileTree({
       return rows;
     });
 
+  /* UPG-KNOW-BUTTON-008：菜单项从 26px 圆角 4px、无过渡、无图标，统一到 32px / 6→8px 圆角 /
+   * 带 14px 前置图标 / 危险项用 --danger-soft 底；同时补 ↓↑/Home/End roving focus。 */
   const menuItem = (
     label: string,
     action: (() => void) | null,
-    disabledHint?: string,
+    options?: { disabledHint?: string; icon?: ReactNode; danger?: boolean },
   ) => (
     <button
       key={label}
@@ -285,14 +297,17 @@ export function FileTree({
       role="menuitem"
       aria-disabled={action ? undefined : true}
       disabled={!action}
-      title={action ? undefined : disabledHint}
+      title={action ? undefined : options?.disabledHint}
       onClick={action ?? undefined}
-      className={`flex w-full items-center rounded-sm px-2.5 py-1 text-left text-ui-md ${
-        action
-          ? "text-ink hover:bg-subtle-3"
-          : "cursor-not-allowed text-muted disabled:opacity-100"
+      className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm transition-colors ${
+        !action
+          ? "cursor-not-allowed text-muted disabled:opacity-100"
+          : options?.danger
+            ? "text-danger hover:bg-danger-soft focus-visible:bg-danger-soft"
+            : "text-body hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
       }`}
     >
+      {options?.icon ? <span className="shrink-0">{options.icon}</span> : null}
       {label}
     </button>
   );
@@ -341,18 +356,44 @@ export function FileTree({
           ref={menuRef}
           role="menu"
           aria-label={`文件操作：${baseName(menu.rel)}`}
-          className="ui-menu-pop fixed z-50 flex w-[168px] flex-col gap-0.5 rounded-lg border border-line bg-surface p-1 ui-overlay-shadow"
+          className="ui-menu-pop fixed z-50 flex w-[180px] flex-col gap-0.5 rounded-lg border border-line bg-surface p-1 ui-overlay-shadow"
           style={{ left: menu.x, top: menu.y }}
+          onKeyDown={(event) => {
+            /* UPG-KNOW-BUTTON-008：只 focus 首项不够，↓/↑/Home/End 要在菜单内循环。 */
+            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+            const items = Array.from(
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                '[role="menuitem"]:not([aria-disabled="true"])',
+              ),
+            );
+            if (items.length === 0) return;
+            event.preventDefault();
+            const current = items.indexOf(document.activeElement as HTMLElement);
+            const next =
+              event.key === "ArrowDown"
+                ? (current + 1) % items.length
+                : event.key === "ArrowUp"
+                  ? (current - 1 + items.length) % items.length
+                  : event.key === "Home"
+                    ? 0
+                    : items.length - 1;
+            items[next]?.focus();
+          }}
         >
           {menuItem("新建笔记", () =>
             openPrompt({ kind: "new-note", dir: menu.dir, initial: "" }),
+            { icon: <PlusIcon width={14} height={14} aria-hidden="true" /> },
           )}
           {menuItem(
             "新建文件夹",
             onCreateFolder
               ? () => openPrompt({ kind: "new-folder", dir: menu.dir, initial: "" })
               : null,
-            "当前桌面桥只支持建文件、不建空目录，可先新建带路径的笔记（如 项目/想法）",
+            {
+              icon: <FolderPlusIcon width={14} height={14} aria-hidden="true" />,
+              disabledHint:
+                "当前桌面桥只支持建文件、不建空目录，可先新建带路径的笔记（如 项目/想法）",
+            },
           )}
           {menu.isFile
             ? menuItem("重命名", () =>
@@ -362,18 +403,21 @@ export function FileTree({
                   from: menu.rel,
                   initial: baseName(menu.rel),
                 }),
+                { icon: <RefreshIcon width={14} height={14} aria-hidden="true" /> },
               )
             : null}
           {menu.isFile
             ? menuItem("删除", () => {
                 setMenu(null);
                 setConfirmDelete(menu.rel);
-              })
+              },
+              { icon: <TrashIcon width={14} height={14} aria-hidden="true" />, danger: true },
+            )
             : null}
           {menuItem("在资源管理器中显示", () => {
             setMenu(null);
             onReveal(menu.rel);
-          })}
+          }, { icon: <FolderIcon width={14} height={14} aria-hidden="true" /> })}
         </div>
       ) : null}
 

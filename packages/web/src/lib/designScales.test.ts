@@ -1302,3 +1302,78 @@ describe("Editorial Ink 2.5：知识库属性表与浮层边界不倒退", () =>
     expect(css).toMatch(/\.ui-textarea \{[^}]*min-h-\[72px\]/);
   });
 });
+describe("Editorial Ink 2.5：知识库表单字段与菜单/清除键（DESIGN-009、BUTTON-006/007/008）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("对话框字段：标签 13px/500 与说明文案分层，输入框 36px（窄屏 44px）", () => {
+    const sheet = css();
+    expect(sheet).toMatch(/\.ui-field-label \{[^}]*text-ui-sm font-medium text-ink/);
+    expect(sheet).toMatch(/\.ui-field-input \{[^}]*h-9/);
+    expect(sheet).toMatch(/\.ui-field-hint \{[^}]*text-ui-sm text-muted/);
+    expect(sheet).toMatch(/@media \(max-width: 639px\) \{[\s\S]{0,120}\.ui-field-input \{[\s\S]{0,60}h-11/);
+    // 三个弹窗都走基元，不再把标签和说明都写成 ui-caption
+    for (const rel of [
+      "components/knowledge/NewNoteDialog.tsx",
+      "components/knowledge/PromptDialog.tsx",
+      "components/knowledge/VaultSettingsDialog.tsx",
+    ]) {
+      const src = read(rel);
+      expect(src).toContain("ui-field-label");
+      expect(src).toContain("ui-field-input");
+      expect(src).not.toMatch(/<span className="ui-caption">[\s\S]{0,40}笔记名/);
+    }
+  });
+
+  it("新建/重命名弹窗：空值不再只是按钮置灰，补 aria-invalid + 危险提示", () => {
+    for (const rel of [
+      "components/knowledge/NewNoteDialog.tsx",
+      "components/knowledge/PromptDialog.tsx",
+    ]) {
+      const src = read(rel);
+      expect(src).toContain("aria-invalid={invalid || undefined}");
+      expect(src).toContain("role=\"alert\"");
+      expect(src).toContain("ui-alert-danger");
+    }
+  });
+
+  it("页头 CTA 与同排 32px 控件齐平；清除/标签关闭/反链触发键改基元（BUTTON-006）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toMatch(/size="md" variant="primary"[\s\S]{0,300}新建笔记/);
+    expect(page).not.toContain("ui-link h-5 ui-hit");
+    expect(page).not.toContain("h-6 w-5 items-center justify-center rounded-sm");
+    expect(page).toMatch(/flex h-6 w-6 shrink-0 items-center justify-center rounded-md/);
+    // 窄屏反链触发键：IconButton + --shadow-raised，而不是手写 32×32 + shadow-sm
+    expect(page).toContain('label="打开反链面板"');
+    expect(page).toContain("shadow-[var(--shadow-raised)]");
+    expect(page).not.toContain("rounded-lg border border-line-soft bg-surface text-muted shadow-sm");
+  });
+
+  it("搜索清除键 28px 圆角 + 32px 命中区（BUTTON-007）", () => {
+    const sheet = css();
+    expect(sheet).toMatch(/\.ui-search-clear \{[^}]*h-7 w-7[^}]*rounded-md/);
+    expect(sheet).toMatch(/\.ui-search-clear::after \{[^}]*inset: -2px/);
+    expect(sheet).toMatch(/\.ui-search > \.ui-input \{[^}]*padding-right: 36px/);
+    expect(sheet).not.toContain("absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded-sm");
+  });
+
+  it("两个浮层菜单：32px 菜单项 + 前置图标 + ↓↑/Home/End roving focus（BUTTON-008）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain("flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5");
+    expect(page).not.toMatch(/className="ui-hit block w-full rounded-sm px-2 py-1\.5/);
+    expect(page).toContain("onKeyDown={onMoreMenuKeyDown}");
+    expect(page).toMatch(/event\.key === "ArrowDown"[\s\S]{0,400}% items\.length/);
+    // 首个菜单项在打开时获得焦点
+    expect(page).toMatch(/moreRef\.current\?\.querySelector<HTMLElement>\('\[role="menuitem"\]'\)\?\.focus\(\)/);
+
+    const tree = read("components/knowledge/FileTree.tsx");
+    expect(tree).toContain("flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5");
+    expect(tree).not.toContain("flex w-full items-center rounded-sm px-2.5 py-1");
+    expect(tree).toContain("onKeyDown={(event) => {");
+    expect(tree).toMatch(/\[role="menuitem"\]:not\(\[aria-disabled="true"\]\)/);
+    // 菜单项有 14px 前置图标（新建/新建文件夹/重命名/删除/在资源管理器中显示）
+    expect(tree).toMatch(/<PlusIcon width=\{14\} height=\{14\} aria-hidden="true" \/>/);
+    expect(tree).toMatch(/<TrashIcon width=\{14\} height=\{14\} aria-hidden="true" \/>, danger: true/);
+  });
+});

@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Tailwind v4 入口写法：
  * - v3 的三条 @tailwind 指令（base/components/utilities）合并成一条 @import；
  * - @config 把现有 tailwind.config.js 接回来，本仓自定义色板（line / line-soft / ink /
@@ -864,6 +864,25 @@ samp {
     color: var(--placeholder);
   }
 
+  /* UPG-KNOW-DESIGN-009：对话框表单字段几何。
+   * 标签原来是 .ui-caption（13px muted），和下面那条 13px muted 的说明文字**完全同款**，
+   * 字段名和帮助文案在视觉上分不出层级；改为 13px / 500 / --ink。
+   * 输入框桌面 36px，窄视口 44px（触屏命中区）并把字号提到 16px（防 iOS 聚焦缩放）。 */
+  .ui-field-label {
+    @apply block text-ui-sm font-medium text-ink;
+  }
+  .ui-field-input {
+    @apply h-9 text-ui-md;
+  }
+  .ui-field-hint {
+    @apply mt-1 block text-ui-sm text-muted;
+  }
+  @media (max-width: 639px) {
+    .ui-field-input {
+      @apply h-11 text-ui-body;
+    }
+  }
+
   /* Editorial Ink 2.5（UPG-KNOW-DESIGN-002）：搜索条统一形态。
    * 三条侧栏搜索（全库/标签/团队）与快速切换命令条共用同一套几何：
    * 前置 14px 放大镜、右侧可清除、标准 32px 高（命令条 44px）。
@@ -878,13 +897,23 @@ samp {
   }
   .ui-search > .ui-input {
     padding-left: 32px;
-    padding-right: 30px;
+    padding-right: 36px;
   }
   .ui-search-clear {
-    @apply absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted;
+    /* UPG-KNOW-BUTTON-007：24px 方形清除键偏小且直角，改成 28px 圆角 + ::after 撑到 32px 命中区。 */
+    @apply absolute right-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted;
     transition:
       background-color var(--m-out) var(--m-ease),
       color var(--m-out) var(--m-ease);
+  }
+  .ui-search-clear::after {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+  }
+  .ui-search-clear:active {
+    transform: scale(0.96);
   }
   .ui-search-clear:hover {
     background-color: var(--subtle-3);

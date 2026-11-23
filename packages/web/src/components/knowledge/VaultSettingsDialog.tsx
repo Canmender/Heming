@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import {
   DEFAULT_DAILY_CONFIG,
   resolveDailyConfig,
@@ -63,28 +63,28 @@ export function VaultSettingsDialog({
     >
       <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
-          <span className="ui-caption">日记文件夹</span>
+          <span className="ui-field-label">日记文件夹</span>
           <input
             ref={folderRef}
-            className="ui-input"
+            className="ui-field-input"
             value={folder}
             onChange={(e) => setFolder(e.target.value)}
             placeholder={DEFAULT_DAILY_CONFIG.folder}
             aria-label="日记文件夹"
           />
-          <span className="ui-caption">库内相对目录；留空表示放在库根。</span>
+          <span className="ui-field-hint">库内相对目录；留空表示放在库根。</span>
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="ui-caption">日期格式</span>
+          <span className="ui-field-label">日期格式</span>
           <input
-            className="ui-input"
+            className="ui-field-input"
             value={format}
             onChange={(e) => setFormat(e.target.value)}
             placeholder={DEFAULT_DAILY_CONFIG.format}
             aria-label="日期格式"
           />
-          <span className="ui-caption">
+          <span className="ui-field-hint">
             支持 Y / YY / YYYY / M / MM / D / DD（还可写 H / HH / m / mm / s）。
             今天会打开：<span className="ml-1 text-ink">{preview}</span>
             <span className="ml-1">（{previewName}）</span>
@@ -92,9 +92,9 @@ export function VaultSettingsDialog({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="ui-caption">日记模板</span>
+          <span className="ui-field-label">日记模板</span>
           <select
-            className="ui-input"
+            className="ui-field-input"
             value={templatePath}
             onChange={(e) => setTemplatePath(e.target.value)}
             aria-label="日记模板"
@@ -106,7 +106,7 @@ export function VaultSettingsDialog({
               </option>
             ))}
           </select>
-          <span className="ui-caption">
+          <span className="ui-field-hint">
             {templates.length > 0
               ? "模板里可用 {{title}} / {{date}} / {{time}} / {{vault}} 占位符。"
               : "还没有模板：在库里建 templates/ 目录并放 .md 文件，这里就会出现候选。"}

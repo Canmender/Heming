@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import type { SearchHit, VaultBridge, VaultStoreApi } from "../../lib/vault/types.js";
 import { useVaultStore } from "../../lib/vault/store.js";
 import { useTeamKnowledgeStore } from "../../lib/team/teamKnowledgeStore.js";
@@ -33,14 +40,17 @@ import { TagPanel } from "./TagPanel.js";
 import { VaultSettingsDialog } from "./VaultSettingsDialog.js";
 import {
   BookIcon,
+  CalendarIcon,
   CheckIcon,
   ChevronIcon,
   FolderIcon,
   GearIcon,
+  ListChecksIcon,
   MoreIcon,
   PlusIcon,
   RouteIcon,
   SearchIcon,
+  TeamIcon,
   TrashIcon,
   XIcon,
 } from "../icons.js";
@@ -640,6 +650,32 @@ function KnowledgePageShell({
     };
   }, [moreOpen]);
 
+  /* UPG-KNOW-BUTTON-008：菜单打开时把焦点送给第一个菜单项（原来打开后焦点还在触发键上，
+     键盘用户按 ↓ 没有任何反应），容器上的 ↓/↑/Home/End 做 roving focus。 */
+  useEffect(() => {
+    if (!moreOpen) return;
+    moreRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [moreOpen]);
+
+  const onMoreMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ).filter((item) => !item.hasAttribute("disabled"));
+    if (items.length === 0) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      event.key === "ArrowDown"
+        ? (current + 1) % items.length
+        : event.key === "ArrowUp"
+          ? (current - 1 + items.length) % items.length
+          : event.key === "Home"
+            ? 0
+            : items.length - 1;
+    items[next]?.focus();
+  };
+
   // Ctrl/⌘+O：页面内快速切换（离开知识库页卸载监听，不劫持全站快捷键）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -847,7 +883,7 @@ function KnowledgePageShell({
           </select>
           <Button
             type="button"
-            size="sm" variant="primary"
+            size="md" variant="primary"
             onClick={() => setNewNoteDir(activeRel ? parentOf(activeRel) : "")}
           >
             <PlusIcon width={14} height={14} />
@@ -886,49 +922,54 @@ function KnowledgePageShell({
                 role="menu"
                 aria-label="更多操作"
                 className="ui-menu-pop ui-menu-pop--right absolute right-0 top-full z-40 mt-1 w-[196px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
+                onKeyDown={onMoreMenuKeyDown}
               >
                 <button
                   type="button"
                   role="menuitem"
-                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                   onClick={() => {
                     setMoreOpen(false);
                     void openToday();
                   }}
                 >
+                  <CalendarIcon width={14} height={14} className="shrink-0" />
                   打开今天的日记
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                   onClick={() => {
                     setMoreOpen(false);
                     openStandardCheck();
                   }}
                 >
+                    <ListChecksIcon width={14} height={14} className="shrink-0" />
                   标准检查
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                   onClick={() => {
                     setMoreOpen(false);
                     setSettingsOpen(true);
                   }}
                 >
+                  <GearIcon width={14} height={14} className="shrink-0" />
                   知识库设置
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                   onClick={() => {
                     setMoreOpen(false);
                     void store.pickVault();
                   }}
                 >
+                    <FolderIcon width={14} height={14} className="shrink-0" />
                   打开其它库
                 </button>
                 {sourceKind === "personal" && activeRel && knowledgeTeams.length > 0 ? (
@@ -936,12 +977,13 @@ function KnowledgePageShell({
                     type="button"
                     role="menuitem"
                     aria-label="发布当前笔记到团队"
-                    className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink"
+                    className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                     onClick={() => {
                       setMoreOpen(false);
                       openPublish();
                     }}
                   >
+                    <TeamIcon width={14} height={14} className="shrink-0" />
                     发布到团队
                   </button>
                 ) : null}
@@ -949,13 +991,14 @@ function KnowledgePageShell({
                   <button
                     type="button"
                     role="menuitem"
-                    className="ui-hit block w-full rounded-sm px-2 py-1.5 text-left text-ui-sm text-danger transition-colors hover:bg-subtle-3"
+                    className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-danger transition-colors hover:bg-danger-soft hover:text-danger focus-visible:bg-danger-soft"
                     aria-label={`移除知识库 ${activeMeta.name}（不删除文件）`}
                     onClick={() => {
                       setMoreOpen(false);
                       setRemoveConfirm(true);
                     }}
                   >
+                    <TrashIcon width={14} height={14} className="shrink-0" />
                     移除知识库
                   </button>
                 ) : null}
@@ -1052,7 +1095,7 @@ function KnowledgePageShell({
                     <span>标签 #{activeTag}</span>
                     <button
                       type="button"
-                      className="ui-link h-5 ui-hit"
+                      className="ui-link"
                       onClick={() => setActiveTag(null)}
                     >
                       清除
@@ -1172,7 +1215,7 @@ function KnowledgePageShell({
                       type="button"
                       aria-label={`关闭标签 ${baseName(rel)}`}
                       onClick={() => requestClose(rel)}
-                      className="ui-hit flex h-6 w-5 items-center justify-center rounded-sm text-muted hover:bg-subtle-4 hover:text-ink"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-4 hover:text-ink"
                     >
                       <XIcon width={14} height={14} aria-hidden="true" />
                     </button>
@@ -1334,15 +1377,14 @@ function KnowledgePageShell({
             窄屏（<1280px）：右栏整体收进浮层，只有打开文件时才出现触发按钮，
             中栏因此多得 264px——1024px 下编辑区不再被挤成 244px。 */}
         {rightOpen && backlinkPane ? (
-          <button
-            type="button"
-            aria-label="打开反链面板"
-            title="反链与大纲"
+          /* UPG-KNOW-BUTTON-006：原来是手写 32×32 按钮 + Tailwind shadow-sm，
+             与全站 IconButton + --shadow-raised 的浮层控件不是一套。 */
+          <IconButton
+            label="打开反链面板"
+            className="absolute right-2 top-2 z-20 rounded-lg border border-line-soft bg-surface shadow-[var(--shadow-raised)] min-[1280px]:hidden"
+            icon={<BookIcon width={16} height={16} />}
             onClick={() => setBacklinkDrawerOpen(true)}
-            className="ui-hit absolute right-2 top-2 z-20 flex h-8 w-8 items-center justify-center rounded-lg border border-line-soft bg-surface text-muted shadow-sm transition-colors hover:text-ink min-[1280px]:hidden"
-          >
-            <BookIcon width={16} height={16} aria-hidden="true" />
-          </button>
+          />
         ) : null}
 
         {rightOpen ? (

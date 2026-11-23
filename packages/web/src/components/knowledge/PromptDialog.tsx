@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Button } from "../../components/ui/Button.js";
 
@@ -35,10 +35,15 @@ export function PromptDialog({
 }: PromptDialogProps) {
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [touched, setTouched] = useState(false);
   const trimmed = value.trim();
+  const invalid = touched && !trimmed;
 
   const submit = () => {
-    if (!trimmed) return;
+    if (!trimmed) {
+      setTouched(true);
+      return;
+    }
     onConfirm(trimmed);
   };
 
@@ -69,18 +74,25 @@ export function PromptDialog({
           submit();
         }}
       >
-        <label className="ui-caption mb-1 block" htmlFor="knowledge-prompt-input">
+        <label className="ui-field-label mb-1" htmlFor="knowledge-prompt-input">
           {label}
         </label>
         <input
           id="knowledge-prompt-input"
           ref={inputRef}
-          className="ui-input"
+          className="ui-field-input"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           aria-label={label}
+          aria-invalid={invalid || undefined}
+          onBlur={() => setTouched(true)}
         />
-        {hint ? <p className="ui-caption mt-1.5">{hint}</p> : null}
+        {invalid ? (
+          <p role="alert" className="ui-alert ui-alert-danger mt-1.5">
+            {label}不能为空。
+          </p>
+        ) : null}
+        {hint ? <p className="ui-field-hint">{hint}</p> : null}
       </form>
     </ConfirmDialog>
   );

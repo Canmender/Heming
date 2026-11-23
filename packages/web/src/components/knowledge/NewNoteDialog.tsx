@@ -23,10 +23,15 @@ export function NewNoteDialog({ dir, templates, onCancel, onCreate }: NewNoteDia
   const [name, setName] = useState("");
   const [templateRel, setTemplateRel] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const [touched, setTouched] = useState(false);
   const trimmed = name.trim();
+  const invalid = touched && !trimmed;
 
   const submit = () => {
-    if (!trimmed) return;
+    if (!trimmed) {
+      setTouched(true);
+      return;
+    }
     onCreate(ensureMdExt(trimmed), templateRel || null);
   };
 
@@ -59,25 +64,33 @@ export function NewNoteDialog({ dir, templates, onCancel, onCreate }: NewNoteDia
         className="flex flex-col gap-3"
       >
         <label className="flex flex-col gap-1">
-          <span className="ui-caption">笔记名</span>
+          <span className="ui-field-label">笔记名</span>
           <input
             ref={inputRef}
-            className="ui-input"
+            className="ui-field-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如 会议纪要"
             aria-label="笔记名"
+            aria-invalid={invalid || undefined}
+            onBlur={() => setTouched(true)}
           />
-          <span className="ui-caption">
+          {/* UPG-KNOW-DESIGN-009：原来空名字只是把按钮置灰，用户不知道为什么点不动。 */}
+          {invalid ? (
+            <span role="alert" className="ui-alert ui-alert-danger">
+              笔记名不能为空。
+            </span>
+          ) : null}
+          <span className="ui-field-hint">
             建在 {dir ? <span className="text-ink">{dir}/</span> : "库根"}；不写扩展名会自动补 .md，
             可用 目录/文件名 建子目录。
           </span>
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="ui-caption">模板</span>
+          <span className="ui-field-label">模板</span>
           <select
-            className="ui-input"
+            className="ui-field-input"
             value={templateRel}
             onChange={(e) => setTemplateRel(e.target.value)}
             aria-label="模板"
@@ -90,11 +103,11 @@ export function NewNoteDialog({ dir, templates, onCancel, onCreate }: NewNoteDia
             ))}
           </select>
           {templates.length === 0 ? (
-            <span className="ui-caption">
+            <span className="ui-field-hint">
               还没有模板：在库里建 templates/ 目录并放 .md 文件，这里就会出现候选。
             </span>
           ) : (
-            <span className="ui-caption">模板里的 {"{{title}}"} / {"{{date}}"} 会被自动填好。</span>
+            <span className="ui-field-hint">模板里的 {"{{title}}"} / {"{{date}}"} 会被自动填好。</span>
           )}
         </label>
       </form>
