@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   DEFAULT_DAILY_CONFIG,
   resolveDailyConfig,
@@ -8,6 +8,7 @@ import { dailyNotePath } from "../../lib/vault/daily.js";
 import { formatDateTokens } from "../../lib/vault/template.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Button } from "../../components/ui/Button.js";
+import { Select } from "../../components/ui/Select.js";
 
 /**
  * 知识库设置弹窗：日记文件夹 / 日期格式 / 日记模板。
@@ -93,19 +94,17 @@ export function VaultSettingsDialog({
 
         <label className="flex flex-col gap-1">
           <span className="ui-field-label">日记模板</span>
-          <select
-            className="ui-field-input"
+          <Select
+            label="日记模板"
+            size="md"
             value={templatePath}
-            onChange={(e) => setTemplatePath(e.target.value)}
-            aria-label="日记模板"
-          >
-            <option value="">不用模板（只写 date 与标题）</option>
-            {templates.map((item) => (
-              <option key={item.rel} value={item.rel}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+            onChange={setTemplatePath}
+            placeholder="不用模板（只写 date 与标题）"
+            options={[
+              { value: "", label: "不用模板（只写 date 与标题）" },
+              ...templates.map((item) => ({ value: item.rel, label: item.label })),
+            ]}
+          />
           <span className="ui-field-hint">
             {templates.length > 0
               ? "模板里可用 {{title}} / {{date}} / {{time}} / {{vault}} 占位符。"

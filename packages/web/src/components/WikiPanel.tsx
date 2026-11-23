@@ -21,6 +21,7 @@ import { ConfirmDialog } from "./ConfirmDialog.js";
 import { BookIcon, PlusIcon } from "./icons.js";
 import { Button } from "../components/ui/Button.js";
 import { EmptyState } from "../components/ui/EmptyState.js";
+import { Select } from "../components/ui/Select.js";
 
 /**
  * 个人知识库面板（卡帕西 LLM Wiki 标准的落地界面）。
@@ -337,18 +338,13 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                     className="min-w-0 flex-1 ui-input font-semibold"
                   />
-                  <select
-                    aria-label="页面类别"
+                  <Select
+                    label="页面类别"
                     value={draft.kind}
-                    onChange={(e) => setDraft({ ...draft, kind: e.target.value as WikiKind })}
-                    className="ui-input w-auto"
-                  >
-                    {WIKI_KINDS.map((k) => (
-                      <option key={k} value={k}>
-                        {KIND_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setDraft({ ...draft, kind: next as WikiKind })}
+                    className="w-[108px] shrink-0"
+                    options={WIKI_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+                  />
                   <Button type="button" disabled={busy} onClick={() => void save()} size="md" variant="primary">
                     保存
                   </Button>

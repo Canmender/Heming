@@ -246,7 +246,7 @@ describe("知识库页 · 三栏装配", () => {
 
   it("库切换与打开其它库/移除库入口", () => {
     const { store } = renderPage();
-    expect(screen.getByLabelText("切换知识库")).toHaveValue("v1");
+    expect(screen.getByRole("combobox", { name: "切换知识库" })).toHaveTextContent("我的库");
     openMore();
     fireEvent.click(screen.getByRole("menuitem", { name: "打开其它库" }));
     expect(store.pickVault).toHaveBeenCalled();
@@ -544,7 +544,8 @@ describe("知识库页 · 模板 / 新建 / 文件夹 / 懒加载 / 画布", () 
     const { store } = renderPage({ tree: treeWithTemplates, readText });
     fireEvent.click(screen.getByRole("button", { name: "新建笔记" }));
     fireEvent.change(screen.getByLabelText("笔记名"), { target: { value: "周会" } });
-    fireEvent.change(screen.getByLabelText("模板"), { target: { value: "templates/会议.md" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "模板" }));
+    fireEvent.click(screen.getByRole("option", { name: "会议" }));
     fireEvent.click(screen.getByRole("button", { name: "新建" }));
     await waitFor(() => expect(store.createFile).toHaveBeenCalled());
     const [rel, text] = vi.mocked(store.createFile).mock.calls[0];

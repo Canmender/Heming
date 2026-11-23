@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+﻿import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { DAILY_CONFIG_KEY, dailyRelOf, readDailyConfig, saveDailyConfig, templatesOfTree } from "./daily.js";
 import { DEFAULT_DAILY_CONFIG } from "../../lib/vault/daily.js";
@@ -82,7 +82,8 @@ describe("新建笔记弹窗", () => {
     const onCreate = vi.fn();
     render(<NewNoteDialog dir="notes" templates={templates} onCancel={vi.fn()} onCreate={onCreate} />);
     fireEvent.change(screen.getByLabelText("笔记名"), { target: { value: "周会" } });
-    fireEvent.change(screen.getByLabelText("模板"), { target: { value: "templates/会议.md" } });
+    fireEvent.click(screen.getByRole("combobox", { name: "模板" }));
+    fireEvent.click(screen.getByRole("option", { name: "会议" }));
     fireEvent.click(screen.getByRole("button", { name: "新建" }));
     expect(onCreate).toHaveBeenCalledWith("周会.md", "templates/会议.md");
   });
@@ -109,9 +110,8 @@ describe("知识库设置弹窗", () => {
     expect(screen.getByText(/daily\//)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("日记文件夹"), { target: { value: "日志" } });
     fireEvent.change(screen.getByLabelText("日期格式"), { target: { value: "YYYYMMDD" } });
-    fireEvent.change(screen.getByLabelText("日记模板"), {
-      target: { value: "templates/日记.md" },
-    });
+    fireEvent.click(screen.getByRole("combobox", { name: "日记模板" }));
+    fireEvent.click(screen.getByRole("option", { name: "日记" }));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     expect(onSave).toHaveBeenCalledWith({
       folder: "日志",

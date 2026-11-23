@@ -1431,3 +1431,74 @@ describe("Editorial Ink 2.5：知识库分段控件与页签统一（SELECT-003/
     expect(sheet).toMatch(/\.ui-tab\[aria-selected="true"\]::after \{[^}]*background-color: var\(--heming-accent\)/);
   });
 });
+
+
+describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁移（SELECT-001/002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("基元用 combobox + listbox + activedescendant，而不是外观换皮的原生 select", () => {
+    const sheet = read("components/ui/Select.tsx");
+    expect(sheet).toContain('role="combobox"');
+    expect(sheet).toContain('aria-haspopup="listbox"');
+    expect(sheet).toContain('role="listbox"');
+    expect(sheet).toContain('role="option"');
+    expect(sheet).toContain("aria-activedescendant");
+    // 焦点留在触发器上：选项用 mousedown preventDefault，不当成可聚焦目标
+    expect(sheet).toContain("onMouseDown={(event) => event.preventDefault()}");
+    expect(sheet).toContain("tabIndex={-1}");
+  });
+
+  it("键盘完备：↓/↑、Home/End、Enter/Space、Esc、首字母 typeahead", () => {
+    const sheet = read("components/ui/Select.tsx");
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End", "Enter", "Escape", "Tab"]) {
+      expect(sheet).toContain(`case "${key}"`);
+    }
+    expect(sheet).toContain("typeahead");
+    expect(sheet).toContain("startsWith(lowered)");
+  });
+
+  it("触发器 32/40px 两档 + 1px --line-strong 描边；弹层 shadow-overlay + menu-pop 入场", () => {
+    const sheet = read("components/ui/Select.tsx");
+    expect(sheet).toMatch(/size === "sm" \? "h-8" : "h-10"/);
+    expect(sheet).toContain("ui-select-trigger");
+    expect(sheet).toContain("ui-select-pop ui-menu-pop");
+
+    const style = css();
+    expect(style).toMatch(/\.ui-select-trigger \{[^}]*border-color: var\(--line-strong\)/);
+    expect(style).toMatch(/\.ui-select-trigger--open,[\s\S]{0,120}border-color: var\(--ink\)/);
+    expect(style).toMatch(/\.ui-select-trigger:disabled \{[^}]*bg-subtle text-muted/);
+    expect(style).toMatch(/\.ui-select-pop \{[^}]*box-shadow: var\(--shadow-overlay\)/);
+    expect(style).toMatch(/\.ui-select-option \{[^}]*min-h-8[^}]*text-ui-sm/);
+  });
+
+  it("知识库切换与发布目标改用基元并保留个人/团队分组", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain("const sourceGroups = useMemo(");
+    expect(page).toContain('label: "个人知识库"');
+    expect(page).toContain('label: "团队知识库"');
+    expect(page).toContain('label="切换知识库"');
+    expect(page).toContain('label="选择发布到的团队"');
+    // 三处原生 select 全部迁走
+    expect(page).not.toContain("<select");
+    expect(page).not.toContain("<optgroup");
+  });
+
+  it("弹窗与 WikiPanel 的模板/类别选择也迁到基元（含空值占位）", () => {
+    const newNote = read("components/knowledge/NewNoteDialog.tsx");
+    expect(newNote).toContain('label="模板"');
+    expect(newNote).toContain('placeholder="空白笔记"');
+    expect(newNote).not.toContain("<select");
+
+    const vaultSettings = read("components/knowledge/VaultSettingsDialog.tsx");
+    expect(vaultSettings).toContain('label="日记模板"');
+    expect(vaultSettings).toContain('placeholder="不用模板（只写 date 与标题）"');
+    expect(vaultSettings).not.toContain("<select");
+
+    const wiki = read("components/WikiPanel.tsx");
+    expect(wiki).toContain('label="页面类别"');
+    expect(wiki).toContain("className=\"w-[108px] shrink-0\"");
+    expect(wiki).not.toContain("<select");
+  });
+});
+

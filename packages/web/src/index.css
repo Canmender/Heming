@@ -554,6 +554,46 @@
     background-color: var(--heming-accent);
   }
 
+  /* 自绘下拉选择（UPG-KNOW-SELECT-001/002）：原生 <select> 的弹出层由系统绘制，
+   * 在 Electron/Windows 下是系统配色与系统箭头，与 Editorial Ink 的浮层语言对不上。
+   * 触发器沿用「1px --line-strong + 打开转 --ink」的描边语言；弹层复用 ui-menu-pop 入场。 */
+  .ui-select-trigger {
+    @apply inline-flex items-center justify-between gap-1.5 rounded-md border bg-surface px-2.5 text-ui-sm text-ink transition-colors;
+    border-color: var(--line-strong);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-select-trigger:hover {
+      border-color: color-mix(in oklab, var(--ink) 50%, transparent);
+    }
+  }
+  .ui-select-trigger--open,
+  .ui-select-trigger[aria-expanded="true"] {
+    border-color: var(--ink);
+  }
+  .ui-select-trigger:disabled {
+    @apply cursor-not-allowed bg-subtle text-muted;
+    border-color: var(--line);
+  }
+  .ui-select-pop {
+    @apply absolute left-0 top-full z-50 mt-1 max-h-72 min-w-full overflow-y-auto rounded-xl border border-line-soft bg-surface p-1;
+    box-shadow: var(--shadow-overlay);
+    transform-origin: top left;
+  }
+  .ui-select-option {
+    @apply flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-ui-sm text-muted transition-colors;
+  }
+  .ui-select-option--active {
+    background-color: var(--subtle-3);
+    color: var(--ink);
+  }
+  .ui-select-option--selected {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .ui-select-option:disabled {
+    @apply cursor-not-allowed opacity-45;
+  }
+
   /* 过滤胶囊：全部/进行中/成功… 默认浅底可点，选中态用主题色填充（与分段控件区分语义） */
   .ui-filter-chip {
     /* min-h-8：筛选 chip 此前 30px，命中区差 2px 就过不了门禁。撑本体而不是挂 .ui-hit——

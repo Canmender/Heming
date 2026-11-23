@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -66,6 +66,7 @@ import { baseName, ensureMdExt, joinRel, parentOf, stripMdExt } from "./model.js
 import { FileIcon } from "../icons.js";
 import { Button } from "../../components/ui/Button.js";
 import { EmptyState } from "../../components/ui/EmptyState.js";
+import { Select } from "../../components/ui/Select.js";
 
 /**
  * 知识库页（vault）：三栏装配。
@@ -736,6 +737,29 @@ function KnowledgePageShell({
   const showLibraryEmpty = store.vaults.length === 0;
   const dirtyCount = store.dirty.size;
 
+  /* 库切换下拉的分组选项（UPG-KNOW-SELECT-001）：个人库 / 团队库两组，
+     两处页头（团队视图与主视图）共用同一份，避免两处文案漂移。 */
+  const sourceGroups = useMemo(
+    () => [
+      {
+        label: "个人知识库",
+        options: store.vaults.map((vault) => ({ value: vault.id, label: vault.name })),
+      },
+      ...(knowledgeTeams.length > 0
+        ? [
+            {
+              label: "团队知识库",
+              options: knowledgeTeams.map((team) => ({
+                value: `team:${team.id}`,
+                label: team.name,
+              })),
+            },
+          ]
+        : []),
+    ],
+    [store.vaults, knowledgeTeams],
+  );
+
   /* ── 团队库视图：选到团队时整页换成团队文档列表 + 只读预览 ──
      放在空库态之前：即便本机一个本地库都没有，团队库仍可用。 */
   if (sourceKind === "team" && sourceTeamId) {
@@ -747,27 +771,13 @@ function KnowledgePageShell({
         width="full"
         scroll={false}
         actions={
-          <select
-            aria-label="切换知识库"
-            className="ui-input w-[168px]"
+          <Select
+            label="切换知识库"
+            className="w-[168px]"
             value={`team:${sourceTeamId}`}
-            onChange={(e) => selectSource(e.target.value)}
-          >
-            <optgroup label="个人知识库">
-              {store.vaults.map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="团队知识库">
-              {knowledgeTeams.map((team) => (
-                <option key={team.id} value={`team:${team.id}`}>
-                  {team.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+            onChange={selectSource}
+            groups={sourceGroups}
+          />
         }
       >
         <TeamKnowledgeView teamId={sourceTeamId} teamName={teamName} />
@@ -858,29 +868,13 @@ function KnowledgePageShell({
               搜索/图谱/侧栏开关 + 更多」，其余低频动作（日记、标准检查、设置、
               换库、移除、发布）进「更多操作」菜单。原来这些动作并排 11 个控件，
               在 1024px 会被 PageShell 的 flex-wrap 挤到第二行。 */}
-          <select
-            aria-label="切换知识库"
-            className="ui-input w-[168px]"
+          <Select
+            label="切换知识库"
+            className="w-[168px]"
             value={sourceKind === "team" ? `team:${sourceTeamId}` : (store.activeVaultId ?? "")}
-            onChange={(e) => selectSource(e.target.value)}
-          >
-            <optgroup label="个人知识库">
-              {store.vaults.map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.name}
-                </option>
-              ))}
-            </optgroup>
-            {knowledgeTeams.length > 0 ? (
-              <optgroup label="团队知识库">
-                {knowledgeTeams.map((team) => (
-                  <option key={team.id} value={`team:${team.id}`}>
-                    {team.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
+            onChange={selectSource}
+            groups={sourceGroups}
+          />
           <Button
             type="button"
             size="md" variant="primary"
@@ -1580,19 +1574,17 @@ function KnowledgePageShell({
             将当前笔记<span className="font-medium">复制一份</span>发布到所选团队，
             团队成员可见。
           </p>
-          <label className="ui-body-sm mt-2 block">
-            目标团队：
-            <select
-              className="ui-input mt-1 w-full"
-              aria-label="选择发布到的团队"
+          <div className="ui-body-sm mt-2">
+            <span className="ui-field-label">目标团队</span>
+            <Select
+              label="选择发布到的团队"
+              size="md"
+              className="mt-1 w-full"
               value={publishTeamId}
-              onChange={(e) => setPublishTeamId(e.target.value)}
-            >
-              {knowledgeTeams.map((team) => (
-                <option key={team.id} value={team.id}>{team.name}</option>
-              ))}
-            </select>
-          </label>
+              onChange={setPublishTeamId}
+              options={knowledgeTeams.map((team) => ({ value: team.id, label: team.name }))}
+            />
+          </div>
           <p className="ui-caption mt-2 text-muted">
             只发布这一次快照，之后本地改动不会自动同步；智能体不能代替你发布。
           </p>

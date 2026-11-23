@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { ensureMdExt } from "./model.js";
 import { Button } from "../../components/ui/Button.js";
+import { Select } from "../../components/ui/Select.js";
 
 /**
  * 新建笔记弹窗：文件名 + 可选模板。
@@ -89,19 +90,17 @@ export function NewNoteDialog({ dir, templates, onCancel, onCreate }: NewNoteDia
 
         <label className="flex flex-col gap-1">
           <span className="ui-field-label">模板</span>
-          <select
-            className="ui-field-input"
+          <Select
+            label="模板"
+            size="md"
             value={templateRel}
-            onChange={(e) => setTemplateRel(e.target.value)}
-            aria-label="模板"
-          >
-            <option value="">空白笔记</option>
-            {templates.map((item) => (
-              <option key={item.rel} value={item.rel}>
-                {item.label}
-              </option>
-            ))}
-          </select>
+            onChange={setTemplateRel}
+            placeholder="空白笔记"
+            options={[
+              { value: "", label: "空白笔记" },
+              ...templates.map((item) => ({ value: item.rel, label: item.label })),
+            ]}
+          />
           {templates.length === 0 ? (
             <span className="ui-field-hint">
               还没有模板：在库里建 templates/ 目录并放 .md 文件，这里就会出现候选。
