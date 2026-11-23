@@ -3,8 +3,12 @@ import type { WikiGraph, WikiPage, WikiKind } from "../lib/wiki/index.js";
 import { KIND_LABEL } from "../lib/wiki/index.js";
 import { layoutGraph, nodeRadius } from "../lib/wiki/layout.js";
 import { MinusIcon, PlusIcon } from "./icons.js";
+import { Button } from "./ui/Button.js";
+import { IconButton } from "./ui/IconButton.js";
 import {
   ZOOM_BUTTON_STEP,
+  MAX_ZOOM,
+  MIN_ZOOM,
   isDragBeyondThreshold,
   resetViewport,
   stepZoom,
@@ -361,15 +365,14 @@ export function WikiGraphView({
         </svg>
 
         {/* 缩放控件：−/百分比/＋ + 重置视图（双击复位保留为快捷手势） */}
-        <div className="absolute bottom-2 right-2 flex items-center gap-1 rounded-lg border border-line-soft bg-surface px-1 py-0.5">
-          <button
-            type="button"
-            aria-label="缩小图谱"
+        <div className="ui-overlay-shadow absolute bottom-2 right-2 flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
+          <IconButton
+            label="缩小图谱"
+            disabled={viewport.zoom <= MIN_ZOOM}
             onClick={() => zoomBy(-ZOOM_BUTTON_STEP)}
-            className="flex h-7 w-7 items-center justify-center rounded-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
-          >
-            <MinusIcon width={14} height={14} aria-hidden="true" />
-          </button>
+            className="h-7 w-7 sm:h-8 sm:w-8 disabled:pointer-events-none disabled:opacity-40"
+            icon={<MinusIcon width={14} height={14} aria-hidden="true" />}
+          />
           <span
             aria-live="polite"
             data-testid="graph-zoom-percent"
@@ -377,22 +380,22 @@ export function WikiGraphView({
           >
             {percent}%
           </span>
-          <button
-            type="button"
-            aria-label="放大图谱"
+          <IconButton
+            label="放大图谱"
+            disabled={viewport.zoom >= MAX_ZOOM}
             onClick={() => zoomBy(ZOOM_BUTTON_STEP)}
-            className="flex h-7 w-7 items-center justify-center rounded-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
-          >
-            <PlusIcon width={14} height={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
+            className="h-7 w-7 sm:h-8 sm:w-8 disabled:pointer-events-none disabled:opacity-40"
+            icon={<PlusIcon width={14} height={14} aria-hidden="true" />}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
             aria-label="重置视图"
             onClick={reset}
-            className="ml-0.5 rounded-sm px-1.5 py-0.5 text-ui-xs text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
+            className="ml-0.5 border-0"
           >
             重置
-          </button>
+          </Button>
         </div>
         <div className="pointer-events-none absolute bottom-2 left-2 text-ui-xs text-muted">
           拖动平移 · 滚轮缩放（以光标为中心） · 双击复位 · 点节点打开页面

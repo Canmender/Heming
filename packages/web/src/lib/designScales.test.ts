@@ -1001,3 +1001,42 @@ describe("Editorial Ink 2.5：知识库密集列表行不倒退", () => {
     expect(page).not.toMatch(/block w-full truncate rounded-sm px-2 py-\[3px\]/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十七轮：S4 KNOW 图标按钮收口 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BUTTON-004 / 005）
+ * 图谱缩放控件与文件树行内/头部按钮改走 IconButton / Button 基元，命中区 >= 32px。
+ */
+describe("Editorial Ink 2.5：知识库图标按钮基元化不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("图谱缩放控件走 IconButton/Button + 边界禁用 + 浮层阴影基元", () => {
+    const graph = read("components/WikiGraphView.tsx");
+    expect(graph).toContain('import { IconButton } from "./ui/IconButton.js"');
+    expect(graph).toContain('label="缩小图谱"');
+    expect(graph).toContain('label="放大图谱"');
+    expect(graph).toContain("disabled={viewport.zoom <= MIN_ZOOM}");
+    expect(graph).toContain("disabled={viewport.zoom >= MAX_ZOOM}");
+    expect(graph).toContain("ui-overlay-shadow absolute bottom-2 right-2 flex items-center gap-1 rounded-xl");
+    expect(graph).not.toMatch(/<button[\s\S]{0,200}aria-label="缩小图谱"/);
+    expect(graph).not.toMatch(/<button[\s\S]{0,200}rounded-sm px-1\.5 py-0\.5 text-ui-xs/);
+  });
+
+  it("文件树头部新建按钮走 IconButton，行内更多操作走 ui-row-action", () => {
+    const tree = read("components/knowledge/FileTree.tsx");
+    expect(tree).toContain('import { IconButton } from "../../components/ui/IconButton.js"');
+    expect(tree).toContain('label="新建笔记（库根）"');
+    expect(tree).toContain("ui-row-action ml-0.5 h-7 w-7");
+    expect(tree).not.toMatch(/ui-hit flex h-6 w-6 items-center justify-center rounded-sm/);
+    expect(tree).not.toMatch(/hidden h-5 w-5 shrink-0 items-center justify-center rounded-sm/);
+  });
+
+  it("行内操作按钮：精细指针淡出、触摸常显，且不用 display:none 摘掉 Tab 序", () => {
+    const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+    expect(css).toContain(".ui-row-action {");
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*\.ui-row-action \{\s*opacity: 0;/);
+    expect(css).toMatch(/\.group:hover \.ui-row-action,\s*\.ui-row-action:focus-visible \{\s*opacity: 1;/);
+    // 禁用 display 方案：会让键盘 Tab 顺序跳过入口
+    expect(css).not.toMatch(/\.ui-row-action \{[^}]*display: none/);
+  });
+});

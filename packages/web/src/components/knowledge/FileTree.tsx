@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { PromptDialog } from "./PromptDialog.js";
 import { ancestorsOf, baseName, ensureMdExt, findEntry, isDir, joinRel, parentOf } from "./model.js";
 import { Button } from "../../components/ui/Button.js";
+import { IconButton } from "../../components/ui/IconButton.js";
 
 /**
  * 知识库文件树：折叠、当前文件高亮、右键菜单（新建笔记 / 新建文件夹 / 重命名 /
@@ -243,7 +244,7 @@ export function FileTree({
               const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
               openMenu(entry, rect.right, rect.bottom + 2);
             }}
-            className="ml-0.5 hidden h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-subtle-3 hover:text-ink group-hover:flex focus:flex"
+            className="ui-row-action ml-0.5 h-7 w-7 shrink-0 rounded-md text-muted hover:bg-subtle-3 hover:text-ink"
           >
             <MoreIcon width={14} height={14} aria-hidden="true" />
           </button>
@@ -282,15 +283,11 @@ export function FileTree({
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center justify-between gap-2 px-2 pb-1">
         <span className="ui-body-sm text-muted">文件</span>
-        <button
-          type="button"
-          aria-label="新建笔记（库根）"
-          title="新建笔记（库根）"
+        <IconButton
+          label="新建笔记（库根）"
           onClick={() => setPrompt({ kind: "new-note", dir: "", initial: "" })}
-          className="ui-hit flex h-6 w-6 items-center justify-center rounded-sm text-muted hover:bg-subtle-3 hover:text-ink"
-        >
-          <PlusIcon width={14} height={14} />
-        </button>
+          icon={<PlusIcon width={14} height={14} />}
+        />
       </div>
 
       {error ? (

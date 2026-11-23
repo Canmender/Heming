@@ -1326,6 +1326,30 @@ samp {
     @apply min-h-9 gap-2 px-3;
   }
 
+  /*
+   * ── 行内操作按钮（Editorial Ink 2.5 · UPG-KNOW-BUTTON-005）──
+   * 列表行里的「更多操作」等次级按钮：精细指针下默认淡出、悬停/聚焦时淡入，
+   * 触摸与粗糙指针下常显（否则触屏根本没有 hover，入口等于消失）。
+   * 用 opacity 而不是 display:none —— display 会把按钮从 Tab 序里摘掉，
+   * 键盘用户就再也到不了这个入口。
+   */
+  .ui-row-action {
+    @apply inline-flex items-center justify-center;
+    transition:
+      opacity var(--m-out) var(--m-ease),
+      background-color var(--m-out) var(--m-ease),
+      color var(--m-out) var(--m-ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-row-action {
+      opacity: 0;
+    }
+    .group:hover .ui-row-action,
+    .ui-row-action:focus-visible {
+      opacity: 1;
+    }
+  }
+
   /* ── 空态 ──
    * 全站统一为「编辑部式」左对齐：标题靠左、说明在下方，靠字号与留白形成层级，
    * 不再居中堆叠成「大标题 + 小字 + 按钮」的通用模板。
