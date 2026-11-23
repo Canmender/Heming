@@ -99,6 +99,10 @@
   --text-ui-block: 18px;
   --text-ui-lg: 20px;
   --text-ui-xl: 24px;
+  /* UPG-CHAT-DESIGN-015：Markdown 一级标题专用档。
+     此前 h1 走 18px（text-ui-block）、h2 走 15px、h3 走 14px——**标题比正文还小**，
+     层级完全倒挂。22px 是编辑器阅读面（h1 > h2 18 > h3 16 > 正文 16）里唯一缺的那一档。 */
+  --text-ui-h1: 22px;
   --text-num-sm: 20px;
   --text-num-md: 24px;
   --text-num-lg: 28px;
@@ -660,6 +664,21 @@
     padding-left: 0.5rem;
   }
 
+  /* UPG-CHAT-MOTION-014：代码块由「纯文本」换成 shiki 高亮时的那一下换色。
+     两种渲染的字体度量/内边距完全一致（见 MarkdownMessage 的 CodeBlock），所以唯一的
+     差别就是颜色；用 150ms 透明度淡入盖住它，而不是让代码块闪一下。 */
+  .ui-code-fade {
+    animation: ui-code-fade var(--m-in) var(--m-ease) both;
+  }
+  @keyframes ui-code-fade {
+    from {
+      opacity: 0.7;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
   /* 语义提示条：四色一套圆角/内边距/字号 */
   .ui-alert {
     @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-ui-xs leading-5;
@@ -959,6 +978,13 @@ samp {
    * 30% 白雾糊在深色 UI 上，抽屉反而更亮。--scrim 已按主题给好两套（0.20 / 0.55）。 */
   .bg-scrim {
     background-color: var(--scrim);
+  }
+
+  /* UPG-CHAT-DESIGN-009：图片灯箱的遮罩比抽屉更重——看原图时背景几乎不该透出来，
+   * 否则图片本身的对比度会被身后的正文干扰。仍然从 --g-dark 派生（两主题都是近黑），
+   * 不写死 rgba 黑，这样暗色主题下不会比浮层体系的其它表面更「外来」。 */
+  .ui-lightbox-scrim {
+    background-color: color-mix(in oklab, var(--g-dark) 72%, transparent);
   }
 }
 
@@ -2189,6 +2215,10 @@ samp {
   .markdown-body.is-streaming > :last-child::after {
     animation: none !important;
     opacity: 1 !important;
+  }
+  /* 代码块高亮换色在减少动效下直接呈现，不做淡入。 */
+  .ui-code-fade {
+    animation: none !important;
   }
   .ui-spin {
     border-top-color: currentColor;

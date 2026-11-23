@@ -2,7 +2,7 @@
  * REQ-024：从 ChatPage 抽出的无状态/自包含原语——纯函数、附件气泡、流式气泡。
  * 它们只依赖外部模块与传入参数，不读 ChatPage 的局部 state，因此可独立测试与复用。
  */
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useEffect, useState } from "react";
 import type { Conversation, Message } from "@heming/shared";
 import { useChatStore, type AgentStreamState, type ToolTrace, type TranscriptStep } from "../../store/chat.js";
 import type { ChatMessage } from "../../lib/llmClient.js";
@@ -11,8 +11,8 @@ import { downloadEncryptedFile, fetchFileBlobUrl } from "../../lib/api.js";
 import { isLocalGuestActive } from "../../lib/localGuest.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
 import { FileIcon } from "../icons.js";
-import { useModalA11y } from "../useModalA11y.js";
 import { AgentStreamBubble } from "../AgentStreamBubble.js";
+import { ImageLightbox } from "./ImageLightbox.js";
 /**
  * 智能体会话 → 显示名与头像（侧栏会话列表与标题栏共用）。
  * d.54 起会话只剩「用户 ↔ 智能体」一种，三态联合已成历史。
@@ -119,8 +119,6 @@ export function AttachmentPreview({
   const [reloadKey, setReloadKey] = useState(0);
   /** 图片放大（A6）：气泡内是受限缩略图，点击看原图；Esc/点遮罩关闭。 */
   const [zoomOpen, setZoomOpen] = useState(false);
-  const zoomPanelRef = useRef<HTMLDivElement | null>(null);
-  useModalA11y(zoomPanelRef, () => setZoomOpen(false), { active: zoomOpen, autoFocus: false });
 
   useEffect(() => {
     let alive = true;
@@ -172,38 +170,38 @@ export function AttachmentPreview({
       </div>
     );
   }
-  if (!url) return null; // 取 blob 期间不渲染，避免闪出断链
+  // UPG-CHAT-DESIGN-009：鉴权取 blob 期间不再 `return null`——图片从「什么都没有」突然
+  // 变成 160px 高缩略图，会把下面每条消息往上顶一截（CLS）。先按目标形状占位。
+  if (!url) {
+    return file.mime.startsWith("image/") ? (
+      <div
+        className="ui-skeleton mt-1 h-28 w-44 rounded-lg"
+        aria-busy="true"
+        aria-label="图片加载中"
+      />
+    ) : (
+      <div className="ui-skeleton mt-1 h-9 w-56 rounded-md" aria-busy="true" aria-label="附件加载中" />
+    );
+  }
   return file.mime.startsWith("image/") ? (
     <>
       <button
         type="button"
         aria-label={`查看图片 ${file.name}`}
-        className="mt-1 block max-w-full cursor-zoom-in overflow-hidden rounded-md"
+        className="mt-1 block max-w-full cursor-zoom-in overflow-hidden rounded-lg"
         onClick={() => setZoomOpen(true)}
       >
-        <img src={url} alt={file.name} className="max-h-40 rounded-md object-cover" />
+        <img src={url} alt={file.name} className="max-h-40 rounded-lg object-cover" />
       </button>
       {zoomOpen ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-6"
-          onClick={() => setZoomOpen(false)}
-        >
-          <div
-            ref={zoomPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="查看图片"
-            className="flex max-h-full max-w-full items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={url}
-              alt={file.name}
-              className="max-h-[88vh] max-w-[88vw] rounded-sm object-contain"
-              data-testid="image-lightbox"
-            />
-          </div>
-        </div>
+        <ImageLightbox
+          src={url}
+          alt={file.name}
+          dialogLabel="查看图片"
+          caption={`${file.name} · ${(file.size / 1024).toFixed(1)} KB`}
+          imageTestId="image-lightbox"
+          onClose={() => setZoomOpen(false)}
+        />
       ) : null}
     </>
   ) : (

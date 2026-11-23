@@ -1865,3 +1865,73 @@ describe("Editorial Ink 2.5：思考块地面、流式光标与折叠可达性�
     expect(row).not.toContain("rounded-3xl");
   });
 });
+
+describe("Editorial Ink 2.5：Markdown 阅读面与图片灯箱不倒退（UPG-CHAT-DESIGN-015、MOTION-014、DESIGN-009）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  // 只剥「行首就是 /*」的块注释：源码里 `/api/files/*` 这类字符串会被朴素正则误吞，
+  // 把后面整段 JSX（含灯箱与骨架）一起删掉。
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const md = () => strip(read("components/MarkdownMessage.tsx"));
+  const prims = () => strip(read("components/chat/ChatPrimitives.tsx"));
+  const lightbox = () => strip(read("components/chat/ImageLightbox.tsx"));
+
+  it("标题档位不再倒挂：22 / 18 / 16 三档，500 字重", () => {
+    expect(css()).toContain("--text-ui-h1: 22px;");
+    const src = md();
+    expect(src).toContain("text-ui-h1 font-medium leading-tight");
+    expect(src).toContain("text-ui-block font-medium leading-snug");
+    expect(src).toContain("text-ui-body font-medium leading-snug");
+    // 旧档位：h1 18px / h2 15px / h3 14px（h3 比正文还小）
+    expect(src).not.toContain("text-ui-block font-semibold");
+    expect(src).not.toContain("text-ui-base font-semibold");
+    expect(src).not.toContain("text-ui-md font-semibold");
+  });
+
+  it("表格只留横向发丝线：表头 line-strong、行间 line-soft，没有四边格线", () => {
+    const src = md();
+    expect(src).toContain("border-b border-line-strong px-2.5 py-1.5 text-left text-ui-sm font-medium text-muted");
+    expect(src).toContain("border-b border-line-soft px-2.5 py-1.5 align-top");
+    expect(src).not.toContain("border border-line-soft bg-subtle-2 px-1.5 py-1");
+    expect(src).not.toContain("border border-line-soft px-1.5 py-1 align-top");
+  });
+
+  it("高亮换色走 150ms 淡入，且两种渲染的内边距/字体度量完全一致", () => {
+    const style = css();
+    expect(style).toContain(".ui-code-fade {");
+    expect(style).toMatch(/@keyframes ui-code-fade[\s\S]{0,80}opacity: 0\.7/);
+    // 减少动效下不做淡入（模块里两处：基元定义 + reduced-motion 关停）
+    expect(style.match(/\.ui-code-fade/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    const src = md();
+    expect(src).toContain("ui-code-fade overflow-x-auto p-3 font-mono text-ui-sm leading-relaxed");
+    expect(src).toContain("overflow-x-auto p-3 font-mono text-ui-sm leading-relaxed text-body");
+    // shiki 自带 <pre> 的默认内边距必须压平，否则高亮那一刻会「长高」
+    expect(src).toContain("[&_pre]:!p-0");
+    expect(src).toContain("[&_pre]:!bg-transparent");
+    // 复制键固定最小宽度：文案从「复制」跳到「已复制」不会把标题栏挤动
+    expect(src).toContain("min-w-[3.25rem]");
+  });
+
+  it("图片灯箱收口到一处：--scrim 遮罩 + 44px 关闭键，两处调用点共用", () => {
+    const box = lightbox();
+    expect(box).toContain("ui-lightbox-scrim");
+    expect(box).toContain('label="关闭大图"');
+    expect(box).toContain("h-11 w-11");
+    expect(box).toContain("useModalA11y(panelRef");
+    expect(md()).toContain('from "./chat/ImageLightbox.js"');
+    expect(md()).toContain("<ImageLightbox");
+    expect(prims()).toContain('from "./ImageLightbox.js"');
+    expect(prims()).toContain("<ImageLightbox");
+    // 旧的 bg-black/75 一次性遮罩不许回潮
+    expect(md()).not.toContain("bg-black/75");
+    expect(prims()).not.toContain("bg-black/75");
+  });
+
+  it("附件解密期间按目标形状占位，不再整块 return null 造成 CLS", () => {
+    const src = prims();
+    expect(src).toContain("ui-skeleton mt-1 h-28 w-44 rounded-lg");
+    expect(src).toContain("ui-skeleton mt-1 h-9 w-56 rounded-md");
+    expect(src).not.toContain("if (!url) return null;");
+  });
+});

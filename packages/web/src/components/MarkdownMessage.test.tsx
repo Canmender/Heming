@@ -231,4 +231,66 @@ describe("MarkdownMessage", () => {
     // 代码块里只会有一个由 shiki 生成的 <span>，不会把内容解析成真实 img
     expect(container.querySelector("img")).toBeNull();
   });
+
+  /* ───── UPG-CHAT-DESIGN-015：阅读面的字号档位与表格线 ───── */
+
+  it("标题档位不再倒挂：h1 > h2 > h3 > 正文字号，且由字号而非 600 字重承担层级", () => {
+    const { container } = render(<MarkdownMessage text={"# 一\n\n## 二\n\n### 三\n\n正文"} />);
+    const h1 = container.querySelector("h1")!;
+    const h2 = container.querySelector("h2")!;
+    const h3 = container.querySelector("h3")!;
+    expect(h1.className).toContain("text-ui-h1");
+    expect(h2.className).toContain("text-ui-block");
+    expect(h3.className).toContain("text-ui-body");
+    for (const h of [h1, h2, h3]) {
+      expect(h.className).toContain("font-medium");
+      expect(h.className).not.toContain("font-semibold");
+    }
+  });
+
+  it("GFM 表格只保留横向发丝线，不再画四边全格线", () => {
+    const { container } = render(<MarkdownMessage text={"| 项 | 值 |\n| --- | --- |\n| 版本 | 1.0 |"} />);
+    const th = container.querySelector("th")!;
+    const td = container.querySelector("td")!;
+    expect(th.className).toContain("border-b");
+    expect(th.className).toContain("border-line-strong");
+    expect(td.className).toContain("border-b");
+    expect(td.className).toContain("border-line-soft");
+    // 纵向线必须消失：`border ` / `border-line-soft ` 作为四个方向的简写都会带上它
+    for (const cell of [th, td]) {
+      expect(cell.className.split(/\s+/)).not.toContain("border");
+      expect(cell.className).not.toContain("bg-subtle-2");
+    }
+  });
+
+  /* ───── UPG-CHAT-MOTION-014：高亮落地时的换色不闪、复制键不抖 ───── */
+
+  it("高亮落地走 150ms 淡入且字体度量与纯文本一致；复制键宽度固定", async () => {
+    const { container } = render(<MarkdownMessage text={"```js\nconst x = 1;\n```"} />);
+    // 纯文本阶段：与 shiki 分支同一套内边距/字号/字体
+    const plainPre = container.querySelector("pre")!;
+    expect(plainPre.className).toContain("p-3");
+    expect(plainPre.className).toContain("text-ui-sm");
+    expect(plainPre.className).toContain("font-mono");
+
+    await waitFor(() => expect(container.querySelector(".ui-code-fade")).toBeTruthy());
+    const faded = container.querySelector(".ui-code-fade")!;
+    expect(faded.className).toContain("p-3");
+    expect(faded.className).toContain("font-mono");
+    // shiki 自带的 <pre> 内边距/背景必须被压平，否则高亮那一刻代码块会长高
+    expect(faded.className).toContain("[&_pre]:!p-0");
+    expect(faded.className).toContain("[&_pre]:!bg-transparent");
+
+    const copyBtn = screen.getByLabelText("复制代码");
+    expect(copyBtn.className).toContain("min-w-[3.25rem]");
+    expect(copyBtn.className).toContain("h-6");
+  });
+
+  it("复制成功后按钮内就地换成勾选图标，文案仍留在同一宽度里", async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    const { container } = render(<MarkdownMessage text={"```js\nconst x = 1;\n```"} />);
+    fireEvent.click(screen.getByLabelText("复制代码"));
+    await waitFor(() => expect(screen.getByText("已复制")).toBeTruthy());
+    expect(container.querySelector("button[aria-label='复制代码'] svg")).toBeTruthy();
+  });
 });

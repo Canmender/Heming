@@ -5,7 +5,8 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { currentHighlightTheme, highlightCode, type HighlightTheme } from "../lib/markdown/highlight.js";
 import { splitMarkdownBlocksFrom, type MarkdownBlocksMemo } from "../lib/markdown/blocks.js";
-import { useModalA11y } from "./useModalA11y.js";
+import { CheckIcon } from "./icons.js";
+import { ImageLightbox } from "./chat/ImageLightbox.js";
 // REQ-020：可预览语言的判定与产物 id 必须与右侧产物栏共用同一套规则。
 // ArtifactPreviewPanel 不反向依赖本文件，依赖方向单向，不会形成循环。
 import {
@@ -120,11 +121,16 @@ function CodeBlock({
   // REQ-020：只有识别得出的语言才给「在右侧预览」入口；流式中代码块还在变，先不开放。
   const artifactKind = streaming ? null : artifactKindOf(lang);
 
+  // UPG-CHAT-MOTION-014：两个按钮都给固定高度与最小宽度，文案从「复制」换成「已复制」
+  // （或检测到语言后多出「在右侧预览」）时不会把标题栏挤得跳一下。
+  const barButton =
+    "inline-flex h-6 min-w-[3.25rem] items-center justify-center gap-1 rounded-md px-2 text-ui-sm text-muted transition-colors duration-fast hover:bg-subtle-3 hover:text-body motion-reduce:transition-none";
+
   return (
-    <div className="my-1.5 overflow-hidden rounded-lg border border-line bg-subtle-2">
-      <div className="flex items-center justify-between border-b border-line-soft px-2 py-1">
-        <span className="text-ui-xs font-medium text-muted">{label}</span>
-        <div className="flex items-center gap-1">
+    <div className="my-1.5 overflow-hidden rounded-xl border border-line bg-subtle-2">
+      <div className="flex items-center justify-between gap-2 border-b border-line-soft px-2.5 py-1.5">
+        <span className="min-w-0 truncate text-ui-sm font-medium text-muted">{label}</span>
+        <div className="flex shrink-0 items-center gap-1">
           {artifactKind ? (
             <button
               type="button"
@@ -133,7 +139,7 @@ function CodeBlock({
               onClick={() =>
                 requestArtifactPreview(makeArtifact(artifactKind, lang, code))
               }
-              className="rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body"
+              className={barButton}
             >
               在右侧预览
             </button>
@@ -142,20 +148,29 @@ function CodeBlock({
             type="button"
             aria-label="复制代码"
             onClick={() => void copy()}
-            className="rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body"
+            className={barButton}
           >
-            {copied ? "已复制" : "复制"}
+            {copied ? (
+              <>
+                <CheckIcon width={12} height={12} aria-hidden="true" />
+                已复制
+              </>
+            ) : (
+              "复制"
+            )}
           </button>
         </div>
       </div>
       {html ? (
-        // shiki 输出的 HTML 由本库生成（代码内容已转义），不含用户可注入的标签
+        // shiki 输出的 HTML 由本库生成（代码内容已转义），不含用户可注入的标签。
+        // 字体度量与内边距必须和下面那条纯文本 <pre> 完全一致，否则高亮落地的一瞬间
+        // 代码块会「长高一点」——这正是 MOTION-014 说的换色闪烁 / CLS。
         <div
-          className="overflow-x-auto p-2 text-ui-sm leading-relaxed [&_pre]:!bg-transparent [&_code]:!text-ui-sm"
+          className="ui-code-fade overflow-x-auto p-3 font-mono text-ui-sm leading-relaxed [&_code]:!text-ui-sm [&_pre]:!m-0 [&_pre]:!bg-transparent [&_pre]:!p-0 [&_pre]:font-mono [&_pre]:text-ui-sm [&_pre]:leading-relaxed"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <pre className="overflow-x-auto p-2 font-mono text-ui-sm leading-relaxed text-body">
+        <pre className="overflow-x-auto p-3 font-mono text-ui-sm leading-relaxed text-body">
           <code>{code}</code>
         </pre>
       )}
@@ -173,13 +188,13 @@ function InlineCode({ children }: { children?: React.ReactNode }) {
 }
 
 /**
- * markdown 图片（A6）：气泡里保持受约束尺寸，点击打开 lightbox 看原图。
- * 遮罩 + 原图 + Esc/点遮罩关闭；焦点循环与背景屏蔽复用全仓统一的 useModalA11y。
+ * markdown 图片（A6）：气泡里保持受约束尺寸，点击打开灯箱看原图。
+ *
+ * UPG-CHAT-DESIGN-009：灯箱本体已抽到 `chat/ImageLightbox`（与附件缩略图共用一套
+ * `--scrim` 遮罩 + 44×44 关闭键 + 脚注），这里只负责「缩略图按钮 + 打开状态」。
  */
 function MarkdownImage({ src, alt }: { src?: string; alt: string }) {
   const [open, setOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  useModalA11y(panelRef, () => setOpen(false), { active: open, autoFocus: false });
   return (
     <>
       <button
@@ -188,29 +203,17 @@ function MarkdownImage({ src, alt }: { src?: string; alt: string }) {
         className="my-1 block max-w-full cursor-zoom-in"
         onClick={() => setOpen(true)}
       >
-        <img src={src} alt={alt} className="max-w-full rounded-sm" />
+        <img src={src} alt={alt} className="max-w-full rounded-lg" />
       </button>
       {open && src ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-6"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="查看大图"
-            className="flex max-h-full max-w-full items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={src}
-              alt={alt}
-              className="max-h-[88vh] max-w-[88vw] rounded-sm object-contain"
-              data-testid="markdown-lightbox-image"
-            />
-          </div>
-        </div>
+        <ImageLightbox
+          src={src}
+          alt={alt}
+          dialogLabel="查看大图"
+          caption={alt || undefined}
+          imageTestId="markdown-lightbox-image"
+          onClose={() => setOpen(false)}
+        />
       ) : null}
     </>
   );
@@ -300,28 +303,39 @@ export const MarkdownMessage = memo(function MarkdownMessage({
       ul: ({ children }: any) => <ul className="my-1 list-disc pl-5">{children}</ul>,
       ol: ({ children }: any) => <ol className="my-1 list-decimal pl-5">{children}</ol>,
       li: ({ children }: any) => <li className="my-0.5">{children}</li>,
-      h1: ({ children }: any) => <h1 className="mb-1 mt-2 text-ui-block font-semibold">{children}</h1>,
-      h2: ({ children }: any) => <h2 className="mb-1 mt-2 text-ui-base font-semibold">{children}</h2>,
-      h3: ({ children }: any) => <h3 className="mb-1 mt-2 text-ui-md font-semibold">{children}</h3>,
+      // UPG-CHAT-DESIGN-015：标题档位此前是「h1 18 > h2 15 > h3 14 < 正文 16」——越往下
+      // 越小，h3 甚至比正文还小，层级读起来是反的。现在 22 / 18 / 16，全部 500 字重，
+      // 由字号而不是字重承担层级（基准 §2.4）。
+      h1: ({ children }: any) => (
+        <h1 className="mb-1.5 mt-3 text-ui-h1 font-medium leading-tight">{children}</h1>
+      ),
+      h2: ({ children }: any) => (
+        <h2 className="mb-1 mt-2.5 text-ui-block font-medium leading-snug">{children}</h2>
+      ),
+      h3: ({ children }: any) => (
+        <h3 className="mb-1 mt-2 text-ui-body font-medium leading-snug">{children}</h3>
+      ),
       blockquote: ({ children }: any) => (
-        <blockquote className="my-1 border-l-2 border-line pl-2.5 text-muted">
+        <blockquote className="my-1.5 border-l-2 border-line pl-2.5 text-muted">
           {children}
         </blockquote>
       ),
       hr: () => <hr className="my-2 border-line-soft" />,
-      // 表格：GFM 表格在窄气泡里会溢出，用横向滚动兜住（而不是压缩列宽）
+      // 表格（UPG-CHAT-DESIGN-015）：此前 th/td 都带 `border`，四边全格线——在窄气泡里
+      // 像一张 Excel 截图。现在只保留横向发丝线（表头下一条 line-strong、行间 line-soft），
+      // 纵向不画线，靠列间距分组（基准 §3.5）。
       table: ({ children }: any) => (
         <div className="my-1.5 overflow-x-auto">
           <table className="w-full border-collapse text-ui-sm">{children}</table>
         </div>
       ),
       th: ({ children }: any) => (
-        <th className="border border-line-soft bg-subtle-2 px-1.5 py-1 text-left font-semibold">
+        <th className="border-b border-line-strong px-2.5 py-1.5 text-left text-ui-sm font-medium text-muted">
           {children}
         </th>
       ),
       td: ({ children }: any) => (
-        <td className="border border-line-soft px-1.5 py-1 align-top">{children}</td>
+        <td className="border-b border-line-soft px-2.5 py-1.5 align-top">{children}</td>
       ),
       img: ({ src, alt }: any) => (
         // 图片在气泡里限制最大尺寸，避免大图把布局撑破；点击放大见 MarkdownImage
