@@ -579,3 +579,54 @@ describe("Editorial Ink 2.5：循环动效可暂停不倒退", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?ui-disclosure-fade var\(--m-close\)/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第七轮：异步反馈与微交互回归守卫 ─────────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-002/005）
+ * 骨架形状匹配 + 1.8s 微光；卡片 hover 仅精确指针 + 按压；进度条 scaleX 零布局抖动。
+ */
+describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("骨架从整块呼吸改 1.8s 微光，且 reduced-motion 静止", () => {
+    expect(css).toContain("@keyframes ui-skeleton-shimmer");
+    expect(css).not.toContain("@keyframes ui-skeleton-pulse");
+    const frame = css.match(/@keyframes ui-skeleton-shimmer \{[^@]*?\}/)?.[0] ?? "";
+    expect(frame).toContain("background-position");
+    expect(css).toMatch(/\.ui-skeleton \{[\s\S]*?animation: ui-skeleton-shimmer 1\.8s linear infinite/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-skeleton \{[\s\S]*?animation: none/);
+    // 形状匹配行占位基元存在
+    expect(css).toContain(".ui-skeleton-row");
+  });
+
+  it("两处加载态已换成形状匹配骨架，不再有 animate-pulse", () => {
+    for (const file of [
+      join(SRC, "components", "model", "BackupPanel.tsx"),
+      join(SRC, "components", "model", "CloudSyncCard.tsx"),
+    ]) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      expect(src, `${file} 不应有 animate-pulse`).not.toContain("animate-pulse");
+      expect(src, `${file} 应用 ui-skeleton 形状占位`).toContain("ui-skeleton");
+    }
+  });
+
+  it("卡片 hover 只在精确指针门控，且有按压下沉", () => {
+    // :hover 抬升必须落在 (hover:hover) and (pointer:fine) 内
+    const gated = css.match(/@media \(hover: hover\) and \(pointer: fine\) \{[\s\S]*?\.ui-card-interactive:hover \{[^}]*transform: translateY\(-2px\)/);
+    expect(gated, "卡片抬升须在精确指针媒体查询内且为 -2px").toBeTruthy();
+    expect(css).toMatch(/\.ui-card-interactive:active \{[^}]*transform: translateY\(1px\) scale\(0\.985\)/s);
+  });
+
+  it("进度条用 --ratio + scaleX，零 width 布局动画", () => {
+    expect(css).toMatch(/\.ui-bar-fill \{[^}]*transform-origin: left center;[^}]*transform: scaleX\(var\(--ratio, 0\)\)/s);
+    expect(css).toMatch(/\.ui-bar-fill \{[^}]*transition: transform 400ms cubic-bezier\(0\.22, 1, 0\.36, 1\)/s);
+    for (const file of [
+      join(SRC, "components", "model", "WindowBar.tsx"),
+      join(SRC, "components", "ModelUsageView.tsx"),
+    ]) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      expect(src, `${file} 应用 ui-bar-fill`).toContain("ui-bar-fill");
+      expect(src, `${file} 不应再写 width 百分比`).not.toMatch(/style=\{\{\s*width:/);
+    }
+  });
+});

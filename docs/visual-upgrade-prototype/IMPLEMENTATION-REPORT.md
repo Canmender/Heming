@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7264 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7268 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：六轮合计新增 45 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：七轮合计新增 49 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -153,9 +153,28 @@
 - `designScales.test.ts` +4 静态守卫（暂停盘几何与 aria、统一门控表达式、循环节拍区间、折叠动画只动合成层）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7264** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 十一、第七轮：S3 MODEL 异步反馈与微交互
+
+本轮收口两条「加载反馈 / 微交互」条目，消除 generic pulsing blob 与触屏粘 hover、进度条宽跳变：MOTION-002 的形状匹配骨架 + 1.8s 微光，MOTION-005 的 hover 门控 + 按压反馈 + scaleX 进度条。
+
+### `UPG-MODEL-MOTION-002` — 形状匹配骨架替换 generic animate-pulse
+- `index.css`：`.ui-skeleton` 从「整块 opacity 呼吸的胖矩形」改造为 `bg-line-soft` + 斜向 1.8s 微光（`background-position` 动画，只动绘制属性不触发布局），`@keyframes ui-skeleton-pulse` 换成 `ui-skeleton-shimmer`；新增 `.ui-skeleton-row`（文件名 + 元信息 + 右侧操作槽的细行占位 + 发丝分隔线）；reduced-motion 下去掉渐变与动画。
+- `BackupPanel`：加载态两块 `h-12 animate-pulse rounded-xl` → 两个 `.ui-skeleton-row`，每行含 2 条错宽文本占位（文件名 2/5 + 元信息 3/5）+ 右侧 56px 操作按钮占位，与加载后的真实行 DOM 对齐、零布局跳动。
+- `CloudSyncCard`：`h-10 animate-pulse` 大块 → 1 条 2/3 宽状态行 + 1 条 40px 控制条占位。
+
+### `UPG-MODEL-MOTION-005` — hover 门控 + 按压 + scaleX 进度条
+- `index.css`：`.ui-card-interactive:hover` 抬升从 -1px 改 **-2px**、180ms in / 120ms out，且**只在 `@media (hover: hover) and (pointer: fine)` 内生效**（触屏不再粘 hover）；新增 `:active` 下沉 `translateY(1px) scale(.985)` / 90ms 触感；reduced-motion 下 hover/active 位移全关。
+- 新增 `.ui-bar-fill` 进度条基元：`width:100%` + `transform: scaleX(var(--ratio))` + `transform-origin:left` + 400ms `cubic-bezier(.22,1,.36,1)`，**零 width 布局动画**；reduced-motion 下 transition:none。
+- `WindowBar`（配额条）与 `ModelUsageView`（调用量拆分条）：行内 `style={{ width: '…%' }}` → `style={{ '--ratio': … }}` + `className="ui-bar-fill"`，保留原 `aria-valuenow` 语义。
+
+### 回归守卫与验证
+- `designScales.test.ts` +4 静态守卫（微光关键帧与 reduced-motion / 两加载态无 animate-pulse 且有 ui-skeleton / 卡片 hover 精确指针门控 + 按压 -2px/scale / 两进度条用 --ratio + scaleX 且无 width 内联）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7268** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+- 备注：全量测试首跑有 1 例 async 测试瞬时失败，重跑 7268 全绿（新守卫为静态断言、定向 85 例已全过，与该瞬时抖动无关）。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-六轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）以及周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+七轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）以及异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

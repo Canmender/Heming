@@ -184,7 +184,10 @@ export function CloudSyncCard() {
       )}
 
       {loading ? (
-        <div className="mt-2 h-10 animate-pulse rounded-xl bg-subtle-3" aria-label="读取云同步" />
+        <div className="mt-2" aria-label="读取云同步">
+          <span className="ui-skeleton block h-3 w-2/3" />
+          <span className="ui-skeleton mt-2 block h-10 w-full rounded-lg" />
+        </div>
       ) : status?.on ? (
         <div className="mt-2 space-y-2">
           <p className="ui-caption">{describeSync(status)}</p>

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import {
   windowDetailText,
   windowLeftText,
@@ -56,7 +57,10 @@ export function WindowBar({ window, now }: WindowBarProps) {
             aria-valuetext={`${name} 已用 ${percent}%，${left}`}
             className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle-3"
           >
-            <div className={`h-full rounded-full ${BAR_TONE[tone]}`} style={{ width: `${percent}%` }} />
+            <div
+              className={`ui-bar-fill h-full rounded-full ${BAR_TONE[tone]}`}
+              style={{ "--ratio": percent / 100 } as CSSProperties}
+            />
           </div>
         )}
         <span className={`shrink-0 ui-numeric text-ui-sm font-medium ${TEXT_TONE[tone]}`}>{left}</span>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLlmStore } from "../store/llm.js";
 import { AlertIcon, DownloadIcon, SparkIcon } from "./icons.js";
 import {
@@ -300,8 +300,10 @@ export function ModelUsageView({
                         </span>
                         <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-subtle-3">
                           <span
-                            className="block h-full rounded-full bg-accent"
-                            style={{ width: `${Math.max(3, (row.calls / maxCalls) * 100)}%` }}
+                            className="ui-bar-fill block h-full rounded-full bg-accent"
+                            style={
+                              { "--ratio": Math.max(3, (row.calls / maxCalls) * 100) / 100 } as CSSProperties
+                            }
                           />
                         </span>
                       </span>

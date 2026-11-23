@@ -448,18 +448,40 @@
  *   · 图标砖统一 40px 圆角方块 + 8% 主题色底，供空态/分区标题复用。
  */
 @layer components {
-  /* 可点击卡片：抬 1px + 柔和阴影（不是整页弹跳；列表行不用它）。
-     时长/缓动/投影都走 token，亮暗各一套投影，避免各页面自己写 rgba。 */
+  /* 可点击卡片：UPG-MODEL-MOTION-005——只在精确指针设备抬升，触屏不粘 hover。
+   * 抬升 -2px / 180ms in、120ms out，press 下沉 translateY(1px) scale(.985) / 90ms。
+   * 时长/缓动/投影都走 token，亮暗各一套投影，避免各页面自己写 rgba。 */
   .ui-card-interactive {
     transition:
       box-shadow var(--transition-duration-base) var(--ease-out-soft),
       border-color var(--transition-duration-base) var(--ease-out-soft),
       transform var(--transition-duration-base) var(--ease-out-soft);
   }
-  .ui-card-interactive:hover {
-    border-color: var(--line-strong);
-    box-shadow: var(--shadow-interactive);
-    transform: translateY(-1px);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-card-interactive:hover {
+      border-color: var(--line-strong);
+      box-shadow: var(--shadow-interactive);
+      transform: translateY(-2px);
+      transition-duration: var(--transition-duration-fast);
+    }
+  }
+  .ui-card-interactive:active {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: var(--m-press);
+  }
+
+  /* 进度/配额条：UPG-MODEL-MOTION-005——用 transform: scaleX 动画，零 width 布局抖动。
+   * 元素本体铺满轨道（width:100%），靠 --ratio 缩放；transform-origin:left 保证从左长。 */
+  .ui-bar-fill {
+    width: 100%;
+    transform-origin: left center;
+    transform: scaleX(var(--ratio, 0));
+    transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-bar-fill {
+      transition: none;
+    }
   }
 
   /* 分段控件：tab、指标切换、粒度切换同一种视觉 */
@@ -1284,14 +1306,36 @@ samp {
     @apply mt-1 flex items-center gap-2;
   }
 
-  /* ── 骨架块 ── */
+  /* ── 骨架块 ──
+   * UPG-MODEL-MOTION-002：从「整块呼吸的胖矩形」改成形状匹配的细行 + 1.8s 斜向微光。
+   * .ui-skeleton 仍是通用细条（Skeleton.tsx 复用），新增 .ui-skeleton-row 供文件列表
+   * 这种「文件名 + 元信息 + 右侧操作槽」的加载态按真实 DOM 结构占位，消除布局跳动。
+   * 微光只动 background-position（不触发布局），reduced-motion 下完全静止。
+   */
   .ui-skeleton {
-    @apply rounded-sm bg-line-soft;
-    animation: ui-skeleton-pulse var(--motion-loop-slow) var(--ease-out-soft) infinite;
+    @apply rounded-sm;
+    background-color: var(--line-soft);
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in oklab, var(--surface) 60%, transparent) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+    background-position: 150% 0;
+    animation: ui-skeleton-shimmer 1.8s linear infinite;
+  }
+  .ui-skeleton-row {
+    @apply flex items-center gap-2 py-2;
+    border-bottom: 1px solid var(--line);
+  }
+  .ui-skeleton-row:last-child {
+    border-bottom: 0;
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-skeleton {
       animation: none;
+      background-image: none;
     }
   }
 
@@ -1429,9 +1473,10 @@ samp {
   }
 }
 
-@keyframes ui-skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
+/* UPG-MODEL-MOTION-002：1.8s 斜向微光（只动 background-position，不触发布局）。 */
+@keyframes ui-skeleton-shimmer {
+  0% { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
 }
 
 
@@ -1655,6 +1700,7 @@ samp {
     to { opacity: 1; }
   }
   .ui-card-interactive:hover,
+  .ui-card-interactive:active,
   .plugin-card:hover {
     transform: none !important;
   }

@@ -150,9 +150,15 @@ export function BackupPanel() {
         </div>
       )}
       {loading ? (
-        <div className="space-y-2" aria-label="读取备份">
+        <div aria-label="读取备份">
           {[0, 1].map((index) => (
-            <div key={index} className="h-12 animate-pulse rounded-xl bg-subtle-3" />
+            <div key={index} className="ui-skeleton-row">
+              <span className="min-w-0 flex-1">
+                <span className="ui-skeleton block h-3.5 w-2/5" />
+                <span className="ui-skeleton mt-1.5 block h-2.5 w-3/5" />
+              </span>
+              <span className="ui-skeleton block h-8 w-14 rounded-md" />
+            </div>
           ))}
         </div>
       ) : files.length === 0 ? (
