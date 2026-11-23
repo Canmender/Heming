@@ -13,7 +13,7 @@ export function UnfinishedTurnBadge({ conversationId }: { conversationId: string
   const point = useResumePoint(conversationId);
   if (!point) return null;
   return (
-    <span className="ui-chip" title="这一轮没有跑完：打开会话可以点「继续」">
+    <span className="ui-chip ui-chip--warn" title="这一轮没有跑完：打开会话可以点「继续」">
       未跑完
     </span>
   );

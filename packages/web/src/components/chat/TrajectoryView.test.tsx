@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Message } from "@heming/shared";
 import { TrajectoryView } from "./TrajectoryView.js";
@@ -192,10 +192,10 @@ describe("TrajectoryView · 工具栏（d.351）", () => {
   it("折叠全部轮次：只剩分组头与「本轮已折叠」，再点展开", () => {
     useChatStore.setState({ messages: { c1: oneTurn() } });
     const { container } = render(<TrajectoryView progress={progress()} conversationId="c1" />);
-    fireEvent.click(screen.getByRole("button", { name: "⊟ 折叠轮次" }));
+    fireEvent.click(screen.getByRole("button", { name: "折叠轮次" }));
     expect(container.querySelector("table")!.textContent).toContain("本轮已折叠");
     expect(container.querySelector("table")!.textContent).not.toContain("先看登录入口");
-    fireEvent.click(screen.getByRole("button", { name: "⊞ 展开轮次" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开轮次" }));
     expect(container.querySelector("table")!.textContent).toContain("先看登录入口");
   });
 

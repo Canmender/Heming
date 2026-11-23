@@ -608,15 +608,11 @@ function RouteTraceLine({ attempts }: { attempts: RouteAttempt[] }) {
         <span
           key={`${i}-${a.profileId}`}
           title={a.error}
-          className={`max-w-[180px] truncate rounded-sm border px-1 py-0.5 ${
-            a.ok
-              ? "border-success-line bg-success-soft text-success"
-              : "border-warn-line bg-warn-soft text-warn"
-          }`}
+          className={`ui-chip max-w-[180px] ${a.ok ? "ui-chip--ok" : "ui-chip--warn"}`}
         >
           {a.profileLabel}
           {a.ok ? (
-            <CheckIcon width={12} height={12} className="inline-block align-[-1px] text-success" aria-hidden="true" />
+            <CheckIcon width={14} height={14} className="inline-block align-[-2px] text-success" aria-hidden="true" />
           ) : (
             ` · ${a.kind ?? "失败"}`
           )}
@@ -643,13 +639,16 @@ function formatDuration(ms: number): string {
 }
 
 function StatusDot({ status }: { status: ToolTrace["status"] }) {
+  // UPG-CHAT-BADGE-014：与 progress/status.ts 统一——running→accent、ok→success、
+  // denied→warn、error→danger。此前这里把 running 涂成 warn、denied 涂成 danger，
+  // 与进度面板同状态两种颜色，读起来自相矛盾。
   const color =
     status === "running"
-      ? "bg-warn"
+      ? "bg-accent"
       : status === "ok"
         ? "bg-success"
         : status === "denied"
-          ? "bg-danger"
+          ? "bg-warn"
           : "bg-danger";
   return (
     <span
@@ -669,8 +668,9 @@ function statusLabel(status: ToolTrace["status"]): string {
 }
 
 function statusColor(status: ToolTrace["status"]): string {
-  if (status === "running") return "text-warn";
+  if (status === "running") return "text-accent";
   if (status === "ok") return "text-success";
+  if (status === "denied") return "text-warn";
   return "text-danger";
 }
 

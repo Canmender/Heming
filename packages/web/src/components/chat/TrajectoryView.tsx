@@ -6,7 +6,7 @@ import { STEP_TONES, formatDuration } from "../progress/status.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
 import { formatSeconds } from "../../lib/agentRuntime/turnProgress.js";
 import { EmptyState } from "../ui/EmptyState.js";
-import { WorkflowIcon } from "../icons.js";
+import { ChevronIcon, WorkflowIcon } from "../icons.js";
 
 /**
  * 「轨迹」页签（d.351，按 DSH 的轨迹 ledger 重做）。
@@ -33,12 +33,12 @@ const KIND_LABELS: Record<LedgerKind, string> = {
   answer: "回答",
 };
 
-/** 类别配色：工具用 warn 系（与工具轨迹同色），用户用 accent，其余中性。 */
+/** 类别 chip（UPG-CHAT-BADGE-013）：22px/6px/13px·500 的语义胶囊，替代 16px 小方框。 */
 function kindClass(kind: LedgerKind): string {
-  if (kind === "tool") return "border-warn-line bg-warn-soft text-warn";
-  if (kind === "user") return "border-accent/40 bg-accent/10 text-accent";
-  if (kind === "confirm") return "border-line-strong bg-subtle-2 text-ink";
-  return "border-line-soft bg-subtle text-muted";
+  if (kind === "tool") return "ui-chip ui-chip--warn";
+  if (kind === "user") return "ui-chip ui-chip--accent";
+  if (kind === "confirm") return "ui-chip ui-chip--plain";
+  return "ui-chip ui-chip--plain";
 }
 
 /** 一行账本。 */
@@ -392,7 +392,7 @@ export function TrajectoryView({
           }}
           className="ui-chip h-7 text-muted"
         >
-          {collapsed.size > 0 && visibleTurns.every((turn) => collapsed.has(turn.index)) ? "⊞ 展开轮次" : "⊟ 折叠轮次"}
+          {collapsed.size > 0 && visibleTurns.every((turn) => collapsed.has(turn.index)) ? "展开轮次" : "折叠轮次"}
         </button>
         <button
           type="button"
@@ -449,7 +449,12 @@ export function TrajectoryView({
                       }
                       className="flex w-full items-baseline gap-2 text-left"
                     >
-                      <span className="text-ui-xs tabular-nums text-muted">{isCollapsed ? "⊞" : "⊟"}</span>
+                      <ChevronIcon
+                        width={14}
+                        height={14}
+                        aria-hidden="true"
+                        className={`shrink-0 text-muted transition-transform duration-fast ${isCollapsed ? "" : "rotate-90"}`}
+                      />
                       <span className="text-ui-xs font-medium text-ink">第 {turn.index} 轮</span>
                       <span className="text-ui-xs tabular-nums text-muted">
                         {turn.steps.length} 步
@@ -462,7 +467,7 @@ export function TrajectoryView({
                 isCollapsed ? (
                   <tr key={`collapsed-${turn.index}`} className="border-b border-line-soft">
                     <td colSpan={5} className="py-1.5 pl-3 pr-3 text-ui-xs text-muted">
-                      本轮已折叠：点上面的「⊞」展开 {turn.steps.length} 步。
+                      本轮已折叠：点上面的「展开轮次」展开 {turn.steps.length} 步。
                     </td>
                   </tr>
                 ) : (
@@ -480,7 +485,7 @@ export function TrajectoryView({
                       >
                         <td className="py-1.5 pl-3 text-ui-xs tabular-nums text-muted">#{i + 1}</td>
                         <td className="py-1.5">
-                          <span className={`inline-block rounded border px-1 text-ui-xs leading-4 ${kindClass(row.kind)}`}>
+                          <span className={kindClass(row.kind)}>
                             {KIND_LABELS[row.kind]}
                           </span>
                         </td>

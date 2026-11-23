@@ -1,4 +1,5 @@
 import { Button } from "./ui/Button.js";
+import { ListChecksIcon } from "./icons.js";
 
 /**
  * 「这一轮是计划模式，只给了方案」的可见落点（d.173）。
@@ -24,9 +25,7 @@ export function PlanReadyBar({ onExecute, onDismiss }: PlanReadyBarProps) {
       aria-live="polite"
       className="mx-4 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-line bg-subtle-2 px-2.5 py-1.5 text-ui-sm text-ink"
     >
-      <span aria-hidden="true" className="text-accent">
-        ◉
-      </span>
+      <ListChecksIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-accent" />
       <span>计划模式：这一轮只给了方案，文件还没有改动。</span>
       <span className="inline-flex items-center gap-1.5">
         <Button variant="ghost" size="sm" onClick={onExecute}>

@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7242 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7246 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：两轮合计新增 23 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：三轮合计新增 27 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -69,11 +69,31 @@
 ### 回归守卫
 - `packages/web/src/lib/charts/charts.test.ts` 新增 6 项守卫：`Instrument Sans` 且无 `Inter`、字重≤600 且字号≥13px、暗底 `#111214`、导出 HTML 双主题切换、零回弹曲线、悬停门控与 reduced-motion 降级。既有色板断言同步到新色值。
 
-## 六、覆盖范围说明与后续建议（诚实边界）
+## 六、第三轮：S2 CHAT BADGE 徽标族统一
 
-两轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目，以及 S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）及其守卫，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+本轮落地 S2 CHAT 分片的 BADGE/MOTION 类条目（UPG-CHAT-BADGE-006..015 等），核心是**先建共享基元、再逐组件收口**。
 
-1. **S2 CHAT 剩余约 77 项** — 消息气泡、工具卡片、聊天气泡徽标（BADGE 类占比最高），视觉密度与用户感知最强，仍是下一轮重点（图表子系统已完成）。
+### 共享基元（`packages/web/src/index.css`）
+- **`.ui-chip` 重做**：从 20px/12px 圆角/12px 字升级为 22px 高 / 6px 圆角 / 13px·500 胶囊，带 `tabular-nums`；`::before` 统一生成 6px 状态点。语义态 `--plain`（无点）/`--accent`/`--warn`/`--ok`/`--danger`（13% tint + 25% ring）/`--live`（状态点 1.6s 呼吸）。
+- **`.ui-spin` 旋转指示器**：12px/1.5px 环，700ms 线性无限转，替代散落的手写 `animate-spin` SVG。
+- **`.ui-count-badge`**：11px 圆形数字角标集中定义，消除 `text-[11px]` 字面量回归。
+- reduced-motion 段全量补降级（呼吸/旋转 `animation:none`，`ui-pipe__ico svg` 隐藏）。
+
+### 逐组件收口
+- `RunningTurnBadge` / `FlowDiagram.StepStatusDot`：手写转圈 → 共享旋转指示器语义（含中心点 + reduced-motion 兜底）。
+- `UnfinishedTurnBadge`（warn）、`PendingJobBadge`（accent）、`ConversationRail`（草稿 plain）、`OrchestrationBar`（任务数 accent+live）、`TodoPanel`（新 StatusIcon SVG + 全部完成 ok）、`TrajectoryView`（kind 徽标全收口，Unicode ⊞/⊟ → ChevronIcon）、`PlanReadyBar`（新增 ListChecksIcon 替 ◉）。
+- `AgentStreamBubble` / `progress/status.ts` / `ProgressPanel`：阶段徽标统一到 chip 语义态，顺手修复 running/denied 语义色漂移。
+- `ToolApprovalModal`：风险徽标 danger/warn/plain 三态收口（原实心红底）。
+- `ChatPageRuntime`：实时通道三态 + 「已恢复」统一到 chip（**保留两条并列文案**以维持读屏语义），我的任务角标 18px 圆形 + `.ui-count-badge`。
+
+### 回归守卫
+- `designScales.test.ts` 新增 `Editorial Ink 2.5：CHAT BADGE 徽标族不倒退` 4 项（几何/语义态/动效降级/角标），并修复 `ui-count-badge` 集中定义前 `text-[11px]` 字面量守卫的红灯。
+
+## 七、覆盖范围说明与后续建议（诚实边界）
+
+三轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）以及 BADGE 徽标族（约 10+ 组件、4 守卫）及其守卫，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+
+1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。
 3. **S5 PLG+TEAM（42 项）** — 插件卡片与团队看板的 SELECT/BUTTON 类收口（注意排除 `plugin-kit/`、`plugins-catalog/`、`vendor/magpie-core/plugins/` 等被排除目录）。
 4. **SELECT 类跨页 56 项** — 可考虑抽一个统一的 `.ui-select` 基元一次性收口（类似第一轮 token 层的杠杆思路）。

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Conversation, Message, Workspace } from "@heming/shared";
 import { EmptyState } from "../ui/EmptyState.js";
-import { CheckIcon, ChevronIcon, FolderIcon, MoreIcon, PlusIcon, SearchIcon } from "../icons.js";
+import { CheckIcon, ChevronIcon, FolderIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon } from "../icons.js";
 import { formatClock } from "../../lib/formatTime.js";
 import { hasDraft, subscribeDrafts } from "../../lib/drafts.js";
 import { conversationTitle } from "./conversationTitle.js";
@@ -489,7 +489,7 @@ export function ConversationRail({
               {title}
             </span>
             {draft ? (
-              <span className="ui-chip shrink-0" title="有未发送的草稿">
+              <span className="ui-chip ui-chip--plain shrink-0" title="有未发送的草稿">
                 草稿
               </span>
             ) : null}
@@ -761,16 +761,8 @@ export function ConversationRail({
           onClick={openNewWorkspaceDialog}
           className="ui-hit flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
         >
-          {/* 图标集里没有 FolderPlusIcon（不改 icons.tsx），用一个 9px 的「+」叠在
-              文件夹右下角，视觉上就是「文件夹 + 加号」。 */}
-          <span className="relative inline-flex" aria-hidden="true">
-            <FolderIcon width={16} height={16} />
-            <PlusIcon
-              width={12}
-              height={12}
-              className="absolute -bottom-1 -right-1 rounded-full bg-subtle"
-            />
-          </span>
+          {/* UPG-CHAT-BADGE-010：单个 folder-plus 图标，替代 Folder+Plus 硬叠加的补丁观感。 */}
+          <FolderPlusIcon width={18} height={18} aria-hidden="true" />
         </button>
       </header>
 

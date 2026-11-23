@@ -372,3 +372,52 @@ describe("Editorial Ink 2.5：基础令牌层不倒退", () => {
     expect(section).not.toContain("font-semibold");
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第三轮：CHAT BADGE 徽标族回归守卫 ───────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CHAT-BADGE-006..015）
+ * 共享 .ui-chip 基元的几何（22px/6px/13px·500 + 6px 状态点）、语义态、
+ * 呼吸/旋转动效与 reduced-motion 降级都没有运行时报错，只能静态钉住。
+ */
+describe("Editorial Ink 2.5：CHAT BADGE 徽标族不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it(".ui-chip 基元达到 22px 高 / 6px 圆角 / 13px·500 且带 6px 状态点", () => {
+    const chip = (css.match(/\.ui-chip \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(chip).toContain("height: 22px");
+    expect(chip).toContain("border-radius: 6px");
+    expect(chip).toContain("font-weight: 500");
+    expect(chip).toContain("font-variant-numeric: tabular-nums");
+    const dot = css.match(/\.ui-chip::before \{[^}]*\}/)?.[0] ?? "";
+    expect(dot).toContain("width: 6px");
+    expect(dot).toContain("height: 6px");
+  });
+
+  it("语义态徽标齐备（accent/warn/ok/danger/plain/live）", () => {
+    for (const variant of ["plain", "accent", "warn", "ok", "danger", "live"]) {
+      expect(css, `缺少 .ui-chip--${variant}`).toContain(`.ui-chip--${variant}`);
+    }
+  });
+
+  it("呼吸点与旋转指示器时长收敛，且 reduced-motion 下静止/隐藏", () => {
+    expect(css).toContain("animation: ui-chip-pulse 1.6s ease-in-out infinite");
+    expect(css).toContain("animation: ui-spin-rotate 700ms linear infinite");
+    const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
+    expect(reduced).toContain(".ui-chip--live::before");
+    expect(reduced).toContain(".ui-spin");
+    expect(reduced).toContain("animation: none !important");
+  });
+
+  it("「我的任务」角标用 18px 圆形 + 11px 字，不再是无下限的 4 单位", () => {
+    const page = readFileSync(
+      join(process.cwd(), SRC, "components", "chat", "ChatPageRuntime.tsx"),
+      "utf8",
+    );
+    const badge = (page.match(/data-testid="my-task-badge"[\s\S]*?>/)?.[0] ?? "");
+    expect(badge).toContain("min-w-[18px]");
+    expect(badge).toContain("ui-count-badge");
+    expect(css).toContain(".ui-count-badge");
+    expect(badge).not.toContain("min-w-4");
+    expect(badge).not.toContain("font-semibold");
+  });
+});

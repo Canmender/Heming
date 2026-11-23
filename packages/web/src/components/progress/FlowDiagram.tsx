@@ -83,9 +83,25 @@ export function StepStatusDot({ status }: { status: ProgressStepStatus }) {
   const tone = STEP_TONES[status];
   return (
     <span
-      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${tone.dot}`}
+      className={`relative flex shrink-0 items-center justify-center rounded-full border ${tone.dot} ui-pipe__ico`}
+      style={{ width: 18, height: 18 }}
       aria-hidden="true"
     >
+      {status === "running" ? (
+        <>
+          {/* 1.5px 弧 1s 线性转 + 3px 中心点；reduced-motion 下由全局兜底停转。 */}
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            className="absolute inset-0 animate-spin motion-reduce:animate-none [animation-duration:1s] [animation-timing-function:linear]"
+          >
+            <path d="M16 9A7 7 0 0 0 9 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          <span className="h-[3px] w-[3px] rounded-full bg-current" />
+        </>
+      ) : null}
       {status === "ok" ? <CheckIcon width={12} height={12} /> : null}
       {status === "error" ? <AlertIcon width={12} height={12} /> : null}
       {status === "denied" ? <XIcon width={12} height={12} /> : null}

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { PAGE_TABLIST, pageTabClass } from "../../lib/ui/tabStyles.js";
-import { FOCUS_RING } from "../../lib/a11y/focus.js";
 
 /**
  * 会话页「编排条」（T32）：两行顶栏。
@@ -29,8 +28,8 @@ const VIEW_TABS: ReadonlyArray<{ id: ChatView; label: string }> = [
   { id: "context", label: "上下文" },
 ];
 
-/** chip 共用外观：`.ui-chip` 是纯展示胶囊；可聚焦的 chip 再补一个统一焦点环。 */
-const CHIP_CLASS = `ui-chip ${FOCUS_RING}`;
+/** chip 共用外观（UPG-CHAT-BADGE-008）：22px/6px/13px·500 的纯展示胶囊 + tabular-nums。 */
+const CHIP_CLASS = "ui-chip";
 
 export interface OrchestrationBarProps {
   /** 会话标题（调用方用 conversationTitle 算好，组件不认识 store）。 */
@@ -69,10 +68,13 @@ export function OrchestrationBar({
         {leading}
         <h2 className="ui-section-title min-w-0 truncate">{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span data-chip="tools" tabIndex={0} className={CHIP_CLASS}>
+          <span data-chip="tools" className={CHIP_CLASS}>
             {toolsCount} 个工具调用
           </span>
-          <span data-chip="tasks" tabIndex={0} className={CHIP_CLASS}>
+          <span
+            data-chip="tasks"
+            className={`${CHIP_CLASS}${tasksCount > 0 ? " ui-chip--accent ui-chip--live" : " ui-chip--plain"}`}
+          >
             {tasksCount} 个后台任务
           </span>
         </div>

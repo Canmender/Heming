@@ -24,22 +24,25 @@ export function RunningTurnBadge({ conversationId }: { conversationId: string })
       aria-label="正在跑"
       role="img"
     >
+      {/* UPG-CHAT-BADGE-009：16px 环 + 1.5px 弧 + 3px 中心点，700ms 线性转；
+          reduced-motion 下不转，只剩静止的强调色圆点（弧与环靠ring 仍可读）。 */}
       <svg
-        width="14"
-        height="14"
+        width="16"
+        height="16"
         viewBox="0 0 16 16"
         fill="none"
         aria-hidden="true"
         focusable="false"
-        className="animate-spin motion-reduce:animate-none"
+        className="animate-spin motion-reduce:animate-none [animation-duration:700ms] [animation-timing-function:linear]"
       >
-        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.8" opacity="0.25" />
+        <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.5" opacity="0.3" />
         <path
-          d="M14 8a6 6 0 0 0-6-6"
+          d="M14.25 8A6.25 6.25 0 0 0 8 1.75"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeWidth="1.5"
           strokeLinecap="round"
         />
+        <circle cx="8" cy="8" r="1.5" fill="currentColor" />
       </svg>
     </span>
   );

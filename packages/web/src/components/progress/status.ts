@@ -25,7 +25,8 @@ export const STEP_TONES: Record<ProgressStepStatus, StepTone> = {
   // 看到静止的强调色也已足够表达「还在跑」，不需要替他把动画关掉的开关。
   running: {
     label: "进行中",
-    dot: "border-accent bg-accent motion-safe:animate-pulse",
+    // UPG-CHAT-BADGE-011：30% 墨环 + 3px 中心点，不再实心填满；arc 由 StepStatusDot 画。
+    dot: "border-accent/30 bg-surface text-accent",
     text: "text-accent",
   },
   ok: { label: "完成", dot: "border-success-line bg-success-soft text-success", text: "text-success" },
@@ -52,12 +53,14 @@ export interface PhaseTone {
  * 其余都用浅底 + 描边——徽标在 280px 栏里不该抢走 headline 的注意力。
  */
 export const PHASE_TONES: Record<ProgressPhase, PhaseTone> = {
-  idle: { label: "未开始", badge: "border-line-soft bg-subtle-2 text-muted" },
-  thinking: { label: "思考中", badge: "border-info-line bg-info-soft text-info" },
-  acting: { label: "执行中", badge: "border-accent bg-accent text-accent-on" },
-  waiting: { label: "等待确认", badge: "border-warn-line bg-warn-soft text-warn" },
-  done: { label: "已完成", badge: "border-success-line bg-success-soft text-success" },
-  error: { label: "已中断", badge: "border-danger-line bg-danger-soft text-danger" },
+  // UPG-CHAT-BADGE-011：全部收口到统一的 .ui-chip 语义胶囊；acting 用 13% tint +
+  // 25% ring 的 --accent（不再实心填满，守住 <3% 强调色预算），--live 呼吸点。
+  idle: { label: "未开始", badge: "ui-chip ui-chip--plain" },
+  thinking: { label: "思考中", badge: "ui-chip ui-chip--plain" },
+  acting: { label: "执行中", badge: "ui-chip ui-chip--accent ui-chip--live" },
+  waiting: { label: "等待确认", badge: "ui-chip ui-chip--warn" },
+  done: { label: "已完成", badge: "ui-chip ui-chip--ok" },
+  error: { label: "已中断", badge: "ui-chip ui-chip--danger" },
 };
 
 /**

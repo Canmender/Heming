@@ -6151,21 +6151,22 @@ export function ChatPageRuntime({
           <>
             {/* 这里只描述「实时通道」状态，不要和「智能体能否对话（模型绑定）」混为一谈：
                 以前写「已连接」时，紧挨着的「当前智能体还没有绑定模型连接」提示条会自相矛盾。 */}
-            <span className="flex items-center gap-1.5 text-ui-xs text-muted">
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 rounded-full ${
-                  connState === "open"
-                    ? "bg-success"
-                    : connState === "closed"
-                      ? "bg-warn"
-                      : "bg-line-strong"
-                }`}
-              />
+            {/* UPG-CHAT-BADGE-006：状态统一到 .ui-chip 胶囊（13px/500 + 6px 状态点），
+               不再是无状态的 12px 文本 + 裸圆点。open→成功点、connecting→呼吸点、
+               closed→警示点；「已恢复」用同一胶囊家族的成功态（保留独立文案供读屏）。 */}
+            <span
+              className={`ui-chip ${
+                connState === "open"
+                  ? "ui-chip--ok"
+                  : connState === "closed"
+                    ? "ui-chip--warn"
+                    : "ui-chip--live"
+              }`}
+            >
               {connState === "open" ? "通道已连接" : connState === "closed" ? "通道断开" : "通道连接中…"}
             </span>
             {recovered && connState === "open" && (
-              <span role="status" className="text-ui-xs text-success">
+              <span role="status" className="ui-chip ui-chip--ok">
                 通道已恢复
               </span>
             )}
@@ -6183,7 +6184,7 @@ export function ChatPageRuntime({
                 <span
                   data-testid="my-task-badge"
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-ui-xs font-semibold leading-4 text-danger-on"
+                  className="ui-count-badge pointer-events-none absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-center leading-none text-danger-on ring-2 ring-surface"
                 >
                   {myTaskBadge.total > MY_TASK_BADGE_MAX
                     ? `${MY_TASK_BADGE_MAX}+`
@@ -6505,7 +6506,7 @@ export function ChatPageRuntime({
             >
               <div className="mb-1 flex flex-wrap items-center gap-2 text-ui-xs text-muted">
                 <span className="font-medium text-ink">{nameOf(draft.agentId)}</span>
-                <span className="ui-chip">上次生成被中断</span>
+                <span className="ui-chip ui-chip--warn">上次生成被中断</span>
                 <span>下面是当时已经生成的部分，没有收进会话记录。</span>
                 <button
                   type="button"

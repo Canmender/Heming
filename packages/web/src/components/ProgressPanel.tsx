@@ -329,9 +329,7 @@ export function ProgressPanel({
           <div className="flex flex-col gap-4 p-3">
             <Section title="本轮进度">
               <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-ui-xs ${phaseTone.badge}`}
-                >
+                <span className={phaseTone.badge}>
                   {phaseTone.label}
                 </span>
                 {/* headline 用 medium 字重：它是这一段唯一的一句话结论，比计数小字重要一档。 */}

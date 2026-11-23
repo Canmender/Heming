@@ -243,12 +243,12 @@ export function ToolApprovalModal({
                   >
                     <span className="ui-section-title">{call.displayName}</span>
                     <span
-                      className={`rounded-sm px-1 text-ui-xs ${
+                      className={`ui-chip ${
                         call.risk === "danger"
-                          ? "bg-danger text-danger-on"
+                          ? "ui-chip--danger"
                           : call.risk === "write"
-                            ? "bg-warn-soft text-warn"
-                            : "bg-subtle-3 text-muted"
+                            ? "ui-chip--warn"
+                            : "ui-chip--plain"
                       }`}
                     >
                       {RISK_LABEL[call.risk]}

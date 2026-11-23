@@ -16,12 +16,37 @@ import { useState } from "react";
 import { countTodos, type TodoItem } from "../lib/todo/store.js";
 import { useTodos } from "../lib/todo/useTodos.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
+import { ChevronIcon } from "./icons.js";
 
-/** 状态标记：与 `formatTodos` 的 `[x]/[>]/[ ]` 同语义，只是这里用字形（读屏念得出来）。 */
-function statusGlyph(status: TodoItem["status"]): string {
-  if (status === "completed") return "✓";
-  if (status === "in_progress") return "▸";
-  return "○";
+/**
+ * 任务状态图标（UPG-CHAT-BADGE-012）：18×18 SVG 代替裸 Unicode `✓`/`▸`/`○`。
+ * - completed：成功色实心对勾；
+ * - in_progress：强调色圆环 + 4px 中心点；
+ * - pending：30% 墨色空心环。
+ * 装饰性（aria-hidden），读屏语义由旁边的 sr-only 文本承担。
+ */
+function StatusIcon({ status }: { status: TodoItem["status"] }) {
+  if (status === "completed") {
+    return (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="8" fill="currentColor" />
+        <path d="M5.2 9.2 7.7 11.7 12.9 6.5" stroke="var(--success-on)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (status === "in_progress") {
+    return (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="7.25" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="9" cy="9" r="2.5" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <circle cx="9" cy="9" r="7.25" stroke="currentColor" strokeWidth="1.5" opacity="0.4" />
+    </svg>
+  );
 }
 
 function statusLabel(status: TodoItem["status"]): string {
@@ -54,9 +79,12 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
           onClick={() => setOpen((v) => !v)}
           className={`ui-hit -ml-1 flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left text-ui-sm text-ink hover:bg-subtle-4 ${FOCUS_RING}`}
         >
-          <span aria-hidden="true" className="shrink-0 text-muted">
-            {open ? "▾" : "▸"}
-          </span>
+          <ChevronIcon
+            width={14}
+            height={14}
+            aria-hidden="true"
+            className={`shrink-0 text-muted transition-transform duration-fast ${open ? "rotate-90" : ""}`}
+          />
           <span className="shrink-0 font-medium">任务清单</span>
           {/* aria-live：模型每完成一步，读屏用户能听见进度变化（不需要抢焦点）。 */}
           <span role="status" aria-live="polite" className="shrink-0 tabular-nums text-muted">
@@ -64,9 +92,7 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
             {counts.inProgress > 0 ? ` · 进行中 ${counts.inProgress}` : ""}
           </span>
           {allDone ? (
-            <span className="shrink-0 rounded-sm bg-success-soft px-1 text-ui-sm text-success">
-              全部完成
-            </span>
+            <span className="ui-chip ui-chip--ok shrink-0">全部完成</span>
           ) : null}
         </button>
       </div>
@@ -93,11 +119,11 @@ export function TodoPanel({ conversationId }: { conversationId?: string }) {
                   item.status === "completed"
                     ? "text-success"
                     : item.status === "in_progress"
-                      ? "text-ink"
+                      ? "text-accent"
                       : "text-muted"
                 }`}
               >
-                {statusGlyph(item.status)}
+                <StatusIcon status={item.status} />
               </span>
               <span className="sr-only">{statusLabel(item.status)}：</span>
               <span

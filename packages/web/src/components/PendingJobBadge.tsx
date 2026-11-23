@@ -30,7 +30,7 @@ export function PendingJobBadge({ conversationId }: { conversationId: string }) 
   ).length;
   return (
     <span
-      className="ui-chip shrink-0"
+      className="ui-chip ui-chip--accent shrink-0"
       data-testid="pending-job-badge"
       title={
         `还有 ${pending.length} 条后台子代理的结论没送进这个会话：点开会话就会送到` +

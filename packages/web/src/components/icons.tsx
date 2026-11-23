@@ -144,6 +144,15 @@ export const FolderIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
   </svg>
 );
+
+/** 新建工作区：单个 folder-plus 图标（替代 Folder+Plus 硬叠加的补丁观感，UPG-CHAT-BADGE-010）。 */
+export const FolderPlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2" />
+    <path d="M3 7v11a2 2 0 0 0 2 2h8" />
+    <path d="M17 14v6M14 17h6" />
+  </svg>
+);
 export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <circle cx="10.5" cy="10.5" r="6" />
@@ -308,6 +317,14 @@ export const SelectIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <rect x="4" y="4" width="16" height="16" rx="3" />
     <path d="m8.5 12 2.5 2.5 5-5" />
+  </svg>
+);
+
+/** 计划清单：三行带勾的清单（PlanReadyBar 用，替代裸 Unicode ◉，UPG-CHAT-BADGE-014）。 */
+export const ListChecksIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="m3.5 7 1.5 1.5L7.5 6M3.5 13l1.5 1.5L7.5 12M3.5 19l1.5 1.5L7.5 18" />
+    <path d="M10.5 7h10M10.5 13h10M10.5 19h10" />
   </svg>
 );
 
