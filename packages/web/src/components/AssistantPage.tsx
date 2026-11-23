@@ -136,10 +136,10 @@ export function AssistantPage() {
                 placeholder="输入第一句话，回车即开始对话…"
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={onKeyDown}
-                className={`w-full resize-none bg-transparent px-2 py-1 text-ui-base leading-6 text-ink outline-hidden placeholder:text-muted ${FOCUS_RING}`}
+                className={`w-full resize-none bg-transparent px-2 py-1 text-ui-body leading-6 text-ink outline-hidden placeholder:text-muted ${FOCUS_RING}`}
               />
               <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
-                <span className="text-ui-xs text-muted">发出第一句即自动新建会话</span>
+                <span className="text-ui-sm text-muted">发出第一句即自动新建会话</span>
                 <Button type="submit" size="sm" disabled={!input.trim() || sending}>
                   发送
                 </Button>

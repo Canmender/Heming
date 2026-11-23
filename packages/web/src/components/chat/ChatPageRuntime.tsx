@@ -6286,7 +6286,7 @@ export function ChatPageRuntime({
             placeholder="在本会话中搜索…"
             className="min-w-0 flex-1 bg-transparent text-ui-sm outline-hidden placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           />
-          <span role="status" aria-live="polite" className="shrink-0 text-ui-xs text-muted">
+          <span role="status" aria-live="polite" className="shrink-0 text-ui-sm text-muted">
             {searchQuery.trim()
               ? searchHits.length
                 ? `${(searchIndex >= 0 ? searchIndex : 0) + 1}/${searchHits.length}`
@@ -6327,7 +6327,7 @@ export function ChatPageRuntime({
                   type="button"
                   aria-current={active ? "true" : undefined}
                   aria-label={`跳到第 ${i + 1} 个命中：${row.excerpt}`}
-                  className={`flex w-full items-baseline gap-2 px-chat-gutter py-1 text-left text-ui-xs ${
+                  className={`flex w-full items-baseline gap-2 px-chat-gutter py-1 text-left text-ui-sm ${
                     active ? "bg-warn-soft text-ink" : "text-muted hover:bg-subtle-2"
                   }`}
                   onClick={() => setSearchHitId(row.id)}
@@ -6455,7 +6455,7 @@ export function ChatPageRuntime({
               {/* REQ-021：用户消息的就地编辑与分支对照条。MessageRow 归其它需求所有，
                   这里用紧贴消息的控制条承载，不改它的 props / 内部结构。 */}
               {mine ? (
-                <div className="flex items-center justify-end gap-2 px-chat-gutter pb-1 text-ui-xs text-muted">
+                <div className="flex items-center justify-end gap-2 px-chat-gutter pb-1 text-ui-sm text-muted">
                   {branchList.length > 1 ? (
                     <span className="flex items-center gap-1" data-testid="branch-switcher">
                       <button
@@ -6526,15 +6526,15 @@ export function ChatPageRuntime({
             <article
               key={`draft-${draft.streamId}`}
               data-testid="live-draft-recovered"
-              className="rounded-lg border border-dashed border-line-strong bg-subtle/40 px-3 py-2 text-ui-sm"
+              className="rounded-lg border border-line-soft border-l-2 border-l-warn bg-panel px-3 py-2 text-ui-sm"
             >
-              <div className="mb-1 flex flex-wrap items-center gap-2 text-ui-xs text-muted">
+              <div className="mb-1 flex flex-wrap items-center gap-2 text-ui-sm text-muted">
                 <span className="font-medium text-ink">{nameOf(draft.agentId)}</span>
                 <span className="ui-chip ui-chip--warn">上次生成被中断</span>
                 <span>下面是当时已经生成的部分，没有收进会话记录。</span>
                 <button
                   type="button"
-                  className="ui-btn h-6 px-2 text-ui-xs"
+                  className="ui-btn h-6 px-2 text-ui-sm"
                   title="把已经写出来的这半截交给模型，从断点接着写，不重新开头"
                   onClick={() => {
                     // d.371：先确认这轮起得来（没有端到端封条时 startRun 会直接返回），
@@ -6556,7 +6556,7 @@ export function ChatPageRuntime({
                 </button>
                 <button
                   type="button"
-                  className="ui-btn h-6 px-2 text-ui-xs"
+                  className="ui-btn h-6 px-2 text-ui-sm"
                   onClick={() => {
                     clearLiveDraft(convId, draft.streamId);
                     setRecoveredDrafts(listLiveDrafts(convId));
@@ -6612,12 +6612,10 @@ export function ChatPageRuntime({
         <SlashCommandMenu items={slashItems} activeIndex={slashIndex} onPick={pickSlashCommand} />
         {/* 输入区与消息列同宽（宽屏最宽 1080 自适应）：提示条、圆角输入容器、快捷键提示对齐同一列。 */}
         <div className="mx-auto w-full max-w-[min(100%,1080px)]">
-        {/* E2E 常驻横幅（硬验收⑤ / 设计 §2.1）：无 subtle 环境红字提示 + 全发送路径拦截 */}
+        {/* E2E 常驻横幅（硬验收⑤ / 设计 §2.1）：无 subtle 环境红字提示 + 全发送路径拦截。
+            UPG-CHAT-DESIGN-005：去掉与外层 px-chat-gutter 叠加的 mx-6，改走 .ui-alert 语义骨架。 */}
         {!subtleOk && (
-          <p
-            role="alert"
-            className="mx-6 mt-2 border-l-2 border-danger bg-danger-soft px-2 py-1.5 text-ui-sm text-danger"
-          >
+          <p role="alert" className="ui-alert ui-alert-danger mb-2">
             {NO_E2E_NOTICE}
           </p>
         )}
@@ -6631,7 +6629,7 @@ export function ChatPageRuntime({
         {/* UX-A：未绑定模型前置提示（与任务区同源组件）；发送按钮同时置灰，
             不再等用户敲完一段话才在发送时被拦。 */}
         {unboundAgent && (
-          <div className="mx-6 mt-2">
+          <div className="mb-2">
             <UnboundModelNotice
               id={UNBOUND_NOTICE_ID}
               variant="inline"
@@ -6723,10 +6721,9 @@ export function ChatPageRuntime({
             仍可撤回本轮改动，但不再占正文上方那一块。 */}
         <TodoPanel conversationId={convId} />
         {/* 圆角输入容器（d.147.4.90 起仿 Codex/ChatGPT 的单框样式；d.350 重做层次）：
-            d.350 用户反馈「输入框不显眼、没有层次」。现在用三层把它从正文里区分出来：
-            ① 一层更明显的描边 + 内外阴影（聚焦时加深）；② 正文区留白加大；
-            ③ 动作行单独一条浅底色带，与正文之间有一条细分隔线。 */}
-        <div className="rounded-[24px] border border-line-soft bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_18px_40px_-32px_rgba(0,0,0,0.55)] transition-[border-color,box-shadow] focus-within:border-line-strong focus-within:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_50px_-30px_rgba(0,0,0,0.62)]">
+            UPG-CHAT-DESIGN-001：手写 rgba 内外阴影 + `rounded-[24px]` 收口到 `.ui-composer-shell`
+            （--r-lg 20px、静止态零模糊阴影、只靠发丝描边分层、聚焦才出朱砂环）。 */}
+        <div className="ui-composer-shell">
         {/* 本轮改动（d.176，d.350 移进框内）：不再挂在正文上方，但撤回入口还在。 */}
         {turnWrites.length > 0 && !planMode ? (
           <div className="border-b border-line-soft/70 px-2 pb-2 pt-2">
@@ -6760,7 +6757,7 @@ export function ChatPageRuntime({
                 >
                   {p.file.name}
                 </span>
-                <span className="shrink-0 text-ui-xs tabular-nums text-muted">
+                <span className="shrink-0 text-ui-sm tabular-nums text-muted">
                   {formatBytes(p.file.size)}
                 </span>
                 <button
@@ -6828,7 +6825,7 @@ export function ChatPageRuntime({
           <p
             data-testid="file-ref-issue"
             role="status"
-            className="px-4 pt-1 text-ui-xs text-warn"
+            className="px-4 pt-1 text-ui-sm text-warn"
           >
             {describeFileRefIssues(fileRefIssue)}
           </p>
@@ -6843,7 +6840,7 @@ export function ChatPageRuntime({
             <span>已排队 {steerPendingCount} 条插话 · 这一轮下一步就会看到</span>
             <button
               type="button"
-              className="ui-hit ml-auto rounded-sm text-ui-xs text-muted hover:text-ink"
+              className="ui-hit ml-auto rounded-sm text-ui-sm text-muted hover:text-ink"
               onClick={cancelSteerQueue}
             >
               取消
@@ -7032,7 +7029,7 @@ export function ChatPageRuntime({
             ref={composerRef}
             aria-label="消息输入框"
             aria-describedby={unboundAgent ? UNBOUND_NOTICE_ID : undefined}
-            className={`h-full w-full resize-none bg-transparent px-5 pb-2 pt-3.5 text-ui-base leading-7 outline-hidden placeholder:text-muted/80 ${FOCUS_RING}`}
+            className={`h-full w-full resize-none bg-transparent px-5 pb-2 pt-3.5 text-ui-body leading-6 outline-hidden placeholder:text-muted/80 ${FOCUS_RING}`}
             placeholder="输入消息…"
             value={draft}
             onChange={(e) => onDraftChange(e.target.value)}
@@ -7210,7 +7207,7 @@ export function ChatPageRuntime({
             >
               <span aria-hidden="true">{safetyScope === "full" ? "⚠" : "⛨"}</span>
               <span data-testid="safety-scope-label">{SAFETY_SCOPE_TEXT[safetyScope].label}</span>
-              <span aria-hidden="true" className="text-ui-xs">
+              <span aria-hidden="true" className="text-ui-sm">
                 ▾
               </span>
             </button>
@@ -7241,14 +7238,14 @@ export function ChatPageRuntime({
                       className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-subtle-2"
                       onClick={() => chooseSafetyScope(scope)}
                     >
-                      <span aria-hidden="true" className="mt-0.5 w-3 shrink-0 text-ui-xs text-muted">
+                      <span aria-hidden="true" className="mt-0.5 w-3 shrink-0 text-ui-sm text-muted">
                         {safetyScope === scope ? "✓" : ""}
                       </span>
                       <span className="min-w-0">
                         <span className={`block text-ui-sm ${scope === "full" ? "text-warn" : "text-ink"}`}>
                           {SAFETY_SCOPE_TEXT[scope].label}
                         </span>
-                        <span className="block text-ui-xs leading-snug text-muted">
+                        <span className="block text-ui-sm leading-snug text-muted">
                           {SAFETY_SCOPE_TEXT[scope].hint}
                         </span>
                       </span>
@@ -7284,7 +7281,7 @@ export function ChatPageRuntime({
             >
               {composerModelLabel}
             </span>
-            <span aria-hidden="true" className="text-ui-xs text-muted">
+            <span aria-hidden="true" className="text-ui-sm text-muted">
               ▾
             </span>
           </button>
@@ -7351,7 +7348,7 @@ export function ChatPageRuntime({
             不再显示快捷键提示（用户要求去掉那行「Enter 发送 · …」）。 */}
         <p
           data-testid="conversation-meter"
-          className="pt-2 text-center text-ui-xs tabular-nums text-muted"
+          className="pt-2 text-center text-ui-sm tabular-nums text-muted"
         >
           {conversationStats.rounds} 轮 · {liveSteps} 步
           {/* d.355：本轮起把「这个会话一共烧了多少 token」也放在同一行——

@@ -344,6 +344,11 @@
   /* 触控几何：按钮 44px（小号 36px），与原型基准一致。 */
   --btn-h: 44px;
   --btn-h-sm: 36px;
+  /* 圆角阶梯（benchmark §4.1）：软阶 8 / 12 / 20，按钮走 8。 */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-btn: 8px;
 }
 
 [data-theme="dark"] {
@@ -900,6 +905,36 @@ samp {
     /* UPG-CORE-DESIGN-001：9% 墨发丝描边 + 暗色 1px 顶部内高光；静止态无模糊阴影。 */
     border-color: var(--c-border);
     box-shadow: inset 0 1px 0 var(--card-top-hi);
+  }
+  /*
+   * 输入容器壳（UPG-CHAT-DESIGN-001）。
+   *
+   * 此前这里手写 `rounded-[24px]` + `shadow-[inset_0_1px_0_rgba(255,255,255,0.04),
+   * 0_18px_40px_-32px_rgba(0,0,0,0.55)]`：亮色下那层大范围负扩散投影是一片脏灰，
+   * 暗色下 `bg-surface`(#16171a) 和输入框自身底色几乎同色，框直接消失；圆角 24px
+   * 也不在 --r-* 阶梯上（基元是 20px）。
+   *
+   * 现在：静止态无模糊阴影，只靠 9%（暗色 12%）墨发丝描边 + 暗色 1px 顶部内高光分层；
+   * 圆角走 --r-lg；聚焦时才出现朱砂描边与 4px 柔光环（只动颜色与阴影，不动布局）。
+   */
+  .ui-composer-shell {
+    border-radius: var(--r-lg);
+    border: 1px solid var(--c-border);
+    background-color: var(--surface);
+    transition:
+      border-color var(--m-in) var(--m-ease),
+      box-shadow var(--m-in) var(--m-ease);
+  }
+  [data-theme="dark"] .ui-composer-shell {
+    background-color: var(--panel);
+    border-color: color-mix(in oklab, var(--ink) 12%, transparent);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+  }
+  .ui-composer-shell:focus-within {
+    border-color: var(--heming-accent);
+    box-shadow:
+      0 0 0 1px var(--heming-accent),
+      0 0 0 4px color-mix(in oklab, var(--heming-accent) 14%, transparent);
   }
   /*
    * 浮层阴影（d.68 导航 auto 浮层）：侧滑出来的面板需要一层柔和竖向投影把层次压出来。

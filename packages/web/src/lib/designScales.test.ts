@@ -1745,3 +1745,56 @@ describe("Editorial Ink 2.5：输入区横幅与按钮主次不倒退（UPG-CHAT
     expect(meter).not.toContain("px-4 pb-1 text-right");
   });
 });
+
+describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-CHAT-DESIGN-001/002/005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("输入容器收口到 .ui-composer-shell：20px 圆角 + 9% 发丝描边 + 静止态零模糊阴影 + 聚焦朱砂环", () => {
+    const style = css();
+    // 圆角阶梯必须在令牌里，组件才能引用 var(--r-lg)
+    expect(style).toMatch(/--r-sm: 8px;/);
+    expect(style).toMatch(/--r-lg: 20px;/);
+    expect(style).toContain(".ui-composer-shell {");
+    expect(style).toContain("border-radius: var(--r-lg);");
+    expect(style).toContain("border: 1px solid var(--c-border);");
+    // 暗色靠 1px 顶部内高光分层，不靠模糊投影
+    expect(style).toMatch(/\[data-theme="dark"\] \.ui-composer-shell \{[^}]*box-shadow: inset 0 1px 0 oklch\(1 0 0 \/ 0\.06\)/);
+    expect(style).toMatch(/\.ui-composer-shell:focus-within \{[^}]*0 0 0 1px var\(--heming-accent\)/);
+    expect(style).toMatch(/\.ui-composer-shell:focus-within \{[^}]*0 0 0 4px color-mix\(in oklab, var\(--heming-accent\) 14%/);
+
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain('className="ui-composer-shell"');
+    // 旧的手写 24px 圆角 + rgba 双层阴影必须消失（先剥注释：注释里提到旧值不应误报）
+    const runtimeCode = runtime.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(runtimeCode).not.toContain("rounded-[24px]");
+    expect(runtimeCode).not.toContain("0_18px_40px");
+    expect(runtimeCode).not.toContain("inset_0_1px_0_rgba(255,255,255");
+  });
+
+  it("输入区字号回到地板：composer 16px、周边小字 13px，不再有 12px", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain("text-ui-body leading-6");
+    expect(runtime).not.toContain("text-ui-xs");
+    expect(runtime).not.toContain("text-ui-base leading-7");
+
+    const assistant = read("components/AssistantPage.tsx");
+    expect(assistant).toContain("text-ui-body leading-6 text-ink");
+    expect(assistant).not.toContain("text-ui-xs");
+  });
+
+  it("横幅不再与外层 gutter 叠加双缩进：E2E 告警走 .ui-alert 骨架", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain('className="ui-alert ui-alert-danger mb-2"');
+    // 旧的 mx-6 + 手搓 border-l-2 border-danger 组合已消失
+    expect(runtime).not.toContain("mx-6 mt-2");
+    expect(runtime).not.toContain("border-l-2 border-danger bg-danger-soft");
+  });
+
+  it("收起的草稿提示是「卡片」而不是虚线框：1px 描边 + 2px 左 warn 规则线", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain("border-l-2 border-l-warn bg-panel");
+    expect(runtime).not.toContain("border-dashed border-line-strong bg-subtle/40");
+  });
+});

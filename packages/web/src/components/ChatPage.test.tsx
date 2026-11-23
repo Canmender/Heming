@@ -1738,7 +1738,8 @@ describe("ChatPage", () => {
     expect(screen.queryByLabelText("语音输入")).not.toBeInTheDocument();
 
     // 单框：textarea 与动作行同处一个圆角边框容器里，只有一层 border
-    const box = more.closest('[class*="rounded-[24px]"]');
+    // UPG-CHAT-DESIGN-001：单框容器收口到 .ui-composer-shell（--r-lg 20px），不再手写 24px 圆角。
+    const box = more.closest(".ui-composer-shell");
     expect(box).not.toBeNull();
     expect(box).toContainElement(input);
     expect(box).toContainElement(screen.getByRole("button", { name: "发送" }));
@@ -7324,7 +7325,7 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
 
     // d.346：这一行不属于输入框内部；d.361 起「跑动中」的状态行挪到消息流末尾——
     // 用户的眼睛在后面那条回答上，状态跟着回答走。
-    const composer = screen.getByLabelText("消息输入框").closest('div[class*="rounded-[24px]"]');
+    const composer = screen.getByLabelText("消息输入框").closest("div.ui-composer-shell");
     expect(composer).not.toBeNull();
     expect(composer!.contains(line)).toBe(false);
     expect(line.getAttribute("data-placement")).toBe("stream");
