@@ -81,7 +81,19 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
-          {loading ? <p className="px-2 py-3 text-ui-md text-muted">正在拉文档…</p> : null}
+          {loading ? (
+            <div className="px-2 py-3" aria-busy="true">
+              <p className="ui-loading text-ui-md text-muted">
+                <span className="ui-spin" aria-hidden="true" />
+                正在拉文档…
+              </p>
+              <div className="mt-3 flex flex-col gap-2">
+                <span className="ui-skeleton block h-3 w-3/4" />
+                <span className="ui-skeleton block h-3 w-full" />
+                <span className="ui-skeleton block h-3 w-5/6" />
+              </div>
+            </div>
+          ) : null}
           {error ? <p className="px-2 py-3 text-ui-md text-danger">{error}</p> : null}
           {!loading && !error && docs.length === 0 ? (
             <p className="px-2 py-3 text-ui-md text-muted">

@@ -872,3 +872,39 @@ describe("Editorial Ink 2.5：知识库状态徽标不倒退", () => {
     expect(quick).toContain("<Kbd>Esc</Kbd>");
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十三轮：S4 KNOW 异步加载反馈 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-MOTION-005）
+ */
+describe("Editorial Ink 2.5：知识库异步加载反馈不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("共享 .ui-loading 基元存在且含 spinner + reduced-motion 静态降级", () => {
+    const css = read("index.css");
+    expect(css).toMatch(/\.ui-loading \{[\s\S]{0,80}inline-flex items-center gap-2/);
+    expect(css).toMatch(/\.ui-loading > \.ui-spin \{[\s\S]{0,80}animation: none/);
+  });
+
+  it("EditorPane / TeamKnowledgeView 加载态用 ui-skeleton 占位块", () => {
+    const editor = read("components/knowledge/EditorPane.tsx");
+    expect(editor).toMatch(/ui-spin[\s\S]{0,180}编辑器加载中/);
+    expect(editor).toMatch(/aria-busy="true"/);
+    expect((editor.match(/ui-skeleton/g) || []).length).toBeGreaterThanOrEqual(3);
+    expect(editor).toContain('aria-busy="true"');
+    const team = read("components/knowledge/TeamKnowledgeView.tsx");
+    expect(team).toContain("正在拉文档…");
+    expect((team.match(/ui-skeleton/g) || []).length).toBeGreaterThanOrEqual(3);
+    expect(team).toContain('aria-busy="true"');
+  });
+
+  it("SearchPanel / StandardCheckDialog / PreviewPane 加载文案配 .ui-spin", () => {
+    const search = read("components/knowledge/SearchPanel.tsx");
+    expect(search).toMatch(/ui-loading[\s\S]{0,220}正在搜索…/);
+    const check = read("components/knowledge/StandardCheckDialog.tsx");
+    expect(check).toMatch(/ui-loading[\s\S]{0,220}正在检查…/);
+    const preview = read("components/knowledge/PreviewPane.tsx");
+    expect(preview).toMatch(/ui-spin[\s\S]{0,120}嵌入加载中/);
+    expect(preview).toMatch(/ui-spin[\s\S]{0,120}图片加载中/);
+  });
+});

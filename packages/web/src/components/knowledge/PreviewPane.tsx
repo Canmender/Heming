@@ -162,6 +162,7 @@ function AsyncNoteEmbed({
   if (doc) return <>{render(doc)}</>;
   return (
     <span className={`ui-chip my-1 align-middle ${failed ? "ui-chip--danger" : "ui-chip--plain"}`}>
+      {!failed ? <span className="ui-spin" aria-hidden="true" /> : null}
       {failed ? `嵌入读取失败：${rel}（点击原页查看）` : `嵌入加载中：${rel}`}
     </span>
   );
@@ -210,6 +211,7 @@ function VaultImage({
   }
   return (
     <span role="img" aria-label={`图片 ${alt}`} className={`ui-chip my-1 align-middle ${failed ? "ui-chip--warn" : "ui-chip--plain"}`}>
+      {!failed ? <span className="ui-spin" aria-hidden="true" /> : null}
       {failed ? `图片无法显示：${alt}` : `图片加载中：${alt}`}
     </span>
   );

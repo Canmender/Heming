@@ -182,9 +182,15 @@ export function EditorPane({
               title={`编辑 ${rel}`}
             />
             {!ready && !loadError ? (
-              <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-ui-sm text-muted">
-                编辑器加载中…
-              </p>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3" aria-busy="true">
+                <span className="ui-spin text-muted" aria-hidden="true" />
+                <p className="text-ui-sm text-muted">编辑器加载中…</p>
+                <div className="flex w-48 flex-col gap-2">
+                  <span className="ui-skeleton block h-3 w-3/4" />
+                  <span className="ui-skeleton block h-3 w-full" />
+                  <span className="ui-skeleton block h-3 w-5/6" />
+                </div>
+              </div>
             ) : null}
             {loadError ? (
               <p role="alert" className="p-4 text-ui-sm text-danger">

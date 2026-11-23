@@ -1369,10 +1369,18 @@ samp {
   .ui-skeleton-row:last-child {
     border-bottom: 0;
   }
+  /* 加载态通用行：文案前挂 12px .ui-spin，aria-busy 语义由调用方给。 */
+  .ui-loading {
+    @apply inline-flex items-center gap-2;
+  }
   @media (prefers-reduced-motion: reduce) {
     .ui-skeleton {
       animation: none;
       background-image: none;
+    }
+    .ui-loading > .ui-spin {
+      animation: none;
+      opacity: 0.7;
     }
   }
 

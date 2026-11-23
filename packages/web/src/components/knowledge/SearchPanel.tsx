@@ -155,7 +155,10 @@ export function SearchPanel({
             搜索全部在本机完成，不会上传。
           </p>
         ) : busy ? (
-          <p className="px-2 py-3 text-ui-md text-muted">正在搜索…</p>
+          <p className="ui-loading px-2 py-3 text-ui-md text-muted" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
+            正在搜索…
+          </p>
         ) : hits.length === 0 ? (
           <p className="px-2 py-3 text-ui-md leading-5 text-muted">
             {searched ? "没有匹配的笔记。试试减少关键词，或换个 tag:/path: 条件。" : "回车开始搜索。"}

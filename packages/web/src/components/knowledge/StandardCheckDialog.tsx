@@ -152,7 +152,12 @@ export function StandardCheckDialog({
           </div>
         ) : null}
 
-        {checking && !report ? <p className="ui-caption text-muted">正在检查…</p> : null}
+        {checking && !report ? (
+          <p className="ui-loading ui-caption text-muted" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
+            正在检查…
+          </p>
+        ) : null}
 
         {report ? (
           report.complete ? (
