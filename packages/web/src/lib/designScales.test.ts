@@ -1798,3 +1798,70 @@ describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-C
     expect(runtime).not.toContain("border-dashed border-line-strong bg-subtle/40");
   });
 });
+
+describe("Editorial Ink 2.5：思考块地面、流式光标与折叠可达性不倒退（UPG-CHAT-DESIGN-014、MOTION-008、BUTTON-011）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const bubble = () => read("components/AgentStreamBubble.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("思考/工具外套从虚线圆角盒改成 2px 左竖线，且不再对中文用斜体", () => {
+    const style = css();
+    expect(style).toContain(".ui-stream-fold {");
+    expect(style).toMatch(/\.ui-stream-fold\s*\{[^}]*border-left: 2px solid var\(--line\)/);
+    const src = bubble();
+    // 虚线 + 圆角 + 浅底三层叠加没了；中文思考块也不该斜体（CJK 没有真斜体，只会被拉歪）
+    expect(src).not.toContain("border-dashed");
+    expect(src).not.toContain("italic");
+    expect(src.match(/ui-stream-fold/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  });
+
+  it("流式光标是末块伪元素而不是拼进 Markdown 的方块字符，减少动效下常亮", () => {
+    const style = css();
+    expect(style).toMatch(/\.markdown-body\.is-streaming > :last-child::after\s*\{[^}]*content: ""/);
+    expect(style).toMatch(/@keyframes ui-caret-blink/);
+    expect(style).toMatch(/@keyframes ui-caret-blink\s*\{[\s\S]*?50% \{ opacity: 0\.25; \}/);
+    // 减少动效：光标常亮，不做呼吸
+    expect(style).toMatch(
+      /\.ui-caret,\s*\.markdown-body\.is-streaming > :last-child::after\s*\{\s*animation: none !important;/,
+    );
+    expect(read("components/MarkdownMessage.tsx")).toContain("is-streaming");
+    // 源码里再不该出现那个方块字符（拼进 source 会切断未闭合的 markdown token）
+    expect(bubble()).not.toContain("\u258c");
+  });
+
+  it("失败原因收进 .ui-alert 语义条，不再裸 text-warn", () => {
+    const src = bubble();
+    expect(src).toContain("ui-alert ui-alert-danger");
+    expect(src).not.toContain('className="mt-0.5 text-warn" title={errorMessage}');
+  });
+
+  it("折叠面板只做 opacity + translateY 入场，且工具卡自带展开箭头", () => {
+    const src = bubble();
+    expect(src.match(/ui-enter-pop ui-drop-enter/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(src).toMatch(/group-open\/tool:rotate-90/);
+    // 绝不靠动画 height/max-height 展开
+    expect(src).not.toMatch(/transition-\[height|transition-\[max-height/);
+  });
+
+  it("「定位」是 28px tonal 次级按钮 + 14px 文件夹图标，不是 12px 无底文字", () => {
+    const src = bubble();
+    expect(src).toContain("FolderOpenIcon width={14} height={14}");
+    expect(src).toContain(
+      "inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line-soft bg-surface px-1.5 text-ui-sm",
+    );
+    expect(src).not.toContain("ui-hit rounded-sm px-1 text-ui-xs");
+  });
+
+  it("文字开关升到 13px/500 且带命中区与悬停底色，不再是无内边距下划线", () => {
+    const src = bubble();
+    expect(src).not.toContain("underline underline-offset-2 hover:text-ink");
+    expect(src.match(/ui-hit[^\n]*rounded-md px-2 py-1 text-ui-sm font-medium/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  });
+
+  it("用户气泡收到 16px 圆角 + 发丝描边，不再是 24px 药丸", () => {
+    const row = read("components/chat/MessageRow.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(row).toContain("rounded-2xl border border-line-soft bg-subtle-3");
+    expect(row).not.toContain("rounded-3xl");
+  });
+});

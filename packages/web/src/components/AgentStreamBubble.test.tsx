@@ -8,7 +8,10 @@ describe("AgentStreamBubble", () => {
     render(<AgentStreamBubble name="和小鸣" text="你好" status="streaming" />);
     expect(screen.queryByText("和小鸣")).toBeNull();
     expect(screen.getByText(/你好/)).toBeInTheDocument();
-    expect(document.body.textContent).toContain("▌");
+    // UPG-CHAT-MOTION-008：光标不再是拼进 Markdown 源串的「▌」，而是 .is-streaming
+    // 正文末块上的伪元素（伪元素不进 textContent，所以断言类名而不是字符）。
+    expect(document.querySelector(".markdown-body.is-streaming")).not.toBeNull();
+    expect(document.body.textContent).not.toContain("▌");
   });
 
   it("error 态显示原因与继续生成回调", () => {
@@ -601,8 +604,13 @@ describe("回答与工具按真实时间交错（d.4xx）", () => {
     );
     const stepsEl = screen.getByTestId("agent-steps");
     expect(stepsEl.textContent).toContain("第一句");
-    expect(stepsEl.textContent).toContain("第二句▌");
-    expect(stepsEl.textContent).not.toContain("第一句▌");
+    expect(stepsEl.textContent).toContain("第二句");
+    // UPG-CHAT-MOTION-008：光标从「▌」字符改成 .is-streaming 末块伪元素——
+    // 只有末段 answer 带这个类，前面的 answer 不带（否则每段末尾都挂一条竖线）。
+    const streamers = stepsEl.querySelectorAll(".markdown-body.is-streaming");
+    expect(streamers).toHaveLength(1);
+    expect(streamers[0]?.textContent).toBe("第二句");
+    expect(stepsEl.textContent).not.toContain("▌");
   });
 });
 

@@ -247,7 +247,8 @@ const MarkdownChunk = memo(function MarkdownChunk({
 /**
  * 正文渲染器。
  *
- * `streaming` 只影响代码块是否高亮；其余结构（列表、表格）随时可渲染——
+ * `streaming` 只影响代码块是否高亮与流式光标（UPG-CHAT-MOTION-008：光标是
+ * `.is-streaming` + 末块伪元素，不再把「▌」拼进 source）；其余结构（列表、表格）随时可渲染——
  * markdown 对不完整输入本身是容错的。
  *
  * 流式时按 `splitMarkdownBlocks` 切成「冻结前缀 + 尾部」：前缀只解析一次，
@@ -342,7 +343,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
   if (!text) return null;
 
   return (
-    <div className="markdown-body break-words">
+    <div className={`markdown-body break-words${streaming ? " is-streaming" : ""}`}>
       {parts.stable ? (
         <MarkdownChunk text={parts.stable} streaming={streaming} components={components} />
       ) : null}

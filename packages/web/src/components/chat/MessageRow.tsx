@@ -147,8 +147,10 @@ function MessageRowImpl({
           }`}
         >
           {mine ? (
-            // 用户输入：右对齐浅底气泡（无边框），署名/时间压到极小并弱化
-            <div className="rounded-3xl bg-subtle-3 px-4 py-2.5">
+            // 用户输入：右对齐浅底气泡。UPG-CHAT-DESIGN-014：圆角从 24px 药丸
+            // 收到 16px 并补 1px 发丝描边——24px 圆角在 80% 宽的气泡上会把两端压成
+            // 「药丸」，和全站 8/12/20 的阶梯对不上；描边让浅底在暖纸上有个边界。
+            <div className="rounded-2xl border border-line-soft bg-subtle-3 px-4 py-2.5">
               <div className="mb-1 flex items-baseline justify-end gap-2 text-ui-xs leading-4 text-muted">
                 <time dateTime={m.createdAt} className="shrink-0 tabular-nums">
                   {formatClock(m.createdAt)}

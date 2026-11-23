@@ -651,6 +651,15 @@
     }
   }
 
+  /* UPG-CHAT-DESIGN-014：思考块 / 工具轨迹的外套。
+     此前是「虚线 + 圆角 + 浅底」三层叠加，一条消息里能套到四层框；现在收成一条
+     2px 左竖线 + 无底色——层级由「一条线」表达，里面的工具卡本身仍是唯一一层实线卡，
+     所以从消息到参数最多两层。 */
+  .ui-stream-fold {
+    border-left: 2px solid var(--line);
+    padding-left: 0.5rem;
+  }
+
   /* 语义提示条：四色一套圆角/内边距/字号 */
   .ui-alert {
     @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-ui-xs leading-5;
@@ -1429,6 +1438,29 @@ samp {
     animation: ui-chip-pulse 1.6s ease-in-out infinite;
   }
 
+  /* UPG-CHAT-MOTION-008：流式光标。
+     此前把「▌」直接拼进 Markdown 源串，行尾会切断 `**`/链接/表格这些还没闭合的
+     token，而且那是个 12px 全角方块，比正文还抢眼。现在改成挂在正文最后一个块元素上的
+     伪元素：不污染 Markdown 源、只在末行尾随，1s 呼吸 100↔25%；空正文时用 .ui-caret 兜底。 */
+  .ui-caret,
+  .markdown-body.is-streaming > :last-child::after {
+    display: inline-block;
+    width: 1.5px;
+    height: 1.05em;
+    border-radius: 1px;
+    background-color: var(--heming-accent);
+    vertical-align: -0.16em;
+    animation: ui-caret-blink 1s ease-in-out infinite;
+  }
+  .markdown-body.is-streaming > :last-child::after {
+    content: "";
+    margin-left: 3px;
+  }
+  @keyframes ui-caret-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+
   /* 12px 线性旋转指示器：替代手写 animate-spin SVG / Unicode 转圈。 */
   .ui-spin {
     width: 12px;
@@ -2151,6 +2183,12 @@ samp {
   .ui-spin,
   .ui-pipe__ico svg {
     animation: none !important;
+  }
+  /* 流式光标在减少动效下常亮（不做呼吸）。 */
+  .ui-caret,
+  .markdown-body.is-streaming > :last-child::after {
+    animation: none !important;
+    opacity: 1 !important;
   }
   .ui-spin {
     border-top-color: currentColor;

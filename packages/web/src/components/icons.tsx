@@ -153,6 +153,13 @@ export const FolderPlusIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M17 14v6M14 17h6" />
   </svg>
 );
+/** 打开所在文件夹：folder 翻盖 + 一条指向外面的箭头（工具行「定位」用，UPG-CHAT-BUTTON-011）。 */
+export const FolderOpenIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M3 8a2 2 0 0 1 2-2h3.4l2 2H18a2 2 0 0 1 2 2" />
+    <path d="M3 8v9a2 2 0 0 0 2 2h11.2a2 2 0 0 0 1.9-1.4L21 11H7.6a2 2 0 0 0-1.9 1.4L4 18" />
+  </svg>
+);
 export const SearchIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <circle cx="10.5" cy="10.5" r="6" />

@@ -993,7 +993,8 @@ describe("ChatPage", () => {
 
     await pickAndSend("@和小鸣 写段文字");
     await waitFor(() => expect(screen.getByText("生成中：和小鸣")).toBeInTheDocument());
-    expect(document.body.textContent).toContain("▌");
+    // UPG-CHAT-MOTION-008：光标改为 .is-streaming 末块伪元素，不再是拼进正文的「▌」
+    expect(document.querySelector(".markdown-body.is-streaming")).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "停止生成" }));
     await waitFor(() =>
@@ -1097,6 +1098,8 @@ describe("ChatPage", () => {
       });
     });
     expect(screen.queryByText("▌")).not.toBeInTheDocument();
+    // 收口后不应再留任何流式光标（.is-streaming 只存在于还在写的气泡里）
+    expect(document.querySelector(".markdown-body.is-streaming")).toBeNull();
     expect(useChatStore.getState().streaming["remote-1"]).toBeUndefined();
   });
 

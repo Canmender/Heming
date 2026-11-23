@@ -11,12 +11,12 @@ import { foldToolTraces } from "../lib/toolTraceFold.js";
 import { describeReasoningClip, previewReasoning } from "../lib/reasoningPreview.js";
 import { ARG_DIFF_MAX_ROWS, argDiff, formatArgDiffStat } from "../lib/fileEdit/argDiff.js";
 import { MarkdownMessage } from "./MarkdownMessage.js";
-import { CheckIcon, ChevronIcon } from "./icons.js";
+import { CheckIcon, ChevronIcon, FolderOpenIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 
 /**
  * 流式生成气泡（M3 Task 8）：消息列表尾部的打字机行。
- * - streaming：思考过程（如有）+ 工具调用轨迹 + 累积文本 + 光标「▌」；
+ * - streaming：思考过程（如有）+ 工具调用轨迹 + 累积文本 + 语义光标（伪元素，不拼进正文）；
  * - error：署名 + 已累积文本（partial）+ 失败原因 + 可选「重试」（本机流才有；他机流由 store 定时自清）。
  * 文本走 React 文本节点输出（天然转义），与落定消息同款（无气泡底色、`px-0.5` 全宽）——
  * 流式结束后文字不能横向跳位（B 轨 E4）。
@@ -101,9 +101,17 @@ export function AgentStreamBubble({
           // 光标拼进正文末尾而不是另起一行：markdown 渲染后块级元素会把尾随的
           // 独立 span 挤到下一行，看起来像"光标本该在那却掉下去了"。
           // d.4xx：正文已切进 answer 步骤时不再整段重画（光标已落在最后一个 answer 段）。
+          // UPG-CHAT-MOTION-008：光标不再拼进 Markdown 源串（旧做法是往正文尾部接一个
+          // 全角「竖条」字符，会在行尾切断未闭合的 `**`/链接/表格 token，而且那个 12px
+          // 方块比正文还抢眼）——现在由 `.is-streaming` 末块伪元素画；正文还空着时用
+          // .ui-caret 单独兜一个。
           hasAnswerStep ? null : (
             <div className="mt-1 break-words">
-              <MarkdownMessage text={text ? `${text}▌` : "▌"} streaming />
+              {text ? (
+                <MarkdownMessage text={text} streaming />
+              ) : (
+                <span className="ui-caret" aria-hidden="true" />
+              )}
             </div>
           )
         ) : (
@@ -113,11 +121,13 @@ export function AgentStreamBubble({
                 <MarkdownMessage text={text} />
               </div>
             ) : null}
-            {/* 失败原因：把 `provider_error: HTTP 429 {json}` 翻成人话；原文留在 title 里排障用 */}
+            {/* 失败原因：把 `provider_error: HTTP 429 {json}` 翻成人话；原文留在 title 里排障用。
+                UPG-CHAT-DESIGN-014：裸 text-warn 在暖纸上对比度不足、也不像「出错了」，
+                收进 .ui-alert 语义条（danger 底 + 左图标位）——同一套提示条全站复用。 */}
             {errorMessage ? (
-              <div className="mt-0.5 text-warn" title={errorMessage}>
+              <p role="alert" className="ui-alert ui-alert-danger mt-1" title={errorMessage}>
                 {humanizeProviderError(errorMessage)}
-              </div>
+              </p>
             ) : null}
             {onRetry ? (
               <Button size="sm" variant="ghost" className="mt-1" onClick={onRetry}>
@@ -166,7 +176,7 @@ export function MessageSteps({
           const tail = streaming && index === steps.length - 1;
           return (
             <div key={`answer:${index}`} className="mt-1 break-words">
-              <MarkdownMessage text={tail ? `${step.text}▌` : step.text} streaming={tail} />
+              <MarkdownMessage text={step.text} streaming={tail} />
             </div>
           );
         }
@@ -223,7 +233,7 @@ export function MessageProcess({ steps, tools }: { steps: TranscriptStep[]; tool
         aria-expanded={open}
         aria-label="处理过程"
         onClick={() => setOpen((value) => !value)}
-        className={`flex w-full items-center gap-1 text-left text-ui-xs text-muted hover:text-ink ${FOCUS_RING_TIGHT}`}
+        className={`flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-ui-sm text-muted transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
       >
         <ChevronIcon
           width={12}
@@ -235,11 +245,11 @@ export function MessageProcess({ steps, tools }: { steps: TranscriptStep[]; tool
         />
         <span className="shrink-0">处理过程</span>
         {parts.length > 0 ? (
-          <span className="truncate text-ui-xs text-muted">· {parts.join(" · ")}</span>
+          <span className="truncate text-ui-sm text-muted">· {parts.join(" · ")}</span>
         ) : null}
       </button>
       {open ? (
-        <div className="mt-1">
+        <div className="ui-enter-pop ui-drop-enter mt-1">
           <MessageSteps steps={steps} tools={tools} streaming={false} />
         </div>
       ) : null}
@@ -265,13 +275,13 @@ export function ReasoningBlock({ text, streaming }: { text: string; streaming: b
   const clipped = preview.clipped && !showAll;
   const body = clipped ? preview.text : text;
   return (
-    <div className="mt-1 rounded-md border border-dashed border-line-soft bg-subtle-2 px-2 py-1">
+    <div className="ui-stream-fold mt-1">
       <button
         type="button"
         aria-expanded={open}
         aria-label="思考过程"
         onClick={() => setOpen((v) => !v)}
-        className={`flex w-full items-center gap-1 text-left text-ui-xs text-muted hover:text-ink ${FOCUS_RING_TIGHT}`}
+        className={`flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-ui-sm text-muted transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
       >
         <ChevronIcon
           width={12}
@@ -282,8 +292,8 @@ export function ReasoningBlock({ text, streaming }: { text: string; streaming: b
           }`}
         />
         <span className="shrink-0">思考过程</span>
-        <span className="shrink-0 text-ui-xs text-muted">{text.length} 字</span>
-        {streaming && <span className="shrink-0 text-ui-xs text-muted">· 进行中</span>}
+        <span className="shrink-0 text-ui-sm text-muted tabular-nums">{text.length} 字</span>
+        {streaming && <span className="shrink-0 text-ui-sm text-muted">· 进行中</span>}
       </button>
       {open && (
         // 不设内层 max-height（B 轨 E5）：轨迹区域整体只保留一层滚动，
@@ -291,7 +301,7 @@ export function ReasoningBlock({ text, streaming }: { text: string; streaming: b
         // d.247 的「控制大小」因此靠**截断内容**实现，而不是加第二个滚动容器。
         <div
           data-testid="reasoning-body"
-          className="mt-1 whitespace-pre-wrap break-words text-ui-sm italic leading-relaxed text-body"
+          className="ui-enter-pop ui-drop-enter mt-1 whitespace-pre-wrap break-words pl-1 text-ui-sm leading-relaxed text-body"
         >
           {clipped && preview.mode === "tail" ? <span className="text-muted">…</span> : null}
           {body}
@@ -300,12 +310,12 @@ export function ReasoningBlock({ text, streaming }: { text: string; streaming: b
       )}
       {open && (preview.clipped || showAll) && (
         <div className="mt-1 flex items-center gap-2">
-          {clipped && <span className="text-ui-xs text-muted">{describeReasoningClip(preview)}</span>}
+          {clipped && <span className="text-ui-sm text-muted">{describeReasoningClip(preview)}</span>}
           <button
             type="button"
             data-testid={showAll ? "reasoning-collapse" : "reasoning-expand"}
             onClick={() => setShowAll((v) => !v)}
-            className={`shrink-0 rounded-sm text-ui-xs text-muted underline underline-offset-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
+            className={`ui-hit shrink-0 rounded-md px-2 py-1 text-ui-sm font-medium text-muted transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
           >
             {showAll ? "只看开头一段" : `展开全部（还有 ${preview.hiddenChars} 字）`}
           </button>
@@ -325,13 +335,13 @@ export function ToolTraceGroup({ tools }: { tools: ToolTrace[] }) {
   const [open, setOpen] = useState(false);
   const summary = toolSummaryLabel(tools);
   return (
-    <div className="mt-1 rounded-md border border-dashed border-line-soft bg-subtle-2 px-2 py-1">
+    <div className="ui-stream-fold mt-1">
       <button
         type="button"
         aria-expanded={open}
         aria-label="工具调用"
         onClick={() => setOpen((v) => !v)}
-        className={`flex w-full items-center gap-1.5 text-left text-ui-xs text-muted hover:text-ink ${FOCUS_RING_TIGHT}`}
+        className={`flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-ui-sm text-muted transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
       >
         <ChevronIcon
           width={12}
@@ -342,10 +352,10 @@ export function ToolTraceGroup({ tools }: { tools: ToolTrace[] }) {
           }`}
         />
         <span>工具调用 · {tools.length} 次</span>
-        {summary && <span className="text-ui-xs text-muted">{summary}</span>}
+        {summary && <span className="text-ui-sm text-muted">{summary}</span>}
       </button>
       {open && (
-        <div className="mt-1 border-t border-line-soft pt-1">
+        <div className="ui-enter-pop ui-drop-enter mt-1 pt-1">
           <ToolTraceList tools={tools} />
         </div>
       )}
@@ -384,7 +394,7 @@ export function ToolTraceList({
       {folded !== null && folded.hidden.length > 0 ? (
         <button
           type="button"
-          className="ui-hit shrink-0 rounded-md border border-dashed border-line-soft bg-subtle-2 px-2 py-1 text-left text-ui-xs text-muted hover:text-ink"
+          className="ui-hit inline-flex shrink-0 items-center gap-1 self-start rounded-md border border-line-soft bg-panel px-2 py-1 text-left text-ui-sm text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
           data-testid="tool-trace-hidden"
           onClick={() => setShowAllTraces(true)}
         >
@@ -395,7 +405,7 @@ export function ToolTraceList({
       {folded === null && fold ? (
         <button
           type="button"
-          className="ui-hit shrink-0 self-start rounded-sm px-1 text-ui-xs text-muted hover:text-ink"
+          className="ui-hit shrink-0 self-start rounded-md px-2 py-1 text-ui-sm font-medium text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
           data-testid="tool-trace-collapse"
           onClick={() => setShowAllTraces(false)}
         >
@@ -411,16 +421,22 @@ export function ToolTraceList({
         // d.239：成功的写/改，展开区先给「一眼能看的增删对照」——不用再点开「查看改动」。
         const inlineDiff = t.status === "ok" ? argDiff(t.name, t.args) : null;
         return (
-        <details key={t.id} className="rounded-md border border-line-soft bg-surface px-2 py-1">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-ui-xs">
+        <details key={t.id} className="group/tool rounded-md border border-line-soft bg-surface px-2 py-1">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-ui-sm">
+            <ChevronIcon
+              width={12}
+              height={12}
+              aria-hidden="true"
+              className="shrink-0 text-muted transition-transform duration-fast group-open/tool:rotate-90 motion-reduce:transition-none"
+            />
             <StatusDot status={t.status} />
-            <span className="font-mono text-ui-xs text-ink" title={t.name}>
+            <span className="font-mono text-ui-sm text-ink" title={t.name}>
               {toolNameLabel(t.name)}
             </span>
             {/* d.216：默认折叠时也看得出「这次调用干了什么」，原始 JSON 仍留在展开区与 title 里 */}
             {failure ? (
               <span
-                className="min-w-0 flex-1 truncate text-ui-xs text-danger"
+                className="min-w-0 flex-1 truncate text-ui-sm text-danger"
                 data-testid="tool-failure-headline"
                 title={t.result || undefined}
               >
@@ -429,7 +445,7 @@ export function ToolTraceList({
             ) : (
               summarizeToolArgs(t.name, t.args) && (
                 <span
-                  className="min-w-0 flex-1 truncate text-ui-xs text-muted"
+                  className="min-w-0 flex-1 truncate text-ui-sm text-muted"
                   data-testid="tool-arg-summary"
                   title={t.args || "{}"}
                 >
@@ -445,31 +461,32 @@ export function ToolTraceList({
                   return (
                     <button
                       type="button"
-                      className="ui-hit rounded-sm px-1 text-ui-xs text-muted hover:text-ink"
+                      className="ui-hit inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-line-soft bg-surface px-1.5 text-ui-sm text-muted transition-colors hover:border-line-strong hover:bg-subtle-2 hover:text-ink"
                       aria-label={`在文件夹里定位 ${label}`}
                       onClick={(event) => {
                         event.preventDefault();
                         onRevealPath(target);
                       }}
                     >
+                      <FolderOpenIcon width={14} height={14} aria-hidden="true" />
                       定位
                     </button>
                   );
                 })()
               : null}
-            <span className={`text-ui-xs ${statusColor(t.status)}`}>{statusLabel(t.status)}</span>
+            <span className={`text-ui-sm ${statusColor(t.status)}`}>{statusLabel(t.status)}</span>
             {t.endedAt ? (
-              <span className="text-ui-xs text-muted">{formatDuration(t.endedAt - t.startedAt)}</span>
+              <span className="text-ui-sm text-muted">{formatDuration(t.endedAt - t.startedAt)}</span>
             ) : null}
           </summary>
-          <div className="mt-1 border-t border-line-soft pt-1">
+          <div className="ui-enter-pop ui-drop-enter mt-1 pt-1">
             {inlineDiff === null ? null : (
               <div className="mb-1" data-testid="tool-inline-diff">
-                <div className="text-ui-xs text-muted">
+                <div className="text-ui-sm text-muted">
                   这次改动：{formatArgDiffStat(inlineDiff)}
                   {inlineDiff.truncated ? `（下面只画前 ${ARG_DIFF_MAX_ROWS} 行）` : ""}
                 </div>
-                <div className="mt-0.5 overflow-auto rounded-sm bg-panel font-mono text-ui-xs leading-5">
+                <div className="mt-0.5 overflow-auto rounded-sm bg-panel font-mono text-ui-sm leading-5">
                   {inlineDiff.rows.map((row, index) => (
                     <div
                       // 行内容可能重复，但「第几行 + 类型」在这一次渲染里唯一，够用
@@ -491,25 +508,25 @@ export function ToolTraceList({
                   ))}
                 </div>
                 {inlineDiff.truncated ? (
-                  <p className="mt-0.5 text-ui-xs text-warn">
+                  <p className="mt-0.5 text-ui-sm text-warn">
                     对照太长，这里只画了前 {ARG_DIFF_MAX_ROWS} 行；完整对照在「本轮改动 → 查看改动」里。
                   </p>
                 ) : null}
               </div>
             )}
-            <div className="text-ui-xs text-muted">参数</div>
-            <pre className="mt-0.5 whitespace-pre-wrap break-words rounded-sm bg-subtle-2 px-1.5 py-1 font-mono text-ui-xs text-body">
+            <div className="text-ui-sm text-muted">参数</div>
+            <pre className="mt-0.5 whitespace-pre-wrap break-words rounded-sm bg-subtle-2 px-1.5 py-1 font-mono text-ui-sm text-body">
               {t.args || "{}"}
             </pre>
             {t.status !== "running" && (
               <>
-                <div className="mt-1 text-ui-xs text-muted">结果</div>
+                <div className="mt-1 text-ui-sm text-muted">结果</div>
                 {/* d.234：几万字的工具结果不再一股脑塞进 DOM——先头后尾，明写藏了多少字 */}
                 <ToolResultText text={t.result} danger={t.status === "error" || t.status === "denied"} />
                 {/* d.220：把契约里的「一句出路」抬到结果下面，不用用户自己从原文里找 */}
                 {nextStep === null ? null : (
                   <p
-                    className="mt-1 rounded-sm bg-subtle-2 px-1.5 py-1 text-ui-xs text-body"
+                    className="mt-1 rounded-sm bg-subtle-2 px-1.5 py-1 text-ui-sm text-body"
                     data-testid="tool-failure-next"
                   >
                     下一步：{nextStep}
@@ -541,7 +558,7 @@ function ToolResultText({ text, danger }: { text: string | undefined; danger: bo
     return (
       <>
         <pre
-          className={`mt-0.5 whitespace-pre-wrap break-words rounded-sm px-1.5 py-1 font-mono text-ui-xs ${tone}`}
+          className={`mt-0.5 whitespace-pre-wrap break-words rounded-sm px-1.5 py-1 font-mono text-ui-sm ${tone}`}
           data-testid="tool-result-full"
         >
           {body}
@@ -549,7 +566,7 @@ function ToolResultText({ text, danger }: { text: string | undefined; danger: bo
         {preview.truncated ? (
           <button
             type="button"
-            className="mt-0.5 text-ui-xs text-muted underline-offset-2 hover:underline"
+            className="ui-hit mt-1 shrink-0 self-start rounded-md px-2 py-1 text-ui-sm font-medium text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
             onClick={() => setShowAll(false)}
           >
             收起（只看开头和结尾）
@@ -561,14 +578,14 @@ function ToolResultText({ text, danger }: { text: string | undefined; danger: bo
   return (
     <>
       <pre
-        className={`mt-0.5 whitespace-pre-wrap break-words rounded-sm px-1.5 py-1 font-mono text-ui-xs ${tone}`}
+        className={`mt-0.5 whitespace-pre-wrap break-words rounded-sm px-1.5 py-1 font-mono text-ui-sm ${tone}`}
         data-testid="tool-result-preview"
       >
         {preview.preview}
       </pre>
       <button
         type="button"
-        className="mt-0.5 text-ui-xs text-muted underline-offset-2 hover:underline"
+        className="ui-hit mt-1 shrink-0 self-start rounded-md px-2 py-1 text-ui-sm font-medium text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
         onClick={() => setShowAll(true)}
       >
         展开全部（还有 {preview.hiddenChars} 字未显示）
@@ -602,7 +619,7 @@ export function toolSummaryLabel(tools: ToolTrace[]): string {
 function RouteTraceLine({ attempts }: { attempts: RouteAttempt[] }) {
   if (!attempts.some((a) => !a.ok)) return null;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1 text-ui-xs">
+    <div className="mt-1 flex flex-wrap items-center gap-1 text-ui-sm">
       <span className="shrink-0 text-muted">候选链</span>
       {attempts.map((a, i) => (
         <span
