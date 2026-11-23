@@ -1539,9 +1539,11 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
   });
 
   it("三个输入区浮层与 EmojiPicker 都有入场", () => {
+    // 第三十七轮把「更多操作 / 安全范围 / 语音输入方式」三个浮层收口到 MenuPopover，
+    // 入场动画因此从内联类串搬到基元面板上（.ui-menu-pop，200ms --m-ease-enter）。
     const src = read("components/chat/ChatPageRuntime.tsx");
-    const layers = src.match(/className="ui-enter-pop ui-pop-enter[^"]*"/g) ?? [];
-    expect(layers.length).toBeGreaterThanOrEqual(3);
+    expect(src.match(/<MenuPopover/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(read("components/ui/MenuPopover.tsx")).toContain("ui-menu-pop");
     expect(read("components/EmojiPicker.tsx")).toContain("ui-enter-pop ui-pop-enter");
   });
 
@@ -2036,7 +2038,9 @@ describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT
   it("计划模式用清单图标 + 6px 状态点，展开触发器统一 ChevronIcon（BADGE-002/003）", () => {
     const src = runtime();
     expect(src).toContain("<ListChecksIcon width={16} height={16} />");
-    expect(src).toMatch(/planMode \? "bg-accent" : "bg-muted\/60"/);
+    // 第三十七轮把内联的 bg-accent / bg-muted/60 三元收口成二态开关基元的点：
+    // 颜色由 .ui-toggle-pill[aria-pressed] 统一驱动，组件里只剩一个语义类。
+    expect(src).toContain('className="ui-toggle-pill__dot"');
     // 未绑定模型时补 14px 警告图标
     expect(src).toMatch(/unboundAgent \? \(\s*<span aria-hidden="true" className="shrink-0 text-warn">\s*<AlertIcon width=\{14\} height=\{14\} \/>/);
     // 折角箭头随展开状态翻转
@@ -2115,5 +2119,76 @@ describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UP
     expect(src).toContain("busy={sending}");
     expect(src).toContain("ui-alert ui-alert-danger ui-enter-pop ui-drop-enter mt-2");
     expect(src).not.toContain('className="mt-2 text-ui-sm text-danger"');
+  });
+});
+describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SELECT-001/002/003/004）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const menu = () => strip(read("components/ui/MenuPopover.tsx"));
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+
+  it("三个输入区浮层都走 MenuPopover，全屏隐形遮罩已清零（SELECT-001/002）", () => {
+    const src = runtime();
+    // 手搓的 fixed inset-0 遮罩按钮必须彻底消失：它会吞掉同层其他控件的点击。
+    expect(src).not.toContain("fixed inset-0");
+    expect(src).not.toContain("关闭更多操作");
+    expect(src).not.toContain("关闭安全范围菜单");
+    // 更多操作 / 安全范围 / 语音输入方式三处菜单全部收口到基元。
+    expect(src.match(/<MenuPopover/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(src).toContain('label="更多操作菜单"');
+    expect(src).toContain('label="安全范围"');
+    expect(src).toContain('label="语音输入方式"');
+    // 焦点归还给触发器
+    expect(src).toContain("returnFocusTo={attachTriggerRef}");
+    expect(src).toContain("returnFocusTo={safetyTriggerRef}");
+
+    const shell = menu();
+    expect(shell).toContain('role="menu"');
+    expect(shell).toContain("aria-orientation=\"vertical\"");
+    expect(shell).toContain("document.addEventListener(\"pointerdown\"");
+    expect(shell).toContain("document.addEventListener(\"keydown\"");
+    expect(shell).toContain("ArrowDown");
+    expect(shell).toContain("returnFocusTo?.current?.focus()");
+    // 面板表面从 bg-surface 收到 bg-panel（暗色下与输入框地面区分开）
+    expect(shell).toContain("border-line-soft bg-panel");
+  });
+
+  it("安全范围三档是 menuitemradio（不是带 aria-checked 的 menuitem）", () => {
+    const src = runtime();
+    expect(src).toContain('role="menuitemradio"');
+    expect(src).toContain("aria-checked={safetyScope === scope}");
+    // 菜单行高统一到 36px（min-h-9），旧 py-1.5 单行 32px 不再单独出现
+    const rows = src.match(/min-h-9 w-full items-center gap-2 rounded-lg px-2\.5/g)?.length ?? 0;
+    expect(rows).toBeGreaterThanOrEqual(6);
+  });
+
+  it("计划模式是二态开关药丸：关闭态发丝边、开启态朱砂淡底 + 内环 + 实心点（SELECT-003）", () => {
+    const style = css();
+    const at = style.indexOf(".ui-toggle-pill {");
+    expect(at).toBeGreaterThan(0);
+    const block = style.slice(at, at + 1200);
+    expect(block).toContain("min-height: 2rem");
+    expect(block).toContain("border-color: var(--line-soft)");
+    expect(block).toContain('.ui-toggle-pill[aria-pressed="true"]');
+    expect(block).toContain("color-mix(in oklab, var(--heming-accent) 13%, transparent)");
+    expect(block).toContain("color-mix(in oklab, var(--heming-accent) 28%, transparent)");
+    expect(block).toContain("box-shadow: inset 0 0 0 1px");
+    expect(block).toContain(".ui-toggle-pill__dot");
+    expect(block).toContain("background-color: var(--heming-accent)");
+
+    const src = runtime();
+    expect(src).toContain("ui-toggle-pill");
+    expect(src).toContain("ui-toggle-pill__dot");
+    // 旧实现：实心 bg-subtle-3 + text-accent，暗色下几乎看不出开启
+    expect(src).not.toContain('planMode ? "bg-subtle-3 text-accent"');
+  });
+
+  it("模型切换触发器有 dialog 语义与边框药丸（未绑定时走 warn 语义）", () => {
+    const src = runtime();
+    expect(src).toContain('aria-haspopup="dialog"');
+    expect(src).toContain("aria-expanded={modelSwitcherOpen}");
+    expect(src).toContain('border-warn-line bg-warn-soft text-warn');
+    expect(src).toContain('border-line-soft bg-surface text-ink hover:bg-subtle-2');
   });
 });

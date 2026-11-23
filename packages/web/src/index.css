@@ -985,6 +985,37 @@ samp {
     }
   }
 
+  /* 开关药丸（UPG-CHAT-SELECT-003）：计划模式这类「本轮生效」的二态开关。
+     关闭态只有一条发丝边，开启态用 13% 朱砂淡底 + 28% 内环 + 实心 6px 点——
+     对比度靠「底色 + 描边 + 点」三重信号，不只靠文字变色（暗色下也站得住）。 */
+  .ui-toggle-pill {
+    @apply inline-flex shrink-0 items-center gap-1 rounded-full border px-2 text-ui-sm;
+    min-height: 2rem;
+    border-color: var(--line-soft);
+    color: var(--muted);
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-duration: var(--m-out);
+    transition-timing-function: var(--m-ease);
+  }
+  .ui-toggle-pill[aria-pressed="true"] {
+    color: var(--heming-accent);
+    border-color: color-mix(in oklab, var(--heming-accent) 28%, transparent);
+    background-color: color-mix(in oklab, var(--heming-accent) 13%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--heming-accent) 28%, transparent);
+    transition-duration: var(--m-in);
+  }
+  .ui-toggle-pill__dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+    transition: background-color var(--m-in) var(--m-ease);
+  }
+  .ui-toggle-pill[aria-pressed="true"] .ui-toggle-pill__dot {
+    background-color: var(--heming-accent);
+  }
+
   .ui-composer-shell:focus-within {
     /* UPG-CHAT-MOTION-006：焦点环必须 0s 出现（基准的 focus snap），不能等过渡跑完——
      * 键盘用户敲进去的第一帧就该看见「焦点在这」，延迟 150ms 会像卡了一下。 */

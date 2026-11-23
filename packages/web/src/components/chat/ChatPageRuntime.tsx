@@ -366,6 +366,7 @@ import { UNBOUND_NOTICE_ID, UnboundModelNotice, unboundNoticeText } from "../ux/
 import { chatExamplesFor } from "../../lib/onboarding.js";
 import { Button } from "../../components/ui/Button.js";
 import { IconButton } from "../../components/ui/IconButton.js";
+import { MenuPopover } from "../../components/ui/MenuPopover.js";
 import {
   AttachmentPreview,
   AudioBubble,
@@ -743,6 +744,9 @@ export function ChatPageRuntime({
    * 用 ref 而不是 state——它不需要触发渲染，只是「上一次点的是不是同一个选项」。
    */
   const safetyConfirmRef = useRef(false);
+  /* UPG-CHAT-SELECT-001/002：菜单关闭后焦点必须回到触发器，否则键盘用户掉进 body。 */
+  const attachTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const safetyTriggerRef = useRef<HTMLButtonElement | null>(null);
   /**
    * 分叉降级提示（d.56）：来源日志重建不出前缀时，本次按普通重跑执行。
    *
@@ -7081,32 +7085,48 @@ export function ChatPageRuntime({
           />
           {/* 语音双选项浮层：转文字（原 STT）/ 录音（MediaRecorder）；无该 API 时录音项禁用 */}
           {voiceMenu && (
-            <div className="ui-enter-pop ui-pop-enter absolute bottom-full right-0 z-40 mb-1 w-[160px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow">
+            /* UPG-CHAT-SELECT-002：原来是一个裸 <div>，没有 role/名字/外部点击关闭，
+               还用一条游离的 </p> 讲「不支持录音」。现在收进 MenuPopover，
+               不支持的说明挂在禁用项自己身上（aria-describedby），读屏不再孤立朗读。 */
+            <MenuPopover
+              label="语音输入方式"
+              onClose={() => setVoiceMenu(false)}
+              returnFocusTo={attachTriggerRef}
+              align="end"
+              className="w-[176px]"
+            >
               <button
                 type="button"
-                className="w-full rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2"
+                role="menuitem"
+                className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
                 onClick={() => {
                   setVoiceMenu(false);
                   toggleVoice();
                 }}
               >
+                <MicIcon width={16} height={16} aria-hidden="true" />
                 语音输入（转文字）
               </button>
               <button
                 type="button"
+                role="menuitem"
                 disabled={!hasRecorder}
-                className="w-full rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2 disabled:text-muted disabled:hover:bg-transparent"
+                aria-describedby={!hasRecorder ? "voice-unsupported-hint" : undefined}
+                className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
                 onClick={() => {
                   setVoiceMenu(false);
                   void startRecording();
                 }}
               >
+                <MicIcon width={16} height={16} aria-hidden="true" />
                 语音消息（录音）
               </button>
               {!hasRecorder && (
-                <p className="px-2 pb-1 pt-0.5 ui-body-sm text-muted">当前环境不支持录音</p>
+                <p id="voice-unsupported-hint" className="px-2.5 pb-1 pt-0.5 ui-body-sm text-muted">
+                  当前环境不支持录音
+                </p>
               )}
-            </div>
+            </MenuPopover>
           )}
         </div>
         {/* 动作行（d.147.4.90，仿 Codex/ChatGPT）：左下圆形「+」把表情/图片/文件/语音
@@ -7117,6 +7137,7 @@ export function ChatPageRuntime({
           <div className="relative">
             <button
               type="button"
+              ref={attachTriggerRef}
               aria-label="更多操作"
               aria-haspopup="menu"
               aria-expanded={attachOpen}
@@ -7132,22 +7153,16 @@ export function ChatPageRuntime({
               <PlusIcon width={16} height={16} aria-hidden="true" />
             </button>
             {attachOpen && (
-              <>
-                <button
-                  type="button"
-                  aria-label="关闭更多操作"
-                  className="fixed inset-0 z-30 cursor-default"
-                  onClick={() => setAttachOpen(false)}
-                />
-                <div
-                  role="menu"
-                  aria-label="更多操作菜单"
-                  className="ui-enter-pop ui-pop-enter absolute bottom-full left-0 z-40 mb-1 w-[176px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
-                >
+              <MenuPopover
+                label="更多操作菜单"
+                onClose={() => setAttachOpen(false)}
+                returnFocusTo={attachTriggerRef}
+                className="w-[184px]"
+              >
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
                     onClick={() => {
                       setAttachOpen(false);
                       setEmojiOpen(true);
@@ -7160,7 +7175,7 @@ export function ChatPageRuntime({
                     type="button"
                     role="menuitem"
                     disabled={uploading}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
                     onClick={() => {
                       setAttachOpen(false);
                       pickFile("image/*");
@@ -7173,7 +7188,7 @@ export function ChatPageRuntime({
                     type="button"
                     role="menuitem"
                     disabled={uploading}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
                     onClick={() => {
                       setAttachOpen(false);
                       pickFile(undefined);
@@ -7186,7 +7201,7 @@ export function ChatPageRuntime({
                       type="button"
                       role="menuitem"
                       disabled={!hasFileBridge()}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+                      className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
                       onClick={() => {
                         setAttachOpen(false);
                         setRefPickerOpen(true);
@@ -7199,7 +7214,7 @@ export function ChatPageRuntime({
                     type="button"
                     role="menuitem"
                     disabled={uploading}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
                     onClick={() => {
                       setAttachOpen(false);
                       setVoiceMenu(true);
@@ -7211,7 +7226,7 @@ export function ChatPageRuntime({
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
                     onClick={() => exportConversation("md")}
                   >
                     <FileIcon width={16} height={16} aria-hidden="true" />
@@ -7220,14 +7235,13 @@ export function ChatPageRuntime({
                   <button
                     type="button"
                     role="menuitem"
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2"
+                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
                     onClick={() => exportConversation("json")}
                   >
                     <FileIcon width={16} height={16} aria-hidden="true" />
                     导出这段对话（JSON）
                   </button>
-                </div>
-              </>
+              </MenuPopover>
             )}
           </div>
           {/* 安全范围（d.242）：左下角一键切换「手动 / 自动 / 完全」。
@@ -7236,6 +7250,7 @@ export function ChatPageRuntime({
           <div className="relative">
             <button
               type="button"
+              ref={safetyTriggerRef}
               aria-label={`安全范围：${SAFETY_SCOPE_TEXT[safetyScope].label}`}
               aria-haspopup="menu"
               aria-expanded={safetyOpen}
@@ -7270,30 +7285,24 @@ export function ChatPageRuntime({
               </span>
             </button>
             {safetyOpen && (
-              <>
-                <button
-                  type="button"
-                  aria-label="关闭安全范围菜单"
-                  className="fixed inset-0 z-30 cursor-default"
-                  onClick={() => {
-                    safetyConfirmRef.current = false;
-                    setSafetyOpen(false);
-                  }}
-                />
-                <div
-                  role="menu"
-                  aria-label="安全范围"
-                  data-testid="safety-scope-menu"
-                  className="ui-enter-pop ui-pop-enter absolute bottom-full left-0 z-40 mb-1 w-[268px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
-                >
+              <MenuPopover
+                label="安全范围"
+                testId="safety-scope-menu"
+                onClose={() => {
+                  safetyConfirmRef.current = false;
+                  setSafetyOpen(false);
+                }}
+                returnFocusTo={safetyTriggerRef}
+                className="w-[268px]"
+              >
                   {SAFETY_SCOPES.map((scope) => (
                     <button
                       key={scope}
                       type="button"
-                      role="menuitem"
+                      role="menuitemradio"
                       aria-checked={safetyScope === scope}
                       data-testid={`safety-scope-${scope}`}
-                      className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-subtle-2"
+                      className="flex min-h-9 w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
                       onClick={() => chooseSafetyScope(scope)}
                     >
                       {/* UPG-CHAT-BADGE-001：选中标记走 CheckIcon（14px），
@@ -7314,8 +7323,7 @@ export function ChatPageRuntime({
                       </span>
                     </button>
                   ))}
-                </div>
-              </>
+              </MenuPopover>
             )}
           </div>
           {/* 计划模式（d.173）：本轮只读、先出方案。按钮常驻在输入区，
@@ -7326,16 +7334,14 @@ export function ChatPageRuntime({
             aria-pressed={planMode}
             title={planMode ? "计划模式已开启：这一轮不会改文件" : "开启计划模式：先看方案，不改文件"}
             onClick={togglePlanMode}
-            className={`ui-hit ui-composer-btn inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm ${planMode ? "bg-subtle-3 text-accent" : "text-muted hover:bg-subtle-2"} ${FOCUS_RING_TIGHT}`}
+            className={`ui-hit ui-composer-btn ui-toggle-pill ${FOCUS_RING_TIGHT}`}
           >
             {/* UPG-CHAT-BADGE-002：两个 Unicode 圆圈字形在不同回退字体里粗细与
                 基线都不同，改成矢量图标 + 6px 状态点（关闭态是 --muted 灰点，
                 开启态是朱砂点，颜色之外还有 aria-pressed 兜底）。 */}
             <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
               <ListChecksIcon width={16} height={16} />
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${planMode ? "bg-accent" : "bg-muted/60"}`}
-              />
+              <span className="ui-toggle-pill__dot" />
             </span>
             <span>计划</span>
           </button>
@@ -7343,12 +7349,18 @@ export function ChatPageRuntime({
           <button
             type="button"
             aria-label={`当前模型：${composerModelLabel}`}
+            aria-haspopup="dialog"
+            aria-expanded={modelSwitcherOpen}
             title={composerModelLabel}
             onClick={() => setModelSwitcherOpen(true)}
-            className={`ui-composer-btn inline-flex h-8 min-w-0 items-center gap-1 rounded-full px-2 text-ui-sm hover:bg-subtle-2 ${FOCUS_RING_TIGHT}`}
+            className={`ui-composer-btn inline-flex h-8 min-w-0 items-center gap-1 rounded-full border px-2.5 text-ui-sm ${
+              unboundAgent
+                ? "border-warn-line bg-warn-soft text-warn"
+                : "border-line-soft bg-surface text-ink hover:bg-subtle-2"
+            } ${FOCUS_RING_TIGHT}`}
           >
             <span
-              className={`max-w-[min(160px,38vw)] truncate ${unboundAgent ? "text-warn" : "text-muted"}`}
+              className="max-w-[min(160px,38vw)] truncate font-medium"
             >
               {composerModelLabel}
             </span>

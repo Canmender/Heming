@@ -1748,7 +1748,7 @@ describe("ChatPage", () => {
     expect(box).toContainElement(screen.getByRole("button", { name: "发送" }));
   });
 
-  it("「更多操作」菜单：aria-expanded 同步、四项齐全，点「关闭更多操作」收起", async () => {
+  it("「更多操作」菜单：aria-expanded 同步、七项齐全，Escape 收起且焦点回到触发器", async () => {
     mockMessagesFetch([]);
     render(<ChatPage />);
     await act(async () => {});
@@ -1769,9 +1769,11 @@ describe("ChatPage", () => {
       "导出这段对话（JSON）",
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "关闭更多操作" }));
+    // UPG-CHAT-SELECT-001：全屏隐形遮罩已删除，关闭改由 Escape/外部点击负责。
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "更多操作菜单" })).not.toBeInTheDocument();
     expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement).toBe(more);
   });
 
   it("更多操作 → 导出这段对话：下载 Markdown，正文与过程都在（d.356）", async () => {
@@ -1936,7 +1938,7 @@ describe("ChatPage", () => {
 
     // 单框样式：语音入口收在「更多操作」菜单里，打开后再选「转文字」走原 STT 路径
     openVoiceChoices();
-    fireEvent.click(screen.getByRole("button", { name: "语音输入（转文字）" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "语音输入（转文字）" }));
     expect(screen.getByRole("status")).toHaveTextContent("当前环境不支持语音输入");
   });
 
@@ -1946,7 +1948,7 @@ describe("ChatPage", () => {
     await act(async () => {});
 
     openVoiceChoices();
-    fireEvent.click(screen.getByRole("button", { name: "语音输入（转文字）" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "语音输入（转文字）" }));
     expect(screen.getByRole("status")).toHaveTextContent("当前环境不支持语音输入");
 
     act(() => {
@@ -1977,7 +1979,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音输入（转文字）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音输入（转文字）" }));
       expect(instances).toHaveLength(1);
       expect(instances[0].start).toHaveBeenCalledTimes(1);
 
@@ -1996,7 +1998,7 @@ describe("ChatPage", () => {
       // 新会话重开识别后，旧实例晚到的 onend 不得停掉新实例
       // （单框样式后没有独立 mic 按钮指示识别态，改从识别器实例行为断言）
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音输入（转文字）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音输入（转文字）" }));
       expect(instances).toHaveLength(2);
       act(() => {
         instances[0].onend?.();
@@ -2800,7 +2802,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音输入（转文字）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音输入（转文字）" }));
       // 独立 mic 按钮删除后，识别态落在这条 status 行上
       expect(screen.getByRole("status")).toHaveTextContent("识别中…说完会自动填进输入框");
       fireEvent.click(screen.getByRole("button", { name: "停止语音输入" }));
@@ -2819,9 +2821,9 @@ describe("ChatPage", () => {
     await act(async () => {});
 
     openVoiceChoices();
-    expect(screen.getByRole("button", { name: "语音消息（录音）" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "语音消息（录音）" })).toBeDisabled();
     expect(screen.getByText("当前环境不支持录音")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "语音输入（转文字）" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "语音输入（转文字）" })).toBeEnabled();
   });
 
   it("录音流程：开始→停止→上传→发送 file 消息", async () => {
@@ -2844,7 +2846,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {}); // getUserMedia → MediaRecorder.start 落定
       expect(screen.getByRole("status")).toHaveTextContent("录音中…（最长 60 秒）");
       expect(screen.getByLabelText("停止录音")).toBeInTheDocument();
@@ -2900,7 +2902,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
       fireEvent.click(screen.getByLabelText("停止录音")); // 开始后立即停：真实时差远小于 1s
       await act(async () => {});
@@ -2925,7 +2927,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
       expect(screen.getByRole("status")).toHaveTextContent("录音中");
 
@@ -2963,7 +2965,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
       expect(screen.getByRole("status")).toHaveTextContent("录音中");
 
@@ -3022,7 +3024,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
       expect(screen.getByRole("status")).toHaveTextContent("录音中");
 
@@ -3050,7 +3052,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
 
       expect(screen.getByRole("alert")).toHaveTextContent("无法访问麦克风");
@@ -3071,7 +3073,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {}); // 停在 await getUserMedia（授权弹窗未决）
       expect(media.instances).toHaveLength(0); // 尚未创建 recorder
       expect(screen.queryByText(/录音中/)).not.toBeInTheDocument(); // 也未进录音态 UI
@@ -3105,13 +3107,13 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {}); // 停在 await getUserMedia（授权弹窗挂起，录音态仍为 false）
       expect(screen.queryByText(/录音中/)).not.toBeInTheDocument(); // 危险窗口：浮层未禁用
 
       // 授权挂起期再开浮层点「录音」：第二次必须原地返回（连 getUserMedia 都不该调）
       openVoiceChoices();
-      fireEvent.click(screen.getByRole("button", { name: "语音消息（录音）" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "语音消息（录音）" }));
       await act(async () => {});
       expect(media.getUserMedia).toHaveBeenCalledTimes(1); // 第二次被 pending 位挡在门外
 
@@ -3144,7 +3146,7 @@ describe("ChatPage", () => {
       await act(async () => {});
 
       openVoiceChoices();
-      expect(screen.getByRole("button", { name: "语音消息（录音）" })).toBeDisabled();
+      expect(screen.getByRole("menuitem", { name: "语音消息（录音）" })).toBeDisabled();
       expect(screen.getByText("当前环境不支持录音")).toBeInTheDocument();
     } finally {
       if (orig) Object.defineProperty(navigator, "mediaDevices", orig);
