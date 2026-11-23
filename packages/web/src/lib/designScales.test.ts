@@ -299,3 +299,76 @@ describe("设计刻度：禁止失效 token 回归", () => {
     expect(offenders.join("\n")).toBe("");
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级：基础令牌层回归守卫 ──────────────────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CORE-DESIGN-001/002）
+ * 这些约束（三层底色、发丝描边、暗色顶高光、零回弹非对称动效、禁用模糊光晕）
+ * 没有运行时报错，只能靠静态扫描钉住，防止后续改动让升级悄然倒退。
+ */
+describe("Editorial Ink 2.5：基础令牌层不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("三层底色与发丝描边 token 齐备（浅色）", () => {
+    for (const token of [
+      "--g-main: #f7f6f2",
+      "--g-alt: #efede7",
+      "--g-dark: #141517",
+      "--c-border: color-mix(in oklab, var(--ink) 9%, transparent)",
+      "--m-ease: cubic-bezier(0.2, 0.8, 0.2, 1)",
+      "--btn-h: 44px",
+    ]) {
+      expect(css, `缺少 Editorial Ink token ${token}`).toContain(token);
+    }
+  });
+
+  it("暗色三层底色与 1px 顶部内高光齐备", () => {
+    expect(css).toContain("--g-main: #111214");
+    expect(css).toContain("--g-alt: #1a1c20");
+    expect(css).toMatch(/--card-top-hi:\s*oklch\(1 0 0 \/ 0\.06\)/);
+  });
+
+  it("卡片静止态只有发丝描边 + 顶高光，无模糊投影", () => {
+    // 先剥掉注释——历史注释里会引用旧投影值作为「为什么改」的说明，不算生效声明。
+    const card = (css.match(/\.ui-card \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(card).toContain("var(--c-border)");
+    expect(card).toContain("inset 0 1px 0 var(--card-top-hi)");
+    expect(card).not.toMatch(/0 4px 14px|blur|rgba\(/);
+  });
+
+  it("主按钮 hover 用混色而非 opacity，且带非对称按压 transform", () => {
+    const primaryHover = css.match(/\.ui-btn-primary:hover[^{]*\{[^}]*\}/)?.[0] ?? "";
+    expect(primaryHover).toContain("color-mix");
+    expect(primaryHover).not.toContain("opacity: 0.88");
+    expect(css).toContain("translateY(1px) scale(0.985)");
+  });
+
+  it("eyebrow 不再使用 tracked ALL-CAPS", () => {
+    const eyebrow = css.match(/\.ui-eyebrow,[\s\S]*?\.ui-stat-label \{[^}]*\}/)?.[0] ?? "";
+    expect(eyebrow).not.toContain("text-transform: uppercase");
+    expect(eyebrow).not.toContain("letter-spacing: 0.08em");
+  });
+
+  it("BootWave 波前不再用 radial-gradient 模糊光晕", () => {
+    const wave = readFileSync(join(process.cwd(), SRC, "components", "BootWave.tsx"), "utf8");
+    expect(wave).not.toContain("radial-gradient(circle, color-mix");
+    expect(wave).toContain("border: 1px solid");
+  });
+
+  it("品牌反相地面与主题色解耦，前景恒定浅色", () => {
+    const login = readFileSync(join(process.cwd(), SRC, "components", "LoginPage.tsx"), "utf8");
+    expect(login).toContain("bg-ground-inverse");
+    expect(login).not.toMatch(/bg-ink/);
+    expect(css).toMatch(/\.bg-ground-inverse \{[^}]*background-color: var\(--g-dark\)/);
+    expect(css).toContain("--on-ground-inverse: #f7f6f2");
+  });
+
+  it("正文自检类 .ui-body 达到 16px 绝对下限，标题为 500 字重", () => {
+    const body = css.match(/\.ui-body \{[^}]*\}/)?.[0] ?? "";
+    expect(body).toContain("text-ui-body");
+    expect(css).toContain("--text-ui-body: 16px");
+    const section = css.match(/\.ui-section-title \{[^}]*\}/)?.[0] ?? "";
+    expect(section).toContain("font-medium");
+    expect(section).not.toContain("font-semibold");
+  });
+});

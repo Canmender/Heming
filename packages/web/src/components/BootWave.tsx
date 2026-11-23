@@ -110,13 +110,15 @@ const STYLES = `
     mask-size: 100% 100%;
     -webkit-mask-size: 100% 100%;
   }
-  /* 波前光晕：跟着洞沿走，给「扩散」一个可看见的锋面（纯装饰，不参与遮罩）。 */
+  /* 波前锋面（UPG-CORE-DESIGN-007）：原来是 radial-gradient 模糊光晕（AI-slop  trope），
+     改为 1px 实线墨环——「crisp geometric ink ring」，无模糊、无发光，只跟洞沿走。 */
   .boot-wave-front {
     position: absolute; left: 50%; top: 50%;
     width: 24px; height: 24px; margin: -12px 0 0 -12px;
     border-radius: 50%;
     pointer-events: none;
-    background: radial-gradient(circle, color-mix(in srgb, var(--ink) 10%, transparent) 0%, rgba(0,0,0,0.04) 55%, rgba(0,0,0,0) 72%);
+    border: 1px solid color-mix(in oklab, var(--ink) 22%, transparent);
+    background: transparent;
     transform: scale(var(--reveal-scale, 1));
     opacity: var(--reveal-front-opacity, 0);
   }

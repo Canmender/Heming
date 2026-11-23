@@ -41,6 +41,8 @@ export default {
          */
         accent: "var(--heming-accent)",
         "accent-on": "var(--heming-on-accent)",
+        // UPG-CORE-DESIGN-003：反相地面（松烟墨）及其恒定浅色前景，与主题色解耦。
+        "on-ground-inverse": "var(--on-ground-inverse)",
         scrim: "var(--scrim)",
         // 视觉重构：编辑部铜色锚点（栏目小标 / 竖线 / 强调描边），独立于用户主题色。
         "editorial-rule": "var(--editorial-rule)",

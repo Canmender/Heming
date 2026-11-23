@@ -169,11 +169,11 @@ export function LoginPage() {
           与左侧浅色表单形成「明 / 暗」的层次对比；Wordmark 的 svg[aria-label="Heming"]
           与品牌栏的 hidden/min-[900px]:flex/items-center/justify-center
           都被回归用例钉住，原样保留。 */}
-      <div className="hidden flex-1 flex-col items-center justify-center overflow-hidden bg-ink p-6 min-[900px]:flex">
+      <div className="hidden flex-1 flex-col items-center justify-center overflow-hidden bg-ground-inverse p-6 min-[900px]:flex">
         {/* REQ-026：字标上方一道铜色发丝线，暗色用 --editorial-rule 的提亮变体。 */}
         <div className="ui-editorial-rule mb-8 w-16" aria-hidden="true" />
-        <Wordmark className="h-auto w-[min(360px,26vw)] text-surface" />
-        <p className="mt-10 max-w-[min(360px,26vw)] text-center text-ui-lg leading-relaxed text-surface">
+        <Wordmark className="h-auto w-[min(360px,26vw)] text-on-ground-inverse" />
+        <p className="mt-10 max-w-[min(360px,26vw)] text-center text-ui-lg leading-relaxed text-on-ground-inverse">
           让智能体接手重复的事，把判断留给你。
         </p>
       </div>

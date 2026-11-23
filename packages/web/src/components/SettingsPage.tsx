@@ -14,7 +14,7 @@ import { MemorySettingsPanel } from "./settings/MemorySettingsPanel.js";
 import { ThemeModeCard } from "./settings/ThemeModeCard.js";
 import { useUiStore } from "../store/ui.js";
 import { useThemeStore, ACCENT_PRESETS } from "../store/theme.js";
-import { setThemeMode, watchThemeMode } from "../lib/theme.js";
+import { normalizeHex, setThemeMode, watchThemeMode } from "../lib/theme.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { logOpenState, parseInline, stripInline, toggleLog } from "../lib/changelogUi.js";
 import {
@@ -776,7 +776,12 @@ function AppearanceSection() {
       return;
     }
     if (!setAccent(value)) {
-      setAccentError("请输入十六进制色，如 #2f5bd7");
+      // UPG-CORE-DESIGN-003：区分「格式非法」与「紫色相禁用」，给出对应提示。
+      setAccentError(
+        normalizeHex(value)
+          ? "紫色系不符合暖纸朱砂美学，请换一个颜色"
+          : "请输入十六进制色，如 #2f5bd7",
+      );
       return;
     }
     setAccentError(null);

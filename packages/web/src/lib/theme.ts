@@ -36,6 +36,44 @@ export function normalizeHex(input: string): string | null {
   return `#${full}`;
 }
 
+/**
+ * 自定义主题色的最终校验：格式合法且不在禁用紫色相区间才接受。
+ * 设置页与 store 都走这里，避免两处规则漂移。
+ */
+export function isValidAccent(input: string): boolean {
+  const hex = normalizeHex(input);
+  return hex !== null && !isBannedViolet(hex);
+}
+
+/**
+ * 紫罗兰色相守卫（Editorial Ink 2.5 / UPG-CORE-DESIGN-003）。
+ *
+ * 基准（taste-skill §2.2 / start.mjs:63）硬禁 OKLCH 色相 270°–330° 且彩度 C>0.05
+ * 的紫色/丁香色——它与「暖纸朱砂编辑部美学」冲突，且是 AI 生成界面的典型 slop 色。
+ * 这里把 sRGB → OKLCH 的色相换算做进来，供自定义主题色入口拒绝违规色；
+ * 第三方品牌图标不经过此函数，保留其真实色彩。
+ */
+export function isBannedViolet(hex: string): boolean {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return false;
+  const lin = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  const [r, g, b] = lin;
+  // sRGB → OKLab 的 LMS 中间量（Björn Ottosson 矩阵）
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const chroma = Math.hypot(a, bb);
+  if (chroma <= 0.05) return false; // 灰阶无色相，不算紫
+  let hue = (Math.atan2(bb, a) * 180) / Math.PI;
+  if (hue < 0) hue += 360;
+  return hue > 270 && hue < 330;
+}
+
 /** 十六进制 → [r, g, b]（0–255）；非法色返回 null。 */
 export function hexToRgb(hex: string): [number, number, number] | null {
   const normalized = normalizeHex(hex);

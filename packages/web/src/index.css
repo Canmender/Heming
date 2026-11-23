@@ -89,6 +89,9 @@
    * 只声明 font-size、不声明 line-height：既有代码的 leading-* 与各处行高不改，
    * 保证「换类名不改观感」。
    */
+  /* UPG-CORE-DESIGN-002：正文引入 16px 绝对下限（基准 taste-skill §2.4），
+     .ui-body 用它，读句子不再落在 15px。 */
+  --text-ui-body: 16px;
   --text-ui-xs: 12px;
   --text-ui-sm: 13px;
   --text-ui-md: 14px;
@@ -303,6 +306,41 @@
      与 packages/setup/renderer/styles.css 的 --font-display 同一口径。 */
   --heming-font-display: "Songti SC", "SimSun", "Source Han Serif SC", "Noto Serif SC", serif;
   color-scheme: light;
+
+  /* ── Editorial Ink 2.5：三层底色 / 发丝描边 / 非对称动效 ──────────────
+   * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md § UPG-CORE-DESIGN-001/003
+   * 原型基准：docs/visual-upgrade-prototype/styles.css
+   * 三层平底色：主地面（暖纸）承载 ≥55% 页面；次地面（同色相降档）承载卡片/面板；
+   * 反相地面（松烟墨）至多一个暗区。无渐变、无玻璃拟态、无模糊底纹。
+   * 既有 --surface/--subtle/--panel 保留为逐像素等价的兼容别名，避免 500+ 处类名改动。
+   */
+  --g-main: #f7f6f2;
+  --g-alt: #efede7;
+  --g-dark: #141517;
+  --ground-base: var(--g-main);
+  --ground-surface: var(--g-alt);
+  --ground-elevated: var(--card, #ffffff);
+  /* 反相地面上的前景恒定浅色（两个主题都用得上，因为反相地面始终是深色）。 */
+  --on-ground-inverse: #f7f6f2;
+  /* 卡片/面板发丝描边：相对墨色 9% 透明混色；暗色下由 ink 变量自动变浅。 */
+  --c-border: color-mix(in oklab, var(--ink) 9%, transparent);
+  --line-strong: color-mix(in oklab, var(--ink) 22%, transparent);
+  /* 静止态卡片无阴影；暗色的 1px 顶部内高光在下方 dark 段给出。 */
+  --card-top-hi: transparent;
+  --hover-shadow: 0 14px 32px -18px color-mix(in oklab, var(--ink) 16%, transparent);
+  /* 非对称零回弹动效：入场 150 / 出场 120 / 按压 90 / 面板 200 / 关闭 120 / 滑块 240ms。 */
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-panel: 200ms;
+  --m-close: 120ms;
+  --m-slide: 240ms;
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  /* 触控几何：按钮 44px（小号 36px），与原型基准一致。 */
+  --btn-h: 44px;
+  --btn-h-sm: 36px;
 }
 
 [data-theme="dark"] {
@@ -380,6 +418,18 @@
   /* 朱砂在深底上必须提亮：#e0785f 对 #16171a ≈ 5.99:1、对 --panel ≈ 5.75:1。 */
   --seal: #e0785f;
   color-scheme: dark;
+
+  /* Editorial Ink 2.5 暗色三层底色（与原型基准一致）。 */
+  --g-main: #111214;
+  --g-alt: #1a1c20;
+  --g-dark: #0b0c0e;
+  --line-strong: color-mix(in oklab, var(--ink) 24%, transparent);
+  --c-border: color-mix(in oklab, var(--ink) 10%, transparent);
+  /* 卡片/弹层 1px 顶部内高光（6% 白）：靠描边而非发光分层，无模糊。 */
+  --card-top-hi: oklch(1 0 0 / 0.06);
+  --hover-shadow: 0 16px 36px -18px rgb(0 0 0 / 0.65);
+  /* 反相地面在暗色下也保持最深墨，前景仍是浅色，避免登录页左右都变黑。 */
+  --on-ground-inverse: #f7f6f2;
 }
 
 /*
@@ -574,6 +624,15 @@ samp {
   background-color: var(--heming-accent);
   color: var(--heming-on-accent);
 }
+/*
+ * UPG-CORE-DESIGN-003：品牌反相地面与主题色解耦。
+ * 登录页右侧品牌区原用 .bg-ink，会随用户换主题色整块变青/变铜；改用固定的
+ * 三层底色之「反相地面」（松烟墨），只保留「明/暗」层次对比，不被 accent 染色。
+ */
+.bg-ground-inverse {
+  background-color: var(--g-dark);
+  color: var(--on-ground-inverse);
+}
 
 /*
  * 自定义滚动条（用户要求：细长、简约好看）。
@@ -669,11 +728,13 @@ samp {
   .ui-block-title {
     @apply text-ui-block font-semibold leading-[26px] text-ink;
   }
+  /* UPG-CORE-DESIGN-002：区块标题降为 500（原 600/700），去掉「加粗即强调」的噪音。 */
   .ui-section-title {
-    @apply text-ui-base font-semibold leading-[22px] text-ink;
+    @apply text-ui-base font-medium leading-[22px] text-ink;
   }
+  /* UPG-CORE-DESIGN-002：正文 16px 硬底，句子不再靠 15px 挤。 */
   .ui-body {
-    @apply text-ui-base leading-[24px] text-ink;
+    @apply text-ui-body leading-[24px] text-ink;
   }
   .ui-body-sm {
     @apply text-ui-md leading-[22px] text-ink;
@@ -716,6 +777,9 @@ samp {
     /* d.140 R2：卡片去掉投影，只靠 1px 描边分层。依据：一页里同时出现 4–6 张卡时，
        每张都带 0 4px 14px 会让整个页面发灰；而描边 + 留白已经足够分级。
        真正需要「浮起来」的只有弹层，走 --shadow-overlay。 */
+    /* UPG-CORE-DESIGN-001：9% 墨发丝描边 + 暗色 1px 顶部内高光；静止态无模糊阴影。 */
+    border-color: var(--c-border);
+    box-shadow: inset 0 1px 0 var(--card-top-hi);
   }
   /*
    * 浮层阴影（d.68 导航 auto 浮层）：侧滑出来的面板需要一层柔和竖向投影把层次压出来。
@@ -782,6 +846,23 @@ samp {
      输入框里的字比按钮上的字大一号）；sm 保持 12px，28px 高配 13px 会显得挤。 */
   .ui-btn {
     @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-ui-md font-medium leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    /* UPG-CORE-BUTTON-001 / UPG-CORE-MOTION-006：非对称零回弹 hover/press。
+       入场 150ms / 出场 120ms / 按压 90ms；只动 transform 与颜色，不动布局。
+       指针门控见下方 @media (hover: hover) and (pointer: fine) 段。 */
+    transition-property: color, background-color, border-color, transform;
+    transition-duration: var(--m-out);
+    transition-timing-function: var(--m-ease);
+    transform: translateY(0) scale(1);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      transition-duration: var(--m-in);
+    }
+  }
+  .ui-btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: var(--m-press);
   }
   /* sm 的视觉高度仍是 28px（密集工具条用），但把可点高度撑到 32px：
      只上下外扩、不横向扩，避免相邻按钮的热区互相吃掉（D1 收尾，d.142）。
@@ -806,8 +887,10 @@ samp {
     color: var(--heming-on-accent);
     border-color: transparent;
   }
+  /* UPG-CORE-BUTTON-001：opacity 0.88 hover 改为向墨色混色 14%，
+     保持文字对比度不随 hover 衰减（半透明会把前景一起冲淡）。 */
   .ui-btn-primary:hover:not(:disabled) {
-    opacity: 0.88;
+    background-color: color-mix(in oklab, var(--heming-accent) 86%, var(--ink));
   }
   .ui-btn-ghost {
     @apply border-line text-ink;
@@ -1182,13 +1265,15 @@ samp {
  *   · .ui-counter：数字入场落位一次（taste 抽到的 counter-roll），reduced-motion 关闭。
  * .ui-eyebrow / .ui-rule-panel / .ui-eyebrow-inverse 为早期实验的兼容类，现已不再使用。
  */
+/* UPG-CORE-DESIGN-002：去掉 tracked ALL-CAPS 与 0.08em 字距，
+   改用 13px 绝对下限 + sentence case + 0.01em（taste-skill §2.4）。 */
 .ui-eyebrow,
 .ui-stat-label {
   font-family: var(--heming-font-mono);
-  font-size: var(--text-ui-xs);
+  font-size: var(--text-ui-sm);
   line-height: 1.5;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  text-transform: none;
   color: var(--muted);
   font-weight: 500;
 }
@@ -1286,6 +1371,13 @@ samp {
   }
   .ui-card-interactive:hover,
   .plugin-card:hover {
+    transform: none !important;
+  }
+  /* Editorial Ink 2.5：按钮的抬起/按压 transform 也要在减少动效下完全关闭。 */
+  .ui-btn,
+  .ui-btn:hover:not(:disabled),
+  .ui-btn:active:not(:disabled) {
+    transition: none !important;
     transform: none !important;
   }
 }

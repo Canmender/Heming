@@ -5,6 +5,8 @@ import {
   applyAccent,
   clearAccent,
   hexToRgb,
+  isBannedViolet,
+  isValidAccent,
   normalizeHex,
   readableOn,
   relativeLuminance,
@@ -115,6 +117,13 @@ describe("useThemeStore", () => {
     expect(useThemeStore.getState().accent).toBe("#2f5bd7");
   });
 
+  it("UPG-CORE-DESIGN-003：紫色相被拒，状态/DOM/存储均不变", () => {
+    useThemeStore.getState().setAccent("#2f5bd7");
+    expect(useThemeStore.getState().setAccent("#8b5cf6")).toBe(false);
+    expect(useThemeStore.getState().accent).toBe("#2f5bd7");
+    expect(document.documentElement.style.getPropertyValue("--heming-accent")).toBe("#2f5bd7");
+  });
+
   it("恢复默认 → 回墨色、清 DOM 变量与存储", () => {
     useThemeStore.getState().setAccent("#2f5bd7");
     useThemeStore.getState().resetAccent();
@@ -132,5 +141,29 @@ describe("ACCENT_PRESETS", () => {
       expect(normalizeHex(p.color)).toBe(p.color);
       expect(readableOn(p.color)).toMatch(/^#/);
     }
+  });
+
+  it("UPG-CORE-DESIGN-003：预设全部避开 OKLCH 270–330° 紫色相", () => {
+    for (const p of ACCENT_PRESETS) expect(isBannedViolet(p.color)).toBe(false);
+  });
+});
+
+describe("紫罗兰色相守卫（UPG-CORE-DESIGN-003）", () => {
+  it("识别 OKLCH 270–330° 的高彩紫/丁香色", () => {
+    expect(isBannedViolet("#8b5cf6")).toBe(true); // h≈293
+    expect(isBannedViolet("#a855f7")).toBe(true); // 典型 tailwind purple-500
+    expect(isBannedViolet("#c084fc")).toBe(true); // purple-400
+  });
+
+  it("放行朱砂、松绿、靛蓝与灰阶（色相在禁区外或彩度不足）", () => {
+    for (const safe of ["#a63d2e", "#a8422f", "#1f6f54", "#2f5bd7", "#3f4750", "#1a1a1a"]) {
+      expect(isBannedViolet(safe)).toBe(false);
+    }
+  });
+
+  it("isValidAccent 同时校验格式与紫色相禁用", () => {
+    expect(isValidAccent("#a63d2e")).toBe(true);
+    expect(isValidAccent("#8b5cf6")).toBe(false);
+    expect(isValidAccent("not-a-color")).toBe(false);
   });
 });

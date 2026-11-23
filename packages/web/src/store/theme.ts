@@ -4,6 +4,7 @@ import {
   DEFAULT_ACCENT,
   applyAccent,
   clearAccent,
+  isValidAccent,
   normalizeHex,
   watchThemeMode,
 } from "../lib/theme.js";
@@ -21,7 +22,9 @@ export function readStoredAccent(storage: Pick<Storage, "getItem"> | null): stri
     if (typeof parsed !== "object" || parsed === null) return DEFAULT_ACCENT;
     const color = (parsed as { accent?: unknown }).accent;
     if (typeof color !== "string") return DEFAULT_ACCENT;
-    return normalizeHex(color) ?? DEFAULT_ACCENT;
+    // UPG-CORE-DESIGN-003：紫色相被禁用，即便曾经存进 localStorage 也回落默认。
+    const normalized = normalizeHex(color);
+    return isValidAccent(color) && normalized ? normalized : DEFAULT_ACCENT;
   } catch {
     return DEFAULT_ACCENT;
   }
@@ -48,8 +51,9 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>((set, get) => ({
   accent: readStoredAccent(defaultStorage()),
   setAccent: (color) => {
+    // UPG-CORE-DESIGN-003：拒绝禁用紫色相，连 DOM/localStorage 都不碰。
     const normalized = normalizeHex(color);
-    if (!normalized) return false;
+    if (!normalized || !isValidAccent(color)) return false;
     set({ accent: normalized });
     applyAccent(normalized);
     try {
