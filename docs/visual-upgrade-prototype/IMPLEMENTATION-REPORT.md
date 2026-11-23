@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7271 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7274 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：八轮合计新增 52 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：九轮合计新增 55 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -186,9 +186,30 @@
 - `designScales.test.ts` +3 静态守卫（中心 hub 无实心 accent 胶囊且活跃/空闲变体正确 / 四文件无手搓 pill 残留 / PLAN_BADGE 与 STATE_BADGE 用语义 chip 变体）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7271** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 十三、第九轮：S3 MODEL 品牌标记 / 状态图标 / 箭头语义化
+
+本轮落地三条 BADGE 收尾条目——把模型后台最后几处「裸汉字标记 / 纯色状态文字 / 文本箭头」换成矢量图标与 chip，让状态不只靠颜色传达（对比度之外的可辨识性），并补齐对应的高保真图标。
+
+### `UPG-MODEL-BADGE-003` — 中心 hub 矢量品牌标记
+- `ModelTraceView`：链路图中心的裸汉字 `<span className="relative text-ui-md font-semibold">鸣</span>` 换成 `SparkIcon`（18px 四点火花，复用 `icons.tsx` 已有矢量），保留外圈 28px 圆盘与 `rta-live-dot` 呼吸环（仍由第六轮 `loopsActive` 门控），图标 `aria-hidden`，语义名继续由下方「和鸣」文案承载。
+
+### `UPG-MODEL-BADGE-004` — 状态不只靠颜色
+- `icons.tsx` 新增 `ArrowRightIcon` / `CornerDownRightIcon`（1.5px 描边、栅格尺寸）。
+- `ProviderList` 测试结论 `role=status`：成功加 `CheckIcon`（绿）、失败加 `AlertIcon`（danger）、进行中加 `.ui-spin`，全部 `aria-hidden`；文案节点原样保留（测试断言的 `textContent` / `text-success` / `text-danger` 全部不受影响）。
+- `ConsolePanel` 状态「进行中…/已完成/失败」分别配 `.ui-spin` / 绿 `CheckIcon` / danger `AlertIcon`。
+- `AgentPanel`「改过没保存」从 `text-warn` 文字换成 `ui-chip ui-chip--warn`（自带 6px 状态点）。
+
+### `UPG-MODEL-BADGE-005` — 裸文本箭头换矢量图标 + chip
+- `ProviderList` 备用链 `备用 A → B` 与来源行 `← A、B` 的裸文本箭头换成 `ArrowRightIcon` / `CornerDownRightIcon` + 13px `.ui-chip--plain` 路径段；卡片内 tooltip 仍保留原文案（悬停可读完整串）。
+- 同步更新 `ModelPage.test.tsx` 两处精确文本断言（现改为查询 chip 中的路径段文本），并修正 6 处图标尺寸到设计栅格（13→14px，满足 `designScales` 的 12/14/16/18/20/24 栅格守卫）。
+
+### 回归守卫与验证
+- `designScales.test.ts` +3 静态守卫（中心 hub 矢量火花 / 三处状态配图标 / 裸箭头换矢量）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7274** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-八轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）以及 MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+九轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）以及 MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

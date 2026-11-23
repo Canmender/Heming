@@ -386,6 +386,20 @@ export const AlertIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+/** 走向 / 备用链：右箭头（替代裸文本 "→"，1.5px 描边配 13px 行高）。 */
+export const ArrowRightIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4 12h15M13 6l6 6-6 6" />
+  </svg>
+);
+
+/** 被谁使用：折行箭头（替代裸文本 "←"）。 */
+export const CornerDownRightIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M5 5v7a3 3 0 0 0 3 3h10M14 11l4 4-4 4" />
+  </svg>
+);
+
 /** 签名 / 权限：盾牌。 */
 export const ShieldIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>

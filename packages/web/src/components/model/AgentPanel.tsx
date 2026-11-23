@@ -418,7 +418,8 @@ export function AgentPanel({ model }: { model: ModelPageModel }) {
                             <ChevronIcon width={12} height={12} className="ui-disclosure-chevron" />
                             可见模型 · {visibilitySummary(visibilityOf(visibility, agent.id))}
                             {visibleDirtyOf(agent) && (
-                              <span className="text-warn"> · 改过没保存</span>
+                              // UPG-MODEL-BADGE-004：未保存不靠文字颜色——warn chip 自带 6px 状态点。
+                              <span className="ui-chip ui-chip--warn ml-1">改过没保存</span>
                             )}
                           </summary>
                           <div className="mt-2 rounded-lg border border-line bg-subtle px-3 py-2">

@@ -672,3 +672,44 @@ describe("Editorial Ink 2.5：MODEL BADGE 徽标收口不倒退", () => {
     expect(sub).toMatch(/muted: "ui-chip--plain"/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第九轮：品牌标记 / 状态图标 / 箭头回归守卫 ────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-BADGE-003/004/005）
+ */
+describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("中心 hub 用矢量火花而非裸汉字「鸣」", () => {
+    const trace = read("components/ModelTraceView.tsx");
+    expect(trace).not.toMatch(/text-ui-md font-semibold">鸣</);
+    expect(trace).toMatch(/<SparkIcon[\s\S]{0,200}aria-hidden="true"/);
+    // 下面仍保留「和鸣」语义文案
+    expect(trace).toContain("和鸣");
+  });
+
+  it("状态不只靠颜色：ProviderList testState / ConsolePanel / AgentPanel 都配图标", () => {
+    const provider = read("components/model/ProviderList.tsx");
+    expect(provider).toMatch(/state === "ok"[\s\S]{0,120}<CheckIcon/);
+    expect(provider).toMatch(/state === "bad"[\s\S]{0,120}<AlertIcon/);
+    expect(provider).toMatch(/ui-spin shrink-0/);
+    const consolePanel = read("components/model/ConsolePanel.tsx");
+    expect(consolePanel).toMatch(/status === "done"[\s\S]{0,120}<CheckIcon/);
+    expect(consolePanel).toContain("<AlertIcon");
+    expect(consolePanel).toContain('className="ui-spin"');
+    const agent = read("components/model/AgentPanel.tsx");
+    expect(agent).toContain("ui-chip ui-chip--warn ml-1");
+  });
+
+  it("裸文本箭头 →/← 换成矢量图标 + chip 路径段", () => {
+    const icons = read("components/icons.tsx");
+    expect(icons).toContain("export const ArrowRightIcon");
+    expect(icons).toContain("export const CornerDownRightIcon");
+    const provider = read("components/model/ProviderList.tsx");
+    expect(provider).toContain("<ArrowRightIcon");
+    expect(provider).toContain("<CornerDownRightIcon");
+    // 展示区不再有裸箭头文本节点（title 提示串里的 " → " 允许保留）
+    expect(provider).not.toMatch(/>备用 \{row\.fallback\.join/);
+    expect(provider).not.toMatch(/>← \{row\.usedBy/);
+  });
+});

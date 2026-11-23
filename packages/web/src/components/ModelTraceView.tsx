@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLlmStore } from "../store/llm.js";
-import { AlertIcon, PauseIcon, PlayIcon, WorkflowIcon } from "./icons.js";
+import { AlertIcon, PauseIcon, PlayIcon, SparkIcon, WorkflowIcon } from "./icons.js";
 import {
   EDGE_STATE_LABEL,
   buildTraceGraph,
@@ -365,7 +365,14 @@ export function ModelTraceView() {
                     stats.live > 0 && loopsActive ? "rta-live-dot border-info" : "border-line"
                   }`}
                 />
-                <span className="relative text-ui-md font-semibold">鸣</span>
+                {/* UPG-MODEL-BADGE-003：矢量四点火花品牌标记，替代裸汉字「鸣」。
+                    语义名仍由下方「和鸣」文案承载，图标 aria-hidden。 */}
+                <SparkIcon
+                  width={18}
+                  height={18}
+                  aria-hidden="true"
+                  className="relative text-ink [&>path:last-child]:opacity-60"
+                />
               </span>
               <div className="mt-1 text-ui-base font-semibold tracking-wide">和鸣</div>
               <span

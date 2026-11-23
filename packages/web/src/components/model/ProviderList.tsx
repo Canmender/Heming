@@ -3,9 +3,11 @@ import { PageShell } from "../layout/PageShell.js";
 import { PageTabs } from "../layout/PageTabs.js";
 import {
   AlertIcon,
+  ArrowRightIcon,
   AssistantIcon,
   CheckIcon,
   ChevronIcon,
+  CornerDownRightIcon,
   ModelIcon,
   PlugIcon,
   RefreshIcon,
@@ -449,27 +451,42 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                               </span>
                               {row.fallback.length > 0 && (
                                 // 额度用完 / 被限流 / 连不上时，请求按这串顺序往下去。
+                                // UPG-MODEL-BADGE-005：裸文本 "→" 换成矢量箭头 + chip 路径段。
                                 <span
-                                  className="block truncate ui-caption"
+                                  className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate ui-caption"
                                   title={`没额度、被限流或连不上时，请求依次改用 ${row.fallback.join(" → ")}`}
                                 >
-                                  备用 {row.fallback.join(" → ")}
+                                  <span className="shrink-0">备用</span>
+                                  {row.fallback.map((fb, i) => (
+                                    <span key={`${fb}-${i}`} className="inline-flex min-w-0 items-center gap-1">
+                                      {i > 0 && (
+                                        <ArrowRightIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
+                                      )}
+                                      <span className="ui-chip ui-chip--plain max-w-[160px] truncate">{fb}</span>
+                                    </span>
+                                  ))}
                                 </span>
                               )}
                               {row.usedBy.length > 0 && (
                                 // 谁在用这一家：删之前先看这一句，别把正在用的来源删了。
+                                // UPG-MODEL-BADGE-005：裸文本 "←" 换成矢量折行箭头 + chip。
                                 <span
-                                  className="block truncate ui-caption"
+                                  className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate ui-caption"
                                   title={`这些智能体现在用它：${row.usedBy.join("、")}`}
                                 >
-                                  ← {row.usedBy.join("、")}
+                                  <CornerDownRightIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
+                                  {row.usedBy.map((who) => (
+                                    <span key={who} className="ui-chip ui-chip--plain max-w-[160px] truncate">{who}</span>
+                                  ))}
                                 </span>
                               )}
                               {testState[row.id] && (
                                 // 测试结论就写在行上：通过带耗时，失败写「连不上」，原因在悬停里。
+                                // UPG-MODEL-BADGE-004：状态不只靠颜色——成功/失败/进行中各配
+                                // 一个 aria-hidden 图标，文案节点原样保留（读屏只读文字）。
                                 <span
                                   role="status"
-                                  className={`block truncate ui-caption ${
+                                  className={`inline-flex items-center gap-1.5 truncate ui-caption ${
                                     testState[row.id].state === "ok"
                                       ? "text-success"
                                       : testState[row.id].state === "bad"
@@ -478,6 +495,13 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                   }`}
                                   title={testState[row.id].detail}
                                 >
+                                  {testState[row.id].state === "ok" ? (
+                                    <CheckIcon width={14} height={14} aria-hidden="true" className="shrink-0" />
+                                  ) : testState[row.id].state === "bad" ? (
+                                    <AlertIcon width={14} height={14} aria-hidden="true" className="shrink-0" />
+                                  ) : (
+                                    <span aria-hidden="true" className="ui-spin shrink-0" />
+                                  )}
                                   {testState[row.id].label}
                                 </span>
                               )}

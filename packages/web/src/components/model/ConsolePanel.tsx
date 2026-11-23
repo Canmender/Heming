@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getMagpieCliBridge, stripAnsi, tailText, type MagpieCliEvent } from "../../lib/magpieCli.js";
 import { engineText } from "../../lib/engineText.js";
 import { Button } from "../../components/ui/Button.js";
+import { AlertIcon, CheckIcon } from "../icons.js";
 
 /**
  * 交互式命令面板（d.112）：备份/恢复这类要口令的命令在这里跑。
@@ -114,7 +115,16 @@ export function ConsolePanel({
       <div className="flex items-center justify-between gap-2">
         <div className="text-ui-sm font-semibold">
           {title}
-          <span className="ml-2 font-normal text-muted">
+          <span className="ml-2 inline-flex items-center gap-1.5 font-normal text-muted">
+            {/* UPG-MODEL-BADGE-004：控制台状态配图标，不只靠文字。
+                running 用 .ui-spin，done 用绿勾，error 用 danger 告警三角。 */}
+            {status === "running" ? (
+              <span aria-hidden="true" className="ui-spin" />
+            ) : status === "done" ? (
+              <CheckIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-success" />
+            ) : (
+              <AlertIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-danger" />
+            )}
             {status === "running" ? "进行中…" : status === "done" ? "已完成" : "失败"}
           </span>
         </div>

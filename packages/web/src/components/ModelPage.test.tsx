@@ -332,7 +332,9 @@ describe("ModelPage · 添加来源", () => {
     );
     render(<ModelPage />);
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
-    expect(await screen.findByText("← Claude Code、Codex")).toBeInTheDocument();
+    // UPG-MODEL-BADGE-005：裸文本 "← Claude Code、Codex" 换成矢量箭头 + 两个 chip。
+    expect(await screen.findByText("Claude Code")).toBeInTheDocument();
+    expect(screen.getByText("Codex")).toBeInTheDocument();
   });
 
   it("收起时也看得出这家改过：show 里有的才标，没设过的不标", async () => {
@@ -2296,9 +2298,10 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
 
     // 行上就有：不用展开高级才知道塌了会走谁。
-    expect(
-      await screen.findByText("备用 openrouter/deepseek-v3 → moonshot/kimi-k2"),
-    ).toBeInTheDocument();
+    // UPG-MODEL-BADGE-005：裸文本 "→" 换成矢量箭头 + 路径 chip。
+    expect(await screen.findByText("备用")).toBeInTheDocument();
+    expect(screen.getByText("openrouter/deepseek-v3")).toBeInTheDocument();
+    expect(screen.getByText("moonshot/kimi-k2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
     expect(await screen.findByLabelText("备用模型")).toHaveValue(
