@@ -114,7 +114,8 @@ export function VaultSettingsDialog({
         </label>
 
         {resolved.fallback ? (
-          <p role="alert" className="ui-alert ui-alert-muted">
+          /* UPG-KNOW-DESIGN-008：回退是「配置不合法」的警告，不该用中性灰。 */
+          <p role="alert" className="ui-alert ui-alert-warn">
             配置有一项不合法，保存时会按引擎的回退值生效：{resolved.reason}
           </p>
         ) : null}

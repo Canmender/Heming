@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
@@ -1203,5 +1203,64 @@ describe("Editorial Ink 2.5：知识库空态统一不倒退", () => {
     expect(read("components/knowledge/PreviewPane.tsx")).not.toContain("flex h-full items-center justify-center p-6");
     expect(read("components/knowledge/TeamKnowledgeView.tsx")).not.toMatch(/items-center justify-center gap-2 px-6 text-center/);
     expect(read("components/WikiPanel.tsx")).not.toContain("ui-caption\">\n                {query ?");
+  });
+});
+/*
+ * ── Editorial Ink 2.5 视觉升级第二十二轮：S4 KNOW 嵌套地面 / 画布焦点 / 语义提示 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md
+ * （UPG-KNOW-DESIGN-005 / 007 / 008）
+ */
+describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("嵌入块与内层代码块不再共用同一地面（DESIGN-005）", () => {
+    const p = read("components/knowledge/PreviewPane.tsx");
+    // 嵌入块改编辑部引用块：左侧 editorial 竖线 + bg-panel
+    expect(p).toContain("border-editorial-rule bg-panel");
+    expect(p).not.toContain("rounded-lg border border-line-soft bg-subtle p-2.5");
+    // 围栏代码块仍是 bg-subtle（与 --panel 拉开一档）
+    expect(p).toContain("rounded-lg border border-line bg-subtle p-2 font-mono");
+  });
+
+  it("Markdown 表格走 .ui-table（表头 13px 地板 + 横向发丝线）", () => {
+    const p = read("components/knowledge/PreviewPane.tsx");
+    expect(p).toContain('className="ui-table text-ui-sm"');
+    expect(p).not.toContain("border border-line-soft bg-subtle-2 px-1.5 py-1 text-left font-semibold");
+    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.ui-table th \{[^}]*text-ui-sm/);
+    expect(css).toMatch(/\.ui-table td \{[^}]*text-ui-sm/);
+    expect(css).not.toMatch(/\.ui-table th \{[^}]*text-ui-xs/);
+  });
+
+  it("画布节点不再用透明 outline 抹掉焦点，选中态走主题强调色（DESIGN-007）", () => {
+    const c = read("components/knowledge/canvas/CanvasPane.tsx");
+    expect(c).not.toContain('outline: "2px solid transparent"');
+    expect(c).not.toContain('selected ? "var(--heat-3)"');
+    expect(c).toContain("ui-canvas-focus-halo");
+    expect(c).toContain('stroke="var(--focus-ring-color)"');
+    expect(c).toContain('selected ? "var(--heming-accent)"');
+    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.ui-canvas-focus-halo \{[^}]*opacity: 0/);
+    expect(css).toMatch(/\.ui-canvas-node:focus-visible \.ui-canvas-focus-halo \{[^}]*opacity: 1/);
+    // 浮层不透明 + 投影，不与底层节点糊在一起
+    expect(c).toContain("rounded-xl border border-line-soft bg-surface p-1");
+    expect(c).toContain("ui-overlay-shadow");
+  });
+
+  it("语义提示条不再一律中性灰（DESIGN-008）", () => {
+    const std = read("components/knowledge/StandardCheckDialog.tsx");
+    expect(std).toContain('report.frontmatterChecked ? "ui-alert-success" : "ui-alert-warn"');
+    // 中性灰只留给「没跑检查」那一种状态，通过/部分通过都不许再灰
+    expect(std.match(/ui-alert ui-alert-muted/g)?.length ?? 0).toBe(1);
+    const vault = read("components/knowledge/VaultSettingsDialog.tsx");
+    expect(vault).toContain("ui-alert ui-alert-warn");
+    expect(vault).not.toContain("ui-alert ui-alert-muted");
+    const wiki = read("components/WikiPanel.tsx");
+    expect(wiki).toContain("ui-alert ui-alert-warn mb-2");
+    expect(wiki).toContain('msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"');
+    expect(wiki).not.toContain("rounded-lg bg-warn-soft px-2.5 py-1.5");
+    expect(wiki).not.toContain('mb-2 ui-caption ${msg.kind === "error"');
   });
 });

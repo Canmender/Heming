@@ -1339,10 +1339,10 @@ samp {
     @apply w-full border-collapse text-left;
   }
   .ui-table th {
-    @apply border-b border-line-soft px-3 py-2 text-ui-xs font-medium text-muted;
+    @apply border-b border-line-soft px-3 py-2 text-ui-sm font-medium text-muted;
   }
   .ui-table td {
-    @apply border-b border-line-soft px-3 py-2.5 text-ui-xs leading-5 text-ink;
+    @apply border-b border-line-soft px-3 py-2.5 text-ui-sm leading-5 text-ink;
   }
   .ui-table tr:last-child td {
     @apply border-b-0;
@@ -1629,9 +1629,19 @@ samp {
   .ui-canvas-node rect {
     transition: stroke var(--m-in) var(--m-ease), stroke-width var(--m-in) var(--m-ease);
   }
-  .ui-canvas-node[data-selected="false"]:hover rect:not([stroke-dasharray]) {
+  .ui-canvas-node[data-selected="false"]:hover rect:not([stroke-dasharray]):not(.ui-canvas-focus-halo) {
     stroke: var(--ink);
   }
+}
+
+/* UPG-KNOW-DESIGN-007：SVG <g> 用不了 outline，键盘焦点改用外扩矩形光环。
+ * 默认 opacity:0（不占视觉），只有 :focus-visible 时出现；焦点环秒出（不参与过渡）。 */
+.ui-canvas-focus-halo {
+  opacity: 0;
+  pointer-events: none;
+}
+.ui-canvas-node:focus-visible .ui-canvas-focus-halo {
+  opacity: 1;
 }
 
 /* UPG-MODEL-MOTION-002：1.8s 斜向微光（只动 background-position，不触发布局）。 */

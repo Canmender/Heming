@@ -128,9 +128,11 @@ function nodeAriaLabel(node: CanvasNode): string {
 /**
  * 工具栏容器样式：浮在画布上的两个分组胶囊。
  * UPG-KNOW-BUTTON-001：容器不再手搓 `rounded-sm`，与浮层基元（12px 圆角 + 描边）对齐。
+ * UPG-KNOW-DESIGN-007：浮层必须不透明 + 有投影，否则与底下的节点糊在一起；
+ * 用 --surface（比画布底 --subtle-2 高一档）+ --shadow-overlay。
  */
 const toolbarGroup =
-  "pointer-events-auto flex items-center gap-1 rounded-md border border-line bg-panel p-1";
+  "ui-overlay-shadow pointer-events-auto flex items-center gap-1 rounded-xl border border-line-soft bg-surface p-1";
 
 export function CanvasPane({
   text,
@@ -571,7 +573,6 @@ export function CanvasPane({
               aria-label={nodeAriaLabel(node)}
               aria-pressed={selected}
               className="ui-canvas-node cursor-pointer"
-              style={{ outline: "2px solid transparent" }}
               onPointerDown={(event) => handleNodePointerDown(event, node)}
               onDoubleClick={(event) => handleNodeDoubleClick(event, node)}
               onKeyDown={(event) => handleNodeKeyDown(event, node)}
@@ -584,9 +585,23 @@ export function CanvasPane({
                 height={node.height}
                 rx={isGroup ? 10 : 6}
                 fill={isGroup ? "transparent" : "var(--surface)"}
-                stroke={selected ? "var(--heat-3)" : accent ?? "var(--line-strong)"}
+                stroke={selected ? "var(--heming-accent)" : accent ?? "var(--line-strong)"}
                 strokeWidth={selected ? 2 : 1}
                 strokeDasharray={isGroup ? "6 4" : undefined}
+              />
+              {/* UPG-KNOW-DESIGN-007：键盘焦点环。SVG <g> 没有可用的 outline，
+                  用一圈外扩矩形做 focus-visible 光环（默认 opacity:0，仅键盘聚焦时出现）。
+                  放在主矩形之后，避免影响既有的「第一个 rect 是节点框」约定。 */}
+              <rect
+                className="ui-canvas-focus-halo"
+                x={-3}
+                y={-3}
+                width={node.width + 6}
+                height={node.height + 6}
+                rx={isGroup ? 13 : 9}
+                fill="none"
+                stroke="var(--focus-ring-color)"
+                strokeWidth={2}
               />
 
               {isGroup ? (
@@ -665,8 +680,7 @@ export function CanvasPane({
                           commitEditing();
                         }
                       }}
-                      className="h-full w-full resize-none rounded-sm border border-line bg-surface p-1 font-sans text-ui-sm leading-5 text-ink"
-                      style={{ outline: "2px solid transparent" }}
+                      className="h-full w-full resize-none rounded-sm border border-line bg-surface p-1 font-sans text-ui-sm leading-5 text-ink focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-offset-0"
                     />
                   </div>
                 </foreignObject>
@@ -684,7 +698,7 @@ export function CanvasPane({
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-line bg-panel px-2 py-1 text-ui-xs leading-4 text-muted">
+      <div className="ui-overlay-shadow pointer-events-none absolute bottom-2 left-2 rounded-xl border border-line-soft bg-surface px-2.5 py-1.5 text-ui-xs leading-4 text-muted">
         {readOnly ? (
           "只读模式：可平移与缩放，不能修改画布"
         ) : (

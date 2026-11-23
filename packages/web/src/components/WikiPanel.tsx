@@ -251,7 +251,8 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
       </div>
 
       {ephemeral && (
-        <div role="status" className="mb-2 rounded-lg bg-warn-soft px-2.5 py-1.5 ui-body-sm text-warn">
+        /* UPG-KNOW-DESIGN-008：手搓 bg-warn-soft 缺描边，收口到 .ui-alert-warn。 */
+        <div role="status" className="ui-alert ui-alert-warn mb-2">
           浏览器临时模式：知识库只存在于当前页面，关掉就没了。桌面端会落成真实 markdown
           文件，可直接用 Obsidian 打开。
         </div>
@@ -262,7 +263,11 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
         </div>
       )}
       {msg && (
-        <div role="status" className={`mb-2 ui-caption ${msg.kind === "error" ? "text-danger" : "text-muted"}`}>
+        /* UPG-KNOW-DESIGN-008：保存/删除反馈原来只是干巴巴一行说明文字，改成语义提示条。 */
+        <div
+          role="status"
+          className={`ui-alert mb-2 ${msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"}`}
+        >
           {msg.text}
         </div>
       )}

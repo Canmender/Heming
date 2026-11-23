@@ -1,9 +1,9 @@
-# 和鸣视觉美术升级 · 落地报告（Editorial Ink 2.5）
+﻿# 和鸣视觉美术升级 · 落地报告（Editorial Ink 2.5）
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7315 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7319 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：二十一轮合计新增 96 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：二十二轮合计新增 100 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -393,9 +393,26 @@
 - `designScales.test.ts` +3 静态守卫（画布走基元且旧 `toolbarButton` 消失 / Wiki 临时按钮走 Button 且 `btnGhost` 消失 / 删除页脚等高 + 破坏性语义）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7307** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 二十六、第二十二轮：S4 KNOW 嵌套地面 / 画布焦点 / 语义提示
+
+`UPG-KNOW-DESIGN-005 / 007 / 008` —— 知识库三处「地面与状态说不清」的问题：嵌入块套嵌入块看不出边界、画布节点主动抹掉键盘焦点、语义提示条一律中性灰。
+
+- **嵌套地面分层**（`PreviewPane`，DESIGN-005）：`renderEmbedded` 原用 `rounded-lg border border-line-soft bg-subtle p-2.5`，而嵌入笔记里的围栏代码块**也**用 `bg-subtle` —— 浅色下 `#f7f6f2` 套 `#f7f6f2`、暗色下 `#111214` 套 `#111214`，形成「卡片套卡片、同色贴同色」。改为编辑部引用块：`rounded-r-lg border-l-2 border-editorial-rule bg-panel py-2 pl-3 pr-2.5`，左侧 editorial 竖线给边界、`--panel` 比正文表面高一档；内层代码块保持 `bg-subtle`，两级地面不再撞色。
+- **Markdown 表格走 `.ui-table`**（DESIGN-005）：原 `table/th/td` 手搓「每格四边框 + `bg-subtle-2` 表头 + `px-1.5 py-1`」，与全站 `.ui-table` 的「横向发丝线、无竖线」规范冲突，且表头 `font-semibold`、字号 12px。改为 `<table className="ui-table text-ui-sm">` 并删掉 `th/td` 覆写，让 `.ui-table` 语义生效；同时把 `.ui-table` 的 `th/td` 从 `text-ui-xs`（12px）提到 `text-ui-sm`（13px），满足 `taste_spec § 2.4` 的字号地板——顺带把 `InterfacesPage` / `ModelUsageView` 两张表也拉齐。
+- **画布焦点与选中态**（`CanvasPane`，DESIGN-007）：
+  - 删掉 `<g role="button" tabIndex={0}>` 与编辑态 `<textarea>` 上的 `style={{ outline: "2px solid transparent" }}`（这是**主动**把焦点环抹掉，键盘用户完全看不到自己在哪）；
+  - SVG `<g>` 用不了 `outline`，改为在主矩形之后追加一圈外扩 `rect.ui-canvas-focus-halo`（`x/y = -3`、`width/height +6`、`stroke: var(--focus-ring-color)`），默认 `opacity: 0`，仅 `.ui-canvas-node:focus-visible` 时显示——焦点环瞬现、不参与过渡；
+  - 选中态描边从 `var(--heat-3)`（热力图蓝 `#3b82f6`，与主题无关）改为 `var(--heming-accent)`，明暗两套主题下都跟着强调色走；
+  - 两个浮动工具条容器与底部提示胶囊由 `rounded-md border border-line bg-panel`（半透/无投影，和底下节点糊在一起）改为 `ui-overlay-shadow rounded-xl border border-line-soft bg-surface`——不透明 `--surface` + `--line-soft` 描边 + `--shadow-overlay`，符合「零毛玻璃、浮层必须有投影」的基准。
+- **语义提示条**（DESIGN-008）：`StandardCheckDialog` 原无论「全绿」还是「只查了结构」都渲染 `ui-alert-muted`，两者视觉无差别 → 改为 `frontmatterChecked ? ui-alert-success : ui-alert-warn`，并在文案上区分（「结构完整」vs「结构完整（未校验页面 frontmatter）」）；`VaultSettingsDialog` 的「配置不合法、按回退值生效」从 `ui-alert-muted` 改 `ui-alert-warn`；`WikiPanel` 的浏览器临时模式横幅从手搓 `rounded-lg bg-warn-soft`（缺描边）改 `ui-alert ui-alert-warn`，保存/删除反馈 `msg` 从干巴巴一行 `ui-caption` 改 `ui-alert-success` / `ui-alert-danger`。中性灰只保留给「还没跑检查」这一种真实中性状态。
+
+### 回归守卫与验证
+- `designScales.test.ts` +4 静态守卫（嵌入块 `border-editorial-rule bg-panel` 且旧 `bg-subtle p-2.5` 消失 / 表格走 `ui-table` 且 `.ui-table th|td` 为 `text-ui-sm` 不再 `text-ui-xs` / 画布无透明 outline、无 `selected ? var(--heat-3)`、有焦点光环且浮层不透明有投影 / 三处语义提示条改 success|warn|danger 且中性灰只剩一处）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7319** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）和 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）以及 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫）和 S4 KNOW 嵌套地面/画布焦点/语义提示（DESIGN-005/007/008、编辑部引用块 + `.ui-table` 13px 地板 + SVG 焦点光环 + 强调色选中 + 四色语义提示条 + 4 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

@@ -239,9 +239,14 @@ export function PreviewPane({
   };
 
   const components = useMemo(() => {
-    /** 嵌入块（同步：文档已在缓存里）。 */
+    /**
+     * 嵌入块（同步：文档已在缓存里）。
+     * UPG-KNOW-DESIGN-005：嵌入块原来用 bg-subtle，嵌进来的笔记里围栏代码块也用 bg-subtle，
+     * 两层同色叠成「卡片套卡片、看不出边界」。改成编辑部引用块：左侧 editorial 竖线 +
+     * bg-panel（比正文表面略深一档），内层代码块保持 bg-subtle —— 两级地面不再撞色。
+     */
     const renderEmbedded = (doc: { rel: string; text: string }) => (
-      <div className="my-2 rounded-lg border border-line-soft bg-subtle p-2.5">
+      <div className="my-2 rounded-r-lg border-l-2 border-editorial-rule bg-panel py-2 pl-3 pr-2.5">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="ui-micro truncate text-muted">嵌入：{doc.rel}</span>
           <button
@@ -393,17 +398,9 @@ export function PreviewPane({
       ),
       hr: () => <hr className="my-3 border-line-soft" />,
       table: ({ children }: { children?: React.ReactNode }) => (
-        <div className="my-2 overflow-x-auto">
-          <table className="w-full border-collapse text-ui-sm">{children}</table>
+        <div className="my-3 overflow-x-auto">
+          <table className="ui-table text-ui-sm">{children}</table>
         </div>
-      ),
-      th: ({ children }: { children?: React.ReactNode }) => (
-        <th className="border border-line-soft bg-subtle-2 px-1.5 py-1 text-left font-semibold">
-          {children}
-        </th>
-      ),
-      td: ({ children }: { children?: React.ReactNode }) => (
-        <td className="border border-line-soft px-1.5 py-1 align-top">{children}</td>
       ),
       // 代码：区分行内与块级；块级不加语法高亮（预览是阅读路径，shiki 留给消息气泡）
       pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,

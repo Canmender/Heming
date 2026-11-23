@@ -161,8 +161,13 @@ export function StandardCheckDialog({
 
         {report ? (
           report.complete ? (
-            <p role="status" className="ui-alert ui-alert-muted">
-              结构完整：目录、四个根文件
+            /* UPG-KNOW-DESIGN-008：全绿用 success、只查了结构用 warn，
+               不再一律用中性灰——中性灰分不出「完全通过」和「部分检查」。 */
+            <p
+              role="status"
+              className={`ui-alert ${report.frontmatterChecked ? "ui-alert-success" : "ui-alert-warn"}`}
+            >
+              {report.frontmatterChecked ? "结构完整" : "结构完整（未校验页面 frontmatter）"}：目录、四个根文件
               {report.frontmatterChecked
                 ? `与扫过的 ${report.scannedPages} 篇页面的 frontmatter 都符合标准。`
                 : "都齐全。（索引还没建好，这次只查了结构；建好索引后可再查页面 frontmatter。）"}
