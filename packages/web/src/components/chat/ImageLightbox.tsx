@@ -40,7 +40,7 @@ export function ImageLightbox({
   useModalA11y(panelRef, onClose, { active: true, autoFocus: false });
   return (
     <div
-      className="ui-lightbox-scrim fixed inset-0 z-[60] flex items-center justify-center p-6"
+      className="ui-lightbox-scrim ui-enter-pop ui-lightbox-enter fixed inset-0 z-[60] flex items-center justify-center p-6"
       onClick={onClose}
     >
       <div

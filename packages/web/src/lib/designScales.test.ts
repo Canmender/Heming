@@ -2302,3 +2302,49 @@ describe("Editorial Ink 2.5：异步提交按钮固定宽度不倒退（UPG-CHAT
     expect(buttons.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("Editorial Ink 2.5：语音播放条与缩略推近不倒退（UPG-CHAT-DESIGN-010、MOTION-013）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("音频气泡不再露原生 controls：自绘播放键 + 进度条 + 等宽时长（DESIGN-010）", () => {
+    const src = strip(read("components/chat/ChatPrimitives.tsx"));
+    expect(src).not.toMatch(/<audio[\s\S]{0,120}?controls/);
+    expect(src).toContain('data-testid="audio-player"');
+    expect(src).toContain('aria-label={playing ? "暂停语音" : "播放语音"}');
+    expect(src).toContain('aria-label="语音播放进度"');
+    expect(src).toContain("ui-bar-fill");
+    expect(src).toContain("tabular-nums");
+    // 音频元素本身保留，作为播放器与无障碍锚点
+    expect(src).toContain('data-testid="audio-bubble"');
+    expect(src).toContain('className="sr-only"');
+  });
+
+  it("缩略图走 .ui-thumb 容器：放大被裁掉、不挤动相邻内容（MOTION-013）", () => {
+    const prims = strip(read("components/chat/ChatPrimitives.tsx"));
+    expect(prims).toContain('className="ui-thumb mt-1 block max-w-full cursor-zoom-in rounded-lg"');
+    const md = strip(read("components/MarkdownMessage.tsx"));
+    expect(md).toContain('className="ui-thumb my-1 block max-w-full cursor-zoom-in rounded-lg"');
+  });
+
+  it("灯箱整屏入场：0.97 -> 1 缩放，只用 transform/opacity（MOTION-013）", () => {
+    const box = strip(read("components/chat/ImageLightbox.tsx"));
+    expect(box).toContain("ui-lightbox-scrim ui-enter-pop ui-lightbox-enter");
+    const sheet = css();
+    expect(sheet).toContain(".ui-lightbox-enter");
+    expect(sheet).toContain("--enter-from: scale(0.97)");
+  });
+
+  it("缩略推近的时长与门控：600ms 进 / 400ms 出、精确指针、减少动效静止（MOTION-013）", () => {
+    const sheet = css();
+    expect(sheet).toContain(".ui-thumb > img");
+    expect(sheet).toContain("transition: transform 400ms var(--m-ease)");
+    expect(sheet).toContain("transform: scale(1.03)");
+    expect(sheet).toContain("transition-duration: 600ms");
+    expect(sheet).toContain("(hover: hover) and (pointer: fine)");
+    expect(sheet).toMatch(/prefers-reduced-motion: reduce[\s\S]{0,400}\.ui-thumb > img[\s\S]{0,200}transition: none !important/);
+  });
+});

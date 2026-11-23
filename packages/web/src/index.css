@@ -1999,6 +1999,36 @@ samp {
 .ui-slide-enter {
   --enter-from: translateX(12px);
 }
+/* UPG-CHAT-MOTION-013：灯箱整屏蒙版从 0.97 倍放大到原尺寸——比位移更像「推近看原图」，
+ * 且只有 transform + opacity，不触发布局。 */
+.ui-lightbox-enter {
+  --enter-from: scale(0.97);
+}
+
+/* UPG-CHAT-MOTION-013：缩略图悬停时缓慢推近（1.03 倍）。
+ * 只动 transform，容器 overflow: hidden 把放大后的边缘裁掉，所以不会挤动相邻内容；
+ * 只在精确指针设备上生效，触屏没有 hover 语义。600ms 进 / 400ms 出，
+ * 减少动效偏好下完全静止。 */
+.ui-thumb {
+  overflow: hidden;
+}
+.ui-thumb > img {
+  transition: transform 400ms var(--m-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ui-thumb:hover > img {
+    transform: scale(1.03);
+    transition-duration: 600ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-thumb > img {
+    transition: none !important;
+  }
+  .ui-thumb:hover > img {
+    transform: none !important;
+  }
+}
 
 /* UPG-CHAT-MOTION-003：「新消息」这类浮条需要抬手反馈——与 .ui-btn 同一套节拍，
  * hover -1px / 按下 +1px 并收一点，只在精确指针设备上抬，触屏不会点一下跳一下。 */

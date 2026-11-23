@@ -3166,9 +3166,14 @@ describe("ChatPage", () => {
     const view = render(<ChatPage />);
     const audio = (await screen.findByTestId("audio-bubble")) as HTMLAudioElement;
     expect(audio.tagName).toBe("AUDIO");
-    expect(audio).toHaveAttribute("controls");
+    // UPG-CHAT-DESIGN-010：不再露原生 controls，音频元素退到 sr-only 只当播放器锚点，
+    // 可见的是自绘播放条（播放键 + 进度 + 时长）。
+    expect(audio).not.toHaveAttribute("controls");
+    expect(audio).toHaveClass("sr-only");
     expect(audio).toHaveAttribute("aria-label", "语音消息"); // 无障碍可访问名
     expect(audio).toHaveAttribute("src", "blob:mock-1"); // fetchFileBlobUrl 取到的鉴权 objectURL
+    expect(screen.getByRole("button", { name: "播放语音" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "语音播放进度" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /语音\.webm/ })).not.toBeInTheDocument(); // 非通用文件卡
 
     view.unmount();

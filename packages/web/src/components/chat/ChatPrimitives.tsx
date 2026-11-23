@@ -2,7 +2,7 @@
  * REQ-024：从 ChatPage 抽出的无状态/自包含原语——纯函数、附件气泡、流式气泡。
  * 它们只依赖外部模块与传入参数，不读 ChatPage 的局部 state，因此可独立测试与复用。
  */
-import { type JSX, useEffect, useState } from "react";
+import { type CSSProperties, type JSX, useEffect, useRef, useState } from "react";
 import type { Conversation, Message } from "@heming/shared";
 import { useChatStore, type AgentStreamState, type ToolTrace, type TranscriptStep } from "../../store/chat.js";
 import type { ChatMessage } from "../../lib/llmClient.js";
@@ -10,7 +10,7 @@ import { docFileBlock } from "../../lib/docs/parse.js";
 import { downloadEncryptedFile, fetchFileBlobUrl } from "../../lib/api.js";
 import { isLocalGuestActive } from "../../lib/localGuest.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
-import { FileIcon } from "../icons.js";
+import { FileIcon, PauseIcon, PlayIcon } from "../icons.js";
 import { AgentStreamBubble } from "../AgentStreamBubble.js";
 import { ImageLightbox } from "./ImageLightbox.js";
 /**
@@ -188,7 +188,7 @@ export function AttachmentPreview({
       <button
         type="button"
         aria-label={`查看图片 ${file.name}`}
-        className="mt-1 block max-w-full cursor-zoom-in overflow-hidden rounded-lg"
+        className="ui-thumb mt-1 block max-w-full cursor-zoom-in rounded-lg"
         onClick={() => setZoomOpen(true)}
       >
         <img src={url} alt={file.name} className="max-h-40 rounded-lg object-cover" />
@@ -236,6 +236,12 @@ export function AudioBubble({
 }): JSX.Element | null {
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  // UPG-CHAT-DESIGN-010：不再暴露浏览器原生 `<audio controls>` 的灰药丸，
+  // 播放条自己画。audio 元素本身保留（sr-only），它才是真正的播放器与无障碍锚点。
+  const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [current, setCurrent] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     let revoked: string | null = null; // 本 effect 实例持有的 objectURL（闭包内跨 then/cleanup 可见）
@@ -263,16 +269,69 @@ export function AudioBubble({
     };
   }, [fileId, fileKey, mime]);
 
-  if (err) return <div role="alert" className="mt-1 ui-body-sm text-danger">音频加载失败：{err}</div>;
-  return url ? (
-    <audio
-      controls
-      src={url}
-      aria-label="语音消息"
-      className="mt-1 w-full max-w-[260px]"
-      data-testid="audio-bubble"
-    />
-  ) : null;
+  if (err) return <div role="alert" className="ui-alert ui-alert-danger mt-1">音频加载失败：{err}</div>;
+  if (url === null) return null;
+  const ratio = duration > 0 ? Math.min(1, current / duration) : 0;
+  const mmss = (value: number) => {
+    if (!Number.isFinite(value) || value <= 0) return "0:00";
+    const total = Math.round(value);
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  };
+  const toggle = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      void el.play?.();
+    } else {
+      el.pause();
+    }
+  };
+  return (
+    <div
+      className="mt-1 flex w-full max-w-[300px] items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-2.5 py-2"
+      data-testid="audio-player"
+    >
+      <audio
+        ref={audioRef}
+        src={url}
+        aria-label="语音消息"
+        data-testid="audio-bubble"
+        className="sr-only"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false);
+          setCurrent(0);
+        }}
+        onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+      />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={playing ? "暂停语音" : "播放语音"}
+        className={`ui-hit inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-soft bg-panel text-ink transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
+      >
+        {playing ? <PauseIcon width={16} height={16} /> : <PlayIcon width={16} height={16} />}
+      </button>
+      <div
+        role="progressbar"
+        aria-label="语音播放进度"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(duration)}
+        aria-valuenow={Math.round(current)}
+        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle-3"
+      >
+        <div
+          className="ui-bar-fill h-full rounded-full bg-accent"
+          style={{ "--ratio": ratio } as CSSProperties}
+        />
+      </div>
+      <span className="shrink-0 text-ui-sm tabular-nums text-muted">
+        {mmss(playing || current > 0 ? current : duration)}
+      </span>
+    </div>
+  );
 }
 
 /**

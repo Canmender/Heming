@@ -200,7 +200,7 @@ function MarkdownImage({ src, alt }: { src?: string; alt: string }) {
       <button
         type="button"
         aria-label={`查看图片 ${alt || "图片"}`}
-        className="my-1 block max-w-full cursor-zoom-in"
+        className="ui-thumb my-1 block max-w-full cursor-zoom-in rounded-lg"
         onClick={() => setOpen(true)}
       >
         <img src={src} alt={alt} className="max-w-full rounded-lg" />
