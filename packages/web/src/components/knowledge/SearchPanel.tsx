@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SearchHit } from "../../lib/vault/types.js";
-import { XIcon } from "../icons.js";
+import { SearchIcon, XIcon } from "../icons.js";
 
 /**
  * 搜索面板：Obsidian 风格子集查询（`tag:` / `path:` / `file:` / `line:` / 引号短语 / `-` 排除）。
@@ -96,28 +96,31 @@ export function SearchPanel({
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex items-center gap-1.5 px-2 pb-1.5">
-        <input
-          className="ui-input h-7 text-ui-md"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          onFocus={() => setFocusedHint(true)}
-          onBlur={() => setFocusedHint(false)}
-          disabled={disabled}
-          placeholder='搜全库：tag: path: "短语" -排除'
-          aria-label="搜索知识库"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        {query ? (
-          <button
-            type="button"
-            onClick={() => (onClear ? onClear() : onQueryChange(""))}
-            aria-label="清空搜索"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-subtle-3 hover:text-ink"
-          >
-            <XIcon width={14} height={14} aria-hidden="true" />
-          </button>
-        ) : null}
+        <div className="ui-search">
+          <SearchIcon className="ui-search-icon" width={14} height={14} aria-hidden="true" />
+          <input
+            className="ui-input text-ui-md"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            onFocus={() => setFocusedHint(true)}
+            onBlur={() => setFocusedHint(false)}
+            disabled={disabled}
+            placeholder='搜全库：tag: path: "短语" -排除'
+            aria-label="搜索知识库"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => (onClear ? onClear() : onQueryChange(""))}
+              aria-label="清空搜索"
+              className="ui-search-clear"
+            >
+              <XIcon width={14} height={14} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {focusedHint ? (

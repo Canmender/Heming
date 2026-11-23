@@ -1120,3 +1120,51 @@ describe("Editorial Ink 2.5：知识库编辑器排版与团队文档语义不�
     expect(team).not.toMatch(/favNotice \? <p className="ui-caption mt-1 text-muted">/);
   });
 });
+/*
+ * ── Editorial Ink 2.5 视觉升级第二十轮：S4 KNOW 搜索条与三栏壳层 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-002 / 003）
+ * 搜索必须能看出是搜索（放大镜 + 32px 高），抽屉遮罩必须走语义 --scrim。
+ */
+describe("Editorial Ink 2.5：知识库搜索条与三栏壳层不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("三条侧栏搜索统一走 .ui-search（放大镜 + 32px 高，不再压到 h-7）", () => {
+    const css = read("index.css");
+    expect(css).toMatch(/\.ui-search \{[^}]*\}/);
+    expect(css).toMatch(/\.ui-search-icon \{[^}]*position: absolute|pointer-events: none/);
+    expect(css).toMatch(/\.ui-search > \.ui-input \{[^}]*padding-left: 32px/);
+    expect(css).toMatch(/\.ui-search-bar:focus-within \{[^}]*border-color: var\(--ink\)/);
+
+    for (const rel of [
+      "components/knowledge/SearchPanel.tsx",
+      "components/knowledge/TagPanel.tsx",
+      "components/knowledge/TeamKnowledgeView.tsx",
+    ]) {
+      const src = read(rel);
+      expect(src).toContain("ui-search");
+      expect(src).toContain("ui-search-icon");
+      expect(src).toContain("<SearchIcon");
+      // 旧的 28px 搜索框不许回来
+      expect(src).not.toMatch(/ui-input h-7/);
+    }
+  });
+
+  it("快速切换命令条有放大镜、44px 高与 Esc 键帽", () => {
+    const qo = read("components/knowledge/QuickOpen.tsx");
+    expect(qo).toContain("ui-search-bar h-11");
+    expect(qo).toContain("<SearchIcon");
+    expect(qo).toMatch(/<Kbd className="shrink-0">Esc<\/Kbd>/);
+    expect(qo).not.toMatch(/w-full border-b border-line px-3\.5 py-2\.5/);
+  });
+
+  it("抽屉遮罩走 --scrim，页脚不重复编辑器状态栏的快捷键", () => {
+    const css = read("index.css");
+    expect(css).toMatch(/\.bg-scrim \{[^}]*background-color: var\(--scrim\)/);
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain("bg-scrim");
+    expect(page).not.toContain("bg-ink/30");
+    // 库级页脚只留 Ctrl+O；Ctrl+S / Ctrl+F 归编辑器状态栏
+    expect(page).toContain("<Kbd>Ctrl+O</Kbd> 快速切换");
+    expect(page).not.toContain("<Kbd>Ctrl+F</Kbd> 编辑器内搜索");
+  });
+});

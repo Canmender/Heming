@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { SearchIcon } from "../icons.js";
 
 /**
  * 左栏标签面板：标签计数 + 点击过滤 + 搜索框筛标签。
@@ -54,13 +55,16 @@ export function TagPanel({ tags, activeTag = null, onSelectTag, title = "标签"
         ) : null}
       </div>
       <div className="px-2 pb-1.5">
-        <input
-          className="ui-input h-7 text-ui-md"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="筛选标签"
-          aria-label="筛选标签"
-        />
+        <div className="ui-search">
+          <SearchIcon className="ui-search-icon" width={14} height={14} aria-hidden="true" />
+          <input
+            className="ui-input text-ui-md"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="筛选标签"
+            aria-label="筛选标签"
+          />
+        </div>
       </div>
 
       {activeTag ? (

@@ -14,7 +14,7 @@ import { useTeamKnowledgeStore } from "../../lib/team/teamKnowledgeStore.js";
 import { favoriteMarkdown, favoriteRel } from "../../lib/team/teamKnowledgeShare.js";
 import { useVaultStore } from "../../lib/vault/store.js";
 import { Button } from "../ui/Button.js";
-import { PinIcon } from "../icons.js";
+import { PinIcon, SearchIcon, XIcon } from "../icons.js";
 import { PreviewPane } from "./PreviewPane.js";
 
 export interface TeamKnowledgeViewProps {
@@ -72,13 +72,26 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
       >
         <h2 className="sr-only">{teamName} 的知识文档</h2>
         <div className="shrink-0 border-b border-line-soft p-1.5">
-          <input
-            className="ui-input h-7 w-full text-ui-md"
-            aria-label="搜索团队知识库"
-            placeholder="搜索团队文档…"
-            value={query}
-            onChange={(e) => void search(teamId, e.target.value)}
-          />
+          <div className="ui-search">
+            <SearchIcon className="ui-search-icon" width={14} height={14} aria-hidden="true" />
+            <input
+              className="ui-input text-ui-md"
+              aria-label="搜索团队知识库"
+              placeholder="搜索团队文档…"
+              value={query}
+              onChange={(e) => void search(teamId, e.target.value)}
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="清空团队搜索"
+                onClick={() => void search(teamId, "")}
+                className="ui-search-clear"
+              >
+                <XIcon width={14} height={14} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
           {loading ? (

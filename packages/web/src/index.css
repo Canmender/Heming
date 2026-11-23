@@ -830,6 +830,13 @@ samp {
   .ui-overlay-shadow {
     box-shadow: var(--shadow-overlay);
   }
+
+  /* Editorial Ink 2.5（UPG-KNOW-DESIGN-003）：抽屉遮罩必须走语义 --scrim。
+   * 原先用 bg-ink/30：亮色下 --ink 是近黑、看着没问题；暗色下 --ink 变成近白，
+   * 30% 白雾糊在深色 UI 上，抽屉反而更亮。--scrim 已按主题给好两套（0.20 / 0.55）。 */
+  .bg-scrim {
+    background-color: var(--scrim);
+  }
 }
 
 
@@ -855,6 +862,41 @@ samp {
   }
   .ui-input::placeholder {
     color: var(--placeholder);
+  }
+
+  /* Editorial Ink 2.5（UPG-KNOW-DESIGN-002）：搜索条统一形态。
+   * 三条侧栏搜索（全库/标签/团队）与快速切换命令条共用同一套几何：
+   * 前置 14px 放大镜、右侧可清除、标准 32px 高（命令条 44px）。
+   * 侧栏此前把 .ui-input 压到 h-7（28px）且没有放大镜，看起来像普通文本框而非搜索。 */
+  .ui-search {
+    @apply relative flex min-w-0 flex-1 items-center;
+  }
+  .ui-search-icon {
+    @apply pointer-events-none absolute left-2.5 text-muted;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .ui-search > .ui-input {
+    padding-left: 32px;
+    padding-right: 30px;
+  }
+  .ui-search-clear {
+    @apply absolute right-1 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted;
+    transition:
+      background-color var(--m-out) var(--m-ease),
+      color var(--m-out) var(--m-ease);
+  }
+  .ui-search-clear:hover {
+    background-color: var(--subtle-3);
+    color: var(--ink);
+  }
+  /* 命令条：44px 触摸高度 + 聚焦时底边转墨色（0s 出现，仅颜色 120ms 过渡） */
+  .ui-search-bar {
+    @apply flex items-center gap-2 border-b border-line px-3.5;
+    transition: border-color var(--m-out) var(--m-ease);
+  }
+  .ui-search-bar:focus-within {
+    border-color: var(--ink);
   }
   .ui-input:focus {
     @apply border-ink;

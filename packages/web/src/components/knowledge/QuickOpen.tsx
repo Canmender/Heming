@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { VaultIndex } from "../../lib/vault/types.js";
 import { useModalA11y } from "../useModalA11y.js";
+import { SearchIcon } from "../icons.js";
 import { Kbd } from "../ui/Kbd.js";
 import { matchKindLabel, rankQuickOpenNotes, type QuickOpenNote } from "./quickOpenModel.js";
 
@@ -111,18 +112,22 @@ export function QuickOpen({ open, index, onClose, onOpen, recent = [], rank }: Q
         onKeyDown={onKeyDown}
         className="w-[520px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow"
       >
-        <input
-          ref={inputRef}
-          aria-label="输入笔记名快速切换"
-          aria-autocomplete="list"
-          aria-controls={LISTBOX_ID}
-          aria-expanded
-          aria-activedescendant={active ? optionId(cursor) : undefined}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="输入笔记名…"
-          className="w-full border-b border-line px-3.5 py-2.5 text-ui-md text-ink outline-hidden placeholder:text-placeholder"
-        />
+        <div className="ui-search-bar h-11">
+          <SearchIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-muted" />
+          <input
+            ref={inputRef}
+            aria-label="输入笔记名快速切换"
+            aria-autocomplete="list"
+            aria-controls={LISTBOX_ID}
+            aria-expanded
+            aria-activedescendant={active ? optionId(cursor) : undefined}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="输入笔记名…"
+            className="min-w-0 flex-1 bg-transparent text-ui-md text-ink outline-hidden placeholder:text-placeholder"
+          />
+          <Kbd className="shrink-0">Esc</Kbd>
+        </div>
         <div
           id={LISTBOX_ID}
           role="listbox"

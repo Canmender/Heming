@@ -1351,7 +1351,7 @@ function KnowledgePageShell({
             <button
               type="button"
               aria-label="关闭反链面板"
-              className="absolute inset-0 h-full w-full cursor-default bg-ink/30"
+              className="bg-scrim absolute inset-0 h-full w-full cursor-default"
               onClick={() => setBacklinkDrawerOpen(false)}
             />
             <aside
@@ -1387,7 +1387,9 @@ function KnowledgePageShell({
               : "全部已保存"}
         </span>
         <span className="flex items-center gap-1">
-          <Kbd>Ctrl+S</Kbd> 保存 · <Kbd>Ctrl+F</Kbd> 编辑器内搜索 · <Kbd>Ctrl+O</Kbd> 快速切换
+          {/* UPG-KNOW-DESIGN-003：Ctrl+S / Ctrl+F 已由编辑器状态栏承担，
+              这里只保留库级快捷键，避免两条横条上下叠着说同一句话。 */}
+          <Kbd>Ctrl+O</Kbd> 快速切换
         </span>
         <span className="ml-auto flex min-w-0 items-center gap-2">
           <span className="truncate" title={activeMeta?.root ?? ""}>
