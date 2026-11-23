@@ -425,6 +425,20 @@ export const CalendarIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+/** 暂停（实时链路循环控制）：两根竖条。 */
+export const PauseIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M9 5v14M15 5v14" />
+  </svg>
+);
+
+/** 继续（实时链路循环控制）：向右三角。 */
+export const PlayIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M8 5.5v13l10-6.5z" />
+  </svg>
+);
+
 export const KeyboardIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <rect x="2.5" y="6" width="19" height="12" rx="2" />

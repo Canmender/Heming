@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7256 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7264 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：五轮合计新增 37 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：六轮合计新增 45 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -133,9 +133,29 @@
 - `designScales.test.ts` 新增 `Editorial Ink 2.5：S3 MODEL 选择控件不倒退` 3 项（元素皮肤存在且含 chevron/焦点环 / 12 文件 32+ select 仍可被元素皮肤覆盖 / 5 文件 checkbox 全收口且无 accent-brand 残留）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7256** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 十、第六轮：S3 MODEL 循环动效可暂停
+
+本轮处理规范里**最硬的可访问性/性能规则**——「>5s 循环动效必须可暂停」（benchmark §3.2 / motion.md:128-184）。`ModelTraceView` 的实时链路图原先同时跑 CSS 流光 `.rta-flow`、SVG SMIL `<animateMotion>` 与呼吸点 `.rta-live-dot`，点击「暂停」只停轮询、不停任何循环；手机端也没有冻结。这一条一次性落地两个 MOTION 条目。
+
+### `UPG-MODEL-MOTION-001` — 循环统一门控 + 暂停盘
+- 新增共享 `.ui-pause` 基元（`index.css`）：**32px** 视觉圆盘 + `::after inset:-6px` 撑到 **44px** 命中区，`aria-pressed` 表达切换态；`--heming-accent` 描边标识暂停中；`:active` 90ms 触感收缩；reduced-motion 下关位移。
+- `icons.tsx` 新增 `PauseIcon` / `PlayIcon`（两根竖条 / 右三角）。
+- `ModelTraceView.tsx` 引入 `loopsActive = !paused && !reducedMotion && !isMobile`，把原先散落 4 处的 `!reducedMotion` 判断收口为一处；**所有**循环（4 条流光路径、2 个 `.rta-live-dot` 呼吸点、SMIL `<animateMotion>`、中心 hub 呼吸环）统一由它门控。暂停/继续按钮从 ghost 文字按钮换成暂停盘，`aria-label` 为「暂停实时动画 / 继续实时动画」。
+- 新增 `isMobile`（`matchMedia("(max-width: 639px)")`）：小屏自动冻结全部循环，文案显示「小屏已冻结动画」。
+- 呼吸节拍从 1.4s 收到 `--m-cycle: 3.2s`（规范 2.4s–3.2s 区间）。
+
+### `UPG-MODEL-MOTION-003` — 折叠内容入场动效
+- `index.css` 新增 `.ui-disclosure[open] > :not(summary)` 的 `ui-disclosure-in` 动画：`opacity 0→1` + `translateY(-4px)→0`，200ms `--m-ease`，**只动合成层属性、不碰 height/padding**；reduced-motion 下改为 120ms 纯 opacity 淡入。
+- 覆盖模型后台 17+ 处 `<details>` 折叠区（复用全局 `.ui-disclosure` 类，无需逐文件改动）。
+
+### 回归守卫与验证
+- `ModelTraceView.test.tsx` +4 用例：暂停盘 aria-pressed 切换、暂停时流光/SMIL/呼吸点全停且恢复、小屏自动冻结、系统减少动效冻结。
+- `designScales.test.ts` +4 静态守卫（暂停盘几何与 aria、统一门控表达式、循环节拍区间、折叠动画只动合成层）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7264** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-五轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）以及 S3 MODEL 选择控件（32+ 原生 select 元素皮肤覆盖 + 7 checkbox 收口、3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+六轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）以及周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

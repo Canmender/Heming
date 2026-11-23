@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLlmStore } from "../store/llm.js";
-import { AlertIcon, WorkflowIcon } from "./icons.js";
+import { AlertIcon, PauseIcon, PlayIcon, WorkflowIcon } from "./icons.js";
 import {
   EDGE_STATE_LABEL,
   buildTraceGraph,
@@ -78,6 +78,11 @@ export function ModelTraceView() {
   const [selected, setSelected] = useState<number | null>(null);
   const [filter, setFilter] = useState<EdgeState | "all">("all");
   const [reducedMotion, setReducedMotion] = useState(false);
+  /**
+   * UPG-MODEL-MOTION-001：<640px 手机自动冻结循环动效（停在图末干净静态态），
+   * 与 paused / reducedMotion 一起作为所有 rta 循环的门控。
+   */
+  const [isMobile, setIsMobile] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   /**
    * 链路图自适应宽度（d.141）：图按 960px 绝对坐标排版（节点是绝对定位的 HTML，
@@ -109,6 +114,18 @@ export function ModelTraceView() {
     query.addEventListener?.("change", update);
     return () => query.removeEventListener?.("change", update);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const query = window.matchMedia("(max-width: 639px)");
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+
+  /** 所有 rta 循环（流光 / 呼吸点 / 沿路径运动）统一门控：暂停、减少动效、手机三者任一为真即静态。 */
+  const loopsActive = !paused && !reducedMotion && !isMobile;
 
   useEffect(() => {
     if (paused) return;
@@ -201,12 +218,12 @@ export function ModelTraceView() {
           <span
             aria-hidden="true"
             className={`inline-block h-2 w-2 rounded-full ${
-              paused ? "bg-line-strong" : "rta-live-dot bg-success"
+              loopsActive ? "rta-live-dot bg-success" : "bg-line-strong"
             }`}
           />
           <span className="text-ui-md font-semibold">实时</span>
           <span className="ui-caption">
-            {paused ? "已暂停" : "模型服务正在做的决定"}
+            {paused ? "已暂停" : isMobile ? "小屏已冻结动画" : "模型服务正在做的决定"}
             {snapshot ? ` · 最后读取 ${shortTime(snapshot.now)}` : ""}
           </span>
         </div>
@@ -225,9 +242,16 @@ export function ModelTraceView() {
               {key === "all" ? "全部" : EDGE_STATE_LABEL[key]}
             </button>
           ))}
-          <Button type="button" size="sm" variant="ghost" className="ml-1" onClick={() => setPaused((value) => !value)}>
-            {paused ? "继续" : "暂停"}
-          </Button>
+          <button
+            type="button"
+            className="ui-pause ml-1"
+            aria-pressed={paused}
+            aria-label={paused ? "继续实时动画" : "暂停实时动画"}
+            title={paused ? "继续实时动画" : "暂停实时动画"}
+            onClick={() => setPaused((value) => !value)}
+          >
+            {paused ? <PlayIcon width={16} height={16} /> : <PauseIcon width={16} height={16} />}
+          </button>
         </div>
       </div>
 
@@ -273,7 +297,7 @@ export function ModelTraceView() {
                   const active = hovered === edge.routeId || selected === edge.routeId;
                   const dim = hovered !== null || selected !== null;
                   const opacity = active ? 1 : dim ? 0.18 : 0.55;
-                  const flowClass = edge.state === "live" && !reducedMotion ? "rta-flow" : undefined;
+                  const flowClass = edge.state === "live" && loopsActive ? "rta-flow" : undefined;
                   return (
                     <g
                       key={edge.id}
@@ -294,9 +318,9 @@ export function ModelTraceView() {
                         cy={y2}
                         r={3}
                         fill={COLORS[edge.state]}
-                        className={edge.state === "live" && !reducedMotion ? "rta-live-dot" : undefined}
+                        className={edge.state === "live" && loopsActive ? "rta-live-dot" : undefined}
                       />
-                      {edge.state === "live" && !reducedMotion && (
+                      {edge.state === "live" && loopsActive && (
                         <circle r={3.5} fill={COLORS.live} opacity={0.9}>
                           <animateMotion
                             dur="1.6s"
@@ -338,7 +362,7 @@ export function ModelTraceView() {
                 <span
                   aria-hidden="true"
                   className={`absolute inset-0 rounded-full border ${
-                    stats.live > 0 ? "rta-live-dot border-info" : "border-line"
+                    stats.live > 0 && loopsActive ? "rta-live-dot border-info" : "border-line"
                   }`}
                 />
                 <span className="relative text-ui-md font-semibold">鸣</span>

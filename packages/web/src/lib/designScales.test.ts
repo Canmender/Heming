@@ -533,3 +533,49 @@ describe("Editorial Ink 2.5：S3 MODEL 选择控件不倒退", () => {
     }
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第六轮：循环动效可暂停回归守卫 ───────────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-001/003）
+ * >5s 循环必须有 32px/44px 命中区的暂停盘、<640px 自动冻结、展开动效只动合成层。
+ */
+describe("Editorial Ink 2.5：循环动效可暂停不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("暂停盘 .ui-pause：32px 视觉 + 44px 命中 + aria-pressed", () => {
+    expect(css).toMatch(/\.ui-pause \{[^}]*width: 32px;[^}]*height: 32px/s);
+    expect(css).toMatch(/\.ui-pause::after \{[^}]*inset: -6px/s);
+    const trace = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
+    expect(trace).toContain('className="ui-pause ml-1"');
+    expect(trace).toMatch(/aria-pressed=\{paused\}/);
+    expect(trace).toContain('aria-label={paused ? "继续实时动画" : "暂停实时动画"}');
+  });
+
+  it("循环统一门控：paused / reducedMotion / isMobile 三者任一即静态", () => {
+    const trace = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
+    expect(trace).toMatch(/const loopsActive = !paused && !reducedMotion && !isMobile/);
+    // 所有 4 个循环点都改为 loopsActive（不再单独减 reducedMotion）
+    expect(trace).not.toMatch(/edge\.state === "live" && !reducedMotion/);
+    expect(trace).not.toMatch(/stats\.live > 0 \? "rta-live-dot/);
+    expect(trace).toContain("(max-width: 639px)");
+    // SMIL animateMotion 无条件由 loopsActive 门控
+    expect(trace).toMatch(/edge\.state === "live" && loopsActive && \(/);
+  });
+
+  it("循环节拍 token 落在 2.4s–3.2s，呼吸点引用 --m-cycle", () => {
+    const cycle = css.match(/--m-cycle:\s*([\d.]+)s/)?.[1];
+    expect(cycle, "--m-cycle 应存在").toBeDefined();
+    expect(Number(cycle)).toBeGreaterThanOrEqual(2.4);
+    expect(Number(cycle)).toBeLessThanOrEqual(3.2);
+    expect(css).toMatch(/\.rta-live-dot \{[^}]*animation: rta-live var\(--m-cycle\)/s);
+  });
+
+  it("折叠展开只动 opacity/transform，reduced-motion 下 opacity 120ms", () => {
+    expect(css).toContain("@keyframes ui-disclosure-in");
+    const frame = css.match(/@keyframes ui-disclosure-in \{[^@]*?\}/)?.[0] ?? "";
+    expect(frame).toContain("opacity: 0");
+    expect(frame).toContain("transform: translateY(-4px)");
+    expect(css).toMatch(/\.ui-disclosure\[open\] > :not\(summary\) \{[^}]*animation: ui-disclosure-in var\(--m-panel\)/s);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?ui-disclosure-fade var\(--m-close\)/);
+  });
+});

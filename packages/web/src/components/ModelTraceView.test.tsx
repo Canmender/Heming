@@ -41,6 +41,16 @@ const snapshot = {
   ],
 };
 
+/** jsdom 的 matchMedia 默认不匹配任何媒体查询，这里按需返回指定查询结果。 */
+function mockMatchMedia(mobile = false, reduced = false) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width") ? mobile : query.includes("prefers-reduced-motion") ? reduced : false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}
+
 function mockFetch(body: unknown, status = 200) {
   vi.stubGlobal(
     "fetch",
@@ -150,5 +160,56 @@ describe("ModelTraceView", () => {
     mockFetch({ error: "no" }, 403);
     render(<ModelTraceView />);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/HTTP 403/));
+  });
+});
+
+describe("ModelTraceView · 循环动效暂停盘（UPG-MODEL-MOTION-001）", () => {
+  it("暂停/继续按钮是带 aria-pressed 的 32px 暂停盘，不是文字按钮", async () => {
+    mockFetch(snapshot);
+    render(<ModelTraceView />);
+    await screen.findByRole("img", { name: "路由节点图" });
+    const btn = screen.getByRole("button", { name: "暂停实时动画" });
+    expect(btn).toHaveClass("ui-pause");
+    expect(btn).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(btn);
+    const resume = screen.getByRole("button", { name: "继续实时动画" });
+    expect(resume).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/已暂停/)).toBeInTheDocument();
+  });
+
+  it("点暂停后流光/呼吸点/沿路径运动全部停下，再点恢复", async () => {
+    mockFetch(snapshot);
+    render(<ModelTraceView />);
+    await screen.findByRole("img", { name: "路由节点图" });
+    // 初始：进行中连线带流光与 SMIL 动画
+    expect(screen.getByTestId("trace-edge-2").querySelector(".rta-flow")).not.toBeNull();
+    expect(screen.getByTestId("trace-edge-2").querySelector("animateMotion")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "暂停实时动画" }));
+    // 暂停：所有循环类移除
+    expect(screen.getByTestId("trace-edge-2").querySelector(".rta-flow")).toBeNull();
+    expect(screen.getByTestId("trace-edge-2").querySelector("animateMotion")).toBeNull();
+    expect(document.querySelectorAll(".rta-live-dot").length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "继续实时动画" }));
+    expect(screen.getByTestId("trace-edge-2").querySelector(".rta-flow")).not.toBeNull();
+    expect(screen.getByTestId("trace-edge-2").querySelector("animateMotion")).not.toBeNull();
+  });
+
+  it("小屏（<640px）自动冻结循环动效，给出小屏提示", async () => {
+    mockMatchMedia(true, false);
+    mockFetch(snapshot);
+    render(<ModelTraceView />);
+    await screen.findByRole("img", { name: "路由节点图" });
+    expect(screen.getByTestId("trace-edge-2").querySelector(".rta-flow")).toBeNull();
+    expect(screen.getByTestId("trace-edge-2").querySelector("animateMotion")).toBeNull();
+    expect(screen.getByText(/小屏已冻结动画/)).toBeInTheDocument();
+  });
+
+  it("系统减少动效时同样冻结循环，但轮询状态文案不变", async () => {
+    mockMatchMedia(false, true);
+    mockFetch(snapshot);
+    render(<ModelTraceView />);
+    await screen.findByRole("img", { name: "路由节点图" });
+    expect(screen.getByTestId("trace-edge-2").querySelector(".rta-flow")).toBeNull();
+    expect(screen.getByTestId("trace-edge-2").querySelector("animateMotion")).toBeNull();
   });
 });

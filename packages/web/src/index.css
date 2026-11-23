@@ -336,6 +336,8 @@
   --m-panel: 200ms;
   --m-close: 120ms;
   --m-slide: 240ms;
+  /* 循环节拍：>5s 的循环必须可暂停，节拍收在 2.4s–3.2s（benchmark §3.2 / motion.md:128-184）。 */
+  --m-cycle: 3.2s;
   --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --m-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
@@ -526,6 +528,21 @@
   }
   .ui-disclosure[open] > summary .ui-disclosure-chevron {
     transform: rotate(90deg);
+  }
+  /* Editorial Ink 2.5（UPG-MODEL-MOTION-003）：折叠内容以 opacity + transform 入场，
+     只动合成层属性、不动 height/padding；展开 200ms / 关闭 120ms 关闭时不做 transform。 */
+  .ui-disclosure[open] > :not(summary) {
+    animation: ui-disclosure-in var(--m-panel) var(--m-ease) both;
+  }
+  @keyframes ui-disclosure-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 
   /* 语义提示条：四色一套圆角/内边距/字号 */
@@ -1179,6 +1196,36 @@ samp {
     to { transform: rotate(360deg); }
   }
 
+  /* Editorial Ink 2.5（UPG-MODEL-MOTION-001）：循环动画暂停盘 32px 视觉 +
+     44px 命中区（::after inset -6px），aria-pressed 表达切换态。
+     用于任何 >5s 的循环动效（实时链路、流光、呼吸点）。 */
+  .ui-pause {
+    @apply relative inline-flex shrink-0 items-center justify-center rounded-full border text-muted;
+    width: 32px;
+    height: 32px;
+    border-color: var(--line);
+    background-color: var(--subtle);
+    transition: color var(--m-out) var(--m-ease), border-color var(--m-out) var(--m-ease), transform var(--m-press) var(--m-ease);
+  }
+  .ui-pause::after {
+    content: "";
+    position: absolute;
+    inset: -6px; /* 32 + 12 = 44px 命中区 */
+    border-radius: inherit;
+  }
+  .ui-pause:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+  .ui-pause:active {
+    transform: scale(0.94);
+    transition-duration: var(--m-press);
+  }
+  .ui-pause[aria-pressed="true"] {
+    color: var(--heming-accent);
+    border-color: var(--heming-accent);
+  }
+
   /* 圆形数字角标（我的任务计数）：11px 仅此一处集中定义，避免散落的 text-[Npx]。 */
   .ui-count-badge {
     font-size: 11px;
@@ -1459,7 +1506,8 @@ samp {
   }
 }
 .rta-live-dot {
-  animation: rta-live var(--motion-loop-slow) var(--ease-out-soft) infinite;
+  /* UPG-MODEL-MOTION-001：呼吸节拍收到 --m-cycle 3.2s（2.4s–3.2s 区间）。 */
+  animation: rta-live var(--m-cycle) var(--ease-out-soft) infinite;
 }
 /* 与 .plugin-rise 共用 ui-enter 关键帧；不再保留第三份入场动画定义。 */
 .rta-enter {
@@ -1594,8 +1642,17 @@ samp {
   .ui-card-interactive,
   .plugin-card,
   .ui-segment,
-  .ui-disclosure-chevron {
+  .ui-disclosure-chevron,
+  .ui-pause {
     transition: none !important;
+  }
+  /* 折叠内容入场在减少动效下：transform 直接归位，opacity 仍做 120ms 淡入。 */
+  .ui-disclosure[open] > :not(summary) {
+    animation: ui-disclosure-fade var(--m-close) linear both !important;
+  }
+  @keyframes ui-disclosure-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   .ui-card-interactive:hover,
   .plugin-card:hover {
