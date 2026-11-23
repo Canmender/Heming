@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { EditorMode } from "../../lib/vault/types.js";
 import { loadCodeMirrorEditor } from "./editorCodeMirror.js";
 import { Button } from "../../components/ui/Button.js";
+import { Kbd } from "../ui/Kbd.js";
 
 /**
  * 知识库编辑器面板：CodeMirror 6 源码编辑 + 分栏预览 + 阅读态。
@@ -214,7 +215,9 @@ export function EditorPane({
         <span aria-live="polite">
           {saving ? "保存中…" : dirty ? "有未保存的修改" : "已保存"}
         </span>
-        <span className="text-ui-sm">Ctrl+S 保存{" · "}Ctrl+F 搜索</span>
+        <span className="flex items-center gap-1 text-ui-sm">
+          <Kbd>Ctrl+S</Kbd> 保存{" · "}<Kbd>Ctrl+F</Kbd> 搜索
+        </span>
         <Button
           type="button"
           onClick={() => onSaveRef.current?.()}

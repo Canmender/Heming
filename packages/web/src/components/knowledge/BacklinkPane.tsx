@@ -131,7 +131,9 @@ export function BacklinkPane({
             >
               {item.label}
               {counts[item.id] > 0 ? (
-                <span className="ui-micro tabular-nums">{counts[item.id]}</span>
+                <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-ui-sm tabular-nums ${
+                  active ? "bg-surface text-ink" : "bg-subtle-2 text-muted"
+                }`}>{counts[item.id]}</span>
               ) : null}
             </button>
           );
@@ -190,14 +192,14 @@ export function BacklinkPane({
                   }
                   meta={
                     link.resolved ? (
-                      // 锚点未命中：文件已解析、标题找不到 → 黄色提示，不当断链
+                      // 锚点未命中：文件已解析、标题找不到 → 黄色 chip，不当断链
                       link.anchor === "miss" ? (
-                        <span className="text-warn">锚点未命中</span>
+                        <span className="ui-chip ui-chip--warn">锚点未命中</span>
                       ) : (
-                        "已解析"
+                        <span className="ui-chip ui-chip--ok">已解析</span>
                       )
                     ) : (
-                      "未解析"
+                      <span className="ui-chip">未解析</span>
                     )
                   }
                   onClick={() =>

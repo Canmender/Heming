@@ -1195,6 +1195,12 @@ samp {
     opacity: 1;
   }
 
+  /* 只读/来源徽标：铜色状态点（亮 #9a5a33 / 暗 #d99a6c），区别于普通 muted 点。 */
+  .ui-chip--note::before {
+    background: var(--editorial-rule);
+    opacity: 1;
+  }
+
   .ui-chip--live::before {
     animation: ui-chip-pulse 1.6s ease-in-out infinite;
   }

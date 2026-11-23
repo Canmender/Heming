@@ -299,7 +299,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
                           {page.title}
                         </span>
                         {page.tags.map((t) => (
-                          <span key={t} className="shrink-0 rounded-sm border border-line px-1 text-ui-xs text-muted">
+                          <span key={t} className="ui-chip ui-chip--plain shrink-0">
                             {t}
                           </span>
                         ))}

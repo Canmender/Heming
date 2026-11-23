@@ -811,3 +811,64 @@ describe("Editorial Ink 2.5：知识库字面符号不倒退", () => {
     expect(tree).toMatch(/ChevronIcon[\s\S]{0,200}transition-transform/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十二轮：S4 KNOW 状态徽标与键帽 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BADGE-003/004/006/007/008）
+ */
+describe("Editorial Ink 2.5：知识库状态徽标不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("只读徽标统一到 ui-chip（去掉 rounded-sm 手写胶囊）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain('ui-chip ui-chip--note">只读来源</span>');
+    expect(page).not.toMatch(/rounded-sm bg-subtle-3[^\n]*只读来源/);
+    const canvas = read("components/knowledge/canvas/CanvasPane.tsx");
+    expect(canvas).toContain('ui-chip ui-chip--plain">只读</span>');
+    expect(canvas).not.toMatch(/rounded-sm border border-line[^\n]*text-ui-xs[^\n]*只读/);
+  });
+
+  it("索引中/篇笔记走 ui-chip（spinner + tabular 数字）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toMatch(/ui-chip ui-chip--plain[\s\S]{0,60}<span className="ui-spin"/);
+    expect(page).toMatch(/索引中 \{Math\.round\(store\.indexProgress \* 100\)\}%/);
+    expect(page).toMatch(/ui-chip ui-chip--ok[\s\S]{0,60}篇笔记/);
+    expect(page).not.toContain("正在建索引");
+  });
+
+  it("WikiChip 与嵌入/图片失败 chip 走语义色调", () => {
+    const preview = read("components/knowledge/PreviewPane.tsx");
+    expect(preview).toMatch(/rounded-md border px-1\.5 py-0\.5[^\n]*text-ui-sm font-medium/);
+    expect(preview).toContain("border-info-line bg-info-soft text-info");
+    expect(preview).toContain("border-warn-line bg-warn-soft text-warn");
+    expect(preview).toContain('ui-chip--danger');
+    expect(preview).toContain('ui-chip--warn');
+    expect(preview).not.toMatch(/rounded-sm border px-1 py-0 align-baseline/);
+  });
+
+  it("BacklinkPane 计数胶囊 + outlink 状态 chip + WikiPanel 标签", () => {
+    const back = read("components/knowledge/BacklinkPane.tsx");
+    expect(back).toMatch(/h-5 min-w-5 items-center justify-center rounded-full[^\n]*tabular-nums/);
+    expect(back).toContain('ui-chip ui-chip--warn">锚点未命中</span>');
+    expect(back).toContain('ui-chip ui-chip--ok">已解析</span>');
+    expect(back).toContain('ui-chip">未解析</span>');
+    const wiki = read("components/WikiPanel.tsx");
+    expect(wiki).toContain('ui-chip ui-chip--plain shrink-0');
+    expect(wiki).not.toMatch(/rounded-sm border border-line px-1 text-ui-xs/);
+  });
+
+  it("快捷键串用 Kbd 键帽（KnowledgePage / EditorPane / QuickOpen / CanvasPane）", () => {
+    for (const rel of [
+      "components/knowledge/KnowledgePage.tsx",
+      "components/knowledge/EditorPane.tsx",
+      "components/knowledge/QuickOpen.tsx",
+      "components/knowledge/canvas/CanvasPane.tsx",
+    ]) {
+      expect(read(rel), `${rel} 应使用 Kbd`).toContain("<Kbd>");
+    }
+    const quick = read("components/knowledge/QuickOpen.tsx");
+    expect(quick).toContain("<Kbd>↑↓</Kbd>");
+    expect(quick).toContain("<Kbd>Enter</Kbd>");
+    expect(quick).toContain("<Kbd>Esc</Kbd>");
+  });
+});

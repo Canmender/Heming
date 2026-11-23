@@ -15,6 +15,7 @@ import {
   type CanvasDoc,
   type CanvasNode,
 } from "./canvasModel.js";
+import { Kbd } from "../../ui/Kbd.js";
 
 /**
  * Obsidian Canvas 画布视图（受控组件）。
@@ -456,9 +457,7 @@ export function CanvasPane({
             复位
           </button>
           {readOnly ? (
-            <span className="rounded-sm border border-line px-2 py-1 text-ui-xs leading-4 text-muted">
-              只读
-            </span>
+            <span className="ui-chip ui-chip--plain">只读</span>
           ) : null}
         </div>
       </div>
@@ -667,10 +666,14 @@ export function CanvasPane({
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 rounded-sm border border-line bg-panel px-2 py-1 text-ui-xs leading-4 text-muted">
-        {readOnly
-          ? "只读模式：可平移与缩放，不能修改画布"
-          : "拖动空白处平移 · 滚轮缩放 · 双击文本编辑 · Delete 删除选中"}
+      <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-line bg-panel px-2 py-1 text-ui-xs leading-4 text-muted">
+        {readOnly ? (
+          "只读模式：可平移与缩放，不能修改画布"
+        ) : (
+          <span className="flex items-center gap-1">
+            拖动空白处平移 · 滚轮缩放 · 双击文本编辑 · <Kbd>Delete</Kbd> 删除选中
+          </span>
+        )}
       </div>
     </div>
   );

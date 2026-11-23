@@ -962,11 +962,14 @@ function KnowledgePageShell({
           </div>
 
           {store.indexStatus === "indexing" ? (
-            <span className="ui-caption" aria-live="polite">
-              正在建索引 {Math.round(store.indexProgress * 100)}%
+            <span className="ui-chip ui-chip--plain" aria-live="polite">
+              <span className="ui-spin" aria-hidden="true" />
+              索引中 {Math.round(store.indexProgress * 100)}%
             </span>
           ) : store.indexStatus === "ready" ? (
-            <span className="ui-caption">{store.index ? store.index.pages.size : 0} 篇笔记</span>
+            <span className="ui-chip ui-chip--ok">
+              {store.index ? store.index.pages.size : 0} 篇笔记
+            </span>
           ) : null}
         </>
       }
@@ -1191,7 +1194,7 @@ function KnowledgePageShell({
                 </span>
                 {rawReadOnly ? (
                   <span className="ui-caption flex items-center gap-1 text-muted">
-                    <span className="rounded-sm bg-subtle-3 px-1.5 py-0.5 ui-body-sm text-ink">只读来源</span>
+                    <span className="ui-chip ui-chip--note">只读来源</span>
                     raw/ 是事实基准，编辑与保存已关闭
                   </span>
                 ) : (
@@ -1383,7 +1386,9 @@ function KnowledgePageShell({
               ? `${dirtyCount} 个文件未保存`
               : "全部已保存"}
         </span>
-        <span>Ctrl+S 保存 · Ctrl+F 编辑器内搜索 · Ctrl+O 快速切换</span>
+        <span className="flex items-center gap-1">
+          <Kbd>Ctrl+S</Kbd> 保存 · <Kbd>Ctrl+F</Kbd> 编辑器内搜索 · <Kbd>Ctrl+O</Kbd> 快速切换
+        </span>
         <span className="ml-auto flex min-w-0 items-center gap-2">
           <span className="truncate" title={activeMeta?.root ?? ""}>
             {activeMeta?.managed ? "默认库：" : ""}

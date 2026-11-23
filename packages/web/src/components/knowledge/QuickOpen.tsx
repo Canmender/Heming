@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { VaultIndex } from "../../lib/vault/types.js";
 import { useModalA11y } from "../useModalA11y.js";
+import { Kbd } from "../ui/Kbd.js";
 import { matchKindLabel, rankQuickOpenNotes, type QuickOpenNote } from "./quickOpenModel.js";
 
 /**
@@ -157,9 +158,9 @@ export function QuickOpen({ open, index, onClose, onOpen, recent = [], rank }: Q
           )}
         </div>
         <div className="flex items-center gap-3 border-t border-line-soft px-3.5 py-1.5 text-ui-xs text-muted">
-          <span>↑↓ 选择</span>
-          <span>Enter 打开</span>
-          <span>Esc 关闭</span>
+          <span className="flex items-center gap-1"><Kbd>↑↓</Kbd> 选择</span>
+          <span className="flex items-center gap-1"><Kbd>Enter</Kbd> 打开</span>
+          <span className="flex items-center gap-1"><Kbd>Esc</Kbd> 关闭</span>
         </div>
       </div>
     </div>

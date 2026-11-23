@@ -104,14 +104,14 @@ function WikiChip({
       aria-label={
         resolved ? `打开页面 ${label}${anchorMiss ? "（锚点未命中）" : ""}` : `创建页面 ${label}（当前未解析）`
       }
-      className={`mx-0.5 inline-flex max-w-full items-baseline gap-1 truncate rounded-sm border px-1 py-0 align-baseline text-ui-sm leading-5 transition-colors ${
+      className={`mx-0.5 inline-flex max-w-full items-center gap-1.5 truncate rounded-md border px-1.5 py-0.5 align-baseline text-ui-sm font-medium leading-5 transition-colors ${
         resolved
           ? anchorMiss
-            ? "border-dashed border-warn text-warn hover:bg-subtle-3"
-            : "border-line text-info hover:border-info hover:bg-subtle-3"
+            ? "border-warn-line bg-warn-soft text-warn hover:brightness-95"
+            : "border-info-line bg-info-soft text-info hover:brightness-95"
           : ambiguous
-            ? "border-dashed border-warn text-warn hover:bg-subtle-3"
-            : "border-dashed border-line-strong text-muted hover:border-ink hover:text-ink"
+            ? "border-warn-line bg-warn-soft text-warn hover:brightness-95"
+            : "border-dashed border-line-strong bg-subtle text-muted hover:border-ink hover:text-ink"
       }`}
     >
       <span className="truncate">{label}</span>
@@ -161,7 +161,7 @@ function AsyncNoteEmbed({
 
   if (doc) return <>{render(doc)}</>;
   return (
-    <span className="ui-chip my-1 align-middle">
+    <span className={`ui-chip my-1 align-middle ${failed ? "ui-chip--danger" : "ui-chip--plain"}`}>
       {failed ? `嵌入读取失败：${rel}（点击原页查看）` : `嵌入加载中：${rel}`}
     </span>
   );
@@ -209,7 +209,7 @@ function VaultImage({
     );
   }
   return (
-    <span role="img" aria-label={`图片 ${alt}`} className="ui-chip my-1 align-middle">
+    <span role="img" aria-label={`图片 ${alt}`} className={`ui-chip my-1 align-middle ${failed ? "ui-chip--warn" : "ui-chip--plain"}`}>
       {failed ? `图片无法显示：${alt}` : `图片加载中：${alt}`}
     </span>
   );
