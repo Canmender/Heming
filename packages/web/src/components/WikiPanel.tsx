@@ -18,8 +18,9 @@ import {
 } from "../lib/wiki/index.js";
 import { WikiGraphView } from "./WikiGraphView.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { PlusIcon } from "./icons.js";
+import { BookIcon, PlusIcon } from "./icons.js";
 import { Button } from "../components/ui/Button.js";
+import { EmptyState } from "../components/ui/EmptyState.js";
 
 /**
  * 个人知识库面板（卡帕西 LLM Wiki 标准的落地界面）。
@@ -282,9 +283,12 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
               className="mb-2 w-full ui-input"
             />
             {shown.length === 0 ? (
-              <div className="ui-caption">
-                {query ? "无匹配页面" : "还没有页面。用右上角「新建」新建一页。"}
-              </div>
+              <EmptyState
+                compact
+                icon={<BookIcon width={20} height={20} />}
+                title={query ? "无匹配页面" : "还没有页面"}
+                desc={query ? "换个关键词试试，或清空过滤看全部页面。" : "用右上角「新建」新建一页。"}
+              />
             ) : (
               <ul className="min-h-0 flex-1 overflow-y-auto">
                 {shown.map((page) => {
@@ -368,9 +372,12 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
                 />
               </>
             ) : (
-              <div className="flex items-center justify-center ui-caption">
-                从图谱或目录里选一个页面，或用右上角「新建」新建。
-              </div>
+              <EmptyState
+                compact
+                icon={<BookIcon width={20} height={20} />}
+                title="还没选中页面"
+                desc="从图谱或目录里选一个页面，或用右上角「新建」新建。"
+              />
             )}
           </div>
         )}

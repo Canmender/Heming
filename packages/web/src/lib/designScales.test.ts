@@ -1168,3 +1168,40 @@ describe("Editorial Ink 2.5：知识库搜索条与三栏壳层不倒退", () =>
     expect(page).not.toContain("<Kbd>Ctrl+F</Kbd> 编辑器内搜索");
   });
 });
+/*
+ * ── Editorial Ink 2.5 视觉升级第二十一轮：S4 KNOW 空态统一 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-001）
+ * 六处空态全部走 EmptyState 基元（.ui-empty + 40px 图标砖），不许再手拼居中模板。
+ */
+describe("Editorial Ink 2.5：知识库空态统一不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("EmptyState 基元仍提供图标砖/标题/说明/操作四段", () => {
+    const c = read("components/ui/EmptyState.tsx");
+    expect(c).toContain("ui-empty");
+    expect(c).toContain("ui-icon-tile");
+    expect(c).toContain("ui-empty-title");
+    expect(c).toContain("ui-empty-desc");
+    expect(c).toContain("ui-empty-actions");
+  });
+
+  it("知识库五处空态走 EmptyState，不再手拼居中版式", () => {
+    for (const rel of [
+      "components/knowledge/FileTree.tsx",
+      "components/knowledge/PreviewPane.tsx",
+      "components/knowledge/TeamKnowledgeView.tsx",
+      "components/knowledge/KnowledgePage.tsx",
+      "components/WikiPanel.tsx",
+    ]) {
+      const src = read(rel);
+      expect(src).toContain("EmptyState");
+      expect(src).toContain("<EmptyState");
+      expect(src).toContain("icon={<");
+    }
+    // 旧版四种手拼空态写法一律清掉
+    expect(read("components/knowledge/FileTree.tsx")).not.toContain("px-2 py-6 text-center");
+    expect(read("components/knowledge/PreviewPane.tsx")).not.toContain("flex h-full items-center justify-center p-6");
+    expect(read("components/knowledge/TeamKnowledgeView.tsx")).not.toMatch(/items-center justify-center gap-2 px-6 text-center/);
+    expect(read("components/WikiPanel.tsx")).not.toContain("ui-caption\">\n                {query ?");
+  });
+});

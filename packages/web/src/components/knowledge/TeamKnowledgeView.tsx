@@ -14,7 +14,8 @@ import { useTeamKnowledgeStore } from "../../lib/team/teamKnowledgeStore.js";
 import { favoriteMarkdown, favoriteRel } from "../../lib/team/teamKnowledgeShare.js";
 import { useVaultStore } from "../../lib/vault/store.js";
 import { Button } from "../ui/Button.js";
-import { PinIcon, SearchIcon, XIcon } from "../icons.js";
+import { EmptyState } from "../ui/EmptyState.js";
+import { BookIcon, PinIcon, SearchIcon, XIcon } from "../icons.js";
 import { PreviewPane } from "./PreviewPane.js";
 
 export interface TeamKnowledgeViewProps {
@@ -180,12 +181,17 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
             </div>
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-            <p className="text-ui-md text-body">从左侧选一篇文档，在这里只读查看。</p>
-            <Button type="button" size="sm" variant="ghost" onClick={() => void load(teamId)}>
-              刷新列表
-            </Button>
-          </div>
+          <EmptyState
+            className="min-h-0 flex-1"
+            icon={<BookIcon width={20} height={20} />}
+            title="从左侧选一篇文档"
+            desc="团队文档在这里以只读方式查看；想修改，请从个人库重新发布。"
+            action={
+              <Button type="button" size="sm" variant="ghost" onClick={() => void load(teamId)}>
+                刷新列表
+              </Button>
+            }
+          />
         )}
       </section>
     </div>

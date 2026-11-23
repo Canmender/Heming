@@ -5,6 +5,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import type { VaultIndex } from "../../lib/vault/types.js";
+import { FileIcon } from "../icons.js";
+import { EmptyState } from "../ui/EmptyState.js";
 import { remarkWikiLinks } from "./remarkWikiLinks.js";
 import { anchorStatusOf, decodeWikiHref, isSafeExternalHref, resolveWikiTarget } from "./wikilinks.js";
 
@@ -438,9 +440,12 @@ export function PreviewPane({
 
   if (!text.trim()) {
     return (
-      <div className={`flex h-full items-center justify-center p-6 text-ui-sm text-muted ${className}`}>
-        这篇笔记还是空的，切到源码模式开始写。
-      </div>
+      <EmptyState
+        className={`h-full ${className}`}
+        icon={<FileIcon width={20} height={20} />}
+        title="这篇笔记还是空的"
+        desc="切到源码模式开始写；写 [[页面名]] 可以建立双链。"
+      />
     );
   }
 

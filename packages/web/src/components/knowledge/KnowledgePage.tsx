@@ -53,7 +53,9 @@ import {
   type DailyConfig,
 } from "./daily.js";
 import { baseName, ensureMdExt, joinRel, parentOf, stripMdExt } from "./model.js";
+import { FileIcon } from "../icons.js";
 import { Button } from "../../components/ui/Button.js";
+import { EmptyState } from "../../components/ui/EmptyState.js";
 
 /**
  * 知识库页（vault）：三栏装配。
@@ -1294,29 +1296,36 @@ function KnowledgePageShell({
               </div>
             </>
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-2 px-6 text-left py-10">
-              <p className="ui-caption">
-                写 <code className="rounded-sm bg-subtle-3 px-1">[[页面名]]</code> 建立双链，
-                写 <code className="rounded-sm bg-subtle-3 px-1">#标签</code> 归类；
-                <Kbd className="ml-1">Ctrl+O</Kbd> 可以快速切换笔记。
-              </p>
-              <div className="mt-1 flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm" variant="primary"
-                  onClick={() => setNewNoteDir("")}
-                >
-                  新建笔记
-                </Button>
-                <Button
-                  type="button"
-                  size="sm" variant="ghost"
-                  onClick={() => void openToday()}
-                >
-                  打开今天的日记
-                </Button>
-              </div>
-            </div>
+            <EmptyState
+              className="min-h-0 flex-1"
+              icon={<FileIcon width={20} height={20} />}
+              title="还没有打开笔记"
+              desc={
+                <>
+                  写 <code className="rounded-sm bg-subtle-3 px-1">[[页面名]]</code> 建立双链，
+                  写 <code className="rounded-sm bg-subtle-3 px-1">#标签</code> 归类；
+                  <Kbd className="ml-1">Ctrl+O</Kbd> 可以快速切换笔记。
+                </>
+              }
+              actions={
+                <>
+                  <Button
+                    type="button"
+                    size="sm" variant="primary"
+                    onClick={() => setNewNoteDir("")}
+                  >
+                    新建笔记
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm" variant="ghost"
+                    onClick={() => void openToday()}
+                  >
+                    打开今天的日记
+                  </Button>
+                </>
+              }
+            />
           )}
         </main>
 

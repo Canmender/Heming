@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { PromptDialog } from "./PromptDialog.js";
 import { ancestorsOf, baseName, ensureMdExt, findEntry, isDir, joinRel, parentOf } from "./model.js";
 import { Button } from "../../components/ui/Button.js";
+import { EmptyState } from "../../components/ui/EmptyState.js";
 import { IconButton } from "../../components/ui/IconButton.js";
 
 /**
@@ -298,16 +299,21 @@ export function FileTree({
 
       <div ref={rootRef} role="tree" aria-label="知识库文件树" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {tree.length === 0 ? (
-          <div className="px-2 py-6 text-center">
-            <p className="ui-caption">这个库还没有文件。</p>
-            <Button
-              type="button"
-              onClick={() => setPrompt({ kind: "new-note", dir: "", initial: "" })}
-              size="sm" variant="ghost" className="mt-2"
-            >
-              新建第一篇笔记
-            </Button>
-          </div>
+          <EmptyState
+            compact
+            icon={<FolderIcon width={20} height={20} />}
+            title="这个库还没有文件"
+            desc="新建第一篇笔记后，左侧会出现可检索的文件树。"
+            action={
+              <Button
+                type="button"
+                onClick={() => setPrompt({ kind: "new-note", dir: "", initial: "" })}
+                size="sm" variant="ghost"
+              >
+                新建第一篇笔记
+              </Button>
+            }
+          />
         ) : (
           renderRows(tree, 0)
         )}

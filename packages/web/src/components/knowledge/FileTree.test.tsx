@@ -42,7 +42,7 @@ function setup(overrides: Partial<FileTreeProps> = {}) {
 describe("知识库文件树", () => {
   it("空目录态：给出空态文案与「新建第一篇笔记」入口", () => {
     const { props } = setup({ tree: [] });
-    expect(screen.getByText("这个库还没有文件。")).toBeInTheDocument();
+    expect(screen.getByText("这个库还没有文件")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新建第一篇笔记" }));
     fireEvent.change(screen.getByLabelText("笔记名"), { target: { value: "第一篇" } });
     fireEvent.click(screen.getByRole("button", { name: "确定" }));
