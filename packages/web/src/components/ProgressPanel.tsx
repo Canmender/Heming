@@ -5,6 +5,7 @@ import type {
 } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useConversationProgress } from "../lib/progress/useConversationProgress.js";
+import { PAGE_TABLIST, pageTabClass } from "../lib/ui/tabStyles.js";
 import { ToolTraceList, toolSummaryLabel } from "./AgentStreamBubble.js";
 import { TaskIcon, XIcon } from "./icons.js";
 import { FlowDiagram } from "./progress/FlowDiagram.js";
@@ -276,17 +277,17 @@ export function ProgressPanel({
       {/* REQ-020：进度 / 产物共用这一列的 host。只在调用方传了 onTabChange 时出现，
           既有调用方（与既有测试）看到的 DOM 一字未变。 */}
       {onTabChange ? (
-        <div role="tablist" aria-label="右侧面板" className="flex shrink-0 border-b border-line-soft px-2">
+        <div
+          role="tablist"
+          aria-label="右侧面板"
+          className={`${PAGE_TABLIST} shrink-0 border-b border-line-soft px-2`}
+        >
           <button
             type="button"
             role="tab"
             aria-selected={tab === "progress"}
             onClick={() => onTabChange("progress")}
-            className={`border-b-2 px-2 py-1.5 text-ui-xs ${
-              tab === "progress"
-                ? "border-accent text-ink"
-                : "border-transparent text-muted hover:text-body"
-            }`}
+            className={pageTabClass(tab === "progress")}
           >
             会话进度
           </button>
@@ -295,11 +296,7 @@ export function ProgressPanel({
             role="tab"
             aria-selected={tab === "artifacts"}
             onClick={() => onTabChange("artifacts")}
-            className={`border-b-2 px-2 py-1.5 text-ui-xs ${
-              tab === "artifacts"
-                ? "border-accent text-ink"
-                : "border-transparent text-muted hover:text-body"
-            }`}
+            className={pageTabClass(tab === "artifacts")}
           >
             产物预览
           </button>

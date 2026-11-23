@@ -6,7 +6,8 @@ import { STEP_TONES, formatDuration } from "../progress/status.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
 import { formatSeconds } from "../../lib/agentRuntime/turnProgress.js";
 import { EmptyState } from "../ui/EmptyState.js";
-import { ChevronIcon, WorkflowIcon } from "../icons.js";
+import { Button } from "../ui/Button.js";
+import { ChevronIcon, SearchIcon, WorkflowIcon, XIcon } from "../icons.js";
 
 /**
  * 「轨迹」页签（d.351，按 DSH 的轨迹 ledger 重做）。
@@ -356,23 +357,42 @@ export function TrajectoryView({
         </p>
       </div>
 
-      {/* 工具栏（DSH 的 TrajectoryToolbar）：搜索、折叠全部轮次、时长/等宽。 */}
+      {/* 工具栏（DSH 的 TrajectoryToolbar）：搜索、折叠全部轮次、时长/等宽。
+          UPG-CHAT-SELECT-011：搜索走 .ui-search（36px + 放大镜 + 清空键），
+          「失败」是筛选开关走 .ui-filter-chip（aria-pressed 有实心强调色），
+          时长/等宽是二选一（不是开关）走 .ui-segment-group——三种语义三种控件，
+          不再让四个开关共用同一个 28px 展示胶囊。 */}
       <div role="toolbar" aria-label="轨迹工具栏" className="mb-2 flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="搜索轨迹"
-          placeholder="搜索步骤、工具、参数或结果"
-          className="ui-input h-8 w-64 text-ui-sm"
-        />
+        <div className="ui-search w-64 shrink-0">
+          <SearchIcon className="ui-search-icon" width={14} height={14} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="搜索轨迹"
+            placeholder="搜索步骤、工具、参数或结果"
+            className="ui-input text-ui-sm"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="清空轨迹搜索"
+              className="ui-search-clear"
+            >
+              <XIcon width={14} height={14} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
         <button
           type="button"
           aria-pressed={onlyFailed}
           onClick={() => setOnlyFailed((value) => !value)}
           disabled={failedSteps === 0}
           title={failedSteps === 0 ? "这段对话里没有被拒或报错的步骤" : "只看没成的步骤"}
-          className={`ui-chip h-7 disabled:opacity-50 ${FOCUS_RING_TIGHT}`}
+          className="ui-filter-chip disabled:opacity-50"
         >
           失败 {failedSteps}
         </button>
@@ -390,24 +410,22 @@ export function TrajectoryView({
               return next;
             });
           }}
-          className="ui-chip h-7 text-muted"
+          className="ui-filter-chip"
         >
           {collapsed.size > 0 && visibleTurns.every((turn) => collapsed.has(turn.index)) ? "展开轮次" : "折叠轮次"}
         </button>
-        <button
-          type="button"
-          aria-pressed={equal}
-          aria-label="时长按等宽显示"
-          title={equal ? "按等宽显示（无时间戳的步骤）" : "按真实耗时显示"}
-          onClick={() => setEqual((v) => !v)}
-          className="ui-chip h-7 text-muted"
-        >
-          {equal ? "等宽" : "时长"}
-        </button>
-        {selectedTurn !== null ? (
-          <button type="button" onClick={() => setSelectedTurn(null)} className="ui-chip h-7 text-muted">
-            看全部轮次
+        <span role="group" aria-label="时长显示方式" className="ui-segment-group shrink-0">
+          <button type="button" aria-pressed={!equal} onClick={() => setEqual(false)} className="ui-segment">
+            时长
           </button>
+          <button type="button" aria-pressed={equal} onClick={() => setEqual(true)} className="ui-segment">
+            等宽
+          </button>
+        </span>
+        {selectedTurn !== null ? (
+          <Button type="button" size="sm" variant="ghost" onClick={() => setSelectedTurn(null)}>
+            看全部轮次
+          </Button>
         ) : null}
         {filtering ? (
           <span className="text-ui-xs tabular-nums text-muted" data-testid="trajectory-filter-count">

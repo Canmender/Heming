@@ -1608,3 +1608,62 @@ describe("Editorial Ink 2.5：聊天子面板控件与徽标不倒退（UPG-CHAT
     expect(src).toMatch(/ui-chip ui-chip--plain shrink-0 truncate" data-testid="turn-progress-model"/);
   });
 });
+
+describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-CHAT-SELECT-010/011/012）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("右侧面板页签与全站一级页签同一套（PAGE_TABLIST + pageTabClass）", () => {
+    const src = read("components/ProgressPanel.tsx");
+    expect(src).toContain('import { PAGE_TABLIST, pageTabClass } from "../lib/ui/tabStyles.js";');
+    expect(src).toContain("${PAGE_TABLIST} shrink-0 border-b border-line-soft px-2");
+    expect(src).toContain("pageTabClass(tab === \"progress\")");
+    expect(src).toContain("pageTabClass(tab === \"artifacts\")");
+    // 手绘的 12px 下划线页签必须消失
+    expect(src).not.toContain("border-b-2 px-2 py-1.5 text-ui-xs");
+  });
+
+  it("产物预览的「预览 / 源码」走分段控件，不再自绘小药丸", () => {
+    const src = read("components/chat/ArtifactPreviewPanel.tsx");
+    expect(src).toMatch(/role="tablist" aria-label="产物查看方式" className="ui-segment-group/);
+    expect(src).toMatch(/aria-selected=\{mode === "preview"\}[\s\S]{0,120}className="ui-segment"/);
+    expect(src).toMatch(/aria-selected=\{mode === "source"\}[\s\S]{0,120}className="ui-segment"/);
+    expect(src).not.toContain("rounded-sm px-2 py-0.5 text-ui-xs");
+    // 复制/下载不再是裸 text-ui-xs 小方块
+    expect(src).toContain('aria-label="复制产物源码"');
+    expect(src).toContain('variant="ghost"');
+  });
+
+  it("轨迹工具栏：三种语义三种控件（搜索 / 筛选开关 / 二选一分段）", () => {
+    const src = read("components/chat/TrajectoryView.tsx");
+    expect(src).toContain('className="ui-search w-64 shrink-0"');
+    expect(src).toContain("ui-search-icon");
+    expect(src).toContain('aria-label="清空轨迹搜索"');
+    expect(src).toContain("ui-search-clear");
+    expect(src).toMatch(/aria-pressed=\{onlyFailed\}[\s\S]{0,320}className="ui-filter-chip disabled:opacity-50"/);
+    expect(src).toMatch(/role="group" aria-label="时长显示方式" className="ui-segment-group shrink-0"/);
+    expect(src).toContain("aria-pressed={equal}");
+    // 四个开关共用 28px 展示胶囊的旧写法必须消失
+    expect(src).not.toContain("ui-chip h-7");
+    expect(src).not.toContain('aria-label="时长按等宽显示"');
+  });
+
+  it("@ 补全与斜杠命令浮层同一套壳：overlay 阴影 + 40px 行 + 左锚点 + 键帽脚标", () => {
+    const ref = read("components/FileRefPicker.tsx");
+    expect(ref).toContain("ui-overlay-shadow ui-enter-pop ui-drop-enter absolute bottom-full left-0 z-30");
+    expect(ref).toContain("rounded-xl border border-line bg-panel p-1");
+    expect(ref).not.toContain("shadow-xl");
+    expect(ref).toContain("min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5");
+    expect(ref).toContain("before:w-0.5 before:rounded-full before:bg-heming-accent");
+    // 键位提示做成脚标而不是「可点的一行」
+    expect(ref).not.toContain("Esc 关闭补全");
+    expect(ref).toMatch(/<Kbd className="ml-1\.5">Esc<\/Kbd>/);
+    expect(ref).toContain('label="关闭补全"');
+
+    const slash = read("components/SlashCommandMenu.tsx");
+    expect(slash).toContain("ui-overlay-shadow ui-enter-pop ui-drop-enter overflow-hidden rounded-xl border border-line bg-panel p-1");
+    expect(slash).toContain("min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5");
+    expect(slash).toContain("before:w-0.5 before:rounded-full before:bg-heming-accent");
+    expect(slash).toContain("import { Kbd } from \"./ui/Kbd.js\";");
+    expect(slash).toMatch(/<Kbd className="ml-1\.5">Enter<\/Kbd>/);
+  });
+});

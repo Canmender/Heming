@@ -210,13 +210,19 @@ describe("TrajectoryView · 工具栏（d.351）", () => {
     expect(container.textContent).toContain("第 42 行：token 已过期");
   });
 
-  it("时长/等宽是个开关，不影响数据本身", () => {
+  it("时长/等宽是二选一分段控件，不影响数据本身", () => {
     useChatStore.setState({ messages: { c1: oneTurn() } });
     render(<TrajectoryView progress={progress()} conversationId="c1" />);
-    const toggle = screen.getByRole("button", { name: "时长按等宽显示" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    // UPG-CHAT-SELECT-011：原来是同一颗 aria-pressed 开关（文案在「时长/等宽」之间翻），
+    // 二选一更适合分段控件：两个选项常驻可见，选中态由 aria-pressed 表达。
+    const group = screen.getByRole("group", { name: "时长显示方式" });
+    const realTime = within(group).getByRole("button", { name: "时长" });
+    const equalWidth = within(group).getByRole("button", { name: "等宽" });
+    expect(realTime).toHaveAttribute("aria-pressed", "true");
+    expect(equalWidth).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(equalWidth);
+    expect(realTime).toHaveAttribute("aria-pressed", "false");
+    expect(equalWidth).toHaveAttribute("aria-pressed", "true");
     // 工具那一步有起止时间：真实耗时 500ms
     expect(screen.getByRole("table").textContent).toContain("500ms");
   });

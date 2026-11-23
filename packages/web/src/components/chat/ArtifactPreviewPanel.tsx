@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
+import { Button } from "../ui/Button.js";
 import { EmptyState } from "../ui/EmptyState.js";
 
 /**
@@ -410,13 +411,15 @@ export function ArtifactPreviewPanel({
       </div>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-2 py-1.5">
-        <div role="tablist" aria-label="产物查看方式" className="inline-flex rounded-md border border-line p-0.5">
+        {/* UPG-CHAT-SELECT-010：预览/源码是二选一，走全站唯一的分段控件，
+            不再自绘一套 border + rounded-sm 的小药丸（高度/内距都与其它切换器对不上）。 */}
+        <span role="tablist" aria-label="产物查看方式" className="ui-segment-group shrink-0">
           <button
             type="button"
             role="tab"
             aria-selected={mode === "preview"}
             onClick={() => setMode("preview")}
-            className={`rounded-sm px-2 py-0.5 text-ui-xs ${FOCUS_RING} ${mode === "preview" ? "bg-subtle-3 text-ink" : "text-muted hover:text-body"}`}
+            className="ui-segment"
           >
             预览
           </button>
@@ -425,28 +428,30 @@ export function ArtifactPreviewPanel({
             role="tab"
             aria-selected={mode === "source"}
             onClick={() => setMode("source")}
-            className={`rounded-sm px-2 py-0.5 text-ui-xs ${FOCUS_RING} ${mode === "source" ? "bg-subtle-3 text-ink" : "text-muted hover:text-body"}`}
+            className="ui-segment"
           >
             源码
           </button>
-        </div>
+        </span>
         <div className="flex items-center gap-1">
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
             aria-label="复制产物源码"
             onClick={() => void copy()}
-            className={`rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body ${FOCUS_RING}`}
           >
             {copied ? "已复制" : "复制"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
             aria-label="下载产物单文件"
             onClick={() => downloadArtifact(active)}
-            className={`rounded-sm px-1.5 py-0.5 text-ui-xs text-muted hover:bg-subtle-3 hover:text-body ${FOCUS_RING}`}
           >
             下载
-          </button>
+          </Button>
         </div>
       </div>
 

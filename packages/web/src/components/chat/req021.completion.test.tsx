@@ -24,14 +24,16 @@ describe("REQ-021 @ 补全浮层与键盘选择", () => {
     );
     const popup = screen.getByTestId("file-ref-suggest");
     expect(popup.getAttribute("role")).toBe("listbox");
-    expect(screen.getByText(/↑↓ 选择 · Enter 插入 · Esc 关闭/)).toBeTruthy();
+    // UPG-CHAT-SELECT-012：键位提示从「看起来可点的一行」收进底部键帽脚标。
+    expect(screen.getByText("选择")).toBeTruthy();
+    expect(screen.getByText("插入")).toBeTruthy();
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(2);
     expect(options[1]!.getAttribute("aria-selected")).toBe("true");
     expect(screen.getAllByText("笔记").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByText("a.ts"));
     expect(onPick).toHaveBeenCalledWith("src/a.ts");
-    fireEvent.click(screen.getByText("Esc 关闭补全"));
+    fireEvent.click(screen.getByLabelText("关闭补全"));
     expect(onClose).toHaveBeenCalledOnce();
   });
 

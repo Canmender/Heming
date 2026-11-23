@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "./ui/Dialog.js";
 import { Button } from "./ui/Button.js";
+import { IconButton } from "./ui/IconButton.js";
+import { Kbd } from "./ui/Kbd.js";
+import { XIcon } from "./icons.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { MAX_FILE_REFS } from "../lib/fileEdit/fileRefs.js";
 import type { FileRefCandidate } from "../lib/fileEdit/fileRefs.js";
@@ -38,13 +41,12 @@ export function FileRefSuggestions({
       role="listbox"
       aria-label="文件与笔记补全"
       data-testid="file-ref-suggest"
-      className="absolute bottom-full left-0 z-30 mb-2 w-[min(28rem,90vw)] overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-xl"
+      className="ui-overlay-shadow ui-enter-pop ui-drop-enter absolute bottom-full left-0 z-30 mb-2 w-[min(28rem,90vw)] overflow-hidden rounded-xl border border-line bg-panel p-1"
     >
-      <div className="flex items-center justify-between px-2 py-1 text-ui-xs text-muted">
-        <span>{query ? `匹配 @${query}` : "引用工作区文件或知识库笔记"}</span>
-        <span className="text-muted">↑↓ 选择 · Enter 插入 · Esc 关闭</span>
+      <div className="flex items-center justify-between gap-2 px-2 py-1 text-ui-sm text-muted">
+        <span className="truncate">{query ? `匹配 @${query}` : "引用工作区文件或知识库笔记"}</span>
       </div>
-      <ul className="max-h-60 overflow-y-auto">
+      <ul role="presentation" className="max-h-60 overflow-y-auto">
         {candidates.map((item, index) => (
           <li key={item.value} role="option" aria-selected={index === activeIndex}>
             <button
@@ -53,27 +55,38 @@ export function FileRefSuggestions({
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => onHover?.(index)}
               onClick={() => onPick(item.value)}
-              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${
-                index === activeIndex ? "bg-subtle-2 text-ink" : "text-body hover:bg-subtle-2"
+              className={`relative flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${
+                index === activeIndex
+                  ? "bg-subtle-3 text-ink before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                  : "text-body hover:bg-subtle-2"
               }`}
             >
               <span className={`ui-chip shrink-0 ${item.kind === "note" ? "ui-chip--note" : "ui-chip--plain"}`}>
                 {item.kind === "note" ? "笔记" : "文件"}
               </span>
               <span className="truncate font-medium">{item.label}</span>
-              <span className="ml-auto truncate text-ui-xs text-muted">{item.hint}</span>
+              <span className="ml-auto truncate text-ui-sm text-muted">{item.hint}</span>
             </button>
           </li>
         ))}
       </ul>
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={onClose}
-        className={`w-full rounded px-2 py-1 text-left text-ui-xs text-muted hover:text-ink ${FOCUS_RING}`}
-      >
-        Esc 关闭补全
-      </button>
+      {/* UPG-CHAT-SELECT-012：键位提示不该做成「看起来可点的一行」——它是元信息，
+          收进底部键帽脚标；关掉补全仍给一颗明确的按钮，键盘用户按 Esc 也一样。 */}
+      <div className="mt-1 flex items-center gap-1 border-t border-line-soft px-2 pb-0.5 pt-1.5 text-ui-sm text-muted">
+        <Kbd>↑</Kbd>
+        <Kbd>↓</Kbd>
+        <span className="ml-0.5">选择</span>
+        <Kbd className="ml-1.5">Enter</Kbd>
+        <span className="ml-0.5">插入</span>
+        <Kbd className="ml-1.5">Esc</Kbd>
+        <span className="ml-0.5">关闭</span>
+        <IconButton
+          label="关闭补全"
+          icon={<XIcon width={14} height={14} />}
+          onClick={onClose}
+          className="ml-auto h-7 w-7"
+        />
+      </div>
     </div>
   );
 }
