@@ -2193,8 +2193,9 @@ describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SE
   });
 });
 describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UPG-CHAT-BUTTON-002/003/004/005/006）", () => {
-  const read = (rel) => readFileSync(join(process.cwd(), "src", rel), "utf8");
-  const strip = (src) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const rules = () =>
     readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
@@ -2253,5 +2254,51 @@ describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UP
     expect(src).toContain("ui-link rounded-md");
     expect(src).not.toContain("mt-1 ui-caption text-muted hover:text-ink");
     expect(src).not.toContain("rounded-sm underline-offset-2 hover:underline");
+  });
+});
+
+describe("Editorial Ink 2.5：异步提交按钮固定宽度不倒退（UPG-CHAT-BUTTON-009、MOTION-015）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("ContextView 的四类按钮全部走 Button 基元，手搓配色清零（BUTTON-009）", () => {
+    const src = strip(read("components/chat/ContextView.tsx"));
+    expect(src).not.toContain("ui-btn ui-btn-sm underline");
+    expect(src).not.toContain("bg-ink text-accent-on");
+    expect(src).not.toContain("bg-danger text-danger-on");
+    expect(src).not.toContain("ui-btn mt-2 h-7 px-2 text-ui-xs");
+    const buttons = src.match(/<Button/g) ?? [];
+    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    expect(src).toContain('variant="primary"');
+    expect(src).toContain('variant="ghost"');
+    expect(src).toContain("border-danger-line bg-danger-soft text-danger");
+  });
+
+  it("压缩中走 busy 态：文案不换字、留 spinner、宽度不抖（MOTION-015）", () => {
+    const src = strip(read("components/chat/ContextView.tsx"));
+    expect(src).toContain("busy={compacting}");
+    expect(src).toContain("现在压缩");
+    expect(src).not.toContain("压缩中…");
+    // 旧实现是裸 button + 文案换字 + 手写 aria-busy
+    expect(src).not.toContain('aria-busy={compacting}');
+  });
+
+  it("撤回按钮同样走 busy 态，不再换字（MOTION-015）", () => {
+    const src = strip(read("components/TurnUndoBar.tsx"));
+    expect(src).toContain("busy={busy}");
+    expect(src).toContain("busy={busy || rowBusy}");
+    expect(src).not.toContain("正在撤回…");
+    expect(src).not.toContain("撤回中…");
+    expect(src).toContain('aria-label="撤回本轮改动"');
+  });
+
+  it("图表导出/打开两颗按钮走 Button + busy，不再只降透明度（MOTION-015）", () => {
+    const src = strip(read("components/ChatChart.tsx"));
+    expect(src).toContain('import { Button } from "./ui/Button.js";');
+    expect(src).toContain("busy={busy}");
+    expect(src).not.toContain("ui-btn ui-btn-sm ui-btn-ghost");
+    const buttons = src.match(/<Button/g) ?? [];
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
   });
 });

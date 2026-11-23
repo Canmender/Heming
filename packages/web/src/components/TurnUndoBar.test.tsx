@@ -52,8 +52,10 @@ describe("TurnUndoBar（d.176）", () => {
     const onUndo = vi.fn();
     render(<TurnUndoBar paths={["D:/a.ts"]} busy onUndo={onUndo} onDismiss={vi.fn()} />);
 
-    const undo = screen.getByRole("button", { name: "正在撤回…" });
+    const undo = screen.getByRole("button", { name: "撤回本轮改动" });
     expect(undo).toBeDisabled();
+    expect(undo).toHaveAttribute("aria-busy", "true");
+    expect(undo.querySelector(".ui-spin")).not.toBeNull();
     expect(screen.getByRole("button", { name: "保留" })).toBeDisabled();
     fireEvent.click(undo);
     expect(onUndo).not.toHaveBeenCalled();
@@ -98,7 +100,7 @@ describe("TurnUndoBar（d.176）", () => {
     expect(screen.queryByRole("list", { name: "本轮改动的文件" })).toBeNull();
   });
 
-  it("正在撤某一个时只禁那一行，并写「撤回中…」（d.185）", () => {
+  it("正在撤某一个时只禁那一行，该行进 busy 态（d.185 / UPG-CHAT-MOTION-015）", () => {
     const onUndoOne = vi.fn();
     render(
       <TurnUndoBar

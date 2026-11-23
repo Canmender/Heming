@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button } from "./ui/Button.js";
 import { renderChart } from "../lib/charts/renderer.js";
 import { exportChart, openExportedChart } from "../lib/charts/client.js";
 import { chartFileName } from "../lib/charts/exportHtml.js";
@@ -94,22 +95,12 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
         />
       </div>
       <figcaption className="mt-1.5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onExport()}
-          className="ui-btn ui-btn-sm ui-btn-ghost"
-        >
+        <Button size="sm" variant="ghost" busy={busy} onClick={() => void onExport()}>
           导出 HTML
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onOpen()}
-          className="ui-btn ui-btn-sm ui-btn-ghost"
-        >
+        </Button>
+        <Button size="sm" variant="ghost" busy={busy} onClick={() => void onOpen()}>
           打开
-        </button>
+        </Button>
         {status && (
           <span role="status" className="min-w-0 flex-1 truncate text-ui-sm text-muted">
             {status}

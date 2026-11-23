@@ -21,6 +21,7 @@ import {
   formatFoldAgeMinutes,
   getContextFold,
 } from "../../lib/agentContext/contextFold.js";
+import { Button } from "../ui/Button.js";
 
 /** 一个回合（stream）的用量 + 工具耗时（数据来自记账 + 回放日志，两处都是本机真实数据）。 */
 interface TurnUsageRow {
@@ -92,34 +93,34 @@ function RecallActions({ runId, itemId, layer, initialContent }: {
             }}
             className="rounded border border-line bg-surface px-1 text-ui-xs text-ink"
           />
-          <button type="button" className="ui-btn ui-btn-sm underline" onClick={commit}>
+          <Button size="sm" variant="primary" onClick={commit}>
             保存
-          </button>
-          <button type="button" className="ui-btn ui-btn-sm underline" onClick={() => setEditing(false)}>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
             取消
-          </button>
+          </Button>
         </span>
       ) : (
         <span className="ml-1 inline-flex gap-1">
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="primary"
             aria-label={`编辑召回 ${itemId}`}
-            className="ui-btn ui-btn-sm bg-ink text-accent-on"
             onClick={() => setEditing(true)}
           >
             编辑
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="border-danger-line bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger"
             aria-label={`遗忘召回 ${itemId}`}
-            className="ui-btn ui-btn-sm bg-danger text-danger-on"
             onClick={forget}
           >
             遗忘此条
-          </button>
+          </Button>
         </span>
-      )}
-    </span>
+      )}    </span>
   );
 }
 
@@ -452,16 +453,16 @@ export function ContextView({
           {reported?.calibrated ? "估算已按本机实测校准" : "估算值（与压缩链同一估算器）"}
         </p>
         {onCompact ? (
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mt-2"
+            busy={compacting}
             onClick={compacting ? undefined : onCompact}
-            disabled={compacting}
-            aria-busy={compacting}
-            className="ui-btn mt-2 h-7 px-2 text-ui-xs disabled:opacity-60"
             title="立刻把早期消息折成摘要（和输入框里发 /compact 是同一件事）"
           >
-            {compacting ? "压缩中…" : "现在压缩"}
-          </button>
+            现在压缩
+          </Button>
         ) : null}
         {/*
          * 分段占比（d.350，参考 billion-context 的 context 面板）：

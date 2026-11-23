@@ -92,8 +92,15 @@ export function TurnUndoBar({
           <Button variant="text" size="sm" onClick={onDismiss} disabled={busy}>
             保留
           </Button>
-          <Button variant="ghost" size="sm" className={ROW_UNDO_CLASS} onClick={onUndo} disabled={busy}>
-            {busy ? "正在撤回…" : "撤回本轮改动"}
+          <Button
+            variant="ghost"
+            size="sm"
+            className={ROW_UNDO_CLASS}
+            onClick={onUndo}
+            busy={busy}
+            aria-label="撤回本轮改动"
+          >
+            撤回本轮改动
           </Button>
         </>
       }
@@ -146,9 +153,9 @@ export function TurnUndoBar({
                     className={onPreview || onReveal ? ROW_UNDO_CLASS : `${ROW_UNDO_CLASS} ml-auto`}
                     aria-label={`撤回 ${name}`}
                     onClick={() => onUndoOne?.(path)}
-                    disabled={busy || rowBusy}
+                    busy={busy || rowBusy}
                   >
-                    {rowBusy ? "撤回中…" : "撤回"}
+                    撤回
                   </Button>
                 </li>
               );

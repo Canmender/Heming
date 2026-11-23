@@ -496,7 +496,7 @@ describe("ContextView · 手动压缩入口（d.388）", () => {
 
 
 
-  it("压缩中按钮禁用并写「压缩中…」（d.394）", () => {
+  it("压缩中按钮禁用并进入 busy 态（文案不换字，宽度不抖，d.394 / UPG-CHAT-MOTION-015）", () => {
     const onCompact = vi.fn();
     render(
       <ContextView
@@ -506,8 +506,10 @@ describe("ContextView · 手动压缩入口（d.388）", () => {
         compacting
       />,
     );
-    const button = screen.getByRole("button", { name: "压缩中…" });
+    const button = screen.getByRole("button", { name: "现在压缩" });
     expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button.querySelector(".ui-spin")).not.toBeNull();
     fireEvent.click(button);
     expect(onCompact).not.toHaveBeenCalled();
   });
