@@ -6567,9 +6567,11 @@ export function ChatPageRuntime({
                 <span className="font-medium text-ink">{nameOf(draft.agentId)}</span>
                 <span className="ui-chip ui-chip--warn">上次生成被中断</span>
                 <span>下面是当时已经生成的部分，没有收进会话记录。</span>
-                <button
+                <Button
                   type="button"
-                  className="ui-btn h-6 px-2 text-ui-sm"
+                  size="sm"
+                  variant="primary"
+                  className="shrink-0"
                   title="把已经写出来的这半截交给模型，从断点接着写，不重新开头"
                   onClick={() => {
                     // d.371：先确认这轮起得来（没有端到端封条时 startRun 会直接返回），
@@ -6587,18 +6589,20 @@ export function ChatPageRuntime({
                     setRecoveredDrafts(listLiveDrafts(convId));
                   }}
                 >
-                  接着跑
-                </button>
-                <button
+                  继续生成
+                </Button>
+                <Button
                   type="button"
-                  className="ui-btn h-6 px-2 text-ui-sm"
+                  size="sm"
+                  variant="ghost"
+                  className="shrink-0"
                   onClick={() => {
                     clearLiveDraft(convId, draft.streamId);
                     setRecoveredDrafts(listLiveDrafts(convId));
                   }}
                 >
-                  丢弃这半截
-                </button>
+                  丢弃草稿
+                </Button>
               </div>
               <p className="whitespace-pre-wrap break-words text-ink">{draft.text}</p>
             </article>
@@ -6635,7 +6639,7 @@ export function ChatPageRuntime({
         <button
           type="button"
           aria-label="滚动到最新消息"
-          className="ui-enter-pop ui-pop-enter ui-lift absolute bottom-4 right-4 z-10 flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-ui-sm text-body ui-overlay-shadow hover:bg-subtle-2"
+          className={`ui-enter-pop ui-pop-enter ui-lift absolute bottom-4 right-4 z-10 flex h-9 items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 text-ui-sm text-ink ui-overlay-shadow hover:bg-subtle-2 ${FOCUS_RING}`}
           onClick={() => scrollToLatest()}
         >
           <ChevronIcon width={14} height={14} className="rotate-90" aria-hidden="true" />
@@ -6751,7 +6755,7 @@ export function ChatPageRuntime({
             {notices.length > NOTICE_VISIBLE_ROWS ? (
               <button
                 type="button"
-                className={`mt-1 ui-caption text-muted hover:text-ink ${FOCUS_RING_TIGHT}`}
+                className={`ui-link mt-1 ${FOCUS_RING_TIGHT}`}
                 onClick={() => setNoticeExpanded((v) => !v)}
               >
                 {noticeExpanded ? "收起提示" : `还有 ${hiddenNoticeCount} 条提示`}
@@ -6809,7 +6813,7 @@ export function ChatPageRuntime({
                   aria-label={`移除附件 ${p.file.name}`}
                   title="移除附件"
                   disabled={uploading}
-                  className={`ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-subtle-4 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING_TIGHT}`}
+                  className={`ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                   onClick={() => removePendingFile(p.key)}
                 >
                   <XIcon width={12} height={12} aria-hidden="true" />
@@ -6849,7 +6853,7 @@ export function ChatPageRuntime({
                 <button
                   type="button"
                   aria-label={`取消引用 ${path.split("/").pop()}`}
-                  className="ui-hit rounded-sm text-muted hover:text-ink"
+                  className={`ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                   onClick={() => {
                     const next = fileRefs.filter((item) => item !== path);
                     fileRefsRef.current = next;
@@ -7133,7 +7137,7 @@ export function ChatPageRuntime({
             收进一个菜单；右侧当前模型徽标 + 圆形发送。 */}
         {/* d.246：动作行允许换行——窄窗口下「安全范围 / 计划 / 模型」总宽会超过一行，
             以前不换行会把发送按钮挤出可视区（或压到别的元素上）。 */}
-        <div data-testid="composer-actions" className="flex flex-wrap items-center gap-1.5 rounded-b-[24px] border-t border-line-soft/70 bg-subtle/40 px-3 py-2">
+        <div data-testid="composer-actions" className="flex flex-wrap items-center gap-2 rounded-b-[24px] border-t border-line-soft/70 bg-subtle/40 px-3 py-2">
           <div className="relative">
             <button
               type="button"
@@ -7143,11 +7147,11 @@ export function ChatPageRuntime({
               aria-expanded={attachOpen}
               title="表情、图片、文件、语音"
               disabled={uploading}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-full border border-line transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`ui-hit ui-composer-btn inline-flex h-8 w-8 items-center justify-center rounded-full border border-line transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 attachOpen
                   ? "bg-subtle-3 text-ink"
                   : "text-muted hover:bg-subtle-2 hover:text-ink"
-              } ${FOCUS_RING}`}
+              } ${FOCUS_RING_TIGHT}`}
               onClick={() => setAttachOpen((v) => !v)}
             >
               <PlusIcon width={16} height={16} aria-hidden="true" />
@@ -7353,7 +7357,7 @@ export function ChatPageRuntime({
             aria-expanded={modelSwitcherOpen}
             title={composerModelLabel}
             onClick={() => setModelSwitcherOpen(true)}
-            className={`ui-composer-btn inline-flex h-8 min-w-0 items-center gap-1 rounded-full border px-2.5 text-ui-sm ${
+            className={`ui-hit ui-composer-btn inline-flex h-8 min-w-0 items-center gap-1 rounded-full border px-2.5 text-ui-sm ${
               unboundAgent
                 ? "border-warn-line bg-warn-soft text-warn"
                 : "border-line-soft bg-surface text-ink hover:bg-subtle-2"
@@ -7384,7 +7388,7 @@ export function ChatPageRuntime({
               aria-label="停止生成"
               title="停止这一轮生成"
               onClick={abortRuns}
-              className={`ui-composer-btn ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle-3 text-ink hover:bg-subtle-2 ${FOCUS_RING}`}
+              className={`ui-composer-btn ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink hover:border-danger-line hover:bg-danger-soft hover:text-danger ${FOCUS_RING}`}
             >
               {/* UPG-CHAT-BADGE-005：停止图标原来是 CSS 拼出来的方块，居中与
                   描边都随行高漂；改用集中到 icons.tsx 的 StopSquareIcon。 */}
@@ -7406,7 +7410,7 @@ export function ChatPageRuntime({
                   ? unboundNoticeText(unboundAgent.name)
                   : "发送"
               }
-              className={`ui-composer-btn ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-surface hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
+              className={`ui-composer-btn ui-composer-send ml-auto inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
               {/* UPG-CHAT-BADGE-005：原来这里是一段一次性内联 `<svg>`（16px / 1.6px 描边），
                   和 icons.tsx 里的图标不是同一套；换成统一的 ArrowUpIcon（24 viewBox / 1.5px）。 */}
@@ -7439,7 +7443,7 @@ export function ChatPageRuntime({
               aria-label="查看上下文用量"
               title={`输入 ${formatTokens(conversationUsage.input)} · 输出 ${formatTokens(conversationUsage.output)} · 点开看上下文`}
               onClick={() => setView("context")}
-              className={`rounded-sm underline-offset-2 hover:underline ${FOCUS_RING_TIGHT}`}
+              className={`ui-link rounded-md ${FOCUS_RING_TIGHT}`}
             >
               {` · ${formatTokens(conversationUsage.total)} tokens`}
             </button>

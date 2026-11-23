@@ -2192,3 +2192,66 @@ describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SE
     expect(src).toContain('border-line-soft bg-surface text-ink hover:bg-subtle-2');
   });
 });
+describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UPG-CHAT-BUTTON-002/003/004/005/006）", () => {
+  const read = (rel) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const rules = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+
+  it("中断草稿的两个动作走 Button 主次分级，不再用 24px 裸按钮", () => {
+    const src = runtime();
+    expect(src).toContain('size="sm"');
+    expect(src).toContain('variant="primary"');
+    expect(src).toContain('variant="ghost"');
+    expect(src).toContain("继续生成");
+    expect(src).toContain("丢弃草稿");
+    expect(src).not.toContain("ui-btn h-6 px-2");
+    expect(src).not.toContain("接着跑");
+    expect(src).not.toContain("丢弃这半截");
+  });
+
+  it("动作行两颗轻键补 32px 命中区，行距让开不互相盖住", () => {
+    const src = runtime();
+    expect(src).toContain('data-testid="composer-actions"');
+    expect(src).toMatch(/composer-actions[^\n]*gap-2/);
+    expect(src).not.toMatch(/composer-actions[^\n]*gap-1\.5/);
+    expect(src).toContain("ui-hit ui-composer-btn inline-flex h-8 w-8");
+    expect(src).toContain("ui-hit ui-composer-btn inline-flex h-8 min-w-0");
+  });
+
+  it("发送键换成朱砂实底令牌，且触屏 44px、桌面 40px", () => {
+    const src = runtime();
+    const sheet = rules();
+    expect(src).toContain("ui-composer-send");
+    expect(src).toContain("h-11 w-11");
+    expect(src).toContain("sm:h-10 sm:w-10");
+    expect(src).not.toContain("bg-ink text-surface hover:opacity-90");
+    expect(sheet).toContain(".ui-composer-send {");
+    expect(sheet).toContain("background-color: var(--heming-accent)");
+    expect(sheet).toContain("color: var(--heming-on-accent)");
+    expect(sheet).toMatch(/\.ui-composer-send:hover:not\(:disabled\) \{[^}]*color-mix/);
+    expect(sheet).toMatch(/\.ui-composer-send:active:not\(:disabled\) \{[^}]*color-mix/);
+    expect(src).toContain("hover:border-danger-line hover:bg-danger-soft hover:text-danger");
+  });
+
+  it("两处移除键统一 24px 圆盘 + 32px 命中区 + 按下回弹", () => {
+    const src = runtime();
+    const hits = src.match(/ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full/g) ?? [];
+    expect(hits.length).toBeGreaterThanOrEqual(2);
+    expect(src).not.toContain("ui-hit rounded-sm text-muted hover:text-ink");
+    expect(src).not.toMatch(/ui-hit flex h-6 w-6[^\n]*rounded-md text-muted/);
+    expect(src).toContain("active:scale-95");
+  });
+
+  it("回底浮标 36px 高、两个内联小键升到 .ui-link 的 32px 命中区", () => {
+    const src = runtime();
+    expect(src).toContain("absolute bottom-4 right-4 z-10 flex h-9 items-center gap-1.5 rounded-full");
+    expect(src).toContain("px-3.5");
+    expect(src).not.toContain("bg-surface px-3 py-1 text-ui-sm text-body ui-overlay-shadow");
+    expect(src).toContain("ui-link mt-1");
+    expect(src).toContain("ui-link rounded-md");
+    expect(src).not.toContain("mt-1 ui-caption text-muted hover:text-ink");
+    expect(src).not.toContain("rounded-sm underline-offset-2 hover:underline");
+  });
+});

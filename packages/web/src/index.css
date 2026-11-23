@@ -1016,6 +1016,21 @@ samp {
     background-color: var(--heming-accent);
   }
 
+  /* 主发送键（UPG-CHAT-BUTTON-004）：原来 `bg-ink + hover:opacity-90`——暗色下墨色底
+     与面板同深，按下只剩一层灰；改成朱砂实底 + 墨色混边、悬停加深不发灰，
+     前景色由 --heming-on-accent 按底色亮度算，换强调色也不会读出白字压白底。 */
+  .ui-composer-send {
+    background-color: var(--heming-accent);
+    color: var(--heming-on-accent);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18);
+  }
+  .ui-composer-send:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--heming-accent) 86%, var(--ink));
+  }
+  .ui-composer-send:active:not(:disabled) {
+    background-color: color-mix(in oklab, var(--heming-accent) 94%, var(--ink));
+  }
+
   .ui-composer-shell:focus-within {
     /* UPG-CHAT-MOTION-006：焦点环必须 0s 出现（基准的 focus snap），不能等过渡跑完——
      * 键盘用户敲进去的第一帧就该看见「焦点在这」，延迟 150ms 会像卡了一下。 */

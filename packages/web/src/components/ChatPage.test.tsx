@@ -1877,12 +1877,12 @@ describe("ChatPage", () => {
     expect(draft).toHaveTextContent("上次生成被中断");
     expect(draft).toHaveTextContent("整条调用链");
 
-    fireEvent.click(screen.getByRole("button", { name: "丢弃这半截" }));
+    fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
     await act(async () => {});
     expect(screen.queryByTestId("live-draft-recovered")).not.toBeInTheDocument();
     expect(listLiveDrafts("c1")).toEqual([]);
   });
-  it("中断的草稿可以「接着跑」：半截交给模型续写，草稿随即清掉（d.371）", async () => {
+  it("中断的草稿可以「继续生成」：半截交给模型续写，草稿随即清掉（d.371）", async () => {
     bindAssistant();
     saveLiveDraft(
       "c1",
@@ -1898,7 +1898,7 @@ describe("ChatPage", () => {
     await act(async () => {});
 
     await screen.findByTestId("live-draft-recovered");
-    fireEvent.click(screen.getByRole("button", { name: "接着跑" }));
+    fireEvent.click(screen.getByRole("button", { name: "继续生成" }));
     await act(async () => {});
 
     // 草稿交出去之后就清掉，不能下次重开又冒出来一份
