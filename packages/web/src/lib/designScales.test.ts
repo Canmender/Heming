@@ -946,3 +946,26 @@ describe("Editorial Ink 2.5：浮层入场与悬停微交互不倒退", () => {
     expect(css).toMatch(/\.ui-canvas-node\[data-selected="false"\]:hover rect/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十五轮：S4 KNOW 选择器命中区 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-SELECT-006 / 007）
+ */
+describe("Editorial Ink 2.5：知识库选择器命中区不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("QuickOpen 选项行 36px + 圆角 + 激活态 2px 强调左边栏", () => {
+    const quick = read("components/knowledge/QuickOpen.tsx");
+    expect(quick).toContain("mx-1.5 flex min-h-9 cursor-pointer");
+    expect(quick).toContain("rounded-md px-2.5 py-1.5");
+    expect(quick).toContain("before:w-0.5 before:rounded-full before:bg-heming-accent");
+    expect(quick).toContain('ui-chip ui-chip--plain">{matchKindLabel(note.matchKind)}');
+    expect(quick).not.toContain('items-baseline gap-2 px-3 py-1.5');
+  });
+
+  it("搜索语法提示按钮用 32px ui-filter-chip（不再拿展示件 ui-chip 承载点击）", () => {
+    const search = read("components/knowledge/SearchPanel.tsx");
+    expect(search).toContain('className="ui-filter-chip font-mono"');
+    expect(search).not.toMatch(/ui-chip cursor-pointer hover:border-line-strong/);
+  });
+});

@@ -139,7 +139,7 @@ export function SearchPanel({
                   appendToken(hint.token);
                 }
               }}
-              className="ui-chip cursor-pointer hover:border-line-strong hover:text-ink"
+              className="ui-filter-chip font-mono"
             >
               {hint.label}
             </button>

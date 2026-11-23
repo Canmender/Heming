@@ -144,14 +144,18 @@ export function QuickOpen({ open, index, onClose, onOpen, recent = [], rank }: Q
                 tabIndex={-1}
                 onMouseEnter={() => setCursor(i)}
                 onClick={() => execute(note)}
-                className={`flex cursor-pointer items-baseline gap-2 px-3 py-1.5 text-ui-sm ${
-                  i === cursor ? "bg-subtle-3" : ""
+                className={`mx-1.5 flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-ui-sm transition-colors ${
+                  i === cursor
+                    ? "relative bg-subtle-3 text-ink before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                    : "text-muted hover:bg-subtle-2"
                 }`}
               >
                 <span className="min-w-0 flex-1 truncate">{note.title}</span>
-                <span className="shrink-0 truncate text-ui-xs text-muted">
-                  {matchKindLabel(note.matchKind) ? `${matchKindLabel(note.matchKind)} · ` : ""}
-                  {note.dir || "库根"}
+                <span className="flex shrink-0 items-center gap-1.5 truncate text-ui-xs text-muted">
+                  {matchKindLabel(note.matchKind) ? (
+                    <span className="ui-chip ui-chip--plain">{matchKindLabel(note.matchKind)}</span>
+                  ) : null}
+                  <span className="truncate">{note.dir || "库根"}</span>
                 </span>
               </div>
             ))
