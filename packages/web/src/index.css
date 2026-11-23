@@ -225,9 +225,10 @@
   --heat-2: #93c5fd;
   --heat-3: #3b82f6;
   --heat-4: #1d4ed8;
-  /* 开关（Switch）轨道/滑块：亮色沿用原 #d8d8d8 + 白滑块；
-     暗色必须单独给（否则轨道是浅灰、滑块被 .bg-white 兼容层映射成深色，观感怪异）。 */
-  --switch-off: #d8d8d8;
+  /* 开关（Switch）轨道/滑块（UPG-CORE-SELECT-002）：关态用 48% 墨混色，
+     对 #fff 表面 >=3.3:1（原 #d8d8d8 仅 1.43:1，不满足 WCAG 1.4.11）。 */
+  --switch-off: color-mix(in oklab, var(--ink) 48%, var(--surface));
+  --switch-off-hover: color-mix(in oklab, var(--ink) 58%, var(--surface));
   --switch-knob: #ffffff;
   /*
    * 模型页视觉层（d.124 UI/UX 轮）：图表、头像、插图、语义软底此前散落在组件里写死
@@ -372,8 +373,9 @@
   --heat-2: #1e40af;
   --heat-3: #2563eb;
   --heat-4: #60a5fa;
-  /* 暗色开关：关闭态轨道用深灰、滑块用浅色（开启态仍走 accent/on-accent）。 */
-  --switch-off: #3a3d43;
+  /* 暗色开关（UPG-CORE-SELECT-002）：同样用 48% 墨混色，>=3.3:1；滑块浅色。 */
+  --switch-off: color-mix(in oklab, var(--ink) 48%, var(--surface));
+  --switch-off-hover: color-mix(in oklab, var(--ink) 58%, var(--surface));
   --switch-knob: #e8eaed;
   /* 模型页视觉层（d.124）：暗色下图表/头像/语义软底单独一套，保证对比度与层次。 */
   --mark-bg: #5f4d12;
@@ -822,6 +824,118 @@ samp {
     @apply cursor-not-allowed text-muted;
     background-color: var(--subtle);
   }
+
+  /*
+   * UPG-CORE-SELECT-001/002（Editorial Ink 2.5）：原生控件的统一皮肤。
+   * 这些类叠加在既有 <select>/<input type=checkbox|radio> 上，能力来自原生元素本身
+   * （键盘、表单语义、读屏全部保留），只换观感——比自建 React 组合框风险低得多，
+   * 且能被 59+ 处原生控件一次性继承。
+   */
+  .ui-select {
+    @apply h-10 w-full cursor-pointer appearance-none rounded-md border border-line-strong px-3 pr-8 text-ui-sm leading-5 text-ink outline-hidden transition-colors;
+    background-color: var(--surface);
+    /* 端砚描边 chevron，随主题色走；不用 SVG data-uri 以免暗色写死颜色。 */
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) center, calc(100% - 11px) center;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-select:focus-visible {
+    border-color: var(--heming-accent);
+    outline: 2px solid var(--heming-accent);
+    outline-offset: -1px;
+  }
+  .ui-select:disabled {
+    @apply cursor-not-allowed text-muted;
+    background-color: var(--subtle);
+  }
+  /* 紧凑内联变体（提示条/卡片里）：36px，仅高度与内边距不同。 */
+  .ui-select--sm {
+    @apply h-9 py-0;
+  }
+
+  .ui-check,
+  .ui-radio {
+    @apply inline-grid m-0 size-5 shrink-0 cursor-pointer place-content-center border border-line-strong outline-hidden;
+    background-color: var(--surface);
+    border-radius: 6px;
+    appearance: none;
+    -webkit-appearance: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-radio {
+    border-radius: 999px;
+  }
+  .ui-check::before,
+  .ui-radio::before {
+    content: "";
+    transform: scale(0.7);
+    opacity: 0;
+    transition: transform 160ms var(--m-ease), opacity 100ms var(--m-ease);
+  }
+  .ui-check::before {
+    width: 10px;
+    height: 6px;
+    border-left: 2px solid var(--heming-on-accent);
+    border-bottom: 2px solid var(--heming-on-accent);
+    transform: translateY(-1px) rotate(-45deg) scale(0.7);
+  }
+  .ui-radio::before {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--heming-on-accent);
+  }
+  .ui-check:checked,
+  .ui-radio:checked {
+    background-color: var(--heming-accent);
+    border-color: var(--heming-accent);
+  }
+  .ui-check:checked::before {
+    opacity: 1;
+    transform: translateY(-1px) rotate(-45deg) scale(1);
+  }
+  .ui-radio:checked::before {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .ui-check:focus-visible,
+  .ui-radio:focus-visible,
+  .ui-switch:focus-visible {
+    outline: 2px solid var(--heming-accent);
+    outline-offset: 2px;
+  }
+  .ui-check:disabled,
+  .ui-radio:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .ui-switch:hover:not([aria-disabled="true"]) {
+    background-color: var(--switch-off-hover);
+  }
+  .ui-switch[aria-checked="true"]:hover {
+    background-color: color-mix(in oklab, var(--heming-accent) 88%, var(--ink));
+  }
+  /* 原生 <input type=checkbox role=switch> 的直接皮肤（WidgetSettingsCard 等）：
+     原生输入是空元素，不能靠子元素画滑块，改用径向渐变把滑块画在轨道上。 */
+  .ui-switch-input {
+    @apply relative h-[24px] w-[40px] shrink-0 cursor-pointer appearance-none rounded-full outline-hidden transition-colors;
+    background-color: var(--switch-off);
+    background-image: radial-gradient(circle at 12px 12px, var(--switch-knob) 9px, transparent 10px);
+    background-repeat: no-repeat;
+  }
+  .ui-switch-input:checked {
+    background-color: var(--heming-accent);
+    background-image: radial-gradient(circle at 28px 12px, var(--heming-on-accent) 9px, transparent 10px);
+  }
+  .ui-switch-input:focus-visible {
+    outline: 2px solid var(--heming-accent);
+    outline-offset: 2px;
+  }
+  .ui-switch-input:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
   /*
    * 多行输入（d.413 REQ-004）：此前 <textarea> 直接套 .ui-input，被固定 h-8
    * 压成一行。这里沿用同一套边框/焦点/前景/占位，只把高度换成最小高度 + 自动增高。
@@ -1172,18 +1286,8 @@ samp {
   .plugin-dot[data-warn="true"] {
     background: var(--warn);
   }
-  .plugin-segment {
-    @apply inline-flex items-center rounded-md px-2.5 text-ui-xs font-medium leading-6 transition-colors;
-    color: var(--muted);
-  }
-  .plugin-segment:hover {
-    color: var(--ink);
-  }
-  .plugin-segment[aria-pressed="true"] {
-    background-color: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--shadow-raised);
-  }
+  /* UPG-CORE-SELECT-004：删除已经无人使用的 .plugin-segment（第三套分段控件），
+     全站分段只留 .ui-segment-group / .ui-segment。 */
   /* 状态徽标：用主题变量混色，亮/暗都保持同一语义，不再写死粉彩底色。 */
   .plugin-tone-neutral {
     border-color: var(--line);

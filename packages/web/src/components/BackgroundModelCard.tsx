@@ -8,7 +8,7 @@ import { useLlmStore } from "../store/llm.js";
  * 空 = 不设置：插件不会自动调用模型（只做确定性摘要），行为可预期。
  */
 
-const selectCls = "ui-input mt-1";
+const selectCls = "ui-select ui-select--sm mt-1";
 
 export function BackgroundModelCard() {
   const models = useLlmStore((s) => s.models);

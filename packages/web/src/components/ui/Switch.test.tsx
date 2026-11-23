@@ -19,11 +19,21 @@ describe("Switch（开关基元）", () => {
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it("开启时滑块在右侧（left-[16px]），关闭时在左侧（left-[2px]）", () => {
+  it("开启时滑块在右侧（translate-x-[19px]），关闭时在左侧（translate-x-[3px]）", () => {
     const { rerender } = render(<Switch label="个人数据库" checked onChange={() => {}} />);
-    expect(screen.getByRole("switch").firstElementChild?.className).toContain("left-[16px]");
+    expect(screen.getByRole("switch").firstElementChild?.className).toContain("translate-x-[19px]");
     rerender(<Switch label="个人数据库" checked={false} onChange={() => {}} />);
-    expect(screen.getByRole("switch").firstElementChild?.className).toContain("left-[2px]");
+    expect(screen.getByRole("switch").firstElementChild?.className).toContain("translate-x-[3px]");
+  });
+
+  it("Editorial Ink：40×24 轨道 + >=3.3:1 关态混色 + 44px 命中区", () => {
+    render(<Switch label="升级后的开关" checked={false} onChange={() => {}} />);
+    const sw = screen.getByRole("switch");
+    expect(sw.className).toContain("ui-switch");
+    expect(sw.className).toContain("h-[24px]");
+    expect(sw.className).toContain("w-[40px]");
+    expect(sw.className).toContain("after:-inset-y-[10px]");
+    expect(sw.firstElementChild?.className).toContain("ui-switch__knob");
   });
 
   it("disabled 时不触发 onChange，并带 aria-disabled", () => {

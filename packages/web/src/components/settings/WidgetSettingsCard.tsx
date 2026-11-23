@@ -338,7 +338,7 @@ function SettingRow({
           checked={value === true}
           disabled={disabled}
           onChange={(event) => onCommit(field, event.target.checked)}
-          className="h-4 w-4 accent-[var(--accent,#2f5bd7)]"
+          className="ui-switch-input"
         />
       </label>
     );
@@ -352,7 +352,7 @@ function SettingRow({
           value={typeof value === "string" ? value : ""}
           disabled={disabled}
           onChange={(event) => onCommit(field, event.target.value)}
-          className="ui-input min-w-[160px]"
+          className="ui-select ui-select--sm min-w-[160px]"
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -373,7 +373,7 @@ function SettingRow({
           value={current}
           disabled={disabled}
           onChange={(event) => onCommit(field, event.target.value || null)}
-          className="ui-input min-w-[160px]"
+          className="ui-select ui-select--sm min-w-[160px]"
         >
           <option value="">不绑定（用默认智能体）</option>
           {agents.map((agent) => (

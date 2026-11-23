@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`）
 
 ## 一、本轮目标与策略
 
@@ -44,7 +44,7 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7246 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7253 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
@@ -89,14 +89,40 @@
 ### 回归守卫
 - `designScales.test.ts` 新增 `Editorial Ink 2.5：CHAT BADGE 徽标族不倒退` 4 项（几何/语义态/动效降级/角标），并修复 `ui-count-badge` 集中定义前 `text-[11px]` 字面量守卫的红灯。
 
+## 八、第四轮：CORE SELECT 选择控件族统一
+
+本轮聚焦 56 项 SELECT 类条目里**最基础、杠杆最高**的三条 CORE 条目，用「原生控件统一皮肤」的策略一次性覆盖 59+ 处 `<select>` / 20+ 处原生复选框——保留原生键盘/表单/读屏语义，只换观感，比自建 React 组合框风险低得多。
+
+### `UPG-CORE-SELECT-001` — 统一 Select / Checkbox / Radio / Switch 皮肤（index.css）
+- 新增 `.ui-select`（40px 高、appearance-none、端砚色描边 chevron、0s 朱砂焦点环、`tabular-nums`）与紧凑变体 `.ui-select--sm`（36px）。
+- 新增 `.ui-check` / `.ui-radio`（20×20px、6px/圆形圆角、勾号从 `scale(0.7)` 放大到 `scale(1)`、选中走主题色）。
+- 新增 `.ui-switch-input`（原生 `<input type=checkbox role=switch>` 的径向渐变滑块皮肤，供不能换成 React 基元的场景）。
+- 删除已无人使用的 `.plugin-segment`（UPG-CORE-SELECT-004，第三套分段控件），全站分段只留 `.ui-segment-group` / `.ui-segment`。
+- 页面级 Tab 选中字重 `font-semibold` → `font-medium`（`lib/ui/tabStyles.ts`，UPG-CORE-SELECT-004 的 500 字重要求）。
+
+### `UPG-CORE-SELECT-002` — Switch 关态对比度 1.43:1 → >=3.3:1 + 几何升级
+- `index.css`：亮暗两套 `--switch-off` 都从写死灰（`#d8d8d8` / `#3a3d43`）改为 `color-mix(in oklab, var(--ink) 48%, var(--surface))`，新增 `--switch-off-hover`（58%）。
+- `components/ui/Switch.tsx`：轨道 18×32 → **24×40px**，滑块 14 → 18px 并用 `translate-x` 而非易碎的 `left` 定位，开态走 `bg-heming-accent`，`after:` 命中区扩到 44px；按压加 `scale-x-125` 触感拉伸。
+- `Switch.test.tsx`：新增 40×24/18px/44px 命中区断言（原 `left-[16px]/[2px]` 断言改 `translate-x-[19px]/[3px]`）。
+
+### 逐组件收口（设置类高频原生控件）
+- `WidgetSettingsCard`：`#2f5bd7` 写死的 16px 假开关 → `.ui-switch-input`；两个 `<select>` → `.ui-select ui-select--sm`（消除缺失 `--accent` 回退色）。
+- `MemorySettingsPanel`（全选 + 逐条）、`ToolApprovalModal`（逐条 + 记住选择）、`FileRefPicker`（文件列表）：原生 checkbox → `.ui-check`。
+- `NetworkPolicyCard`、`HitlPolicyCard`：原生 radio → `.ui-radio`（命中区由原生 ~13px 提升到 20px）。
+- `UnboundModelNotice`、`BackgroundModelCard`、`HitlPolicyCard`：原生 `<select>` → `.ui-select ui-select--sm`。
+
+### 回归守卫与验证
+- `designScales.test.ts` 新增 `Editorial Ink 2.5：SELECT 选择控件族不倒退` 6 项（皮肤齐备 / select 40px + 焦点环 + 等宽数字 / check 勾号缩放 / 混色开关两主题 / Switch 40×24 几何 / 高频组件收口）。
+- 门禁全绿：`pnpm typecheck`、`pnpm --filter @heming/web test`（498 文件 / **7253** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-三轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）以及 BADGE 徽标族（约 10+ 组件、4 守卫）及其守卫，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+四轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）以及 CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。
 3. **S5 PLG+TEAM（42 项）** — 插件卡片与团队看板的 SELECT/BUTTON 类收口（注意排除 `plugin-kit/`、`plugins-catalog/`、`vendor/magpie-core/plugins/` 等被排除目录）。
-4. **SELECT 类跨页 56 项** — 可考虑抽一个统一的 `.ui-select` 基元一次性收口（类似第一轮 token 层的杠杆思路）。
+4. **SELECT 类跨页 56 项** — CORE 三条已落地（`.ui-select/.ui-check/.ui-radio/.ui-switch` 皮肤 + 设置类组件收口）；剩 S3 MODEL（32+ 原生 select）、S4 KNOW、S5 PLG/TEAM 等分片可复用同一套皮肤逐页收口。
 5. **跨栈**：`packages/desktop` / `packages/setup` / `packages/infohub`（PySide6）/ `splash-pipa-workbench` 仍待单独一轮，它们的令牌体系与 web 不同源，需分别处理。
 
 > 说明：本轮刻意**未**改 `scripts/design-audit.mjs` 的 `hitUnder32` 门槛（32px）到基准的 44px——现有 UI 大量控件是 28–32px，直接抬高会让门禁瞬间红掉。触控几何的 44px 目标值已写进 `--btn-h` 令牌与 `GEOMETRY` 常量，作为后续组件逐项达标的锚点，而非一次性硬切。

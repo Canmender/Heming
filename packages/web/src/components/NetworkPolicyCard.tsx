@@ -74,7 +74,7 @@ export function NetworkPolicyCard() {
           <input
             type="radio"
             name="net-policy-mode"
-            className="mt-0.5"
+            className="ui-radio mt-0.5"
             checked={policy.mode === "open"}
             onChange={() => setMode("open")}
           />
@@ -87,7 +87,7 @@ export function NetworkPolicyCard() {
           <input
             type="radio"
             name="net-policy-mode"
-            className="mt-0.5"
+            className="ui-radio mt-0.5"
             checked={allowlist}
             onChange={() => setMode("allowlist")}
           />

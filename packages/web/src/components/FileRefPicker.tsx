@@ -240,7 +240,7 @@ export function FileRefPicker({
                     checked={checked}
                     disabled={disabled}
                     onChange={() => toggle(row.abs)}
-                    className={FOCUS_RING}
+                    className={`ui-check ${FOCUS_RING}`}
                   />
                   <span className="truncate">{row.rel}</span>
                 </label>

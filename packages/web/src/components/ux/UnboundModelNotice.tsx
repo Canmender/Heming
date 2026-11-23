@@ -87,7 +87,7 @@ export function UnboundModelNotice({
               e.target.value = "";
               onBind?.(id);
             }}
-            className="ui-input w-auto"
+            className="ui-select ui-select--sm w-auto"
           >
             <option value="">选择…</option>
             {connections?.map((c) => (

@@ -288,7 +288,7 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
           checked={allChecked}
           onChange={toggleAll}
           disabled={visibleIds.length === 0}
-          className={FOCUS_RING}
+          className={`ui-check ${FOCUS_RING}`}
         />
         <span>
           共 {rows.length} 条 · {CATEGORY_LABELS[category]}
@@ -321,7 +321,7 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
                     aria-label={`选择 ${display.slice(0, 20)}`}
                     checked={selected.includes(row.id)}
                     onChange={() => toggleOne(row.id)}
-                    className={`mt-0.5 ${FOCUS_RING}`}
+                    className={`ui-check mt-0.5 ${FOCUS_RING}`}
                   />
                   <div className="min-w-0 flex-1">
                     {editingThis ? (

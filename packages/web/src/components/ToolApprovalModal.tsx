@@ -234,7 +234,7 @@ export function ToolApprovalModal({
                   aria-label={`允许 ${call.displayName}`}
                   checked={Boolean(checked[call.id])}
                   onChange={() => toggle(call.id)}
-                  className="mt-0.5"
+                  className="ui-check mt-0.5"
                 />
                 <div className="min-w-0 flex-1">
                   <label
@@ -336,7 +336,7 @@ export function ToolApprovalModal({
               aria-label="记住本次选择"
               checked={remember}
               onChange={() => setRemember((v) => !v)}
-              className="mt-0.5"
+              className="ui-check mt-0.5"
             />
             <span>
               记住本次选择（按工具与资源）

@@ -159,7 +159,7 @@ export function HitlPolicyCard({
           aria-label="免问下限"
           value={policy.floor}
           onChange={(e) => update({ floor: e.target.value as RiskLevel })}
-          className="mt-1 block ui-input"
+          className="ui-select ui-select--sm mt-1 block"
         >
           {/*
             选项**从 `FLOORS` 渲染**（策略层的唯一权威列表），不另写一份。
@@ -369,7 +369,7 @@ function ModeRow({
         aria-label={title}
         checked={checked}
         onChange={onChange}
-        className="mt-0.5"
+        className="ui-radio mt-0.5"
       />
       <span className="min-w-0">
         <span className="block text-ui-sm font-semibold">{title}</span>

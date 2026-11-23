@@ -421,3 +421,64 @@ describe("Editorial Ink 2.5：CHAT BADGE 徽标族不倒退", () => {
     expect(badge).not.toContain("font-semibold");
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第四轮：SELECT 选择控件族回归守卫 ───────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CORE-SELECT-001/002/004）
+ * 共享 .ui-select/.ui-check/.ui-radio/.ui-switch* 皮肤与 40×24 开关都是静态声明，
+ * 没有运行时报错；钉住它们防止原生控件皮肤与 44px 命中区无声倒退。
+ */
+describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("统一选择控件皮肤齐备（select/check/radio/switch）", () => {
+    for (const cls of [".ui-select", ".ui-select--sm", ".ui-check", ".ui-radio", ".ui-switch", ".ui-switch-input"]) {
+      expect(css, `缺少 ${cls}`).toContain(cls);
+    }
+  });
+
+  it("select 高度达到 40px 且带 0s 焦点环 + 等宽数字", () => {
+    const sel = (css.match(/\.ui-select \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(sel).toContain("h-10");
+    expect(sel).toContain("appearance-none");
+    expect(sel).toContain("font-variant-numeric: tabular-nums");
+    expect(css).toMatch(/\.ui-select:focus-visible \{[^}]*outline: 2px solid var\(--heming-accent\)/);
+  });
+
+  it("checkbox/radio 为 20px 几何体，选中态勾号从 0.7 放大到 1", () => {
+    const check = css.match(/\.ui-check::before \{[^}]*\}/)?.[0] ?? "";
+    expect(check).toContain("scale(0.7)");
+    expect(css).toContain("transform: translateY(-1px) rotate(-45deg) scale(1)");
+    expect(css).toMatch(/\.ui-check,\s*\.ui-radio \{[^}]*size-5/);
+  });
+
+  it("关态开关轨道用 >=3.3:1 混色（不再是写死的 #d8d8d8/#3a3d43）", () => {
+    expect(css).not.toContain("--switch-off: #d8d8d8");
+    expect(css).not.toContain("--switch-off: #3a3d43");
+    expect(css.match(/--switch-off: color-mix\(in oklab, var\(--ink\) 48%/g)?.length).toBe(2);
+  });
+
+  it("Switch 基元升到 40×24 / 18px 滑块 / 44px 命中区", () => {
+    const sw = readFileSync(join(process.cwd(), SRC, "components", "ui", "Switch.tsx"), "utf8");
+    expect(sw).toContain("h-[24px]");
+    expect(sw).toContain("w-[40px]");
+    expect(sw).toContain("h-[18px]");
+    expect(sw).toContain("after:-inset-y-[10px]");
+    expect(sw).toContain("translate-x-[19px]");
+    expect(sw).not.toContain("left-[16px]");
+  });
+
+  it("设置类高频原生控件已收口到统一皮肤", () => {
+    for (const [file, cls] of [
+      ["components/settings/WidgetSettingsCard.tsx", "ui-switch-input"],
+      ["components/settings/MemorySettingsPanel.tsx", "ui-check"],
+      ["components/NetworkPolicyCard.tsx", "ui-radio"],
+      ["components/HitlPolicyCard.tsx", "ui-radio"],
+      ["components/ToolApprovalModal.tsx", "ui-check"],
+      ["components/ux/UnboundModelNotice.tsx", "ui-select"],
+    ] as const) {
+      const src = readFileSync(join(process.cwd(), SRC, file), "utf8");
+      expect(src, file).toContain(cls);
+    }
+  });
+});
