@@ -2015,3 +2015,52 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
     expect(style.slice(focusAt, focusAt + 260)).toContain("transition-duration: 0s");
   });
 });
+describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT-BADGE-001..005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const icons = () => strip(read("components/icons.tsx"));
+
+  it("安全范围：警示/盾牌/折角/选中都走矢量图标，裸字形清零", () => {
+    const src = runtime();
+    for (const glyph of ["\u26a0", "\u26e8", "\u25be", "\u2713", "\u25c9", "\u25cb"]) {
+      expect(src, `输入区不应再出现裸字形 ${glyph}`).not.toContain(glyph);
+    }
+    expect(src).not.toContain("&lt;");
+    expect(src).not.toContain("&gt;");
+    expect(src).toContain("<AlertIcon width={16} height={16} />");
+    expect(src).toContain("<ShieldIcon width={16} height={16} />");
+    expect(src).toContain("<CheckIcon width={14} height={14} />");
+  });
+
+  it("计划模式用清单图标 + 6px 状态点，展开触发器统一 ChevronIcon（BADGE-002/003）", () => {
+    const src = runtime();
+    expect(src).toContain("<ListChecksIcon width={16} height={16} />");
+    expect(src).toMatch(/planMode \? "bg-accent" : "bg-muted\/60"/);
+    // 未绑定模型时补 14px 警告图标
+    expect(src).toMatch(/unboundAgent \? \(\s*<span aria-hidden="true" className="shrink-0 text-warn">\s*<AlertIcon width=\{14\} height=\{14\} \/>/);
+    // 折角箭头随展开状态翻转
+    expect(src).toContain("safetyOpen ? \"-rotate-90\" : \"rotate-90\"");
+    expect(src).toContain("<ChevronIcon width={14} height={14} className=\"rotate-180\" />");
+  });
+
+  it("发送/停止图标集中到 icons.tsx，输入区不再内联一次性 svg（BADGE-005）", () => {
+    const lib = icons();
+    expect(lib).toContain("export const ArrowUpIcon");
+    expect(lib).toContain("export const StopSquareIcon");
+    const src = runtime();
+    expect(src).toContain("<ArrowUpIcon width={16} height={16} aria-hidden=\"true\" />");
+    expect(src).toContain("<StopSquareIcon width={14} height={14} aria-hidden=\"true\" />");
+    // 旧实现：一次性 16×16 svg（描边 1.6）与 CSS 方块停止标记
+    expect(src).not.toContain("strokeWidth=\"1.6\"");
+    expect(src).not.toContain("rounded-[2px] bg-current");
+  });
+
+  it("分支切换有 24px 命中区、等宽计数与按压反馈（BADGE-004）", () => {
+    const src = runtime();
+    expect(src).toContain('aria-label="上一个分支"');
+    expect(src).toContain('aria-label="下一个分支"');
+    expect(src).toMatch(/aria-label="上一个分支"\s*className="ui-hit inline-flex h-6 w-6[^"]*active:scale-95[^"]*disabled:opacity-35/);
+    expect(src).toContain('className="font-medium tabular-nums text-ink"');
+  });
+});

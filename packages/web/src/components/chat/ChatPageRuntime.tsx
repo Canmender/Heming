@@ -123,7 +123,27 @@ import { maybeRunReview } from "../../lib/memory/reviewRunner.js";
 import { skillPool } from "../../lib/skills/index.js";
 import { connectWs, type WsHandle } from "../../lib/ws.js";
 import { registerChatSocket } from "../../lib/chatSocketPresence.js";
-import { VideoIcon, ChevronIcon, MenuIcon, SmileIcon, ImageIcon, FileIcon, MicIcon, PlusIcon, PhoneIcon, SearchIcon, XIcon, AlertIcon, WorkflowIcon, TaskIcon } from "../icons.js";
+import {
+  VideoIcon,
+  ChevronIcon,
+  MenuIcon,
+  SmileIcon,
+  ImageIcon,
+  FileIcon,
+  MicIcon,
+  PlusIcon,
+  PhoneIcon,
+  SearchIcon,
+  XIcon,
+  AlertIcon,
+  WorkflowIcon,
+  TaskIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ListChecksIcon,
+  ShieldIcon,
+  StopSquareIcon,
+} from "../icons.js";
 import { buildSearchRows, findMessageHits, hitPosition, stepHit } from "../../lib/chat/search.js";
 import {
   AgentStreamBubble,
@@ -6467,29 +6487,34 @@ export function ChatPageRuntime({
                       <button
                         type="button"
                         aria-label="上一个分支"
-                        className="ui-hit rounded-sm px-1 hover:text-ink"
+                        className="ui-hit inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-95 disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100"
                         disabled={branchIndex <= 0}
                         onClick={() => {
                           const prev = branchList[branchIndex - 1];
                           if (prev) switchBranch(convId, prev.id);
                         }}
                       >
-                        &lt;
+                        {/* UPG-CHAT-BADGE-004：原来直接写小于号/大于号实体，
+                            和旁边「1 / 2」的基线对不齐；改成 180° 的 ChevronIcon。 */}
+                        <ChevronIcon width={14} height={14} className="rotate-180" />
                       </button>
-                      <span className="font-medium text-ink" data-testid="branch-label">
+                      <span
+                        className="font-medium tabular-nums text-ink"
+                        data-testid="branch-label"
+                      >
                         {describeBranch(branchIndex + 1, branchList.length)}
                       </span>
                       <button
                         type="button"
                         aria-label="下一个分支"
-                        className="ui-hit rounded-sm px-1 hover:text-ink"
+                        className="ui-hit inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-95 disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100"
                         disabled={branchIndex < 0 || branchIndex >= branchList.length - 1}
                         onClick={() => {
                           const next = branchList[branchIndex + 1];
                           if (next) switchBranch(convId, next.id);
                         }}
                       >
-                        &gt;
+                        <ChevronIcon width={14} height={14} />
                       </button>
                     </span>
                   ) : null}
@@ -7214,10 +7239,25 @@ export function ChatPageRuntime({
                 safetyScope === "full" ? "bg-warn-soft text-warn" : "text-muted hover:bg-subtle-2"
               } ${FOCUS_RING_TIGHT}`}
             >
-              <span aria-hidden="true">{safetyScope === "full" ? "⚠" : "⛨"}</span>
+              {/* UPG-CHAT-BADGE-001：安全范围原来用四条裸 Unicode 字形（警告三角/盾牌/折角/对勾），
+                  在 Windows/Electron 上会被彩色 emoji 字体接管、基线也对不齐；
+                  统一换成 24 viewBox 的矢量图标（1.5px 描边、currentColor）。 */}
+              <span aria-hidden="true" className="shrink-0">
+                {safetyScope === "full" ? (
+                  <AlertIcon width={16} height={16} />
+                ) : (
+                  <ShieldIcon width={16} height={16} />
+                )}
+              </span>
               <span data-testid="safety-scope-label">{SAFETY_SCOPE_TEXT[safetyScope].label}</span>
-              <span aria-hidden="true" className="text-ui-sm">
-                ▾
+              <span aria-hidden="true" className="shrink-0">
+                <ChevronIcon
+                  width={14}
+                  height={14}
+                  className={`transition-transform duration-fast motion-reduce:transition-none ${
+                    safetyOpen ? "-rotate-90" : "rotate-90"
+                  }`}
+                />
               </span>
             </button>
             {safetyOpen && (
@@ -7247,8 +7287,13 @@ export function ChatPageRuntime({
                       className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-subtle-2"
                       onClick={() => chooseSafetyScope(scope)}
                     >
-                      <span aria-hidden="true" className="mt-0.5 w-3 shrink-0 text-ui-sm text-muted">
-                        {safetyScope === scope ? "✓" : ""}
+                      {/* UPG-CHAT-BADGE-001：选中标记走 CheckIcon（14px），
+                          旧版是裸对勾文本；用固定宽度槽位让三行标签左边线对齐。 */}
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 flex w-4 shrink-0 justify-center text-muted"
+                      >
+                        {safetyScope === scope ? <CheckIcon width={14} height={14} /> : null}
                       </span>
                       <span className="min-w-0">
                         <span className={`block text-ui-sm ${scope === "full" ? "text-warn" : "text-ink"}`}>
@@ -7274,7 +7319,15 @@ export function ChatPageRuntime({
             onClick={togglePlanMode}
             className={`ui-hit inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-ui-sm transition-colors ${planMode ? "bg-subtle-3 text-accent" : "text-muted hover:bg-subtle-2"} ${FOCUS_RING_TIGHT}`}
           >
-            <span aria-hidden="true">{planMode ? "◉" : "○"}</span>
+            {/* UPG-CHAT-BADGE-002：两个 Unicode 圆圈字形在不同回退字体里粗细与
+                基线都不同，改成矢量图标 + 6px 状态点（关闭态是 --muted 灰点，
+                开启态是朱砂点，颜色之外还有 aria-pressed 兜底）。 */}
+            <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
+              <ListChecksIcon width={16} height={16} />
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${planMode ? "bg-accent" : "bg-muted/60"}`}
+              />
+            </span>
             <span>计划</span>
           </button>
           {/* 当前模型徽标：点它就地换模型（d.195），「更多设置…」仍可去模型页。 */}
@@ -7290,8 +7343,15 @@ export function ChatPageRuntime({
             >
               {composerModelLabel}
             </span>
-            <span aria-hidden="true" className="text-ui-sm text-muted">
-              ▾
+            {/* UPG-CHAT-BADGE-003：未绑定模型时补一个 14px 警告图标（原来只有文字变黄），
+                箭头换成统一 ChevronIcon——全站「会展开的触发器」只认这一种折角。 */}
+            {unboundAgent ? (
+              <span aria-hidden="true" className="shrink-0 text-warn">
+                <AlertIcon width={14} height={14} />
+              </span>
+            ) : null}
+            <span aria-hidden="true" className="shrink-0 text-muted">
+              <ChevronIcon width={14} height={14} className="rotate-90" />
             </span>
           </button>
           {/* 主按钮（d.350）：不生成时是「发送」；生成中它自己变成「停止」。
@@ -7305,7 +7365,9 @@ export function ChatPageRuntime({
               onClick={abortRuns}
               className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-subtle-3 text-ink transition-colors hover:bg-subtle-2 ${FOCUS_RING}`}
             >
-              <span aria-hidden="true" className="block h-3 w-3 rounded-[2px] bg-current" />
+              {/* UPG-CHAT-BADGE-005：停止图标原来是 CSS 拼出来的方块，居中与
+                  描边都随行高漂；改用集中到 icons.tsx 的 StopSquareIcon。 */}
+              <StopSquareIcon width={14} height={14} aria-hidden="true" />
             </button>
           ) : (
             <button
@@ -7325,22 +7387,9 @@ export function ChatPageRuntime({
               }
               className={`ml-auto inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-surface transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS_RING}`}
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path
-                  d="M8 12.5V3.5M8 3.5L4 7.5M8 3.5L12 7.5"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              {/* UPG-CHAT-BADGE-005：原来这里是一段一次性内联 `<svg>`（16px / 1.6px 描边），
+                  和 icons.tsx 里的图标不是同一套；换成统一的 ArrowUpIcon（24 viewBox / 1.5px）。 */}
+              <ArrowUpIcon width={16} height={16} aria-hidden="true" />
             </button>
           )}
         </div>

@@ -400,6 +400,19 @@ export const ArrowRightIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+/** 发送：竖直向上的箭头（替代输入区里那段内联 `<svg>` 一次性图形）。 */
+export const ArrowUpIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+);
+/** 停止：圆角实心方块（替代 CSS 拼出来的方点，避免和图标基线错位）。 */
+export const StopSquareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 /** 被谁使用：折行箭头（替代裸文本 "←"）。 */
 export const CornerDownRightIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
