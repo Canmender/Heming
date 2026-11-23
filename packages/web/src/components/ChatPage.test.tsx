@@ -493,7 +493,8 @@ describe("ChatPage", () => {
     fireEvent.change(screen.getByLabelText("搜索本会话"), { target: { value: "发布" } });
 
     const list = await screen.findByTestId("search-hit-list");
-    const rows = within(list).getAllByRole("button");
+    // UPG-CHAT-SELECT-006：命中列表改成 listbox/option 语义（上下键与 aria-activedescendant 要用）
+    const rows = within(list).getAllByRole("option");
     expect(rows).toHaveLength(2);
     // 每行都有命中附近的摘要与序号，不是只给一个计数
     expect(rows[0]?.textContent).toContain("#1");
@@ -501,16 +502,49 @@ describe("ChatPage", () => {
     expect(rows[1]?.textContent).toContain("#2");
     expect(rows[1]?.textContent).toContain("发布复盘");
     // 当前高亮的是第一条
-    expect(rows[0]?.getAttribute("aria-current")).toBe("true");
+    expect(rows[0]?.getAttribute("aria-selected")).toBe("true");
 
     // 点第二条就直接跳过去（不用连按回车）
     fireEvent.click(rows[1]!);
     expect(document.getElementById("msg-m3")?.className).toContain("ring-warn-line");
-    expect(within(list).getAllByRole("button")[1]?.getAttribute("aria-current")).toBe("true");
+    expect(within(list).getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true");
 
     // 搜不到东西时不渲染空面板
     fireEvent.change(screen.getByLabelText("搜索本会话"), { target: { value: "根本没有这段" } });
     expect(screen.queryByTestId("search-hit-list")).toBeNull();
+  });
+
+  it("会话内搜索：输入框是 combobox，上下键直接走命中（UPG-CHAT-SELECT-006）", async () => {
+    mockMessagesFetch([
+      msg("m1", "第一条 发布计划", "2026-10-14T01:00:00.000Z"),
+      msg("m2", "第二条 发布复盘", "2026-10-14T01:01:00.000Z"),
+    ]);
+
+    render(<ChatPage />);
+    expect(await screen.findByText("第一条 发布计划")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "搜索会话" }));
+    const input = screen.getByLabelText("搜索本会话");
+    expect(input).toHaveAttribute("role", "combobox");
+    expect(input).toHaveAttribute("aria-autocomplete", "list");
+
+    fireEvent.change(input, { target: { value: "发布" } });
+    const list = await screen.findByTestId("search-hit-list");
+    expect(input).toHaveAttribute("aria-controls", "chat-search-hit-list");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    // 列表一出现就有当前项，combobox 指向它
+    expect(input.getAttribute("aria-activedescendant")).toBe("chat-search-hit-m1");
+
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await waitFor(() => expect(input.getAttribute("aria-activedescendant")).toBe("chat-search-hit-m2"));
+    expect(document.getElementById("msg-m2")?.className).toContain("ring-warn-line");
+
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    await waitFor(() => expect(input.getAttribute("aria-activedescendant")).toBe("chat-search-hit-m1"));
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("search-hit-list")).toBeNull();
+    expect(screen.queryByLabelText("搜索本会话")).not.toBeInTheDocument();
   });
 
   /**

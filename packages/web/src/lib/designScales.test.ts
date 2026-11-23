@@ -2446,3 +2446,52 @@ describe("Editorial Ink 2.5：页签切换 FLIP 滑块不倒退（UPG-CHAT-MOTIO
     expect(primitive).toContain('aria-hidden="true"');
   });
 });
+
+describe("Editorial Ink 2.5：会话内搜索与模型单选不倒退（UPG-CHAT-SELECT-006、SELECT-009）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("会话内搜索：输入框是 combobox，命中列表是 listbox/option（SELECT-006）", () => {
+    const src = strip(read("components/chat/ChatPageRuntime.tsx"));
+    expect(src).toContain('role="combobox"');
+    expect(src).toContain('aria-autocomplete="list"');
+    expect(src).toContain("aria-activedescendant");
+    expect(src).toContain('aria-controls={searchRows.length > 0 ? "chat-search-hit-list" : undefined}');
+    expect(src).toContain('id="chat-search-hit-list"');
+    expect(src).toContain('role="listbox"');
+    expect(src).toContain('role="option"');
+    expect(src).toContain("aria-selected={active}");
+    // 行高 40px、选中行 2px 朱砂锚点；整行 bg-warn-soft 的旧高亮已清零
+    expect(src).toContain("min-h-10");
+    expect(src).toContain("before:bg-heming-accent");
+    expect(src).not.toContain("bg-warn-soft text-ink");
+  });
+
+  it("会话内搜索：上下键与回车走同一套步进（SELECT-006）", () => {
+    const src = strip(read("components/chat/ChatPageRuntime.tsx"));
+    expect(src).toContain('e.key === "ArrowDown" || e.key === "ArrowUp"');
+    expect(src).toContain('goSearch(e.key === "ArrowDown" ? 1 : -1)');
+    expect(src).toMatch(/e\.key === "ArrowDown"[\s\S]{0,120}e\.preventDefault\(\)/);
+  });
+
+  it("模型单选：18px 自绘单选圈 + 2px 朱砂锚点 + 44px 行高（SELECT-009）", () => {
+    const src = strip(read("components/ModelSwitcher.tsx"));
+    expect(src).toContain("min-h-11");
+    expect(src).toContain("bg-subtle-3 font-medium text-ink");
+    expect(src).toContain("before:bg-heming-accent");
+    expect(src).toContain("h-[18px] w-[18px]");
+    expect(src).toContain("border-heming-accent");
+    expect(src).toContain("h-2 w-2 rounded-full bg-heming-accent");
+    // 裸对勾字符与 12px 小字都已清零
+    expect(src).not.toContain("\u2713");
+    expect(src).not.toContain("text-ui-xs");
+  });
+
+  it("模型单选：选中态与 hover 拉开量级，不再同为 bg-subtle-2（SELECT-009）", () => {
+    const src = strip(read("components/ModelSwitcher.tsx"));
+    expect(src).toContain('"border-line bg-subtle-3 font-medium text-ink before:absolute');
+    expect(src).toContain('"border-transparent text-ink hover:bg-subtle-2"');
+    expect(src).not.toContain('"border-line bg-subtle-2 text-ink"');
+  });
+});

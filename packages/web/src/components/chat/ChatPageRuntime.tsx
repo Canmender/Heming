@@ -6299,6 +6299,11 @@ export function ChatPageRuntime({
             autoFocus
             ref={searchInputRef}
             aria-label="搜索本会话"
+            role="combobox"
+            aria-expanded={searchRows.length > 0}
+            aria-controls={searchRows.length > 0 ? "chat-search-hit-list" : undefined}
+            aria-autocomplete="list"
+            aria-activedescendant={activeSearchId ? `chat-search-hit-${activeSearchId}` : undefined}
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -6308,6 +6313,11 @@ export function ChatPageRuntime({
               if (e.key === "Enter") {
                 e.preventDefault();
                 goSearch(e.shiftKey ? -1 : 1);
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                // UPG-CHAT-SELECT-006：列表开着时上下键直接走命中，不用打回回车。
+                if (searchHits.length === 0) return;
+                e.preventDefault();
+                goSearch(e.key === "ArrowDown" ? 1 : -1);
               } else if (e.key === "Escape") {
                 e.preventDefault();
                 closeSearch();
@@ -6342,36 +6352,44 @@ export function ChatPageRuntime({
           />
         </div>
       )}
-      {/* d.235：命中列表——每条一行（序号 / 谁说的 / 命中附近的一句），点哪条跳哪条 */}
+      {/* d.235：命中列表——每条一行（序号 / 谁说的 / 命中附近的一句），点哪条跳哪条。
+          UPG-CHAT-SELECT-006：整块是 listbox，输入框是带 aria-activedescendant 的 combobox，
+          上下键与回车都走同一套 goSearch，行高 40px、选中行左侧 2px 朱砂锚点。 */}
       {searchOpen && searchRows.length > 0 ? (
         <ul
+          id="chat-search-hit-list"
           data-testid="search-hit-list"
+          role="listbox"
+          aria-label="搜索命中"
           className="ui-enter-pop ui-drop-enter max-h-44 overflow-y-auto border-b border-line-soft bg-surface"
         >
           {searchRows.map((row, i) => {
             const message = searchMessageById.get(row.id);
             const active = row.id === activeSearchId;
             return (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  aria-current={active ? "true" : undefined}
-                  aria-label={`跳到第 ${i + 1} 个命中：${row.excerpt}`}
-                  className={`flex w-full items-baseline gap-2 px-chat-gutter py-1 text-left text-ui-sm ${
-                    active ? "bg-warn-soft text-ink" : "text-muted hover:bg-subtle-2"
-                  }`}
-                  onClick={() => setSearchHitId(row.id)}
-                >
-                  {/* 只给序号不给「1/2」：总条数已经在搜索栏那行，面板里重复一遍只是噪声 */}
-                  <span className="w-7 shrink-0 tabular-nums">#{i + 1}</span>
-                  <span className="shrink-0 text-body">
-                    {message ? displaySenderName(message) : "消息"}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate" title={row.excerpt}>
-                    {row.excerpt || "（这条消息没有可显示的正文）"}
-                  </span>
-                  {row.count > 1 ? <span className="shrink-0">{row.count} 处</span> : null}
-                </button>
+              <li
+                key={row.id}
+                id={`chat-search-hit-${row.id}`}
+                role="option"
+                aria-selected={active}
+                aria-label={`跳到第 ${i + 1} 个命中：${row.excerpt}`}
+                tabIndex={-1}
+                className={`relative flex min-h-10 w-full cursor-pointer items-baseline gap-2 px-chat-gutter py-2 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${
+                  active
+                    ? "bg-subtle-2 text-ink before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                    : "text-muted hover:bg-subtle-2 hover:text-ink"
+                }`}
+                onClick={() => setSearchHitId(row.id)}
+              >
+                {/* 只给序号不给「1/2」：总条数已经在搜索栏那行，面板里重复一遍只是噪声 */}
+                <span className="w-7 shrink-0 text-ui-sm tabular-nums">#{i + 1}</span>
+                <span className="shrink-0 text-body">
+                  {message ? displaySenderName(message) : "消息"}
+                </span>
+                <span className="min-w-0 flex-1 truncate" title={row.excerpt}>
+                  {row.excerpt || "（这条消息没有可显示的正文）"}
+                </span>
+                {row.count > 1 ? <span className="shrink-0 text-ui-sm">{row.count} 处</span> : null}
               </li>
             );
           })}

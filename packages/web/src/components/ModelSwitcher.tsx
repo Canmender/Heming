@@ -80,20 +80,29 @@ export function ModelSwitcher({
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                className={`ui-hit flex w-full items-center gap-2 rounded-sm border px-3 py-2 text-left transition-colors ${
+                className={`ui-hit relative flex min-h-11 w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors duration-fast motion-reduce:transition-none ${
                   selected
-                    ? "border-line bg-subtle-2 text-ink"
+                    ? "border-line bg-subtle-3 font-medium text-ink before:absolute before:bottom-2 before:left-0 before:top-2 before:w-0.5 before:rounded-full before:bg-heming-accent"
                     : "border-transparent text-ink hover:bg-subtle-2"
                 }`}
                 onClick={() => onPick(choice.id)}
               >
-                <span aria-hidden="true" className="w-3 shrink-0 text-ui-sm text-muted">
-                  {selected ? "✓" : ""}
+                {/* UPG-CHAT-SELECT-009：选中态原来是裸对勾字符 + 和 hover 同色的 bg-subtle-2，
+                    两者量级分不开。改成 18px 自定义单选圈 + 2px 朱砂左锚点 + 更深的底色。 */}
+                <span
+                  aria-hidden="true"
+                  className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors duration-fast motion-reduce:transition-none ${
+                    selected ? "border-heming-accent" : "border-line-strong"
+                  }`}
+                >
+                  {selected ? <span className="h-2 w-2 rounded-full bg-heming-accent" /> : null}
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-ui-sm leading-5">{choice.label}</span>
                   {choice.hint ? (
-                    <span className="block truncate text-ui-xs leading-4 text-muted">{choice.hint}</span>
+                    <span className="block truncate text-ui-sm leading-5 text-muted">
+                      {choice.hint}
+                    </span>
                   ) : null}
                 </span>
               </button>
@@ -101,7 +110,7 @@ export function ModelSwitcher({
           })}
         </div>
       )}
-      {footerNote ? <div className="mt-3 text-ui-xs leading-4 text-muted">{footerNote}</div> : null}
+      {footerNote ? <div className="mt-3 text-ui-sm leading-5 text-muted">{footerNote}</div> : null}
     </Dialog>
   );
 }
