@@ -1350,6 +1350,13 @@ samp {
     }
   }
 
+  /* Editorial Ink 2.5（UPG-KNOW-DESIGN-004）：CodeMirror 聚焦指示。
+   * 编辑器自身 &.cm-focused 必须 outline:none（否则浏览器默认蓝框会盖住描边），
+   * 因此把可见焦点环上移到外层容器，用 inset 描边——不占布局、不改尺寸、0s 出现。 */
+  .ui-editor-focus:focus-within {
+    box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--heming-accent) 42%, transparent);
+  }
+
   /* ── 空态 ──
    * 全站统一为「编辑部式」左对齐：标题靠左、说明在下方，靠字号与留白形成层级，
    * 不再居中堆叠成「大标题 + 小字 + 按钮」的通用模板。

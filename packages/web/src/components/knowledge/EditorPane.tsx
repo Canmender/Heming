@@ -171,7 +171,7 @@ export function EditorPane({
       <div className="flex min-h-0 flex-1">
         {showEditor ? (
           <div
-            className={`relative min-h-0 overflow-hidden ${
+            className={`ui-editor-focus relative min-h-0 overflow-hidden ${
               mode === "split" ? "w-1/2 border-r border-line-soft" : "flex-1"
             }`}
           >

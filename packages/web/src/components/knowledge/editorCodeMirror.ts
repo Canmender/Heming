@@ -41,11 +41,12 @@ export const loadCodeMirrorEditor: EditorLoader = async (
    */
   const hemingHighlightStyle = HighlightStyle.define([
     // Markdown 标题：按层级分色，正文结构一眼可辨
-    { tag: tags.heading1, color: "var(--chart-1)", fontWeight: "700" },
-    { tag: tags.heading2, color: "var(--chart-2)", fontWeight: "700" },
+    // UPG-KNOW-DESIGN-004：展示字重上限 600，禁用 700/800 的伪粗体观感
+    { tag: tags.heading1, color: "var(--chart-1)", fontWeight: "600" },
+    { tag: tags.heading2, color: "var(--chart-2)", fontWeight: "600" },
     { tag: tags.heading3, color: "var(--chart-4)", fontWeight: "600" },
     { tag: [tags.heading4, tags.heading5, tags.heading6], color: "var(--editorial-rule)", fontWeight: "600" },
-    { tag: tags.strong, fontWeight: "700" },
+    { tag: tags.strong, fontWeight: "600" },
     { tag: tags.emphasis, fontStyle: "italic" },
     { tag: tags.strikethrough, textDecoration: "line-through" },
     { tag: [tags.link, tags.url], color: "var(--chart-1)", textDecoration: "underline" },
@@ -91,7 +92,8 @@ export const loadCodeMirrorEditor: EditorLoader = async (
       // 后面保留系统等宽兜底，变量缺失时排版仍稳定。
       fontFamily:
         "var(--heming-font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-      fontSize: "13px",
+      // UPG-KNOW-DESIGN-004：正文 13px 低于 14px 可读地板
+      fontSize: "14px",
       lineHeight: "1.75",
     },
     ".cm-content": { padding: "6px 0" },
@@ -102,6 +104,7 @@ export const loadCodeMirrorEditor: EditorLoader = async (
     },
     ".cm-activeLine": { backgroundColor: "var(--subtle-2)" },
     ".cm-activeLineGutter": { backgroundColor: "var(--subtle-3)" },
+    // 聚焦指示改由外层 .ui-editor-focus:focus-within 的 inset 描边承担（不影响布局）
     "&.cm-focused": { outline: "none" },
     ".cm-panels": {
       backgroundColor: "var(--subtle)",
@@ -109,8 +112,14 @@ export const loadCodeMirrorEditor: EditorLoader = async (
       borderColor: "var(--line)",
     },
     ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--line-soft)" },
+    // UPG-KNOW-DESIGN-004：搜索命中走统一 mark 令牌（亮/暗两套都保证对比度）
     ".cm-searchMatch": {
-      backgroundColor: "var(--warn-soft, rgba(245, 158, 11, 0.25))",
+      backgroundColor: "var(--mark-bg)",
+      color: "var(--mark-ink)",
+      borderRadius: "2px",
+    },
+    ".cm-searchMatch.cm-searchMatch-selected": {
+      outline: "1px solid var(--mark-ink)",
     },
     ".cm-selectionBackground, ::selection": {
       backgroundColor: "var(--subtle-4)",

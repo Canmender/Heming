@@ -40,7 +40,7 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
   const openDoc = useTeamKnowledgeStore((s) => s.openDoc);
   const vaultStore = useVaultStore();
   const [favorited, setFavorited] = useState<string[]>([]);
-  const [favNotice, setFavNotice] = useState("");
+  const [favNotice, setFavNotice] = useState<{ kind: "success" | "danger" | "warn"; text: string } | null>(null);
 
   // 切团队时拉该团队文档（store.load 内部会先清空旧团队内容）。
   useEffect(() => {
@@ -50,17 +50,17 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
   /** 收藏到个人库：写本地 Markdown（_team/{团队}/{标题}.md），本机智能体随后可检索。 */
   const favoriteToPersonal = async () => {
     if (!activeDoc || !vaultStore.activeVaultId) {
-      setFavNotice("请先打开一个本地知识库，再收藏团队文档。");
+      setFavNotice({ kind: "warn", text: "请先打开一个本地知识库，再收藏团队文档。" });
       return;
     }
     const rel = favoriteRel(teamName, activeDoc.title);
     const ok = await vaultStore.createFile(rel, favoriteMarkdown(activeDoc, teamName));
     if (ok) {
       setFavorited((prev) => [...prev, activeDoc.id]);
-      setFavNotice(`已收藏到个人库：${rel}`);
+      setFavNotice({ kind: "success", text: `已收藏到个人库：${rel}` });
       await vaultStore.refreshTree();
     } else {
-      setFavNotice("收藏失败：本地库可能有同名文件，或没有桌面文件桥。");
+      setFavNotice({ kind: "danger", text: "收藏失败：本地库可能有同名文件，或没有桌面文件桥。" });
     }
   };
 
@@ -130,9 +130,9 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
         {activeDoc ? (
           <>
             <div className="shrink-0 border-b border-line-soft px-4 py-3">
-              <h1 className="truncate text-ui-xl font-semibold text-ink" title={activeDoc.title}>
+              <h2 className="truncate text-ui-xl font-semibold text-ink" title={activeDoc.title}>
                 {activeDoc.title}
-              </h1>
+              </h2>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="ui-caption text-muted">
                   {fmtTime(activeDoc.updatedAt)} · 团队共享副本，改请从个人库发布
@@ -147,7 +147,20 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
                   {favorited.includes(activeDoc.id) ? "已收藏到个人库" : "收藏到我的知识库"}
                 </Button>
               </div>
-              {favNotice ? <p className="ui-caption mt-1 text-muted">{favNotice}</p> : null}
+              {favNotice ? (
+                <p
+                  role={favNotice.kind === "success" ? "status" : "alert"}
+                  className={`ui-alert mt-2 ${
+                    favNotice.kind === "success"
+                      ? "ui-alert-success"
+                      : favNotice.kind === "danger"
+                        ? "ui-alert-danger"
+                        : "ui-alert-warn"
+                  }`}
+                >
+                  {favNotice.text}
+                </p>
+              ) : null}
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
               <PreviewPane rel="" text={activeDoc.content} index={null} />

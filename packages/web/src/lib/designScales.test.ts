@@ -1077,3 +1077,46 @@ describe("Editorial Ink 2.5：知识库老式按钮收口不倒退", () => {
     expect(wiki).toContain("text-danger hover:border-danger-line hover:bg-danger-soft hover:text-danger");
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十九轮：S4 KNOW 编辑器排版与团队文档语义 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-004 / 006）
+ * 展示字重上限 600、正文 14px 地板、搜索命中走 mark 令牌、标题层级不跳级。
+ */
+describe("Editorial Ink 2.5：知识库编辑器排版与团队文档语义不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("CodeMirror 高亮字重 ≤600，正文 14px 地板", () => {
+    const ed = read("components/knowledge/editorCodeMirror.ts");
+    expect(ed).toContain('fontWeight: "600"');
+    expect(ed).not.toContain('fontWeight: "700"');
+    expect(ed).not.toContain('fontWeight: "800"');
+    expect(ed).toMatch(/fontSize: "14px"/);
+    expect(ed).not.toMatch(/fontSize: "13px"/);
+  });
+
+  it("搜索命中用 mark 令牌，聚焦指示不靠默认蓝框", () => {
+    const ed = read("components/knowledge/editorCodeMirror.ts");
+    expect(ed).toContain('backgroundColor: "var(--mark-bg)"');
+    expect(ed).toContain('color: "var(--mark-ink)"');
+    expect(ed).not.toContain("var(--warn-soft, rgba(245, 158, 11, 0.25))");
+    // 编辑器自身 outline:none 必须由外层容器补齐可见焦点环
+    expect(ed).toContain('"&.cm-focused": { outline: "none" }');
+    const pane = read("components/knowledge/EditorPane.tsx");
+    expect(pane).toContain("ui-editor-focus");
+    const css = read("index.css");
+    expect(css).toMatch(/\.ui-editor-focus:focus-within \{[^}]*box-shadow: inset 0 0 0 2px/);
+  });
+
+  it("团队文档标题不跳级到 h1，收藏提示有语义", () => {
+    const team = read("components/knowledge/TeamKnowledgeView.tsx");
+    expect(team).not.toMatch(/<h1[ \n]/);
+    expect(team).toMatch(/<h2 className="truncate text-ui-xl/);
+    expect(team).toContain('kind: "success"');
+    expect(team).toContain('kind: "danger"');
+    expect(team).toContain('kind: "warn"');
+    expect(team).toContain('role={favNotice.kind === "success" ? "status" : "alert"}');
+    expect(team).toContain("ui-alert-success");
+    expect(team).not.toMatch(/favNotice \? <p className="ui-caption mt-1 text-muted">/);
+  });
+});
