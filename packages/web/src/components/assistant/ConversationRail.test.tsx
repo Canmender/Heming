@@ -570,3 +570,55 @@ describe("会话行「正在跑」徽标（d.212）", () => {
     expect(screen.queryByLabelText("正在跑")).toBeNull();
   });
 });
+
+describe("ConversationRail · 工作区选择菜单统一（UPG-CHAT-SELECT-013）", () => {
+  const conversations = [conv("c1", "周会纪要", "D:/项目/和鸣", "2026-11-15T09:00:00.000Z")];
+  const workspaces = [
+    { path: "D:/项目/和鸣", updatedAt: "2026-11-15T00:00:00.000Z" },
+    { path: "D:/项目/其他", updatedAt: "2026-11-14T00:00:00.000Z" },
+  ];
+
+  afterEach(() => {
+    cleanup();
+    useUiStore.setState({ sidebarCollapsed: false });
+  });
+
+  it("收起态（52px）的菜单与展开态是同一组选项：标题、对勾、新建工作区…都在", () => {
+    useUiStore.setState({ sidebarCollapsed: true });
+    renderRail({ conversations, workspaces, activeConversationId: "c1" });
+
+    fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
+    const menu = screen.getByTestId("new-conversation-workspace-menu");
+
+    // 此前收起态漏掉了这三样（标题、当前项对勾、新建工作区…），收起后功能是残的。
+    expect(within(menu).getByText("新对话建在")).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "新建工作区…" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: "和鸣" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    // 当前项右侧的对勾是装饰图标，不改变可访问名
+    expect(within(menu).getByRole("menuitem", { name: "和鸣" }).querySelector("svg")).not.toBeNull();
+    // 收起态也挂在 [data-workspace-picker] 里，点菜单内部不会把自己关掉
+    expect(menu.closest("[data-workspace-picker]")).not.toBeNull();
+  });
+
+  it("行操作菜单项 36px 行高，删除项是 tonal danger hover", () => {
+    renderRail({ conversations, workspaces });
+    fireEvent.click(screen.getByRole("button", { name: "会话操作：周会纪要" }));
+
+    const menu = document.querySelector("[data-conv-menu]") as HTMLElement;
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((el) => el.textContent?.trim())).toEqual(["重命名", "移动到工作区…", "删除"]);
+    for (const item of items) {
+      // 36px 行高 + 紧凑焦点环：键盘走到菜单项上能看见焦点
+      expect(item.className).toContain("min-h-9");
+      expect(item.className).toContain("focus-visible:outline-2");
+    }
+    const del = within(menu).getByRole("menuitem", { name: "删除" });
+    expect(del.className).toContain("hover:bg-danger-soft");
+    expect(del.className).toContain("hover:text-danger");
+    // 不再压一层浅灰底（与普通项混同）
+    expect(del.className).not.toContain("hover:bg-subtle-3");
+  });
+});

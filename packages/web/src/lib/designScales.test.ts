@@ -2495,3 +2495,34 @@ describe("Editorial Ink 2.5：会话内搜索与模型单选不倒退（UPG-CHAT
     expect(src).not.toContain('"border-line bg-subtle-2 text-ink"');
   });
 });
+
+describe("Editorial Ink 2.5：工作区选择菜单与行操作不倒退（UPG-CHAT-SELECT-013）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("工作区选择菜单抽成共享件，收起态与展开态共用同一组选项", () => {
+    const src = strip(read("components/assistant/ConversationRail.tsx"));
+    expect(src).toContain("function WorkspacePickerMenu(");
+    // 两个入口渲染同一个共享件，收起态不再是一份残缺的手写菜单
+    expect((src.match(/<WorkspacePickerMenu/g) ?? []).length).toBe(2);
+    expect(src).not.toContain("-mt-1 max-h-[280px]");
+    expect(src).toContain("min-h-10 w-full items-center gap-2 rounded-md px-2 py-1.5");
+    expect(src).toContain('const PICKER_ROW_CURRENT = "bg-subtle-3 font-medium text-ink";');
+    // 选中项的对勾是朱砂色（text-accent），不是已下线的 text-heming-accent
+    expect(src).toContain('className="shrink-0 text-accent"');
+    // 菜单与触发器之间留 6px，不再压在按钮上
+    expect(src).toContain('className="left-2 right-2 top-full mt-1.5"');
+  });
+
+  it("行操作菜单项 36px 高、带紧凑焦点环，删除项是 tonal danger", () => {
+    const src = strip(read("components/assistant/ConversationRail.tsx"));
+    expect(src).toContain(
+      '"flex min-h-9 w-full items-center rounded-md px-2.5 py-1 text-left transition-colors duration-fast motion-reduce:transition-none"',
+    );
+    expect(src).toContain('text-body hover:bg-subtle-2 hover:text-ink');
+    expect(src).toContain('text-danger hover:bg-danger-soft hover:text-danger');
+    // 旧的无焦点环 28px 行已清零
+    expect(src).not.toContain("block w-full rounded-sm px-2 py-1 text-left hover:bg-subtle-3");
+  });
+});

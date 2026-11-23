@@ -25,6 +25,86 @@ import {
   shouldSearchContent,
 } from "../../lib/conversationSearch.js";
 import { useUiStore } from "../../store/ui.js";
+import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
+
+/** 工作区选项的展示形状（`path === null` = 未分组）。 */
+export interface WorkspaceChoice {
+  path: string | null;
+  name: string;
+}
+
+/** 菜单行几何：40px 高、13px 字、圆角，键盘走位有紧凑焦点环。 */
+const PICKER_ROW =
+  "flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none";
+const PICKER_ROW_IDLE = "text-body hover:bg-subtle-2 hover:text-ink";
+const PICKER_ROW_CURRENT = "bg-subtle-3 font-medium text-ink";
+
+/** 行操作菜单项：36px 高、圆角、整行可点（密集菜单里用紧凑焦点环）。 */
+const CONV_MENU_ROW =
+  "flex min-h-9 w-full items-center rounded-md px-2.5 py-1 text-left transition-colors duration-fast motion-reduce:transition-none";
+
+/**
+ * UPG-CHAT-SELECT-013：工作区选择菜单抽成共享件。
+ *
+ * 收起态（52px 栏）与展开态（268px 栏）此前各手写一份：收起那份漏了「新对话建在」
+ * 标题、当前项的对勾与「新建工作区…」，展开那份则用 `-mt-1` 把菜单压在触发器上。
+ * 现在两个入口共用同一组选项、同一套 40px 行几何与 `[aria-current]` 选中态，
+ * 只有绝对定位的落点由调用方用 `className` 决定。
+ */
+function WorkspacePickerMenu({
+  choices,
+  currentPath,
+  onPick,
+  onNewWorkspace,
+  className = "",
+}: {
+  choices: readonly WorkspaceChoice[];
+  currentPath: string | null;
+  onPick: (path: string | null) => void;
+  onNewWorkspace: () => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="menu"
+      aria-label="选择工作区"
+      data-testid="new-conversation-workspace-menu"
+      className={`ui-menu-pop ui-overlay-shadow absolute z-30 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface p-1 ${className}`}
+    >
+      <p className="px-2 pb-1 pt-1 text-ui-sm text-muted">新对话建在</p>
+      {choices.map((choice) => {
+        const current = choice.path === currentPath;
+        return (
+          <button
+            key={choice.path ?? UNGROUPED_ID}
+            type="button"
+            role="menuitem"
+            aria-current={current ? "true" : undefined}
+            title={choice.path ?? undefined}
+            onClick={() => onPick(choice.path)}
+            className={`${PICKER_ROW} ${FOCUS_RING_TIGHT} ${current ? PICKER_ROW_CURRENT : PICKER_ROW_IDLE}`}
+          >
+            <FolderIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 truncate">{choice.name}</span>
+            {current ? (
+              <CheckIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-accent" />
+            ) : null}
+          </button>
+        );
+      })}
+      <div className="my-1 border-t border-line-soft" />
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onNewWorkspace}
+        className={`${PICKER_ROW} ${FOCUS_RING_TIGHT} ${PICKER_ROW_IDLE}`}
+      >
+        <PlusIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
+        新建工作区…
+      </button>
+    </div>
+  );
+}
 
 /**
  * 会话左栏（单智能体 · 会话模式，对齐 Codex / Claude Code）。
@@ -522,38 +602,38 @@ export function ConversationRail({
             <div
               role="menu"
               data-conv-menu
-              className="ui-menu-pop ui-menu-pop--right absolute right-1 top-full z-30 mt-1 w-40 rounded-lg border border-line bg-surface p-1 text-ui-sm ui-overlay-shadow"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              className="block w-full rounded-sm px-2 py-1 text-left hover:bg-subtle-3"
-              onClick={() => startRename(conv)}
+              className="ui-menu-pop ui-menu-pop--right ui-overlay-shadow absolute right-1 top-full z-30 mt-1.5 w-44 rounded-xl border border-line-soft bg-surface p-1 text-ui-sm"
             >
-              重命名
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              data-conv-menu-move
-              className="block w-full rounded-sm px-2 py-1 text-left hover:bg-subtle-3"
-              onClick={() => openMoveDialog(conv)}
-            >
-              移动到工作区…
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="block w-full rounded-sm px-2 py-1 text-left text-danger hover:bg-subtle-3"
-              onClick={() => {
-                setMenuFor(null);
-                onDeleteRequest(conv);
-              }}
-            >
-              删除
-            </button>
-          </div>
-        ) : null}
+              <button
+                type="button"
+                role="menuitem"
+                className={`${CONV_MENU_ROW} ${FOCUS_RING_TIGHT} text-body hover:bg-subtle-2 hover:text-ink`}
+                onClick={() => startRename(conv)}
+              >
+                重命名
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-conv-menu-move
+                className={`${CONV_MENU_ROW} ${FOCUS_RING_TIGHT} text-body hover:bg-subtle-2 hover:text-ink`}
+                onClick={() => openMoveDialog(conv)}
+              >
+                移动到工作区…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className={`${CONV_MENU_ROW} ${FOCUS_RING_TIGHT} text-danger hover:bg-danger-soft hover:text-danger`}
+                onClick={() => {
+                  setMenuFor(null);
+                  onDeleteRequest(conv);
+                }}
+              >
+                删除
+              </button>
+            </div>
+          ) : null}
         </div>
         {hit ? (
           <p
@@ -684,7 +764,7 @@ export function ConversationRail({
       {sidebarCollapsed ? (
         /* 收起态：只留能「回得去」的两个动作——展开与新对话，不渲染搜索框与会话
            列表（52px 里强行塞文字只会溢出）。工作区选择菜单仍可复用。 */
-        <div className="flex w-full flex-col items-center gap-1 py-1.5">
+        <div className="flex w-full flex-col items-center gap-1 py-1.5" data-workspace-picker>
           <button
             type="button"
             aria-label="展开侧栏（Ctrl+B）"
@@ -706,30 +786,16 @@ export function ConversationRail({
             <PlusIcon width={16} height={16} aria-hidden="true" />
           </button>
           {pickerOpen ? (
-            <div
-              role="menu"
-              aria-label="选择工作区"
-              data-testid="new-conversation-workspace-menu"
-              className="ui-menu-pop absolute left-[52px] top-24 z-30 max-h-[280px] w-[216px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
-            >
-              {workspaceChoices.map((choice) => {
-                const current = choice.path === newConversationWorkspace;
-                return (
-                  <button
-                    key={choice.path ?? UNGROUPED_ID}
-                    type="button"
-                    role="menuitem"
-                    aria-current={current ? "true" : undefined}
-                    title={choice.path ?? undefined}
-                    onClick={() => startIn(choice.path)}
-                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-2 hover:text-ink focus-visible:bg-subtle-2 focus-visible:text-ink"
-                  >
-                    <FolderIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
-                    <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <WorkspacePickerMenu
+              choices={workspaceChoices}
+              currentPath={newConversationWorkspace}
+              onPick={startIn}
+              onNewWorkspace={() => {
+                setPickerOpen(false);
+                openNewWorkspaceDialog();
+              }}
+              className="left-[52px] top-24 w-[216px]"
+            />
           ) : null}
         </div>
       ) : (
@@ -789,52 +855,16 @@ export function ConversationRail({
           新对话
         </Button>
         {pickerOpen ? (
-          <div
-            role="menu"
-            aria-label="选择工作区"
-            data-testid="new-conversation-workspace-menu"
-            className="ui-menu-pop absolute left-2 right-2 top-full z-20 -mt-1 max-h-[280px] overflow-y-auto rounded-xl border border-line-soft bg-surface py-1 ui-overlay-shadow"
-          >
-            <p className="px-2 pb-1 pt-1 text-ui-xs text-muted">新对话建在</p>
-            {workspaceChoices.map((choice) => {
-              const current = choice.path === newConversationWorkspace;
-              return (
-                <button
-                  key={choice.path ?? UNGROUPED_ID}
-                  type="button"
-                  role="menuitem"
-                  aria-current={current ? "true" : undefined}
-                  title={choice.path ?? undefined}
-                  onClick={() => startIn(choice.path)}
-                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-2 hover:text-ink focus-visible:bg-subtle-2 focus-visible:text-ink"
-                >
-                  <FolderIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
-                  <span className="min-w-0 flex-1 truncate">{choice.name}</span>
-                  {current ? (
-                    <CheckIcon
-                      width={14}
-                      height={14}
-                      aria-hidden="true"
-                      className="shrink-0 text-muted"
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
-            <div className="my-1 border-t border-line-soft" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setPickerOpen(false);
-                openNewWorkspaceDialog();
-              }}
-              className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-2 hover:text-ink focus-visible:bg-subtle-2 focus-visible:text-ink"
-            >
-              <PlusIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-muted" />
-              新建工作区…
-            </button>
-          </div>
+          <WorkspacePickerMenu
+            choices={workspaceChoices}
+            currentPath={newConversationWorkspace}
+            onPick={startIn}
+            onNewWorkspace={() => {
+              setPickerOpen(false);
+              openNewWorkspaceDialog();
+            }}
+            className="left-2 right-2 top-full mt-1.5"
+          />
         ) : null}
       </div>
 
