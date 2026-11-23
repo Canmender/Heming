@@ -1040,3 +1040,40 @@ describe("Editorial Ink 2.5：知识库图标按钮基元化不倒退", () => {
     expect(css).not.toMatch(/\.ui-row-action \{[^}]*display: none/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十八轮：S4 KNOW 老式按钮收口 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BUTTON-001 / 002 / 003）
+ * 画布工具条与 Wiki 面板临时按钮统一走 Button / IconButton，同排按钮等高。
+ */
+describe("Editorial Ink 2.5：知识库老式按钮收口不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("画布工具条走 Button/IconButton，去掉手拼 toolbarButton 类", () => {
+    const canvas = read("components/knowledge/canvas/CanvasPane.tsx");
+    expect(canvas).toContain('import { Button } from "../../ui/Button.js"');
+    expect(canvas).toContain('import { IconButton } from "../../ui/IconButton.js"');
+    expect(canvas).toContain('label="缩小画布"');
+    expect(canvas).toContain('label="放大画布"');
+    expect(canvas).toContain("const toolbarGroup =");
+    expect(canvas).not.toMatch(/rounded-sm border border-line px-2 py-1 text-ui-xs leading-4/);
+    // 缩放/复位不再用「缩小」「放大」这种裸文本按钮（读屏名要说明对象）
+    expect(canvas).not.toMatch(/className=\{toolbarButton\}/);
+  });
+
+  it("Wiki 临时新建按钮走 Button，且 btnGhost 已删除", () => {
+    const wiki = read("components/WikiPanel.tsx");
+    expect(wiki).toContain('aria-label={`新建${KIND_LABEL[k]}`}');
+    expect(wiki).toContain("leadingIcon={<PlusIcon width={14} height={14} />}");
+    expect(wiki).not.toContain("const btnGhost");
+    expect(wiki).not.toMatch(/className=\{`ui-hit inline-flex items-center gap-1 \$\{btnGhost\}`\}/);
+  });
+
+  it("Wiki 删除确认页脚同排按钮等高 + 页面删除按钮有破坏性语义", () => {
+    const wiki = read("components/WikiPanel.tsx");
+    expect(wiki).toMatch(/size="md" variant="ghost"[^>]*>\s*取消/);
+    expect(wiki).toMatch(/size="md" variant="danger"/);
+    expect(wiki).not.toMatch(/size="sm" variant="danger"/);
+    expect(wiki).toContain("text-danger hover:border-danger-line hover:bg-danger-soft hover:text-danger");
+  });
+});

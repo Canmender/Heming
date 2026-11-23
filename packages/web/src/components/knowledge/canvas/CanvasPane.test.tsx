@@ -36,8 +36,10 @@ function getNode(container: HTMLElement, id: string): Element {
 }
 
 function getSvg(container: HTMLElement): SVGSVGElement {
-  const svg = container.querySelector("svg");
-  if (!svg) throw new Error("找不到 svg");
+  // 画布根 svg 有 role="group" + aria-label，按它定位；
+  // 不能用 querySelector("svg")——工具栏图标也是 svg，且排在画布之前。
+  const svg = container.querySelector('svg[role="group"][aria-label="Obsidian 画布"]');
+  if (!svg) throw new Error("找不到画布 svg");
   return svg as SVGSVGElement;
 }
 

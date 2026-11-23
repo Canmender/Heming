@@ -16,6 +16,9 @@ import {
   type CanvasNode,
 } from "./canvasModel.js";
 import { Kbd } from "../../ui/Kbd.js";
+import { Button } from "../../ui/Button.js";
+import { IconButton } from "../../ui/IconButton.js";
+import { MinusIcon, PlusIcon, RefreshIcon, TrashIcon } from "../../icons.js";
 
 /**
  * Obsidian Canvas 画布视图（受控组件）。
@@ -122,9 +125,12 @@ function nodeAriaLabel(node: CanvasNode): string {
   }
 }
 
-/** 工具栏按钮共用样式：走 token，暗色自动可读；禁用态降透明度。 */
-const toolbarButton =
-  "rounded-sm border border-line px-2 py-1 text-ui-xs leading-4 text-ink transition-colors hover:bg-subtle-3 disabled:cursor-not-allowed disabled:opacity-40";
+/**
+ * 工具栏容器样式：浮在画布上的两个分组胶囊。
+ * UPG-KNOW-BUTTON-001：容器不再手搓 `rounded-sm`，与浮层基元（12px 圆角 + 描边）对齐。
+ */
+const toolbarGroup =
+  "pointer-events-auto flex items-center gap-1 rounded-md border border-line bg-panel p-1";
 
 export function CanvasPane({
   text,
@@ -423,39 +429,51 @@ export function CanvasPane({
     >
       {/* 工具栏：写操作在只读时禁用，缩放平移始终可用 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-2">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-sm border border-line bg-panel p-1">
-          <button
-            type="button"
-            className={toolbarButton}
+        <div className={toolbarGroup}>
+          <Button
+            size="sm"
+            variant="ghost"
             onClick={handleAddNode}
             disabled={readOnly}
             title="在当前画布右侧新增一个文本节点"
+            leadingIcon={<PlusIcon width={14} height={14} />}
           >
             新建文本节点
-          </button>
-          <button
-            type="button"
-            className={toolbarButton}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             onClick={handleDeleteSelected}
             disabled={readOnly || !selectedId}
             title="删除选中的节点（连带删除相连的边）"
+            leadingIcon={<TrashIcon width={14} height={14} />}
           >
             删除选中
-          </button>
+          </Button>
         </div>
-        <div className="pointer-events-auto flex items-center gap-1 rounded-sm border border-line bg-panel p-1">
-          <span className="px-1 text-ui-xs leading-4 text-muted">
+        <div className={toolbarGroup}>
+          <span className="px-1 text-ui-xs leading-4 tabular-nums text-muted">
             {Math.round(view.scale * 100)}%
           </span>
-          <button type="button" className={toolbarButton} onClick={() => handleZoom(-1)} title="缩小">
-            缩小
-          </button>
-          <button type="button" className={toolbarButton} onClick={() => handleZoom(1)} title="放大">
-            放大
-          </button>
-          <button type="button" className={toolbarButton} onClick={handleResetView} title="复位视图">
+          <IconButton
+            label="缩小画布"
+            onClick={() => handleZoom(-1)}
+            icon={<MinusIcon width={14} height={14} aria-hidden="true" />}
+          />
+          <IconButton
+            label="放大画布"
+            onClick={() => handleZoom(1)}
+            icon={<PlusIcon width={14} height={14} aria-hidden="true" />}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={handleResetView}
+            title="复位视图"
+            leadingIcon={<RefreshIcon width={14} height={14} />}
+          >
             复位
-          </button>
+          </Button>
           {readOnly ? (
             <span className="ui-chip ui-chip--plain">只读</span>
           ) : null}

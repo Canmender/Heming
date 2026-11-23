@@ -234,16 +234,17 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
             规约
           </Button>
           {WIKI_KINDS.map((k) => (
-            <button
+            <Button
               key={k}
               type="button"
               aria-label={`新建${KIND_LABEL[k]}`}
               onClick={() => createPage(k)}
-              className={`ui-hit inline-flex items-center gap-1 ${btnGhost}`}
+              size="md"
+              variant="ghost"
+              leadingIcon={<PlusIcon width={14} height={14} />}
             >
-              <PlusIcon width={12} height={12} aria-hidden="true" />
               {KIND_LABEL[k]}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -348,6 +349,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
                       disabled={busy}
                       onClick={() => void removePage(current.path)}
                       size="md" variant="ghost"
+                      className="text-danger hover:border-danger-line hover:bg-danger-soft hover:text-danger"
                     >
                       删除
                     </Button>
@@ -390,7 +392,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
               <Button
                 type="button"
                 onClick={() => void confirmRemovePage(removeTarget)}
-                size="sm" variant="danger"
+                size="md" variant="danger"
               >
                 删除
               </Button>
@@ -405,5 +407,3 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
     </div>
   );
 }
-const btnGhost =
-  "rounded-lg border border-line px-2 py-1 ui-caption hover:bg-subtle-2";
