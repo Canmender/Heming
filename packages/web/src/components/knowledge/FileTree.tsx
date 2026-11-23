@@ -208,8 +208,10 @@ export function FileTree({
               openMenu(entry, e.clientX, e.clientY);
             }}
             onKeyDown={(e) => onRowKeyDown(e, entry)}
-            className={`flex min-h-[26px] w-full items-center gap-1.5 rounded-sm py-[3px] pr-1 text-left text-ui-md transition-colors ${
-              active ? "bg-subtle-2 font-medium text-ink" : "text-body hover:bg-subtle-3 hover:text-ink"
+            className={`relative flex min-h-8 w-full items-center gap-1.5 rounded-md py-1 pr-1 text-left text-ui-md transition-colors ${
+              active
+                ? "bg-subtle-2 font-medium text-ink before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                : "text-body hover:bg-subtle-3 hover:text-ink"
             }`}
             style={{ paddingLeft: 6 + depth * 15 }}
           >

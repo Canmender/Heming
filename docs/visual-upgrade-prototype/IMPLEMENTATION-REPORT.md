@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7298 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7301 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：十五轮合计新增 79 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：十六轮合计新增 82 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -308,9 +308,22 @@
 - `designScales.test.ts` +2 静态守卫（选项行 36px/圆角/左边栏/kind chip / 语法按钮用 ui-filter-chip 不再用 ui-chip）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7298** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 二十、第十六轮：S4 KNOW 密集列表行
+
+`UPG-KNOW-SELECT-008` —— 知识库三处「密集列表行」各自为政（26/28/24px 行高、4px 圆角、无激活指示、无过渡），统一到 `.ui-list-row-dense` 口径（32px / 6px 圆角 / 2px 强调左边栏）。
+
+- `FileTree` 行（`[role="treeitem"]`）：`min-h-[26px] rounded-sm py-[3px]` → `relative min-h-8 rounded-md py-1`；激活行加 `before:w-0.5 before:rounded-full before:bg-heming-accent` 左边栏，非激活行保留 `hover:bg-subtle-3`。
+- `TagPanel` 标签行：`rounded-sm py-1`（≈28px）→ `relative min-h-8 rounded-md`，激活态由 `bg-subtle-3` 降为 `bg-subtle-2`（与全局激活口径一致）+ 左边栏；计数从裸文本改为 `.ui-chip .ui-chip--plain` + `tabular-nums`。
+- `KnowledgePage` 标签过滤笔记行：`rounded-sm py-[3px]`（≈24px、零过渡）→ `relative block min-h-8 rounded-md px-2 py-1 transition-colors` + 左边栏。
+- 三处均补 `transition-colors`（120ms 档），`prefers-reduced-motion` 下由全局 `transition: none` 兜底保留即时高亮、不引入 transform，符合基准「减弱动效仍保留状态可辨」。
+
+### 回归守卫与验证
+- `designScales.test.ts` +3 静态守卫（文件树 32px/圆角/左边栏且旧 `min-h-[26px]` 消失 / 标签行命中区 + 计数 chip / 标签过滤行 32px + 过渡）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7301** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过（vault 页命中区<32 仍为 0）。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

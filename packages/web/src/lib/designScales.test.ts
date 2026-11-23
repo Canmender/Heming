@@ -969,3 +969,35 @@ describe("Editorial Ink 2.5：知识库选择器命中区不倒退", () => {
     expect(search).not.toMatch(/ui-chip cursor-pointer hover:border-line-strong/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十六轮：S4 KNOW 密集列表行 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-SELECT-008）
+ * 文件树 / 标签列表 / 标签过滤笔记列表统一 32px 行高 + 6px 圆角 + 2px 强调左边栏。
+ */
+describe("Editorial Ink 2.5：知识库密集列表行不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("FileTree 行 32px + 圆角 + 激活态强调左边栏", () => {
+    const tree = read("components/knowledge/FileTree.tsx");
+    expect(tree).toContain("relative flex min-h-8 w-full items-center");
+    expect(tree).toContain("rounded-md py-1 pr-1");
+    expect(tree).toContain("before:w-0.5 before:rounded-full before:bg-heming-accent");
+    expect(tree).not.toContain("min-h-[26px]");
+    expect(tree).not.toMatch(/rounded-sm py-\[3px\]/);
+  });
+
+  it("TagPanel 行 32px + 计数徽标改 ui-chip", () => {
+    const tag = read("components/knowledge/TagPanel.tsx");
+    expect(tag).toContain("relative flex min-h-8 w-full items-center");
+    expect(tag).toContain("before:w-0.5 before:rounded-full before:bg-heming-accent");
+    expect(tag).toContain("ui-chip ui-chip--plain ml-auto shrink-0 tabular-nums");
+  });
+
+  it("标签过滤笔记行 32px + 过渡 + 强调左边栏", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain("relative block min-h-8 w-full truncate rounded-md px-2 py-1");
+    expect(page).toMatch(/min-h-8 w-full truncate rounded-md px-2 py-1 text-left text-ui-md transition-colors/);
+    expect(page).not.toMatch(/block w-full truncate rounded-sm px-2 py-\[3px\]/);
+  });
+});

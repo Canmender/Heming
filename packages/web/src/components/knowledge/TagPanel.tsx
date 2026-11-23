@@ -89,14 +89,14 @@ export function TagPanel({ tags, activeTag = null, onSelectTag, title = "标签"
                 aria-pressed={active}
                 aria-label={`按标签 ${item.tag} 过滤（${item.count} 篇）`}
                 onClick={() => onSelectTag(active ? null : item.tag)}
-                className={`flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-ui-md leading-5 transition-colors ${
+                className={`relative flex min-h-8 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-ui-md leading-5 transition-colors ${
                   active
-                    ? "bg-subtle-3 font-medium text-ink"
+                    ? "bg-subtle-2 font-medium text-ink before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
                     : "text-body hover:bg-subtle-3 hover:text-ink"
                 }`}
               >
                 <span className="truncate">#{item.tag}</span>
-                <span className="ml-auto shrink-0 text-ui-sm tabular-nums text-muted">{item.count}</span>
+                <span className="ui-chip ui-chip--plain ml-auto shrink-0 tabular-nums">{item.count}</span>
               </button>
             );
           })

@@ -1066,9 +1066,9 @@ function KnowledgePageShell({
                           type="button"
                           aria-current={rel === activeRel ? "page" : undefined}
                           onClick={() => requestOpen(rel)}
-                          className={`block w-full truncate rounded-sm px-2 py-[3px] text-left text-ui-md ${
+                          className={`relative block min-h-8 w-full truncate rounded-md px-2 py-1 text-left text-ui-md transition-colors ${
                             rel === activeRel
-                              ? "bg-subtle-2 font-medium text-ink"
+                              ? "bg-subtle-2 font-medium text-ink before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-heming-accent"
                               : "text-body hover:bg-subtle-3 hover:text-ink"
                           }`}
                         >
