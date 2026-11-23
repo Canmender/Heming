@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
@@ -1558,5 +1558,53 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
     expect(win).toContain("ui-disclosure");
     expect(win).toContain("ui-disclosure-chevron");
     expect(win).not.toContain("bg-subtle/40");
+  });
+});
+
+describe("Editorial Ink 2.5：聊天子面板控件与徽标不倒退（UPG-CHAT-SELECT-007/008、BADGE-016/017）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("FileEditCard 的三处二选一走分段控件，不再有原生 <select>", () => {
+    const src = read("components/FileEditCard.tsx");
+    expect(src).not.toContain("<select");
+    expect(src).toContain('role="group"');
+    expect(src).toContain("ui-segment-group");
+    expect(src).toMatch(/aria-label=\{`\$\{root\.name\} 读写模式`\}/);
+    expect(src).toContain('aria-label="新根的读写模式"');
+    expect(src).toContain('aria-label="越界处理方式"');
+    expect(src).toContain('aria-pressed={root.mode === "write"}');
+    expect(src).toContain('aria-pressed={config.outOfRoot === "ask"}');
+  });
+
+  it("勾选框 44×44 命中区 + 独立状态点（1.6s 呼吸，reduced-motion 静止）", () => {
+    const style = css();
+    expect(style).toMatch(/\.ui-check::after,\s*\.ui-radio::after \{[^}]*position: absolute;[^}]*inset: -6px -12px/);
+    expect(style).toMatch(/\.ui-live-dot \{[^}]*width: 6px;[^}]*animation: ui-chip-pulse 1\.6s ease-in-out infinite/);
+    expect(style).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-live-dot,[\s\S]{0,200}animation: none !important/);
+  });
+
+  it("四个同级标签统一到 .ui-chip，不再各画一套几何", () => {
+    expect(read("components/JobPanel.tsx")).toMatch(/ui-chip shrink-0 \$\{job\.running \? "ui-chip--warn ui-chip--live" : "ui-chip--plain"\}/);
+    expect(read("components/chat/ArtifactPreviewPanel.tsx")).toContain("ui-chip ui-chip--plain shrink-0");
+    expect(read("components/FileEditCard.tsx")).toMatch(/ui-chip \$\{rule\.effect === "deny" \? "ui-chip--danger" : "ui-chip--ok"\}/);
+    expect(read("components/FileRefPicker.tsx")).toMatch(/ui-chip shrink-0 \$\{item\.kind === "note" \? "ui-chip--note" : "ui-chip--plain"\}/);
+    const all = [
+      read("components/JobPanel.tsx"),
+      read("components/chat/ArtifactPreviewPanel.tsx"),
+      read("components/FileRefPicker.tsx"),
+    ].join("\n");
+    expect(all).not.toContain("rounded-full bg-warn-soft px-1.5");
+    expect(all).not.toContain("rounded-sm bg-subtle-3 px-1 py-0.5");
+    expect(all).not.toContain("rounded border px-1 py-0.5 text-ui-xs");
+  });
+
+  it("TurnProgressLine 状态点走 .ui-live-dot，模型徽标 13px 且不透光", () => {
+    const src = read("components/TurnProgressLine.tsx");
+    expect(src).toContain("ui-live-dot");
+    expect(src).not.toContain("animate-pulse");
+    expect(src).not.toContain("text-muted/80");
+    expect(src).toMatch(/ui-chip ui-chip--plain shrink-0 truncate" data-testid="turn-progress-model"/);
   });
 });

@@ -73,13 +73,7 @@ export function JobPanel({
       <ul className="space-y-1">
         {jobs.map((job) => (
           <li key={job.id} data-testid={`job-row-${job.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span
-              className={
-                job.running
-                  ? "shrink-0 rounded-full bg-warn-soft px-1.5 text-ui-xs text-warn"
-                  : "shrink-0 rounded-full bg-subtle px-1.5 text-ui-xs text-muted"
-              }
-            >
+            <span className={`ui-chip shrink-0 ${job.running ? "ui-chip--warn ui-chip--live" : "ui-chip--plain"}`}>
               {statusText(job, now)}
             </span>
             <code className="min-w-0 max-w-full flex-1 basis-48 truncate font-mono text-ui-xs text-body" title={job.command}>

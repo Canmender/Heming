@@ -57,13 +57,7 @@ export function FileRefSuggestions({
                 index === activeIndex ? "bg-subtle-2 text-ink" : "text-body hover:bg-subtle-2"
               }`}
             >
-              <span
-                className={`shrink-0 rounded border px-1 py-0.5 text-ui-xs ${
-                  item.kind === "note"
-                    ? "border-accent/40 bg-accent/10 text-accent"
-                    : "border-line-soft text-muted"
-                }`}
-              >
+              <span className={`ui-chip shrink-0 ${item.kind === "note" ? "ui-chip--note" : "ui-chip--plain"}`}>
                 {item.kind === "note" ? "笔记" : "文件"}
               </span>
               <span className="truncate font-medium">{item.label}</span>

@@ -1073,12 +1073,22 @@ samp {
 
   .ui-check,
   .ui-radio {
-    @apply inline-grid m-0 size-5 shrink-0 cursor-pointer place-content-center border border-line-strong outline-hidden;
+    @apply relative inline-grid m-0 size-5 shrink-0 cursor-pointer place-content-center border border-line-strong outline-hidden;
     background-color: var(--surface);
     border-radius: 6px;
     appearance: none;
     -webkit-appearance: none;
     font-variant-numeric: tabular-nums;
+  }
+  /* UPG-CHAT-SELECT-008：20×20 的勾选框本体离舒适命中区还差一圈。
+     横向补到 44（-12px），纵向只补到 32（-6px）——文件引用列表的行高正好 32、
+     相邻行之间没有间隙，再往纵向扩会把下一行的点击也吃掉，反而更容易误勾。 */
+  .ui-check::after,
+  .ui-radio::after {
+    content: "";
+    position: absolute;
+    inset: -6px -12px;
+    border-radius: 10px;
   }
   .ui-radio {
     border-radius: 999px;
@@ -1358,6 +1368,18 @@ samp {
   @keyframes ui-chip-pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.35; }
+  }
+
+  /* UPG-CHAT-BADGE-017：独立的「还在跑」状态点。
+     Tailwind 的 animate-pulse 是 2s 且只到 50% 透明度，和 .ui-chip--live 的
+     1.6s / 100↔35% 不是一套节拍；这里把同一个 keyframe 抽出来给裸圆点用。 */
+  .ui-live-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--heming-accent);
+    animation: ui-chip-pulse 1.6s ease-in-out infinite;
   }
 
   /* 12px 线性旋转指示器：替代手写 animate-spin SVG / Unicode 转圈。 */
@@ -2029,6 +2051,7 @@ samp {
   .plugin-dialog-pop,
   .ui-menu-pop,
   .ui-enter-pop,
+  .ui-live-dot,
   .ui-skeleton,
   .animate-pulse {
     animation: none !important;

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 主对话进度行（d.214，d.218 起收口后留下小结）。
  *
  * 跑着的时候：`第 3 轮 · 正在执行 file_grep · 已跑 42 秒`。
@@ -43,12 +43,12 @@ export function TurnProgressLine({ progress, now, placement = "composer", model 
       } ${running ? "border-line-soft bg-subtle text-muted" : "border-line-soft bg-subtle-2 text-muted"}`}
     >
       <span
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? "animate-pulse bg-accent" : "bg-muted"}`}
+        className={running ? "ui-live-dot" : "h-1.5 w-1.5 shrink-0 rounded-full bg-muted"}
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1 truncate">{describeTurnProgress(progress)}</span>
       {model ? (
-        <span className="shrink-0 truncate text-ui-xs text-muted/80" data-testid="turn-progress-model">
+        <span className="ui-chip ui-chip--plain shrink-0 truncate" data-testid="turn-progress-model">
           {model}
         </span>
       ) : null}

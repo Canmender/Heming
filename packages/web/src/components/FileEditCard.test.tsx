@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FileEditCard } from "./FileEditCard.js";
 import { FILE_ROOTS_KEY, FileRootsStore, setActiveWorkspace } from "../lib/fileEdit/roots.js";
 import type { FileFsBridge } from "../lib/fileEdit/bridge.js";
@@ -127,7 +127,9 @@ describe("设置区 · 文件编辑卡", () => {
     const { rootsStore } = setup();
     fireEvent.change(screen.getByLabelText("可写根路径"), { target: { value: "D:/库" } });
     fireEvent.click(screen.getByText("添加"));
-    fireEvent.change(screen.getByLabelText("库 读写模式"), { target: { value: "read" } });
+    // UPG-CHAT-SELECT-007：二选一从原生 <select> 改成 .ui-segment 分段控件。
+    const group = screen.getByRole("group", { name: "库 读写模式" });
+    fireEvent.click(within(group).getByRole("button", { name: "只读" }));
     expect(rootsStore.roots()[0].mode).toBe("read");
   });
 
@@ -142,7 +144,8 @@ describe("设置区 · 文件编辑卡", () => {
 
   it("越界处理方式可切换", () => {
     const { rootsStore } = setup();
-    fireEvent.change(screen.getByLabelText("越界处理方式"), { target: { value: "reject" } });
+    const group = screen.getByRole("group", { name: "越界处理方式" });
+    fireEvent.click(within(group).getByRole("button", { name: "直接拒绝" }));
     expect(rootsStore.get().outOfRoot).toBe("reject");
   });
 

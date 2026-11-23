@@ -402,7 +402,7 @@ export function ArtifactPreviewPanel({
                   : "border-line-soft text-muted hover:bg-subtle-2 hover:text-body"
               }`}
             >
-              <span className="shrink-0 rounded-sm bg-subtle-3 px-1 py-0.5">{item.label}</span>
+              <span className="ui-chip ui-chip--plain shrink-0">{item.label}</span>
               <span className="min-w-0 flex-1 truncate font-mono">{item.code.split("\n")[0]}</span>
             </button>
           ))}

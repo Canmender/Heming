@@ -216,23 +216,38 @@ export function FileEditCard({
                     <span className="min-w-0 flex-1 truncate font-mono ui-caption" title={root.path}>
                       {root.path}
                     </span>
-                    <select
+                    <span
+                      role="group"
                       aria-label={`${root.name} 读写模式`}
-                      value={root.mode}
-                      onChange={(e) => changeMode(root.path, e.target.value as "read" | "write")}
-                      className="rounded-lg border border-line-strong px-2 py-0.5 text-ui-xs outline-hidden focus:border-ink"
+                      className="ui-segment-group shrink-0"
                     >
-                      <option value="write">可写</option>
-                      <option value="read">只读</option>
-                    </select>
-                    <button
+                      <button
+                        type="button"
+                        aria-pressed={root.mode === "write"}
+                        onClick={() => changeMode(root.path, "write")}
+                        className="ui-segment"
+                      >
+                        可写
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={root.mode === "read"}
+                        onClick={() => changeMode(root.path, "read")}
+                        className="ui-segment"
+                      >
+                        只读
+                      </button>
+                    </span>
+                    <Button
                       type="button"
                       aria-label={`删除根 ${root.name}`}
                       onClick={() => removeRoot(root.path)}
-                      className="rounded-lg border border-line px-2 py-0.5 text-ui-xs text-danger hover:bg-subtle-2"
+                      size="sm"
+                      variant="ghost"
+                      className="text-danger hover:bg-danger-soft hover:text-danger"
                     >
                       删除
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -253,15 +268,24 @@ export function FileEditCard({
                 className="mt-1 block w-full ui-input"
               />
             </label>
-            <select
-              aria-label="新根的读写模式"
-              value={mode}
-              onChange={(e) => setMode(e.target.value as "read" | "write")}
-              className="ui-input"
-            >
-              <option value="write">可写</option>
-              <option value="read">只读</option>
-            </select>
+            <span role="group" aria-label="新根的读写模式" className="ui-segment-group shrink-0">
+              <button
+                type="button"
+                aria-pressed={mode === "write"}
+                onClick={() => setMode("write")}
+                className="ui-segment"
+              >
+                可写
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "read"}
+                onClick={() => setMode("read")}
+                className="ui-segment"
+              >
+                只读
+              </button>
+            </span>
             <Button
               type="button"
               onClick={pickDirectory}
@@ -288,21 +312,36 @@ export function FileEditCard({
             </div>
           )}
 
-          <label className="mt-3 block text-ui-sm">
-            目标不在可写根内时
-            <select
+          <div className="mt-3">
+            <span className="ui-field-label" id="file-edit-out-of-root-label">
+              目标不在可写根内时
+            </span>
+            <span
+              role="group"
               aria-label="越界处理方式"
-              value={config.outOfRoot}
-              onChange={(e) => changeOutOfRoot(e.target.value as "ask" | "reject")}
-              className="mt-1 block ui-input"
+              className="ui-segment-group mt-1 flex w-fit"
             >
-              <option value="ask">先问我（默认）</option>
-              <option value="reject">直接拒绝</option>
-            </select>
-            <span className="mt-1 block text-ui-xs text-muted">
+              <button
+                type="button"
+                aria-pressed={config.outOfRoot === "ask"}
+                onClick={() => changeOutOfRoot("ask")}
+                className="ui-segment"
+              >
+                先问我（默认）
+              </button>
+              <button
+                type="button"
+                aria-pressed={config.outOfRoot === "reject"}
+                onClick={() => changeOutOfRoot("reject")}
+                className="ui-segment"
+              >
+                直接拒绝
+              </button>
+            </span>
+            <span className="ui-field-hint">
               写盘层无论如何都只写可写根内；这里只是决定「先问一次再失败」还是「直接失败」。
             </span>
-          </label>
+          </div>
 
             <div className="mt-3 border-t border-line-soft pt-2">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -332,29 +371,24 @@ export function FileEditCard({
                   {rules.map((rule) => (
                     <li
                       key={`${rule.tool}-${rule.resource}-${rule.at}`}
-                      className="flex flex-wrap items-baseline gap-1.5 rounded-sm border border-line-soft px-2 py-1 text-ui-xs"
+                      className="flex flex-wrap items-center gap-1.5 rounded-md border border-line-soft px-2 py-1 text-ui-sm"
                     >
-                      <span
-                        className={`rounded-sm px-1 ${
-                          rule.effect === "deny"
-                            ? "bg-danger-soft text-danger"
-                            : "bg-success-soft text-success"
-                        }`}
-                      >
+                      <span className={`ui-chip ${rule.effect === "deny" ? "ui-chip--danger" : "ui-chip--ok"}`}>
                         {rule.effect === "deny" ? "拒绝" : "允许"}
                       </span>
                       <span className="font-mono text-body">{rule.tool}</span>
                       <span className="min-w-0 flex-1 truncate font-mono text-muted" title={rule.resource}>
                         {rule.resource}
                       </span>
-                      <button
+                      <Button
                         type="button"
                         onClick={() => revokeRule(rule)}
-                        className={`rounded-sm px-1.5 py-0.5 ui-hit text-muted hover:text-danger ${FOCUS_RING}`}
+                        size="sm"
+                        variant="ghost"
                         aria-label={`撤销 ${rule.effect === "deny" ? "拒绝" : "允许"}规则：${rule.tool} ${rule.resource}`}
                       >
                         撤销
-                      </button>
+                      </Button>
                     </li>
                   ))}
                 </ul>
