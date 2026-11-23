@@ -10,7 +10,7 @@ import {
 } from "./fork.js";
 import { buildRequest, type ChatMessage } from "../llmClient.js";
 import { MAX_TEXT_CHARS } from "./log.js";
-import type { RolloutItem } from "./types.js";
+import { ROLLOUT_VERSION, type RolloutItem } from "./types.js";
 
 /**
  * 分叉逻辑：前置条件（缺一不可）、代价预览、前缀重建。
@@ -117,7 +117,7 @@ describe("checkFork 前置条件", () => {
   });
 
   it("未来版本：拒绝且不猜结构", () => {
-    const check = checkFork(healthyTurn(), { targetSeq: 4, version: 6 });
+    const check = checkFork(healthyTurn(), { targetSeq: 4, version: ROLLOUT_VERSION + 1 });
     expect(check.ok).toBe(false);
     expect(check.rejections.map((r) => r.code)).toContain("unknown_version");
   });

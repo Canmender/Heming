@@ -154,7 +154,16 @@ function createMagpieHost(opts) {
         stdio: ["ignore", "pipe", "pipe"],
         // POSIX 下放进自己的进程组，退出时才能整组回收。
         detached: platform !== "win32",
-        env: { ...process.env, MAGPIE_GATEWAY: `http://127.0.0.1:${port}` },
+        // REQ-014 方案 A：只给内核子进程加 ELECTRON_RUN_AS_NODE=1。此时 binaryPath
+        // 是 Electron 可执行文件（MAGPIE_BUN=process.execPath），它会作为 Node 24 运行
+        // MAGPIE_NODE_SHIM 指定的 bun-shim.cjs，零下载跑预置插件。绝不能在主进程 env
+        // 上设置它：update-helper.js / smoke.js 都以 Electron 模式重启自身，会受影响。
+        // 外部 magpie（上面 existing 分支）用的是用户自己的 env，我们无从注入，保持原样。
+        env: {
+          ...process.env,
+          MAGPIE_GATEWAY: `http://127.0.0.1:${port}`,
+          ELECTRON_RUN_AS_NODE: "1",
+        },
       });
       child = spawned;
       startedAt = now();

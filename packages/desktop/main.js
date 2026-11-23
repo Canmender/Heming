@@ -1218,10 +1218,11 @@ if (!gotLock) {
     planSpawn: planStdioSpawn,
   });
 
-  // —— 国产智能体随包预置（d.413 产品化改造）——
-  // 在任何 magpie 子进程启动之前，把随包的 Bun 指向 MAGPIE_BUN（内核见它就短路，不再去
-  // GitHub 下载），并把 6 个国产插件的离线状态补进用户配置。必须在 createMagpieHost /
-  // createMagpieCli 之前做：它们 spawn 时继承 process.env，MAGPIE_BUN 要在那时就位。
+  // —— 国产智能体随包预置（d.413 产品化改造，REQ-014 方案 A）——
+  // 在任何 magpie 子进程启动之前，把 MAGPIE_BUN 指向 Electron 自身（process.execPath）、
+  // MAGPIE_NODE_SHIM 指向 bun-shim.cjs：内核 bun.go 见它们即用内置 Node 跑垫片（零下载），
+  // 并把 6 个国产插件的离线状态补进用户配置。必须在 createMagpieHost / createMagpieCli
+  // 之前做：它们 spawn 时继承 process.env，这两个变量要在那时就位。
   // 幂等、失败只记日志不阻断启动——没有预置包时退化为旧的联网装插件流程。
   try {
     installMagpieDomestic({

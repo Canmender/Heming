@@ -512,6 +512,67 @@ describe("ContextView · 手动压缩入口（d.388）", () => {
     expect(onCompact).not.toHaveBeenCalled();
   });
 
+describe("ContextView · 提示缓存命中率面板（REQ）", () => {
+  const rec = (tokens: number, extra: Record<string, unknown> = {}) => ({
+    model: "m1",
+    tokens,
+    at: "2026-11-15T01:00:00.000Z",
+    ...extra,
+  });
+
+  beforeEach(() => rolloutLog.clear());
+
+  it("网关上报缓存用量时显示命中率百分比", () => {
+    rolloutLog.append({
+      type: "turn_end",
+      streamId: "s1",
+      status: "ok",
+      usage: { rounds: 2, input: 1000, output: 200, cacheRead: 600 },
+    });
+    useTokenUsageStore.setState({
+      records: [rec(100, { conversationId: "c1", streamId: "s1" })] as never,
+    });
+    render(<ContextView conversationId="c1" />);
+    const panel = screen.getByTestId("context-cache-panel");
+    expect(panel).toHaveTextContent("60.0%");
+    expect(panel).toHaveTextContent("缓存读 600");
+    expect(panel).toHaveTextContent("输入 1000");
+  });
+
+  it("没上报缓存用量时显示「未上报」，不把 0 冒充命中率", () => {
+    rolloutLog.append({ type: "turn_end", streamId: "s1", status: "ok" });
+    useTokenUsageStore.setState({
+      records: [rec(100, { conversationId: "c1", streamId: "s1" })] as never,
+    });
+    render(<ContextView conversationId="c1" />);
+    const panel = screen.getByTestId("context-cache-panel");
+    expect(panel).toHaveTextContent("未上报缓存用量");
+    expect(panel).not.toHaveTextContent("%");
+  });
+
+  it("有断链的回合显示断裂标记与变化类别", () => {
+    rolloutLog.append({
+      type: "turn_end",
+      streamId: "s1",
+      status: "ok",
+      usage: { rounds: 1, input: 500, output: 100, cacheRead: 300 },
+      cacheBreak: {
+        detected: true,
+        reasons: ["tools"],
+        changedToolIndices: [1],
+        systemHash: "abc123",
+        toolsHash: "def456",
+      },
+    });
+    useTokenUsageStore.setState({
+      records: [rec(100, { conversationId: "c1", streamId: "s1" })] as never,
+    });
+    render(<ContextView conversationId="c1" />);
+    expect(screen.getByTestId("cache-break-summary")).toHaveTextContent("1 个回合检测到提示缓存断裂");
+    expect(screen.getByTestId("turn-cache-break")).toHaveTextContent("缓存断裂(tools)");
+  });
+});
+
 describe("ContextView · 会话量级（d.400）", () => {
   it("几轮、几步、几步没成：只数工具步，用户消息算轮", () => {
     useChatStore.setState({

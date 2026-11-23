@@ -8,17 +8,20 @@
  * 也未必能连 npm，换台电脑就用不了。
  *
  * 这个脚本在**构建期**只把 6 个国产插件包（合计 <1MB）做成一个离线包：
- *   1. 从 npm 镜像临时下载 Bun 1.4.2，按 magpie 写死的 SHA-256 校验（bun.go:bunSums），
- *      仅供构建期 `plugin add` 用，**不会随包分发**；
- *   2. 用随包的 magpie-core.exe + 临时配置目录，把 6 个国产插件 `plugin add` 一遍，
- *      让 magpie 自己生成 plugins.json / plugin-providers.json / plugins/ 这套状态；
+ *   1. 默认用本机 npm（镜像可配）把 6 个插件装进临时配置目录；
+ *   2. 用随包的 magpie-core.exe + 临时配置目录，对每个插件目录 `plugin add <绝对路径>`
+ *      （内核 store.go:IsPath 分支不需要 Bun），让 magpie 自己生成
+ *      plugins.json / plugin-providers.json / plugins/ 这套状态；再把临时绝对路径
+ *      改回 `<pkg>@latest`，随包分发的清单保持可移植。
  *   3. 把这些状态放进 packages/desktop/resources/magpie-domestic/，随安装包分发。
  *
- * 82MB 的 Bun 改为按需下载：首次启用国产免密通道时，由
- * packages/desktop/magpie-domestic.js:ensureBun() 从镜像下载、SHA-256 校验，
- * 落到 <userData>/bin/magpie-bun.exe；若没走 JS 路径，内核 bun.go:Bun() 也会
- * 在插件首次运行时自行下载（同样带校验/超时/重试）。运行时模块同时幂等地把
- * 插件状态补进用户配置目录——新机不必联网装插件，登录一次就能用额度。
+ * 运行时零下载（REQ-014 方案 A）：packages/desktop/magpie-domestic.js 把
+ * MAGPIE_BUN 指向 Electron 的 process.execPath，MAGPIE_NODE_SHIM 指向
+ * resources/magpie/bun-shim.cjs；magpie-host.js 给内核子进程加
+ * ELECTRON_RUN_AS_NODE=1，由 Electron 内置 Node 24 跑垫片 + host.js。
+ * 82MB 的 Bun 绝不随包分发；旧方案 B 仅保留为显式退路
+ * （HEMING_FORCE_BUN=1 / 用户自设 MAGPIE_BUN），本脚本也能用
+ * HEMING_BUILD_BUN=1 在构建期重新下载 Bun 做 `plugin add`。
  *
  * 用法：
  *   node scripts/build-magpie-domestic.mjs            # 按需构建（清单/产物齐全则跳过）
@@ -26,9 +29,10 @@
  *   node scripts/build-magpie-domestic.mjs --check    # 只检查产物是否齐全（打包前置用）
  *
  * 环境变量：
- *   HEMING_BUN_MIRROR     Bun 下载镜像前缀（缺省 https://registry.npmmirror.com/-/binary/bun）
+ *   HEMING_BUN_MIRROR     Bun 下载镜像前缀（仅 HEMING_BUILD_BUN=1 时；缺省 https://registry.npmmirror.com/-/binary/bun）
+ *   HEMING_BUILD_BUN      =1 时构建期下载 Bun 走旧 plugin add 流程（默认不需要）
  *   HEMING_MAGPIE_CORE    覆盖 magpie-core 可执行文件位置
- *   HEMING_NPM_REGISTRY   传给 magpie/bun 的 npm registry（缺省沿用本机）
+ *   HEMING_NPM_REGISTRY   传给 npm 的 registry（缺省沿用本机 / npm 官方）
  */
 
 import { spawnSync } from "node:child_process";
@@ -142,30 +146,100 @@ function obtainBun(work) {
   return { exe, target, sha256: want };
 }
 
+/** 把 `plugin add <绝对路径>` 留下的临时路径改回 npm spec，产物才能跨机器用。 */
+function rewriteLocalSpecs(configDir) {
+  const installed = new Map(
+    DOMESTIC_PLUGIN_PACKAGES.map((pkg) => [
+      join(configDir, "plugins", "node_modules", pkg).replace(/[\\/]+/g, "\\").toLowerCase(),
+      `${pkg}@latest`,
+    ]),
+  );
+  const fix = (spec) => {
+    if (typeof spec !== "string") return spec;
+    const normalized = spec.replace(/^file:\/\//, "").replace(/[\\/]+/g, "\\").toLowerCase();
+    for (const [abs, npmSpec] of installed) {
+      if (normalized === abs || normalized.includes(abs)) return npmSpec;
+    }
+    return spec;
+  };
+  const visit = (value) => {
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "spec" && typeof item === "string") value[key] = fix(item);
+      else if (key === "prefer" && item && typeof item === "object") {
+        for (const id of Object.keys(item)) item[id] = fix(item[id]);
+      } else visit(item);
+    }
+  };
+  for (const name of ["plugins.json", "plugin-providers.json"]) {
+    const file = join(configDir, name);
+    const data = readJson(file);
+    if (!data) continue;
+    visit(data);
+    writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+  }
+}
+
 /** 让 magpie 用临时配置目录把 6 个插件装一遍，返回临时配置目录。 */
-function installPlugins(bunExe, work) {
+function installPlugins(work) {
   if (!existsSync(CORE)) throw new Error(`找不到 magpie-core：${CORE}（先跑 build-magpie-core.mjs）`);
   const configHome = join(work, "config");
   const cacheHome = join(work, "cache");
-  mkdirSync(configHome, { recursive: true });
+  const configDir = join(configHome, "magpie");
+  const pluginDir = join(configDir, "plugins");
+  mkdirSync(pluginDir, { recursive: true });
   mkdirSync(cacheHome, { recursive: true });
 
   const env = {
     ...process.env,
-    MAGPIE_BUN: bunExe,
     XDG_CONFIG_HOME: configHome,
     XDG_CACHE_HOME: cacheHome,
   };
   if (process.env.HEMING_NPM_REGISTRY?.trim()) env.npm_config_registry = process.env.HEMING_NPM_REGISTRY.trim();
 
+  // 显式退路：HEMING_BUILD_BUN=1 才下载构建期专用的 Bun 走旧流程。
+  if (process.env.HEMING_BUILD_BUN === "1") {
+    const bun = obtainBun(work);
+    env.MAGPIE_BUN = bun.exe;
+    for (const pkg of DOMESTIC_PLUGIN_PACKAGES) {
+      const spec = `${pkg}@latest`;
+      console.log(`[magpie-domestic] Bun 安装插件 ${spec} …`);
+      const r = spawnSync(CORE, ["plugin", "add", spec], { env, stdio: "inherit" });
+      if (r.error || r.status !== 0) {
+        throw new Error(`插件安装失败 ${spec}：${r.error?.message ?? `exit ${r.status}`}`);
+      }
+    }
+    return { configDir, env, runtime: "bun-build" };
+  }
+
+  // REQ-014 方案 A 默认构建路径：npm 拉包（可走镜像），shim 不支持 add/remove，
+  // 所以让 magpie 用 `plugin add <绝对路径>` 直接读本地目录，不调用 Bun。
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const specs = DOMESTIC_PLUGIN_PACKAGES.map((pkg) => `${pkg}@latest`);
+  console.log(`[magpie-domestic] npm 临时安装 ${specs.length} 个插件（不下载/分发 Bun）…`);
+  const installed = spawnSync(
+    npm,
+    ["install", "--ignore-scripts", "--no-save", "--no-package-lock", "--no-audit", "--no-fund", "--prefix", pluginDir, ...specs],
+    { env, stdio: "inherit" },
+  );
+  if (installed.error || installed.status !== 0) {
+    throw new Error(`npm 安装插件失败：${installed.error?.message ?? `exit ${installed.status}`}`);
+  }
   for (const pkg of DOMESTIC_PLUGIN_PACKAGES) {
-    console.log(`[magpie-domestic] 安装插件 ${pkg} …`);
-    const r = spawnSync(CORE, ["plugin", "add", pkg], { env, stdio: "inherit" });
+    const abs = join(pluginDir, "node_modules", pkg);
+    if (!existsSync(abs)) throw new Error(`npm 安装后找不到插件目录：${abs}`);
+    console.log(`[magpie-domestic] 从本地目录登记插件 ${pkg} …`);
+    const r = spawnSync(CORE, ["plugin", "add", abs], { env, stdio: "inherit" });
     if (r.error || r.status !== 0) {
       throw new Error(`插件安装失败 ${pkg}：${r.error?.message ?? `exit ${r.status}`}`);
     }
   }
-  return { configDir: join(configHome, "magpie"), env };
+  rewriteLocalSpecs(configDir);
+  return { configDir, env, runtime: "electron-node" };
 }
 
 function readJson(file) {
@@ -180,15 +254,11 @@ function check() {
   const manifest = readJson(MANIFEST);
   const problems = [];
   if (!manifest) problems.push(`缺 ${MANIFEST}`);
-  // REQ-014：基础包里绝不能再出现 82MB 的 Bun；只在用户可写目录按需下载。
+  // REQ-014：基础包里绝不能再出现 82MB 的 Bun；运行时走方案 A 的 Electron Node。
   if (existsSync(join(OUT_DIR, "bun"))) problems.push("预置包里仍有 bun/（REQ-014 禁止随包分发）");
-  // 旧 manifest 没有 onDemand 字段，但只要 bun/ 已删除就视为已迁移（不要求重建）。
-  if (manifest && manifest.bun && manifest.bun.onDemand === false) {
-    problems.push("manifest.bun.onDemand 不能为 false（Bun 改为按需下载）");
-  }
-  if (manifest && manifest.bun && manifest.bun.sha256 !== BUN_SUMS[bunTarget()]) {
-    problems.push("manifest.bun.sha256 与 bun.go / magpie-domestic.js 的校验和不一致");
-  }
+  // 方案 A：垫片必须随包，且与 magpie-core.exe 同在 resources/magpie/ 下。
+  const shim = join(ROOT, "packages", "desktop", "resources", "magpie", "bun-shim.cjs");
+  if (!existsSync(shim)) problems.push(`缺运行时垫片 ${shim}（方案 A 必需）`);
   const providers = readJson(join(OUT_DIR, "plugin-providers.json"));
   const plugins = readJson(join(OUT_DIR, "plugins.json"));
   const specs = Array.isArray(plugins?.plugins) ? plugins.plugins.map((p) => p.spec) : [];
@@ -207,7 +277,7 @@ function check() {
     console.error("[magpie-domestic] 预置包不齐全，运行 node scripts/build-magpie-domestic.mjs");
     return 1;
   }
-  console.log(`[magpie-domestic] 已就绪：${OUT_DIR}（Bun ${manifest.bun.version} 改为按需下载）`);
+  console.log(`[magpie-domestic] 已就绪：${OUT_DIR}（方案 A：Electron 内置 Node + bun-shim，零下载）`);
   return 0;
 }
 
@@ -215,11 +285,10 @@ function build() {
   const work = join(tmpdir(), `heming-domestic-${process.pid}-${randomUUID().slice(0, 8)}`);
   mkdirSync(work, { recursive: true });
   try {
-    const bun = obtainBun(work);
-    const { configDir } = installPlugins(bun.exe, work);
+    const { configDir, runtime } = installPlugins(work);
 
     rmSync(OUT_DIR, { recursive: true, force: true });
-    // 注意：bun.exe 只在构建期临时目录里用于 plugin add，绝不拷进 OUT_DIR。
+    // 注意：Bun（HEMING_BUILD_BUN=1 时）只在构建期临时目录里用，绝不拷进 OUT_DIR。
 
     for (const name of ["plugins.json", "plugin-providers.json", "plugins.yml"]) {
       const from = join(configDir, name);
@@ -231,7 +300,7 @@ function build() {
 
     const manifest = {
       generatedAt: new Date().toISOString(),
-      bun: { version: BUN_VERSION, target: bun.target, sha256: bun.sha256, onDemand: true, mirror: BUN_MIRROR },
+      runtime: { mode: runtime, shim: "resources/magpie/bun-shim.cjs" },
       packages: [...DOMESTIC_PLUGIN_PACKAGES],
     };
     writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + "\n");

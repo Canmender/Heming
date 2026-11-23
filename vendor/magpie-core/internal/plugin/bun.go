@@ -240,11 +240,12 @@ func wontLoad(bun string, err error) *BunUnstartableError {
 	return nil
 }
 
-// envBun returns $MAGPIE_BUN only when it names an existing file. The desktop
-// shell (packages/desktop/magpie-domestic.js) sets it to an on-demand Bun under
-// <userData>/bin once the first download finished; a stale value (user cleaned
-// the directory, or a download still in flight) must not stop us from fetching
-// a usable Bun below. The name stays magpie-bun* so the proxy's PROCESS-NAME
+// envBun returns $MAGPIE_BUN only when it names an existing file. Under 方案 A
+// the desktop shell sets it to Electron's own executable (bunCommand prepends
+// MAGPIE_NODE_SHIM); under the 方案 B fallback it points at an on-demand Bun
+// under <userData>/bin. Either way a stale value (user cleaned the directory,
+// or a download still in flight) must not stop us from fetching a usable Bun
+// below. The download keeps the magpie-bun* name so the proxy's PROCESS-NAME
 // rule keeps identifying plugin traffic.
 func envBun() string {
 	b := os.Getenv("MAGPIE_BUN")
@@ -257,9 +258,10 @@ func envBun() string {
 	return ""
 }
 
-// Bun is the bun to run plugins with: an existing $MAGPIE_BUN (the desktop
-// shell's on-demand copy when present), else the one magpie downloads on first
-// plugin use and keeps up to date. No 82MB Bun is bundled with the installer.
+// Bun is the bun (or, under 方案 A, Electron's own executable with a Node shim)
+// to run plugins with: an existing $MAGPIE_BUN when set, else the one magpie
+// downloads on first plugin use and keeps up to date. No 82MB Bun is bundled
+// with the installer.
 func Bun(ctx context.Context) (string, error) {
 	if b := envBun(); b != "" {
 		return b, nil
@@ -416,7 +418,20 @@ func getURLOnce(ctx context.Context, url string, limit int64, mirror bool) (b []
 // where bun wouldn't find it itself (registryEnv): one set in magpie, the
 // login shell's, or npm's registry in China with the 「国内镜像」 switch on
 // (its packages are npm's own, checked against the integrity npm gave).
+//
+// REQ-014 方案 A: when the desktop shell sets MAGPIE_NODE_SHIM, `bun` is the
+// Electron executable running as Node (ELECTRON_RUN_AS_NODE=1 is injected on
+// the magpie child's env by packages/desktop/magpie-host.js and propagates
+// here through env()). Prepending the shim as argv[1] makes that Node process
+// execute the shim, which sees the original bun subcommand ("run" for the
+// plugin host) at argv[2]. No Bun is downloaded or bundled at runtime.
+// Package management (bun add/remove/update) degrades by design under the
+// shim: it exits with a clear error instead. Leave MAGPIE_NODE_SHIM unset
+// (e.g. HEMING_FORCE_BUN=1, or a user's own magpie) to keep real Bun.
 var bunCommand = func(ctx context.Context, bun, dir string, args ...string) *exec.Cmd {
+	if shim := os.Getenv("MAGPIE_NODE_SHIM"); shim != "" {
+		args = append([]string{shim}, args...)
+	}
 	cmd := command(ctx, bun, args...)
 	cmd.Dir = dir
 	cmd.Env = append(netproxy.EnvForBun(env()), "BUN_INSTALL_CACHE_DIR="+installCacheDir())

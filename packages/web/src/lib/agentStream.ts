@@ -26,7 +26,8 @@ import {
   retryDelayMs,
 } from "./agentRuntime/upstreamRetry.js";
 import { buildTurnEvidence } from "./rollout/evidence.js";
-import type { RolloutEvidence, RolloutInput, RolloutTurnFailure, RolloutUsage } from "./rollout/types.js";
+import { fingerprintOf, observeFingerprint, type CacheBreakInfo } from "./promptCache/breakDetection.js";
+import type { RolloutCacheBreak, RolloutEvidence, RolloutInput, RolloutTurnFailure, RolloutUsage } from "./rollout/types.js";
 import type { ToolFailure } from "./toolError.js";
 
 /**
@@ -1149,6 +1150,11 @@ export function runAgentMentions(
         let usageCacheReadRounds = 0;
         let usageCacheWriteRounds = 0;
         /**
+         * 提示缓存断裂检测（REQ）：本回合里每次模型请求前比对 system/tools 指纹，
+         * 任一轮断链就记下来（取首次断链的原因，避免同一回合刷屏）。跟随 attempt 重置。
+         */
+        let cacheBreakInfo: CacheBreakInfo | undefined;
+        /**
          * 失败归因计数（v4 / P3-T16）：本回合已发生的事实，收口时交给
          * `classifyTurnFailure()`。跟着 attempt 一起重置——溢出重试的失败尝试
          * 不该把它的工具错误算进最终这一轮。
@@ -1386,6 +1392,7 @@ export function runAgentMentions(
           usageCacheWrite = 0;
           usageCacheReadRounds = 0;
           usageCacheWriteRounds = 0;
+          cacheBreakInfo = undefined;
           /**
            * 溢出重试会重新进 `once()`：这几项是「本次尝试」的归因/证据/重复计数，
            * 必须在每次尝试开头归零。以前它们声明在 once() 外面，废尝试里的工具错误、
@@ -1570,6 +1577,17 @@ export function runAgentMentions(
             /** 服务端内容策略拦下（finish_reason=content_filter / refusal）：通常正文是空的，必须说明。 */
             let refused = false;
             const requestMessages = await messagesFor(aggressive, extra);
+            /** 提示缓存断裂检测：system/tools 指纹与上一段同会话请求比对（旁路，失败不影响生成）。 */
+            try {
+              const systemTexts = requestMessages
+                .filter((msg) => msg.role === "system")
+                .map((msg) => msg.content);
+              const current = fingerprintOf(systemTexts, toolsForRequest());
+              const info = observeFingerprint(conversationId, current);
+              if (info.detected && !cacheBreakInfo) cacheBreakInfo = info;
+            } catch {
+              /* 指纹检测是旁路观测，绝不能反噬生成 */
+            }
             /** 一次上游请求（重试时重复调用它，参数与消息逐字相同）。 */
             const askUpstream = () =>
               deps.streamChat(profile, requestMessages, {
@@ -2244,6 +2262,19 @@ export function runAgentMentions(
             ...(usageCacheWriteRounds > 0 ? { cacheWrite: usageCacheWrite } : {}),
           };
         };
+        /** 提示缓存断裂快照（v6）：无断链/未检测时整块省略。 */
+        const turnCacheBreak = (): RolloutCacheBreak | undefined => {
+          if (!cacheBreakInfo?.detected) return undefined;
+          return {
+            detected: true,
+            reasons: cacheBreakInfo.reasons,
+            ...(cacheBreakInfo.changedToolIndices
+              ? { changedToolIndices: cacheBreakInfo.changedToolIndices }
+              : {}),
+            ...(cacheBreakInfo.systemHash ? { systemHash: cacheBreakInfo.systemHash } : {}),
+            ...(cacheBreakInfo.toolsHash ? { toolsHash: cacheBreakInfo.toolsHash } : {}),
+          };
+        };
         try {
           /** 溢出重试（设计 §3.4）：首次 → aggressive 1 → 2，两次仍失败即交给下面的既有失败收口。 */
           let failure: Error | null = null;
@@ -2285,12 +2316,14 @@ export function runAgentMentions(
               denials: deniedCount,
               maxRounds: maxRoundsHit,
             });
+            const turnBreak = turnCacheBreak();
             record({
               type: "turn_end",
               streamId,
               status: "ok",
               ...(turnTokens ? { usage: turnTokens } : {}),
               ...(turnFailure ? { failure: turnFailure } : {}),
+              ...(turnBreak ? { cacheBreak: turnBreak } : {}),
             });
             notifyTurnComplete(deps, m.agentId, userText, text, "ok");
             // 用量记账：成功收口前恰好一次；一次都没拿到就记 null（未上报）。
@@ -2371,6 +2404,7 @@ export function runAgentMentions(
               denials: deniedCount,
               maxRounds: maxRoundsHit,
             });
+            const turnBreak = turnCacheBreak();
             record({
               type: "turn_end",
               streamId,
@@ -2378,6 +2412,7 @@ export function runAgentMentions(
               ...(abortedRun ? {} : { error: err.message.slice(0, 300) }),
               ...(turnTokens ? { usage: turnTokens } : {}),
               ...(turnFailure ? { failure: turnFailure } : {}),
+              ...(turnBreak ? { cacheBreak: turnBreak } : {}),
             });
             settle({
               status: abortedRun ? "aborted" : "error",

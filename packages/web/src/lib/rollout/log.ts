@@ -9,6 +9,7 @@ import {
   type RolloutItemType,
   type RolloutStreamView,
   type RolloutSummary,
+  type RolloutCacheBreak,
   type RolloutEvidence,
   type RolloutTurnFailure,
   type RolloutUsage,
@@ -123,6 +124,40 @@ function pickFailure(raw: unknown): RolloutTurnFailure | null {
   return typeof raw === "string" && (ROLLOUT_TURN_FAILURES as readonly string[]).includes(raw)
     ? (raw as RolloutTurnFailure)
     : null;
+}
+
+/** cacheBreak 原因白名单（与 RolloutCacheBreak.reasons 联合类型同源维护）。 */
+const CACHE_BREAK_REASONS = ["system", "tools", "cacheControl"] as const;
+
+/**
+ * 解析 `turn_end.cacheBreak`（v6）：结构不符整块丢弃，单个坏字段只丢该字段。
+ * 数组限量，避免手改存储把日志撑爆（与 usage/evidence 同口径）。
+ */
+function pickCacheBreak(raw: unknown): RolloutCacheBreak | null {
+  if (!isPlainObject(raw) || typeof raw.detected !== "boolean" || !Array.isArray(raw.reasons)) {
+    return null;
+  }
+  const reasons = raw.reasons
+    .filter((r): r is (typeof CACHE_BREAK_REASONS)[number] =>
+      typeof r === "string" && (CACHE_BREAK_REASONS as readonly string[]).includes(r),
+    )
+    .slice(0, 3);
+  if (!reasons.length) return null;
+  const indices = Array.isArray(raw.changedToolIndices)
+    ? raw.changedToolIndices
+        .filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0)
+        .slice(0, 10)
+        .map((n) => Math.floor(n))
+    : [];
+  const shortHash = (v: unknown): string | undefined =>
+    typeof v === "string" && /^[0-9a-f]{1,16}$/.test(v) ? v : undefined;
+  return {
+    detected: raw.detected,
+    reasons,
+    ...(indices.length ? { changedToolIndices: indices } : {}),
+    ...(shortHash(raw.systemHash) ? { systemHash: shortHash(raw.systemHash) } : {}),
+    ...(shortHash(raw.toolsHash) ? { toolsHash: shortHash(raw.toolsHash) } : {}),
+  };
 }
 
 /** 证据条目上限：证据是摘要，不是第二份日志（手改数据也不能把存储撑爆）。 */
@@ -255,6 +290,7 @@ function pickItem(raw: unknown, index: number): RolloutItem | null {
       if (status !== "ok" && status !== "aborted" && status !== "error") return null;
       const usage = pickUsage(raw.usage);
       const failure = pickFailure(raw.failure);
+      const cacheBreak = pickCacheBreak(raw.cacheBreak);
       return {
         type,
         seq,
@@ -264,6 +300,7 @@ function pickItem(raw: unknown, index: number): RolloutItem | null {
         ...(typeof raw.error === "string" && raw.error ? { error: raw.error } : {}),
         ...(usage ? { usage } : {}),
         ...(failure ? { failure } : {}),
+        ...(cacheBreak ? { cacheBreak } : {}),
       };
     }
     default:

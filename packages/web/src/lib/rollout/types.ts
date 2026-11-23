@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 回合事件日志（rollout）的类型。
  *
  * 为什么要有它：任务区现在只存「目标/结果/步骤」的汇总（`localStorage`），
@@ -19,9 +19,11 @@
  * v3（P0/T1）：`turn_end.usage` 记每回合 token（含前缀缓存读写），`tool_result.ms` 记工具耗时。
  * v4（P3/T16）：`turn_end.failure` 记失败归因（六类枚举，见 `RolloutTurnFailure`）。
  * v5（P3/T15）：`assistant_final.evidence` 记完成证据（改过的文件、跑过的动作、输出摘要）。
+ * v6（提示缓存命中率面板）：`turn_end.cacheBreak` 记本回合提示缓存断裂检测结果
+ *   （system/tools/cacheControl 变化、变化工具下标、当前指纹），用于解释命中率下降。
  * 这些字段都可选：旧日志照常读（缺字段就是缺数据，不补默认业务值）。
  */
-export const ROLLOUT_VERSION = 5;
+export const ROLLOUT_VERSION = 6;
 
 /** 所有 item 的公共字段：一回合内按 `seq` 严格递增。 */
 export interface RolloutItemBase {
@@ -163,6 +165,22 @@ export interface RolloutEvidence {
   outputDigest?: string;
 }
 
+/**
+ * 提示缓存断裂检测结果（v6）：一次回合里 system/tools/cacheControl 是否变化。
+ *
+ * 只记结论与短指纹（前 12 位），不记完整 system/tools 文本——日志不是请求存储，
+ * 指纹只用于跨回合比对"是不是同一份输入"，便于解释命中率下降。
+ */
+export interface RolloutCacheBreak {
+  detected: boolean;
+  /** 变化类别（system/tools/cacheControl），最多 3 项。 */
+  reasons: Array<"system" | "tools" | "cacheControl">;
+  /** 变化的工具在 tools 数组中的下标（最多 10 项）。 */
+  changedToolIndices?: number[];
+  systemHash?: string;
+  toolsHash?: string;
+}
+
 /** 回合终态：每次 run 恰好一条。 */
 export interface RolloutTurnEnd extends RolloutItemBase {
   type: "turn_end";
@@ -177,6 +195,8 @@ export interface RolloutTurnEnd extends RolloutItemBase {
    * 用户主动中断（aborted）**不写**：那是人的决定，不是失败。
    */
   failure?: RolloutTurnFailure;
+  /** 提示缓存断裂检测（v6）：没有检测数据（旧日志/未接入）时整块省略。 */
+  cacheBreak?: RolloutCacheBreak;
 }
 
 /** 分配式 Omit：直接对联合类型做 `Omit` 会把各分支的字段抹平，只剩公共键。 */

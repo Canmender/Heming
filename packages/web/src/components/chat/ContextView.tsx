@@ -7,8 +7,8 @@ import {
   type UsageRecord,
 } from "../../store/tokenUsage.js";
 import { rolloutLog } from "../../lib/rollout/index.js";
-import { failureCounts, streamUsageTotals, toolTimings } from "../../lib/rollout/view.js";
-import type { RolloutTurnFailure } from "../../lib/rollout/types.js";
+import { cacheHitRateOf, failureCounts, streamUsageTotals, toolTimings } from "../../lib/rollout/view.js";
+import type { RolloutCacheBreak, RolloutTurnFailure } from "../../lib/rollout/types.js";
 import { ROW_TOKEN_OVERHEAD, estimateTokens } from "../../lib/agentContext/tokens.js";
 import { MemoryStore } from "../../lib/memory/store.js";
 import { RecallLog } from "../../lib/memory/recallLog.js";
@@ -36,6 +36,8 @@ interface TurnUsageRow {
   /** 完成证据（P3-T15）：本回合成功的写入文件数与动作数；没有证据就是 undefined。 */
   evidenceFiles?: number;
   evidenceCommands?: number;
+  /** 提示缓存断裂检测（v6）：本回合若检测到 system/tools 变化即带此字段。 */
+  cacheBreak?: RolloutCacheBreak;
 }
 
 const MAX_TURN_ROWS = 5;
@@ -166,6 +168,12 @@ function turnRowsOf(records: UsageRecord[]): TurnUsageRow[] {
       if (evidence) {
         if (evidence.files.length > 0) row.evidenceFiles = evidence.files.length;
         if (evidence.commands.length > 0) row.evidenceCommands = evidence.commands.length;
+      }
+      const cacheBreak = items.find(
+        (it) => it.type === "turn_end" && it.cacheBreak?.detected,
+      );
+      if (cacheBreak && cacheBreak.type === "turn_end" && cacheBreak.cacheBreak) {
+        row.cacheBreak = cacheBreak.cacheBreak;
       }
       const totalMs = timings.reduce((sum, t) => sum + (t.ms ?? 0), 0);
       if (totalMs > 0) row.toolMs = totalMs;
@@ -311,6 +319,34 @@ export function ContextView({
     const conv = recordsForConversation(records, conversationId ?? "");
     return { totals: totalsOf(conv), turns: turnRowsOf(conv), streams: conv };
   }, [records, conversationId]);
+
+  /** 提示缓存命中率面板（REQ）：本会话所有回合合计；未上报时为 null（界面显示「—」）。 */
+  const cacheStats = useMemo(() => {
+    const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, rounds: 0, reported: false };
+    const seen = new Set<string>();
+    for (const r of usage.streams) {
+      if (!r.streamId || seen.has(r.streamId)) continue;
+      seen.add(r.streamId);
+      let items: ReturnType<typeof rolloutLog.read> = [];
+      try {
+        items = rolloutLog.read(r.streamId);
+      } catch {
+        continue;
+      }
+      const t = streamUsageTotals(items);
+      if (t.reported) totals.reported = true;
+      totals.input += t.input;
+      totals.output += t.output;
+      totals.cacheRead += t.cacheRead;
+      totals.cacheWrite += t.cacheWrite;
+      totals.rounds += t.rounds;
+    }
+    return {
+      totals,
+      hitRate: cacheHitRateOf(totals),
+      breaks: usage.turns.reduce((n, turn) => n + (turn.cacheBreak ? 1 : 0), 0),
+    };
+  }, [usage.streams, usage.turns]);
 
   /**
    * 失败归因（P3-T16）：只看本会话记账里出现过的那几条回合日志。
@@ -520,6 +556,21 @@ export function ContextView({
           </span>
         </li>
       </ul>
+      {/* 提示缓存命中率（REQ）：网关上报了用量且缓存读 >0 才显示百分比，否则显示「—」，
+           把「没上报」和「真的 0」分开；有断链时提示是哪一类输入变了。 */}
+      <div data-testid="context-cache-panel" className="mt-3 rounded-md border border-line-soft px-2 py-1.5">
+        <p className="text-ui-xs text-muted">提示缓存命中率</p>
+        <p className="mt-0.5 text-ui-sm tabular-nums text-ink">
+          {cacheStats.hitRate === null
+            ? "—（未上报缓存用量）"
+            : `${(cacheStats.hitRate * 100).toFixed(1)}% · 缓存读 ${formatTokens(cacheStats.totals.cacheRead)} / 输入 ${formatTokens(cacheStats.totals.input)}`}
+        </p>
+        {cacheStats.breaks > 0 ? (
+          <p data-testid="cache-break-summary" className="mt-1 text-ui-xs text-danger">
+            {cacheStats.breaks} 个回合检测到提示缓存断裂（system/tools 变化）
+          </p>
+        ) : null}
+      </div>
       {usage.turns.length > 0 ? (
         <ol aria-label="回合消耗明细" className="mt-3 list-none space-y-1.5 p-0">
           {usage.turns.map((turn) => (
@@ -539,6 +590,11 @@ export function ContextView({
                 {/* 完成证据（P3-T15）：有证据才显示——「没证据」不等于「查过没副作用」。 */}
                 {turn.evidenceFiles !== undefined ? ` · 改了 ${turn.evidenceFiles} 个文件` : ""}
                 {turn.evidenceCommands !== undefined ? ` · 执行 ${turn.evidenceCommands} 个动作` : ""}
+                {turn.cacheBreak ? (
+                  <span data-testid="turn-cache-break" className="ml-1 text-danger">
+                    {` · 缓存断裂(${turn.cacheBreak.reasons.join("/")})`}
+                  </span>
+                ) : null}
               </span>
             </li>
           ))}

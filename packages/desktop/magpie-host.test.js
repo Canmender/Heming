@@ -122,6 +122,7 @@ function expectAdopted(started) {
 
 test("启动成功：spawn serve、等到 /api/hello 就绪并记录版本；stop 回收整树", async () => {
   const spawned = [];
+  const mainEnvBefore = process.env.ELECTRON_RUN_AS_NODE;
   let probes = 0;
   const { host, child } = hostWith({
     spawn: (...args) => {
@@ -143,6 +144,10 @@ test("启动成功：spawn serve、等到 /api/hello 就绪并记录版本；sto
   assert.equal(spawned.length, 1);
   assert.equal(spawned[0][1].join(" "), "serve");
   assert.equal(spawned[0][2].windowsHide, true);
+  // REQ-014 方案 A：只给内核子进程切 Node 模式；主进程 env 不能被污染。
+  assert.equal(spawned[0][2].env.ELECTRON_RUN_AS_NODE, "1");
+  assert.equal(spawned[0][2].env.MAGPIE_GATEWAY, `http://127.0.0.1:${DEFAULT_PORT}`);
+  assert.equal(process.env.ELECTRON_RUN_AS_NODE, mainEnvBefore, "主进程 env 不能被污染");
   assert.equal(host.status().running, true);
   assert.equal(host.status().version, "0.1.3246");
 

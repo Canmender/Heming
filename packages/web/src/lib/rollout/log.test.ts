@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMemoryStorage } from "../memory/storage.js";
 import type { StorageLike } from "../memory/types.js";
 import { MAX_ITEMS_PER_STREAM, createRolloutLog } from "./log.js";
+import { ROLLOUT_VERSION } from "./types.js";
 
 const fixedNow = () => "2026-11-02T00:00:00.000Z";
 
@@ -120,8 +121,8 @@ describe("rollout v2：seq 与版本兼容", () => {
     const { log, storage } = makeLog();
     log.append({ type: "turn_start", conversationId: "c1", streamId: "s1", agentId: "a1", userText: "hi" });
     const stored = JSON.parse(storage.getItem("heming.rollout.v1.s1") ?? "{}") as { version?: number };
-    expect(stored.version).toBe(5);
-    expect(log.readStream("s1")).toMatchObject({ version: 5, count: 1 });
+    expect(stored.version).toBe(ROLLOUT_VERSION);
+    expect(log.readStream("s1")).toMatchObject({ version: ROLLOUT_VERSION, count: 1 });
   });
 
   it("v1 日志可读不可分叉：缺 seq 用数组下标补齐，版本仍是 1", () => {
@@ -454,5 +455,67 @@ describe("rollout v5：完成证据（P3-T15）", () => {
     const log = createRolloutLog({ storage, now: fixedNow });
     expect(log.read("s1")[0]).toMatchObject({ type: "assistant_final", text: "已改好" });
     expect((log.read("s1")[0] as { evidence?: unknown }).evidence).toBeUndefined();
+  });
+
+  it("cacheBreak（v6）读写往返；坏字段只丢该字段，坏结构整块丢弃", () => {
+    const { log } = makeLog();
+    log.append({
+      type: "turn_end",
+      streamId: "s1",
+      status: "ok",
+      cacheBreak: {
+        detected: true,
+        reasons: ["system", "tools"],
+        changedToolIndices: [1, 2],
+        systemHash: "aaa111",
+        toolsHash: "bbb222",
+      },
+    });
+    expect(log.read("s1")[0]).toMatchObject({
+      type: "turn_end",
+      cacheBreak: {
+        detected: true,
+        reasons: ["system", "tools"],
+        changedToolIndices: [1, 2],
+        systemHash: "aaa111",
+        toolsHash: "bbb222",
+      },
+    });
+
+    // 手改存储：坏原因/坏下标/非法指纹被丢掉，结构与 detected 保住。
+    const storage = createMemoryStorage();
+    storage.setItem(
+      "heming.rollout.v1.s2",
+      JSON.stringify({
+        version: 6,
+        items: [{
+          type: "turn_end", seq: 0, at: fixedNow(), streamId: "s2", status: "ok",
+          cacheBreak: {
+            detected: true,
+            reasons: ["system", "bogus", "tools", "cacheControl"],
+            changedToolIndices: [1, -1, 999.9],
+            systemHash: "ZZZZ",
+            toolsHash: "abc123",
+          },
+        }],
+      }),
+    );
+    const parsed = createRolloutLog({ storage, now: fixedNow }).read("s2")[0] as {
+      cacheBreak?: { reasons: string[]; changedToolIndices?: number[]; systemHash?: string; toolsHash?: string };
+    };
+    expect(parsed.cacheBreak?.reasons).toEqual(["system", "tools", "cacheControl"]);
+    expect(parsed.cacheBreak?.changedToolIndices).toEqual([1, 999]);
+    expect(parsed.cacheBreak?.systemHash).toBeUndefined();
+    expect(parsed.cacheBreak?.toolsHash).toBe("abc123");
+
+    // 缺 detected → 整块丢弃。
+    storage.setItem(
+      "heming.rollout.v1.s3",
+      JSON.stringify({
+        version: 6,
+        items: [{ type: "turn_end", seq: 0, at: fixedNow(), streamId: "s3", status: "ok", cacheBreak: { reasons: ["tools"] } }],
+      }),
+    );
+    expect((createRolloutLog({ storage, now: fixedNow }).read("s3")[0] as { cacheBreak?: unknown }).cacheBreak).toBeUndefined();
   });
 });

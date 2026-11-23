@@ -187,6 +187,23 @@ export function streamUsageTotals(items: readonly RolloutItem[]): RolloutUsageTo
   return totals;
 }
 
+/**
+ * 提示缓存命中率（可选，0~1）。
+ *
+ * 口径与参考实现（DSH `stats-totals.ts:25` `cacheHitRate`）一致：
+ * `cacheRead / input`。分母是 input（含未缓存部分），不是 totalTokens。
+ *
+ * 关键约定：**未上报返回 null，不返回 0**——"网关没报缓存字段"与"真的 0 命中"
+ * 是两回事，面板必须能区分（与 `RolloutUsageTotals.reported` 同口径）。
+ */
+export function cacheHitRateOf(totals: RolloutUsageTotals): number | null {
+  if (!totals.reported || totals.input <= 0) return null;
+  // cacheRead 为 0 而 input>0 且 reported=true：网关报了 usage 但没报缓存字段，
+  // 此时 cacheRead 累计为 0，无法区分"真 0"与"未上报"，统一按未上报处理（返回 null）。
+  if (totals.cacheRead <= 0) return null;
+  return Math.min(1, totals.cacheRead / totals.input);
+}
+
 /** 一次工具调用的耗时行（v3）：没有记录耗时的条目 `ms` 为 undefined。 */
 export interface RolloutToolTiming {
   id: string;

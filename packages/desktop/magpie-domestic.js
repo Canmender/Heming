@@ -1,16 +1,18 @@
 "use strict";
 /**
- * 国产智能体随包预置的运行期接线（d.413 之后的产品化改造，REQ-014 瘦身版）。
+ * 国产智能体随包预置的运行期接线（d.413 之后的产品化改造，REQ-014 方案 A）。
  *
  * scripts/build-magpie-domestic.mjs 在构建期只把 6 个国产插件包（合计 <1MB）做成
  * 离线包（resources/magpie-domestic/）。82MB 的 Bun 运行时**不再随包分发**：
  *
- *   1. 主进程启动时本模块把 MAGPIE_BUN 指向 `<userData>/bin/magpie-bun.exe`
- *      （仅当上次按需下载已完成）；否则保持未设置，由内核 bun.go:Bun() 在插件
- *      首次真正运行时自行下载（它自带 SHA-256 / 超时 / 重试）。
- *   2. 需要提前下载时调用本模块导出的 `ensureBun()`：镜像下载 → SHA-256 校验 →
- *      解压 → 原子落盘到 `<userData>/bin/magpie-bun.exe`，带进度/超时/重试；
- *      文件名保留 magpie-bun*，内核 PROCESS-NAME 识别不变。
+ *   1. 主进程启动时本模块把 MAGPIE_BUN 指向 Electron 自身的 process.execPath，
+ *      并把 MAGPIE_NODE_SHIM 指向 resources/magpie/bun-shim.cjs。magpie-host.js
+ *      给内核子进程注入 ELECTRON_RUN_AS_NODE=1，于是 Electron 以 Node 24 运行垫片，
+ *      由垫片执行 host.js 并补上 host.js/pi.js 用到的三个 Bun 全局。**零下载**。
+ *   2. 方案 B（Bun 按需下载）仅保留为显式退路：`HEMING_FORCE_BUN=1` 或用户自己
+ *      指定了 MAGPIE_BUN 时不注入垫片；此时 `ensureBun()` 仍可镜像下载 → SHA-256
+ *      校验 → 解压 → 原子落盘到 `<userData>/bin/magpie-bun.exe`（带进度/超时/重试）。
+ *      用户自有 magpie 实例被 host 直接采用时，它用自己的 env，我们无从注入。
  *   3. 把预置的插件状态幂等地补进用户配置目录（~/.config/magpie），于是模型页
  *      的 `plugin list` 立刻认出「已接入」，用户只需登录一次，不必联网装插件。
  *
@@ -57,6 +59,17 @@ const BUN_MIRROR_DEFAULT = "https://registry.npmmirror.com/-/binary/bun";
  */
 function resolveBundleDir({ isPackaged, resourcesPath, appDir }) {
   return isPackaged ? path.join(resourcesPath, BUNDLE_DIR) : path.join(appDir, "resources", BUNDLE_DIR);
+}
+
+/**
+ * REQ-014 方案 A：Node/Bun 兼容垫片的位置。打包版与 magpie-core.exe 同挂在
+ * <resourcesPath>/magpie 下；开发版在 <appDir>/resources/magpie 下。
+ * @param {{isPackaged:boolean, resourcesPath?:string, appDir?:string}} context
+ */
+function resolveNodeShimPath({ isPackaged, resourcesPath, appDir = __dirname } = {}) {
+  return isPackaged
+    ? path.join(resourcesPath, "magpie", "bun-shim.cjs")
+    : path.join(appDir, "resources", "magpie", "bun-shim.cjs");
 }
 
 /**
@@ -187,8 +200,10 @@ function copyMissingDir(io, from, to) {
  * 执行预置。幂等：重复调用不产生副作用（文件已存在/spec 已有时跳过）。
  *
  * @param {{bundleDir:string, configDir:string, userDataDir?:string, env?:NodeJS.ProcessEnv,
- *          platform?:string, fsImpl?:typeof fs, log?:(line:string)=>void}} options
- * @returns {{bun:string, configDir:string, added:string[], seeded:boolean}}
+ *          platform?:string, fsImpl?:typeof fs, log?:(line:string)=>void,
+ *          execPath?:string, nodeShimPath?:string}} options
+ * @returns {{bun:string, configDir:string, added:string[], seeded:boolean,
+ *            nodeShim?:string, runtime:string}}
  */
 function seedDomestic({
   bundleDir,
@@ -198,22 +213,34 @@ function seedDomestic({
   platform = process.platform,
   fsImpl = fs,
   log = () => {},
+  execPath = process.execPath,
+  nodeShimPath = path.join(path.dirname(bundleDir), "magpie", "bun-shim.cjs"),
 }) {
   const io = fsImpl;
   const bun = managedBunPath(userDataDir || resolveUserDataDir({ env, platform }), platform);
 
-  // 1) 先指 Bun：必须在任何 magpie spawn 之前（主进程在 createMagpieHost 前调用）。
-  //    文件不存在时保持 MAGPIE_BUN 未设置：内核 bun.go:Bun() 会在插件首次运行时
-  //    自行按需下载（SHA-256 / 超时 / 重试齐备），不会因此阻断冷启动。
-  if (!env.MAGPIE_BUN && io.existsSync(bun)) {
+  // 1) 先接线运行时：必须在任何 magpie spawn 之前（主进程在 createMagpieHost 前调用）。
+  //    方案 A（默认）：把 MAGPIE_BUN 指向 Electron 自身的 process.execPath（内核 envBun
+  //    只要求它是存在的文件），MAGPIE_NODE_SHIM 指向 bun-shim.cjs；magpie-host.js 在
+  //    内核子进程上加 ELECTRON_RUN_AS_NODE=1，于是 Electron 以 Node 24 跑垫片 → host.js，
+  //    全程零下载。用户显式指定 MAGPIE_BUN 或 HEMING_FORCE_BUN=1 时保留方案 B：
+  //    不注入垫片，已下载的 magpie-bun（或内核按需下载）继续执行。
+  const forceBun = Boolean(env.MAGPIE_BUN) || env.HEMING_FORCE_BUN === "1";
+  const nodeShim = forceBun ? undefined : nodeShimPath;
+  if (!forceBun) {
+    env.MAGPIE_BUN = execPath;
+    env.MAGPIE_NODE_SHIM = nodeShimPath;
+    log(`[magpie-domestic] 方案 A：MAGPIE_BUN → ${execPath}（Electron 内置 Node），垫片 ${nodeShimPath}`);
+  } else if (!env.MAGPIE_BUN && io.existsSync(bun)) {
     env.MAGPIE_BUN = bun;
-    log(`[magpie-domestic] MAGPIE_BUN → ${bun}（按需下载已完成）`);
+    log(`[magpie-domestic] MAGPIE_BUN → ${bun}（方案 B：按需下载已完成）`);
   }
+  const runtime = forceBun ? (env.MAGPIE_BUN ? "bun" : "bun-on-demand") : "electron-node";
 
   // 2) bundle 不存在（例如开发时还没跑构建脚本）时安静跳过，不阻断启动。
   if (!io.existsSync(bundleDir)) {
     log(`[magpie-domestic] 无预置包 ${bundleDir}，跳过（开发模式可先跑 build-magpie-domestic.mjs）`);
-    return { bun, configDir, added: [], seeded: false };
+    return { bun, configDir, added: [], seeded: false, nodeShim, runtime };
   }
 
   io.mkdirSync(configDir, { recursive: true });
@@ -278,7 +305,7 @@ function seedDomestic({
   }
 
   if (added.length) log(`[magpie-domestic] 已预置 ${added.length} 项（${added.slice(0, 3).join(", ")}${added.length > 3 ? " …" : ""}）`);
-  return { bun, configDir, added, seeded: true };
+  return { bun, configDir, added, seeded: true, nodeShim, runtime };
 }
 
 /**
@@ -370,7 +397,15 @@ function install({ isPackaged, resourcesPath, appDir, env = process.env, log }) 
     execDir: isPackaged && process.execPath ? path.dirname(process.execPath) : undefined,
     env,
   });
-  const result = seedDomestic({ bundleDir, configDir, userDataDir, env, log });
+  const result = seedDomestic({
+    bundleDir,
+    configDir,
+    userDataDir,
+    env,
+    log,
+    execPath: process.execPath,
+    nodeShimPath: resolveNodeShimPath({ isPackaged, resourcesPath, appDir }),
+  });
   // REQ-015：浏览器驱动 / uv 改为首次使用时按需安装。这里只启动后台任务，
   // 不阻塞 Electron 启动（HEMING_SKIP_ONDEMAND=1 可完全关闭，测试用）。
   try {
@@ -388,6 +423,7 @@ module.exports = {
   BUN_VERSION,
   BUN_SUMS,
   resolveBundleDir,
+  resolveNodeShimPath,
   resolveConfigDir,
   resolveUserDataDir,
   bunTargetFor,

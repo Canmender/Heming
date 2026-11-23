@@ -3,6 +3,7 @@ import {
   ROLLOUT_FILTERS,
   ROLLOUT_EXPORT_VERSION,
   buildRolloutExport,
+  cacheHitRateOf,
   counterpartIndex,
   filterRolloutItems,
   relativeLabel,
@@ -168,6 +169,23 @@ describe("回合用量与工具耗时（v3）", () => {
     // 没有 usage 的回合：全 0 但 reported=false —— 界面据此说「未上报」而不是「0 token」。
     const none = streamUsageTotals(items);
     expect(none).toMatchObject({ input: 0, output: 0, rounds: 0, reported: false });
+  });
+
+  it("cacheHitRateOf：cacheRead/input，未上报/无缓存字段都返回 null 而非 0", () => {
+    expect(cacheHitRateOf(streamUsageTotals(withUsage))).toBeCloseTo(900 / 1200);
+    // 没上报 usage：null（不是 0）。
+    expect(cacheHitRateOf(streamUsageTotals(items))).toBeNull();
+    // 上报了 usage 但没有缓存字段：也返回 null（无法区分真 0 与未上报）。
+    expect(
+      cacheHitRateOf(
+        streamUsageTotals([
+          ...items.slice(0, 6),
+          { type: "turn_end", seq: 6, at: at(6000), streamId: "s1", status: "ok", usage: { input: 100, output: 20, rounds: 1 } },
+        ]),
+      ),
+    ).toBeNull();
+    // 分母为 0：null。
+    expect(cacheHitRateOf({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, rounds: 0, reported: true })).toBeNull();
   });
 
   it("多条 turn_end（外部拼接的日志）累加，不假设唯一", () => {

@@ -23,6 +23,7 @@ const {
   BUN_VERSION,
   BUN_SUMS,
   resolveBundleDir,
+  resolveNodeShimPath,
   resolveConfigDir,
   resolveUserDataDir,
   bunTargetFor,
@@ -112,6 +113,8 @@ test("目录解析：打包/开发两态与 XDG 规则", () => {
   assert.equal(BUNDLE_DIR, "magpie-domestic");
   assert.equal(resolveBundleDir({ isPackaged: true, resourcesPath: "/app/resources", appDir: "/app" }), path.join("/app/resources", "magpie-domestic"));
   assert.equal(resolveBundleDir({ isPackaged: false, resourcesPath: "", appDir: "/src" }), path.join("/src", "resources", "magpie-domestic"));
+  assert.equal(resolveNodeShimPath({ isPackaged: true, resourcesPath: "/app/resources" }), path.join("/app/resources", "magpie", "bun-shim.cjs"));
+  assert.equal(resolveNodeShimPath({ isPackaged: false, appDir: "/src" }), path.join("/src", "resources", "magpie", "bun-shim.cjs"));
   assert.equal(resolveConfigDir({ env: { XDG_CONFIG_HOME: "/xdg" }, home: "/home/u" }), path.join("/xdg", "magpie"));
   assert.equal(resolveConfigDir({ env: {}, home: "/home/u" }), path.join("/home/u", ".config", "magpie"));
   assert.equal(resolveUserDataDir({ env: { HEMING_DATA_ROOT: "/data" } }), path.resolve("/data"));
@@ -122,13 +125,26 @@ test("目录解析：打包/开发两态与 XDG 规则", () => {
   assert.equal(bunTargetFor("win32", "x64"), "bun-windows-x64-baseline");
 });
 
-test("首启预置：已下载的 userData Bun 设进 MAGPIE_BUN、合并插件/ provider、清掉登录痕迹", () => {
+test("首启预置：方案 A 注入 Electron Node + 垫片，合并插件/provider、清掉登录痕迹", () => {
   const io = makeBundleFs();
+  // 即使旧版留下过按需下载的 Bun，主路径也不用它：零下载。
   io.files.set("/ud/bin/magpie-bun.exe", "BUN");
   const env = {};
-  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, platform: "win32", fsImpl: io });
+  const r = seedDomestic({
+    bundleDir: "/b",
+    configDir: "/cfg",
+    userDataDir: "/ud",
+    env,
+    platform: "win32",
+    fsImpl: io,
+    execPath: "/app/Heming.exe",
+    nodeShimPath: "/app/resources/magpie/bun-shim.cjs",
+  });
 
-  assert.equal(env.MAGPIE_BUN, path.join("/ud", "bin", "magpie-bun.exe"));
+  assert.equal(env.MAGPIE_BUN, "/app/Heming.exe");
+  assert.equal(env.MAGPIE_NODE_SHIM, "/app/resources/magpie/bun-shim.cjs");
+  assert.equal(r.runtime, "electron-node");
+  assert.equal(r.nodeShim, "/app/resources/magpie/bun-shim.cjs");
   assert.equal(r.seeded, true);
   const plugins = JSON.parse(io.files.get("/cfg/plugins.json"));
   assert.deepEqual(plugins.plugins.map((p) => p.spec), [WORKBUDDY, QODER]);
@@ -177,26 +193,49 @@ test("幂等：重复执行不再产生变更", () => {
   assert.deepEqual([...io.files.entries()].sort(), snapshot);
 });
 
-test("bundle 缺失时安静跳过，不动 env", () => {
+test("bundle 缺失时仍注入方案 A 运行时，但不写配置", () => {
   const io = memFs();
   const env = {};
-  const r = seedDomestic({ bundleDir: "/missing", configDir: "/cfg", env, fsImpl: io });
+  const r = seedDomestic({
+    bundleDir: "/missing",
+    configDir: "/cfg",
+    env,
+    fsImpl: io,
+    execPath: "/app/Heming.exe",
+    nodeShimPath: "/shim/bun-shim.cjs",
+  });
   assert.equal(r.seeded, false);
-  assert.equal(env.MAGPIE_BUN, undefined);
+  assert.equal(env.MAGPIE_BUN, "/app/Heming.exe");
+  assert.equal(env.MAGPIE_NODE_SHIM, "/shim/bun-shim.cjs");
+  assert.equal(io.files.size, 0);
 });
 
-test("基础包没有随包 Bun：冷启动不设 MAGPIE_BUN（交给内核按需下载）", () => {
+test("基础包没有随包 Bun：主路径零下载，默认指向 Electron + 同目录垫片", () => {
   const io = makeBundleFs();
   const env = {};
-  seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, fsImpl: io });
-  assert.equal(env.MAGPIE_BUN, undefined);
+  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, fsImpl: io });
+  assert.equal(env.MAGPIE_BUN, process.execPath);
+  assert.equal(env.MAGPIE_NODE_SHIM, path.join(path.dirname("/b"), "magpie", "bun-shim.cjs"));
+  assert.equal(r.runtime, "electron-node");
 });
 
-test("已设 MAGPIE_BUN 时不覆盖（用户自定义优先）", () => {
+test("HEMING_FORCE_BUN=1：走方案 B 退路，用已下载的 userData Bun 且不注入垫片", () => {
+  const io = makeBundleFs();
+  io.files.set("/ud/bin/magpie-bun.exe", "BUN");
+  const env = { HEMING_FORCE_BUN: "1" };
+  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", userDataDir: "/ud", env, platform: "win32", fsImpl: io });
+  assert.equal(env.MAGPIE_BUN, path.join("/ud", "bin", "magpie-bun.exe"));
+  assert.equal(env.MAGPIE_NODE_SHIM, undefined);
+  assert.equal(r.runtime, "bun");
+});
+
+test("已设 MAGPIE_BUN 时不覆盖，也不接管垫片（用户自有 magpie 优先）", () => {
   const io = makeBundleFs();
   const env = { MAGPIE_BUN: "/my/own/bun.exe" };
-  seedDomestic({ bundleDir: "/b", configDir: "/cfg", env, fsImpl: io });
+  const r = seedDomestic({ bundleDir: "/b", configDir: "/cfg", env, fsImpl: io });
   assert.equal(env.MAGPIE_BUN, "/my/own/bun.exe");
+  assert.equal(env.MAGPIE_NODE_SHIM, undefined);
+  assert.equal(r.runtime, "bun");
 });
 
 /** 造一个带 getReader 的假 fetch 响应，避免网络依赖。 */
@@ -310,6 +349,10 @@ test("接线：package.json 的构建/打包清单齐全", () => {
   const extra = pkg.build.extraResources.find((e) => e.from === "resources/magpie-domestic");
   assert.ok(extra, "extraResources 缺 resources/magpie-domestic");
   assert.equal(extra.to, "magpie-domestic");
+  const shimResource = pkg.build.extraResources.find((e) => e.from === "resources/magpie");
+  assert.ok(shimResource, "extraResources 缺 resources/magpie（垫片与 magpie-core 同目录）");
+  assert.ok(shimResource.filter.includes("bun-shim.cjs"), "打包过滤器缺 bun-shim.cjs");
   assert.match(pkg.scripts["magpie:domestic"], /build-magpie-domestic\.mjs/);
   assert.match(pkg.scripts.test, /node --test magpie-domestic\.test\.js/);
+  assert.match(pkg.scripts.test, /node --test bun-shim\.test\.js/);
 });
