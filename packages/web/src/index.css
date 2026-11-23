@@ -856,6 +856,32 @@ samp {
     @apply h-9 py-0;
   }
 
+  /*
+   * UPG-MODEL-SELECT-001（Editorial Ink 2.5）：模型后台与全站 59+ 处原生 <select>
+   * 仍以 className="ui-input" 存在（改 JSX 成本高风险大）。这里用元素限定选择器把
+   * .ui-select 的观感（定制 chevron / 等宽数字 / 朱砂焦点环）下沉到它们，原生键盘、
+   * 表单提交、读屏语义全部保留。用 select.ui-input 提高特异性以压过基础 .ui-input；
+   * 高度由各处 h-7/h-8/h-9 工具类决定（utilities 层优先级更高），故这里不写死 height。
+   */
+  select.ui-input {
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2rem;
+    background-color: var(--surface);
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) center, calc(100% - 11px) center;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+    font-variant-numeric: tabular-nums;
+  }
+  select.ui-input:focus-visible {
+    border-color: var(--heming-accent);
+    outline: 2px solid var(--heming-accent);
+    outline-offset: -1px;
+  }
+
   .ui-check,
   .ui-radio {
     @apply inline-grid m-0 size-5 shrink-0 cursor-pointer place-content-center border border-line-strong outline-hidden;

@@ -128,7 +128,7 @@ export function BackupPanel() {
             <label key={part.key} className="flex items-center gap-2 ui-caption" title={part.hint}>
               <input
                 type="checkbox"
-                className="accent-brand"
+                className="ui-check"
                 aria-label={`新建备份：${part.label}`}
                 checked={backupParts[part.key]}
                 disabled={!bridge}
@@ -194,7 +194,7 @@ export function BackupPanel() {
                   <label key={part.key} className="flex items-center gap-2 ui-caption" title={part.hint}>
                     <input
                       type="checkbox"
-                      className="accent-brand"
+                      className="ui-check"
                       aria-label={`恢复：${part.label}`}
                       checked={restoreParts[part.key]}
                       onChange={(event) =>

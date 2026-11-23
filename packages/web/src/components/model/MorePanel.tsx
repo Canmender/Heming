@@ -350,6 +350,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   <label className="ui-caption flex items-center gap-2">
                     <input
                       type="checkbox"
+                      className="ui-check"
                       checked={gatewayKeyForm.readOnly}
                       onChange={(event) => setGatewayKeyForm({ ...gatewayKeyForm, readOnly: event.target.checked })}
                     />

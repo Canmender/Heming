@@ -544,6 +544,7 @@ export function ModelCatalogPanel({
                           <label className="flex items-center gap-2 self-end pb-1">
                             <input
                               type="checkbox"
+                              className="ui-check"
                               checked={draft.vision}
                               aria-label="接受图片输入"
                               onChange={(event) =>

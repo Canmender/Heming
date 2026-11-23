@@ -482,3 +482,54 @@ describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
     }
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第五轮：S3 MODEL SELECT 回归守卫 ─────────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-SELECT-001/002）
+ * 32+ 原生 <select className="ui-input"> 通过 select.ui-input 元素选择器统一皮肤，
+ * 7 处模型后台 checkbox 收口到 .ui-check；均为静态声明，钉住防无声倒退。
+ */
+describe("Editorial Ink 2.5：S3 MODEL 选择控件不倒退", () => {
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const modelDir = join(process.cwd(), SRC, "components", "model");
+
+  it("select.ui-input 元素皮肤存在（appearance-none + chevron + tabular-nums + 焦点环）", () => {
+    const rule = (css.match(/select\.ui-input \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rule).toContain("appearance: none");
+    expect(rule).toContain("linear-gradient(45deg");
+    expect(rule).toContain("font-variant-numeric: tabular-nums");
+    expect(css).toMatch(/select\.ui-input:focus-visible \{[^}]*outline: 2px solid var\(--heming-accent\)/);
+  });
+
+  it("模型后台 12 个文件的原生 select 仍带 ui-input（能被元素皮肤覆盖）", () => {
+    const files = [
+      "ProviderList.tsx", "QuotaReminder.tsx", "SearchProviderSettings.tsx",
+      "ImageModelSettings.tsx", "ModelCatalogPanel.tsx", "AgentPanel.tsx",
+      "CloudSyncCard.tsx", "GlobalModelSettings.tsx", "RoutingPanel.tsx",
+      "SubscriptionRow.tsx", "MorePanel.tsx", "QuotaTrendCard.tsx",
+    ];
+    let total = 0;
+    for (const file of files) {
+      const src = readFileSync(join(modelDir, file), "utf8");
+      const selects = src.match(/<select\b/g)?.length ?? 0;
+      expect(selects, `${file} 应仍有原生 select`).toBeGreaterThan(0);
+      total += selects;
+    }
+    expect(total).toBeGreaterThanOrEqual(32);
+  });
+
+  it("7 处模型后台 checkbox 全部收口到 .ui-check（不再有 accent-brand 回退蓝）", () => {
+    for (const file of [
+      "../ModelUsageView.tsx", "BackupPanel.tsx", "AgentPanel.tsx",
+      "ModelCatalogPanel.tsx", "MorePanel.tsx",
+    ]) {
+      const src = readFileSync(join(modelDir, file), "utf8");
+      const boxes = src.match(/type="checkbox"/g)?.length ?? 0;
+      if (boxes > 0) {
+        const checks = src.match(/className="ui-check"/g)?.length ?? 0;
+        expect(checks, `${file} 的 ${boxes} 个 checkbox 应全部用 ui-check`).toBe(boxes);
+        expect(src, `${file} 不应残留 accent-brand`).not.toContain('className="accent-brand"');
+      }
+    }
+  });
+});

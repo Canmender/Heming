@@ -430,7 +430,7 @@ export function AgentPanel({ model }: { model: ModelPageModel }) {
                                 <label key={option} className="flex items-center gap-2 ui-caption">
                                   <input
                                     type="checkbox"
-                                    className="accent-brand"
+                                    className="ui-check"
                                     aria-label={`${agent.name} 可见 ${option}`}
                                     checked={visibleSelectionOf(agent).includes(option)}
                                     disabled={!cli}
@@ -453,7 +453,7 @@ export function AgentPanel({ model }: { model: ModelPageModel }) {
                               <label className="flex items-center gap-2 ui-caption">
                                 <input
                                   type="checkbox"
-                                  className="accent-brand"
+                                  className="ui-check"
                                   aria-label={`${agent.name} 只显示挑过的模型`}
                                   checked={visibilityOf(visibility, agent.id)?.pickedOnly ?? false}
                                   disabled={!cli || busy !== null}

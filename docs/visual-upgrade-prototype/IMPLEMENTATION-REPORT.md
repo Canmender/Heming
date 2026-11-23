@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7253 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7256 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：三轮合计新增 27 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：五轮合计新增 37 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -115,14 +115,32 @@
 - `designScales.test.ts` 新增 `Editorial Ink 2.5：SELECT 选择控件族不倒退` 6 项（皮肤齐备 / select 40px + 焦点环 + 等宽数字 / check 勾号缩放 / 混色开关两主题 / Switch 40×24 几何 / 高频组件收口）。
 - 门禁全绿：`pnpm typecheck`、`pnpm --filter @heming/web test`（498 文件 / **7253** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 九、第五轮：S3 MODEL 选择控件收口
+
+本轮延续第四轮「复用共享皮肤、保留原生语义」的思路，处理 S3 MODEL 分片里最集中的两条 SELECT 条目——**32+ 处原生 `<select>`** 与 **7 处原生 checkbox**，用 CSS 元素选择器 + 类替换一次性收口，不改任何交互逻辑。
+
+### `UPG-MODEL-SELECT-001` — 32+ 原生 `<select>` 统一皮肤（元素级覆盖）
+- 全站 59 处原生 `<select>`（模型后台 12 文件占 32 处）此前都以 `className="ui-input"` 渲染，`32px` 高、浏览器默认 chevron、无等宽数字。逐一改 JSX 成本高、风险大。
+- 在 `index.css` 新增 `select.ui-input` 元素限定选择器，把第四轮 `.ui-select` 的观感（定制 chevron 双渐变、`appearance:none`、`tabular-nums`、朱砂 `0s` 焦点环）下沉到所有原生 select；用元素限定提高特异性压过基础 `.ui-input`，但**不写死 height**（保留各处 `h-7/h-8/h-9` 工具类），键盘/表单/读屏语义全部保留。
+- 覆盖模型后台全部 12 个文件：`ProviderList`（7）、`QuotaReminder`（4）、`SearchProviderSettings`（3）、`ImageModelSettings`（3）、`ModelCatalogPanel`（3）、`AgentPanel`（2）、`CloudSyncCard`（2）、`GlobalModelSettings`（2）、`RoutingPanel`（2）、`SubscriptionRow`（2）、`MorePanel`（1）、`QuotaTrendCard`（1）。
+
+### `UPG-MODEL-SELECT-002` — 7 处原生 checkbox 收口到 `.ui-check`
+- `ModelUsageView`（只看没成的）、`BackupPanel`（新建备份 3 项 + 恢复 3 项）、`AgentPanel`（可见来源 + 只显示挑过的）的 5 处 `accent-brand` 复选框 → `.ui-check`。
+- `ModelCatalogPanel:draft.vision` 与 `MorePanel:gatewayKeyForm.readOnly` 两处**完全无 class、回退成 OS 默认蓝**的复选框也补上 `.ui-check`（这正是规范点名的 2 处遗漏）。
+- 复用第四轮的 20×20px / 6px 圆角 / 勾号 `scale(.7)→1` 动画皮肤，无需新增样式。
+
+### 回归守卫与验证
+- `designScales.test.ts` 新增 `Editorial Ink 2.5：S3 MODEL 选择控件不倒退` 3 项（元素皮肤存在且含 chevron/焦点环 / 12 文件 32+ select 仍可被元素皮肤覆盖 / 5 文件 checkbox 全收口且无 accent-brand 残留）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7256** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-四轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）以及 CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+五轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）以及 S3 MODEL 选择控件（32+ 原生 select 元素皮肤覆盖 + 7 checkbox 收口、3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。
 3. **S5 PLG+TEAM（42 项）** — 插件卡片与团队看板的 SELECT/BUTTON 类收口（注意排除 `plugin-kit/`、`plugins-catalog/`、`vendor/magpie-core/plugins/` 等被排除目录）。
-4. **SELECT 类跨页 56 项** — CORE 三条已落地（`.ui-select/.ui-check/.ui-radio/.ui-switch` 皮肤 + 设置类组件收口）；剩 S3 MODEL（32+ 原生 select）、S4 KNOW、S5 PLG/TEAM 等分片可复用同一套皮肤逐页收口。
+4. **SELECT 类跨页 56 项** — CORE 三条 + S3 MODEL（32+ 原生 select 元素皮肤 + 7 checkbox）已落地；剩 S4 KNOW、S5 PLG/TEAM 等分片可复用 `select.ui-input` 元素皮肤与 `.ui-check/.ui-radio` 类逐页收口。
 5. **跨栈**：`packages/desktop` / `packages/setup` / `packages/infohub`（PySide6）/ `splash-pipa-workbench` 仍待单独一轮，它们的令牌体系与 web 不同源，需分别处理。
 
 > 说明：本轮刻意**未**改 `scripts/design-audit.mjs` 的 `hitUnder32` 门槛（32px）到基准的 44px——现有 UI 大量控件是 28–32px，直接抬高会让门禁瞬间红掉。触控几何的 44px 目标值已写进 `--btn-h` 令牌与 `GEOMETRY` 常量，作为后续组件逐项达标的锚点，而非一次性硬切。

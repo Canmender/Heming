@@ -323,7 +323,7 @@ export function ModelUsageView({
                     >
                       <input
                         type="checkbox"
-                        className="accent-brand"
+                        className="ui-check"
                         aria-label="只看没成的"
                         checked={onlyProblems}
                         onChange={(event) => setOnlyProblems(event.target.checked)}
