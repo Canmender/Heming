@@ -12,52 +12,65 @@
  * 也便于测试。
  */
 
-/** 色板：纸灰底 + 炭黑墨。 */
-export const INK = "#1C1C1A";
-export const PAPER = "#F0EFEB";
-export const MUTED = "#8F8E88";
-export const FAINT = "#C6C5BF";
-export const GRID = "#DEDDD6";
+/**
+ * 色板：宣纸底 + 端砚墨。
+ *
+ * UPG-CHAT-DESIGN-008：与全局 Editorial Ink 2.5 的 3-ground 色板对齐，
+ * 不再用自有的一套奶油纸/炭黑，避免图表卡片在暗色工作台里像一块白纸。
+ */
+export const INK = "#1A1A1A";
+export const PAPER = "#F7F6F2";
+export const MUTED = "#57544E";
+export const FAINT = "#B7B4AC";
+export const GRID = "#E4E2DB";
 
-/** 7 级灰阶：多系列时按重要性从黑到浅分配。 */
+/** 7 级灰阶：多系列时按重要性从黑到浅分配（端砚墨 → 宣纸灰）。 */
 export const LADDER = [
-  "#1C1C1A",
-  "#4A4944",
-  "#6A6963",
-  "#8F8E88",
-  "#B0AFA9",
-  "#C6C5BF",
-  "#D8D7D1",
+  "#1A1A1A",
+  "#45433E",
+  "#6B6860",
+  "#8D8A82",
+  "#ABA8A0",
+  "#C6C3BB",
+  "#DCDAD3",
 ] as const;
 
 /** 5 级简版：少系列场景（如构成图）用，避免浅色档在白底上看不见。 */
-export const LADDER_SHORT = ["#1C1C1A", "#4A4944", "#8F8E88", "#B0AFA9", "#D8D7D1"] as const;
+export const LADDER_SHORT = ["#1A1A1A", "#45433E", "#8D8A82", "#ABA8A0", "#DCDAD3"] as const;
 
 /**
- * 暗卡专用：底为炭黑，其上"墨"反转为纸色。
- * 暗卡只给必须暗底衬托的形（花瓣、发光感网络），默认浅卡。
+ * 暗卡专用：底为端砚黑（--g-main 暗色 #111214），其上"墨"反转为纸色。
+ * UPG-CHAT-DESIGN-008：暗色不再是孤立的一块炭黑，而是与深色工作台同族。
  */
 export const DARK = {
-  bg: "#1C1C1A",
-  ink: "#F0EFEB",
-  muted: "#8F8E88",
-  faint: "#55554F",
-  grid: "#2E2D29",
-  gridSoft: "#2A2925",
-  ladder: ["#F0EFEB", "#DCDAD2", "#C9C7BD", "#B3B0A4", "#8F8E88", "#6A6963", "#4A4944"],
+  bg: "#111214",
+  ink: "#F2F4F7",
+  muted: "#9EA4B0",
+  faint: "#55585F",
+  grid: "#303339",
+  gridSoft: "#26282D",
+  ladder: ["#F2F4F7", "#D9DCE2", "#BFC4CD", "#A2A8B3", "#828994", "#636A76", "#454B56"],
 } as const;
 
-/** 字体规格（Inter 全家；离线时回落到系统无衬线）。 */
+/**
+ * 字体规格（UPG-CHAT-DESIGN-008）。
+ * - 禁用 Inter；与全局排版同源用 Instrument Sans，中文回落到系统中文字体。
+ * - 展示字重封顶 500/600（禁止 700/800 的营销粗体）。
+ * - 字号地板抬到 13px（label）/16px（title）；数值统一 tabular-nums。
+ * - 去掉全大写 + 大字距（中文语境无意义）。
+ */
 export const FONT = {
-  family: "Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif",
-  title: { size: 16.5, weight: 700, spacing: "-.02em" },
-  sub: { size: 11.5, weight: 400 },
-  src: { size: 9.5, weight: 500, spacing: ".08em" },
-  value: { weight: 800 },
-  axis: { size: 9.5, weight: 600 },
-  /** SVG 内最小字号下限：半宽卡 6.5px、通栏 5.5px。低于下限改 hover 出。 */
-  minHalf: 6.5,
-  minWide: 5.5,
+  family: "Instrument Sans, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif",
+  title: { size: 18, weight: 500, spacing: "-.01em" },
+  sub: { size: 14, weight: 400 },
+  src: { size: 13, weight: 500, spacing: "0" },
+  value: { size: 13, weight: 600 },
+  axis: { size: 13, weight: 500 },
+  /** SVG 内最小字号下限：不再有 <13px 的微型文字。 */
+  minHalf: 13,
+  minWide: 13,
+  /** 数值字体特性：等宽数字，避免流式更新时数字左右跳动。 */
+  variantNumeric: "tabular-nums",
 } as const;
 
 /** 形状规格。 */
@@ -72,9 +85,11 @@ export const SHAPE = {
  * 只有导出的单文件 HTML 才带动画。
  */
 export const MOTION = {
-  enter: 900,
-  enterSlow: 1200,
-  easing: "quarticOut",
+  pop: 360,
+  fade: 420,
+  draw: 520,
+  easing: "cubic-bezier(.22,1,.36,1)",
+  hoverOut: 150,
   staggerDot: 12,
   staggerBar: 100,
 } as const;

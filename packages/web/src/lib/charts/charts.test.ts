@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { renderChart, CHART_W } from "./renderer.js";
+import { renderChart, CHART_W, CHART_MOTION_CSS } from "./renderer.js";
 import { ChartSpecSchema, extractCharts, parseChartSpec, stripChartFences } from "./spec.js";
 import { suggestChartTypes, findChartType, ALIASES } from "./catalog.js";
-import { fmtNum, esc, sectPath } from "./tokens.js";
+import { fmtNum, esc, sectPath, FONT } from "./tokens.js";
 import { pickPalette, PALETTES } from "./palette.js";
+import { exportChartHtml } from "./exportHtml.js";
 
 /** 造一份合法的规范（补齐默认值，省得每处都写全）。 */
 function spec(partial: Record<string, unknown>) {
@@ -393,10 +394,10 @@ describe("配色", () => {
     expect(p.name).toBe("mono");
   });
 
-  it("暗卡下墨色反转为纸色", () => {
+  it("暗卡下墨色反转为纸色（UPG-CHAT-DESIGN-008：暗色同族端砚黑）", () => {
     const p = pickPalette("mono", 2, true);
-    expect(p.bg).toBe("#1C1C1A");
-    expect(p.txt).toBe("#F0EFEB");
+    expect(p.bg).toBe("#111214");
+    expect(p.txt).toBe("#F2F4F7");
   });
 
   it("四套预设都有 ramp 与 cat", () => {
@@ -421,7 +422,7 @@ describe("配色", () => {
       const cats = dark.cat.slice(0, 3);
       expect(new Set(cats).size, `${name} 暗卡类目色应互不相同`).toBe(cats.length);
       // 不能全部等于纸色（原 bug：cat.map(() => "#F0EFEB")）
-      expect(cats.every((c) => c === "#F0EFEB"), `${name} 类目色不应全塌成纸色`).toBe(false);
+      expect(cats.every((c) => c === "#F2F4F7"), `${name} 类目色不应全塌成纸色`).toBe(false);
     }
   });
 });
@@ -444,5 +445,58 @@ describe("数值格式化", () => {
 describe("转义", () => {
   it("转义全部五个危险字符", () => {
     expect(esc(`<>&"'`)).toBe("&lt;&gt;&amp;&quot;&#39;");
+  });
+});
+
+describe("Editorial Ink 2.5：图表视觉升级不倒退（UPG-CHAT-DESIGN-008 / MOTION-007）", () => {
+  it("字体族用 Instrument Sans，不再有禁用的 Inter", () => {
+    expect(FONT.family).toContain("Instrument Sans");
+    expect(FONT.family).not.toContain("Inter");
+    const { svg } = renderChart(
+      spec({ type: "F1", points: [{ label: "a", value: 1 }] }),
+    );
+    expect(svg).toContain("font-family:Instrument Sans");
+    expect(svg).toContain("font-variant-numeric:tabular-nums");
+    expect(svg).not.toContain("Inter");
+  });
+
+  it("展示字重封顶 600，字号地板 13px（无 700/800 与微缩字）", () => {
+    expect(FONT.title.weight).toBeLessThanOrEqual(600);
+    expect(FONT.value.weight).toBeLessThanOrEqual(600);
+    expect(FONT.axis.weight).toBeLessThanOrEqual(600);
+    expect(Math.min(FONT.axis.size, FONT.src.size, FONT.value.size)).toBeGreaterThanOrEqual(13);
+    const { svg } = renderChart(
+      spec({ type: "F1", title: "标题", points: [{ label: "a", value: 1 }] }),
+    );
+    expect(svg).not.toContain('font-weight="700"');
+    expect(svg).not.toContain('font-weight="800"');
+  });
+
+  it("暗色图表背景走端砚黑 #111214（与深色工作台同族）", () => {
+    const light = renderChart(spec({ type: "F1", points: [{ label: "a", value: 1 }] }));
+    const dark = renderChart(spec({ type: "F1", dark: true, points: [{ label: "a", value: 1 }] }));
+    expect(dark.background).toBe("#111214");
+    expect(dark.background).not.toBe(light.background);
+  });
+
+  it("导出的 HTML 两主题各渲染一份，随系统色切换，不写死 Inter", () => {
+    const html = exportChartHtml(spec({ type: "F1", points: [{ label: "a", value: 1 }] }));
+    expect(html).toContain("prefers-color-scheme:dark");
+    expect(html).toContain('class="chart-light"');
+    expect(html).toContain('class="chart-dark"');
+    expect(html).toContain("Instrument Sans");
+    expect(html).not.toContain("font-family:Inter");
+  });
+
+  it("动画曲线零回弹：无 1.3 过冲、统一 cubic-bezier(.22,1,.36,1)", () => {
+    expect(CHART_MOTION_CSS).not.toContain("1.3");
+    expect(CHART_MOTION_CSS).not.toContain("cubic-bezier(.2,.7,.3,1.3)");
+    expect(CHART_MOTION_CSS).toContain("cubic-bezier(.22,1,.36,1)");
+    expect(CHART_MOTION_CSS).toContain("prefers-reduced-motion:reduce");
+  });
+
+  it("悬停隔离有指针设备门控，reduced-motion 下彻底关闭", () => {
+    expect(CHART_MOTION_CSS).toContain("(hover:hover) and (pointer:fine)");
+    expect(CHART_MOTION_CSS).toMatch(/svg:hover \.pop[^\n]*opacity:\.55/);
   });
 });

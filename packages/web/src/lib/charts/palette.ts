@@ -43,22 +43,22 @@ export const PALETTES: Record<PaletteName, Palette> = {
   mono: {
     name: "mono",
     cn: "黑白灰",
-    bg: "#F0EFEB",
-    txt: "#1C1C1A",
-    mut: "#8F8E88",
-    lab: "#8F8E88",
-    faint: "#C6C5BF",
-    grid: "#DEDDD6",
-    data: "#1C1C1A",
-    data2: "#6A6963",
-    hero: "#1C1C1A",
-    ramp: ["#F0EFEB", "#D8D7D1", "#B0AFA9", "#8F8E88", "#4A4944", "#1C1C1A"],
-    cat: ["#1C1C1A", "#4A4944", "#6A6963", "#8F8E88", "#B0AFA9", "#C6C5BF", "#D8D7D1"],
+    bg: "#F7F6F2",
+    txt: "#1A1A1A",
+    mut: "#57544E",
+    lab: "#57544E",
+    faint: "#9E9B93",
+    grid: "#E4E2DB",
+    data: "#1A1A1A",
+    data2: "#6B6860",
+    hero: "#1A1A1A",
+    ramp: ["#F7F6F2", "#DCDAD3", "#ABA8A0", "#8D8A82", "#45433E", "#1A1A1A"],
+    cat: ["#1A1A1A", "#45433E", "#6B6860", "#8D8A82", "#ABA8A0", "#C6C3BB", "#DCDAD3"],
   },
   porcelain: {
     name: "porcelain",
     cn: "青瓷蓝",
-    bg: "#F7F2EB",
+    bg: "#F7F6F2",
     txt: "#081F5C",
     mut: "rgba(8,31,92,.60)",
     lab: "rgba(8,31,92,.72)",
@@ -73,7 +73,7 @@ export const PALETTES: Record<PaletteName, Palette> = {
   palm: {
     name: "palm",
     cn: "椰林绿",
-    bg: "#F0EFEB",
+    bg: "#F7F6F2",
     txt: "#58402E",
     mut: "rgba(88,64,46,.60)",
     lab: "rgba(88,64,46,.72)",
@@ -88,7 +88,7 @@ export const PALETTES: Record<PaletteName, Palette> = {
   wire: {
     name: "wire",
     cn: "编辑部红",
-    bg: "#F0F0EE",
+    bg: "#EFEDE7",
     txt: "#1F1E1C",
     mut: "rgba(31,30,28,.60)",
     lab: "rgba(31,30,28,.72)",
@@ -124,17 +124,17 @@ function lightenToward(hex: string, toward: string, weight: number): string {
 export function darkPalette(p: Palette): Palette {
   return {
     ...p,
-    bg: "#1C1C1A",
-    txt: "#F0EFEB",
-    mut: "#8F8E88",
-    lab: "#8F8E88",
-    faint: "#55554F",
-    grid: "#2E2D29",
+    bg: "#111214",
+    txt: "#F2F4F7",
+    mut: "#9EA4B0",
+    lab: "#9EA4B0",
+    faint: "#55585F",
+    grid: "#303339",
     // 暗卡上灰阶反过来：最重要 = 最亮
     ramp: p.ramp.slice().reverse(),
     // 类目色必须彼此可区分：全部压成同一个纸色会让环形/堆叠/散点失去编码含义。
-    // 取原类目色提亮（与纸色混合），保留色相差，在炭黑底上仍能分辨。
-    cat: p.cat.map((hex) => lightenToward(hex, "#F0EFEB", 0.55)),
+    // 取原类目色提亮（与暗色纸色混合），保留色相差，在端砚底上仍能分辨。
+    cat: p.cat.map((hex) => lightenToward(hex, "#F2F4F7", 0.55)),
   };
 }
 

@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）
-> 提交基线：`c7feb192`
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`）
 
 ## 一、本轮目标与策略
 
@@ -44,22 +44,39 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7236 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7242 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：本轮新增 17 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：两轮合计新增 23 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
-## 五、覆盖范围说明与后续建议（诚实边界）
+## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
-本轮是**第一轮基础层落地**，已完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目（约 10 余项）及其守卫，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+本轮聚焦 S2 CHAT 分片里**自包含、高杠杆**的图表子系统（`ChatChart` + `lib/charts/*`），落地两条规范条目：
 
-1. **S2 CHAT（79 项）** — 消息气泡、工具卡片、聊天气泡徽标（BADGE 类占比最高），视觉密度与用户感知最强，宜为下一轮重点。
-2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库图表（`charts/*`）的字号/字重/描边收口。
+### `UPG-CHAT-DESIGN-008` — 图表主题失效 / 禁用字体 / 字重违规
+- `packages/web/src/lib/charts/palette.ts`：`mono` 纸色改宣纸 `#f7f6f2`、墨色改端砚 `#1a1a1a`；`darkPalette()` 的底色从孤立的 `#1c1c1a` 改为与深色工作台同族的 `#111214`、前景 `#f2f4f7`、muted `#9ea4b0`、grid `#303339`；其余三套预设底色也统一到宣纸/暖纸色。
+- `packages/web/src/lib/charts/tokens.ts`：`INK/PAPER/MUTED/FAINT/GRID` 与 `LADDER/LADDER_SHORT/DARK` 全部对齐 Editorial Ink 3-ground；`FONT.family` 去掉禁用的 `Inter`，改 `Instrument Sans` + 中文回落；字重封顶 600（原 title 700 / value 800）；字号地板抬到 13px（原 9.5/11.5px 微缩字）；新增 `tabular-nums` 等宽数字。
+- `packages/web/src/components/ChatChart.tsx`：`renderChart({ ...spec, dark })` 跟随 `<html data-theme>`（MutationObserver 订阅，与 `MarkdownMessage` 同口径），暗色工作台不再塞白纸卡片；错误提示改用 `.ui-alert.ui-alert-danger`；导出/打开按钮改用 `.ui-btn.ui-btn-sm.ui-btn-ghost` 共享基元。
+- `packages/web/src/lib/charts/exportHtml.ts`：导出单文件 HTML 时两主题各渲染一份 SVG，用 `prefers-color-scheme` 切换（离线可用，零运行时），删掉写死的 `Inter` 与硬编码前景色。
+
+### `UPG-CHAT-MOTION-007` — 图表动画零回弹 / 悬停反馈
+- `packages/web/src/lib/charts/renderer.ts` 的 `CHART_MOTION_CSS`：统一零回弹 `cubic-bezier(.22,1,.36,1)`（原 `.pop` 用 1.3 过冲的橡皮筋曲线），时长收口 pop 360ms / fade 420ms / draw 520ms；加细指针门控 `(hover:hover) and (pointer:fine)` 的悬停隔离（兄弟标记降到 0.55，150ms）；`prefers-reduced-motion` 下彻底关掉关键帧与悬停位移。
+- `tokens.ts` 的 `MOTION` 常量同步改为新时长/曲线出口；SVG 根节点统一继承字体族与 `tabular-nums`，轴标签/数值标注也带等宽数字。
+
+### 回归守卫
+- `packages/web/src/lib/charts/charts.test.ts` 新增 6 项守卫：`Instrument Sans` 且无 `Inter`、字重≤600 且字号≥13px、暗底 `#111214`、导出 HTML 双主题切换、零回弹曲线、悬停门控与 reduced-motion 降级。既有色板断言同步到新色值。
+
+## 六、覆盖范围说明与后续建议（诚实边界）
+
+两轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目，以及 S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）及其守卫，但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+
+1. **S2 CHAT 剩余约 77 项** — 消息气泡、工具卡片、聊天气泡徽标（BADGE 类占比最高），视觉密度与用户感知最强，仍是下一轮重点（图表子系统已完成）。
+2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。
 3. **S5 PLG+TEAM（42 项）** — 插件卡片与团队看板的 SELECT/BUTTON 类收口（注意排除 `plugin-kit/`、`plugins-catalog/`、`vendor/magpie-core/plugins/` 等被排除目录）。
-4. **SELECT 类跨页 56 项** — 可考虑抽一个统一的 `.ui-select` 基元一次性收口（类似本轮 token 层的杠杆思路）。
+4. **SELECT 类跨页 56 项** — 可考虑抽一个统一的 `.ui-select` 基元一次性收口（类似第一轮 token 层的杠杆思路）。
 5. **跨栈**：`packages/desktop` / `packages/setup` / `packages/infohub`（PySide6）/ `splash-pipa-workbench` 仍待单独一轮，它们的令牌体系与 web 不同源，需分别处理。
 
 > 说明：本轮刻意**未**改 `scripts/design-audit.mjs` 的 `hitUnder32` 门槛（32px）到基准的 44px——现有 UI 大量控件是 28–32px，直接抬高会让门禁瞬间红掉。触控几何的 44px 目标值已写进 `--btn-h` 令牌与 `GEOMETRY` 常量，作为后续组件逐项达标的锚点，而非一次性硬切。

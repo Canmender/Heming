@@ -175,6 +175,7 @@ function axisText(x: number, y: number, s: string, p: Palette, anchor = "middle"
   return text(x, y, s, {
     "font-size": FONT.axis.size,
     "font-weight": FONT.axis.weight,
+    "font-variant-numeric": FONT.variantNumeric,
     fill: p.lab,
     "text-anchor": anchor,
     "dominant-baseline": "central",
@@ -182,7 +183,7 @@ function axisText(x: number, y: number, s: string, p: Palette, anchor = "middle"
 }
 
 /**
- * 图内数值标注（800 字重）。
+ * 图内数值标注（600 字重封顶，等宽数字）。
  *
  * y 会被钳制在画布内：标签画在数据点之上，靠近顶部时容易溢出 viewBox
  * 被裁掉（看得见的现象是最高那根柱子的数字缺一截）。
@@ -190,8 +191,9 @@ function axisText(x: number, y: number, s: string, p: Palette, anchor = "middle"
 function valueText(x: number, y: number, s: string, p: Palette, anchor = "middle"): string {
   const clamped = Math.max(9, y);
   return text(x, clamped, s, {
-    "font-size": 10,
+    "font-size": FONT.value.size,
     "font-weight": FONT.value.weight,
+    "font-variant-numeric": FONT.variantNumeric,
     fill: p.txt,
     "text-anchor": anchor,
     "dominant-baseline": "central",
@@ -1319,22 +1321,33 @@ function renderCalendar(ctx: Ctx): RenderedChart {
 
 /* ------------------------------------------------------------------ 外壳 */
 
-/** 包上 <svg> 外壳。 */
+/** 包上 <svg> 外壳（字体族在根节点统一继承，避免逐 text 重复）。 */
 function wrapSvg(inner: string, height: number, p: Palette): string {
-  return `<svg viewBox="0 0 ${CHART_W} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" style="display:block">${inner}</svg>`;
+  return `<svg viewBox="0 0 ${CHART_W} ${height}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" style="display:block;font-family:${FONT.family};font-variant-numeric:${FONT.variantNumeric}">${inner}</svg>`;
 }
 
-/** 导出用的动画 CSS（与上游一致的节奏）。 */
+/**
+ * 导出用的动画 CSS（UPG-CHAT-MOTION-007）。
+ * - 零回弹：统一 cubic-bezier(.22,1,.36,1)，不再有 1.3 过冲的橡皮筋感；
+ * - 时长收口：pop 360ms / fade 420ms / draw 520ms；
+ * - 悬停隔离：细指针设备下悬停某个标记，其余标记降到 0.55 透明度（150ms），聚焦不靠颜色；
+ * - 无障碍：prefers-reduced-motion 下彻底关掉关键帧与位移。
+ */
 export const CHART_MOTION_CSS = `
-.pop{transform-box:fill-box;transform-origin:center;animation:pop .5s cubic-bezier(.2,.7,.3,1.3) both}
+.pop{transform-box:fill-box;transform-origin:center;animation:pop 360ms cubic-bezier(.22,1,.36,1) both}
 @keyframes pop{from{transform:scale(0)}to{transform:none}}
-.fade{animation:fade .9s ease both}
+.fade{animation:fade 420ms cubic-bezier(.22,1,.36,1) both}
 @keyframes fade{from{opacity:0}}
-.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1s cubic-bezier(.4,0,.2,1) both}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 520ms cubic-bezier(.22,1,.36,1) both}
 @keyframes draw{to{stroke-dashoffset:0}}
+@media (hover:hover) and (pointer:fine){
+  svg:hover .pop,svg:hover .fade{opacity:.55;transition:opacity 150ms cubic-bezier(.2,.8,.2,1)}
+  svg .pop:hover,svg .fade:hover,svg .pop:focus,svg .fade:focus{opacity:1}
+}
 @media (prefers-reduced-motion:reduce){
   .pop,.fade{animation:none}
   .draw{animation:none;stroke-dasharray:none;stroke-dashoffset:0}
+  svg:hover .pop,svg:hover .fade{opacity:1;transition:none}
 }`;
 
 export { GRID, INK, LADDER, PAPER, DARK };

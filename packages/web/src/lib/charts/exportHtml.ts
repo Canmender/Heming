@@ -9,7 +9,7 @@
  */
 
 import { CHART_MOTION_CSS, renderChart } from "./renderer.js";
-import { esc } from "./tokens.js";
+import { FONT, esc } from "./tokens.js";
 import type { ChartSpec } from "./spec.js";
 
 /**
@@ -19,7 +19,10 @@ import type { ChartSpec } from "./spec.js";
  * @param opts.title 页面标题（默认用图表标题）
  */
 export function exportChartHtml(spec: ChartSpec, opts: { title?: string } = {}): string {
-  const { svg, background } = renderChart(spec, { animate: true });
+  // UPG-CHAT-DESIGN-008：导出的是自包含文件，无法读工作台的 data-theme，
+  // 于是两主题各渲染一份 SVG，用 prefers-color-scheme 切换（零运行时、离线可用）。
+  const light = renderChart({ ...spec, dark: false }, { animate: true });
+  const dark = renderChart({ ...spec, dark: true }, { animate: true });
   const pageTitle = opts.title || spec.title || "图表";
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -28,23 +31,36 @@ export function exportChartHtml(spec: ChartSpec, opts: { title?: string } = {}):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(pageTitle)}</title>
 <style>
-  :root{color-scheme:light}
+  :root{color-scheme:light dark}
   *{margin:0;padding:0;box-sizing:border-box}
-  body{background:${background};font-family:Inter,'PingFang SC','Microsoft YaHei',system-ui,sans-serif;
-    color:#1C1C1A;padding:32px;-webkit-font-smoothing:antialiased}
+  body{font-family:${FONT.family};
+    font-variant-numeric:${FONT.variantNumeric};padding:32px;-webkit-font-smoothing:antialiased}
   .wrap{max-width:${spec.type === "F10" || spec.type === "L16" ? 900 : 720}px;margin:0 auto}
   svg{display:block;width:100%;height:auto}
+  .chart-light,.chart-dark{display:flex}
+  @media (prefers-color-scheme:dark){
+    body{background:${dark.background};color:${DARK_INK}}
+    .chart-light{display:none}
+  }
+  @media (prefers-color-scheme:light){
+    body{background:${light.background};color:${LIGHT_INK}}
+    .chart-dark{display:none}
+  }
 ${CHART_MOTION_CSS}
 </style>
 </head>
 <body>
 <div class="wrap">
-${svg}
+  <div class="chart-light" style="background:${light.background}">${light.svg}</div>
+  <div class="chart-dark" style="background:${dark.background}">${dark.svg}</div>
 </div>
 </body>
 </html>
 `;
 }
+
+const LIGHT_INK = "#1A1A1A";
+const DARK_INK = "#F2F4F7";
 
 /** 建议的文件名：图表标题 + 图型，无标题时用时间戳。 */
 export function chartFileName(spec: ChartSpec): string {

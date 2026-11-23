@@ -11,27 +11,41 @@
  * 之外的任何 HTML 拼接。
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { renderChart } from "../lib/charts/renderer.js";
 import { exportChart, openExportedChart } from "../lib/charts/client.js";
 import { chartFileName } from "../lib/charts/exportHtml.js";
 import type { ChartSpec } from "../lib/charts/spec.js";
 
+/** 读 <html data-theme>：图表主题与工作台主题同源（SSR/jsdom 缺省 light）。 */
+function currentChartDark(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.documentElement.getAttribute("data-theme") === "dark";
+}
+
 /** 图表卡片。 */
 export function ChatChart({ spec }: { spec: ChartSpec }) {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // UPG-CHAT-DESIGN-008：跟随 <html data-theme> 翻转，暗色工作台里不再塞一张白纸卡片。
+  const [dark, setDark] = useState(currentChartDark);
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => setDark(currentChartDark()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
   // 文件名必须跟着 spec 走：spec 变了要开的是新图的文件，不能停在首次渲染的名字上
   const fileName = useMemo(() => chartFileName(spec), [spec]);
 
   // 渲染失败不该让整条消息崩掉：退回一句提示
   const rendered = useMemo(() => {
     try {
-      return renderChart(spec);
+      return renderChart({ ...spec, dark }, { animate: false });
     } catch (err) {
       return { error: (err as Error).message } as { error: string };
     }
-  }, [spec]);
+  }, [spec, dark]);
 
   const onExport = useCallback(async () => {
     setBusy(true);
@@ -61,7 +75,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
 
   if ("error" in rendered) {
     return (
-      <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-ui-sm text-red-700">
+      <div className="ui-alert ui-alert-danger mt-2">
         图表渲染失败：{rendered.error}
       </div>
     );
@@ -84,7 +98,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
           type="button"
           disabled={busy}
           onClick={() => void onExport()}
-          className="rounded-md border border-line bg-surface px-2 py-0.5 text-ui-xs transition-colors duration-fast hover:bg-subtle-2 disabled:opacity-50"
+          className="ui-btn ui-btn-sm ui-btn-ghost"
         >
           导出 HTML
         </button>
@@ -92,12 +106,12 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
           type="button"
           disabled={busy}
           onClick={() => void onOpen()}
-          className="rounded-md border border-line bg-surface px-2 py-0.5 text-ui-xs transition-colors duration-fast hover:bg-subtle-2 disabled:opacity-50"
+          className="ui-btn ui-btn-sm ui-btn-ghost"
         >
           打开
         </button>
         {status && (
-          <span role="status" className="min-w-0 flex-1 truncate text-ui-xs text-muted">
+          <span role="status" className="min-w-0 flex-1 truncate text-ui-sm text-muted">
             {status}
           </span>
         )}
