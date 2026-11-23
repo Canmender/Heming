@@ -1264,3 +1264,41 @@ describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", ()
     expect(wiki).not.toContain('mb-2 ui-caption ${msg.kind === "error"');
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第二十三轮：S4 KNOW 属性表 / 菜单边界 / 文本域基元 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md
+ * （UPG-KNOW-DESIGN-010 / 011）
+ */
+describe("Editorial Ink 2.5：知识库属性表与浮层边界不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("属性表走 .ui-table，多值属性渲染成 chip 而不是顿号拼串（DESIGN-010）", () => {
+    const b = read("components/knowledge/BacklinkPane.tsx");
+    expect(b).toContain('className="ui-table text-ui-sm"');
+    expect(b).not.toContain("w-full border-collapse text-ui-sm");
+    expect(b).not.toContain('value.join("、")');
+    expect(b).toContain("ui-chip ui-chip--plain");
+    expect(b).toContain("flex flex-wrap gap-1");
+  });
+
+  it("文件树右键菜单按视口夹取坐标，不再贴边裁掉（DESIGN-011）", () => {
+    const f = read("components/knowledge/FileTree.tsx");
+    expect(f).toContain("useLayoutEffect");
+    expect(f).toContain("getBoundingClientRect");
+    expect(f).toContain("window.innerWidth - rect.width - margin");
+    expect(f).toContain("window.innerHeight - rect.height - margin");
+    expect(f).toMatch(/Math\.min\(Math\.max\(margin, menu\.x\), maxX\)/);
+    expect(f).toMatch(/Math\.min\(Math\.max\(margin, menu\.y\), maxY\)/);
+  });
+
+  it("Wiki 页面正文文本域走 .ui-textarea 基元，不再手拼圆角/描边/焦点类（DESIGN-011）", () => {
+    const w = read("components/WikiPanel.tsx");
+    expect(w).toContain("ui-textarea min-h-0 flex-1 resize-none font-mono");
+    expect(w).not.toContain("rounded-lg border border-line-strong px-2.5 py-2 font-mono");
+    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\.ui-textarea \{[^}]*rounded-md/);
+    expect(css).toMatch(/\.ui-textarea \{[^}]*min-h-\[72px\]/);
+  });
+});

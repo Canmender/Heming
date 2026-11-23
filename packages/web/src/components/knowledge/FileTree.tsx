@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { VaultEntry } from "../../lib/vault/types.js";
 import { ChevronIcon, FileIcon, FolderIcon, ImageIcon, MoreIcon, PlusIcon } from "../icons.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
@@ -117,6 +117,23 @@ export function FileTree({
       onExpandDirRef.current?.(rel);
     }
   }, [activeRel, tree]);
+
+  // UPG-KNOW-DESIGN-011：菜单是 fixed 定位、直接挂在鼠标坐标上，靠近视口右/下边缘时会被裁掉。
+  // 渲染后量一次实际尺寸，把坐标夹回视口内（留 8px 边距）；量到不需要夹就原样不动。
+  useLayoutEffect(() => {
+    if (!menu || typeof window === "undefined") return;
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const margin = 8;
+    const maxX = Math.max(margin, window.innerWidth - rect.width - margin);
+    const maxY = Math.max(margin, window.innerHeight - rect.height - margin);
+    const x = Math.min(Math.max(margin, menu.x), maxX);
+    const y = Math.min(Math.max(margin, menu.y), maxY);
+    if (x !== menu.x || y !== menu.y) {
+      setMenu((current) => (current ? { ...current, x, y } : current));
+    }
+  }, [menu]);
 
   // 菜单打开后：点外部或按 Esc 关闭（pointerdown 在 click 之前，先判断是不是菜单自身）。
   useEffect(() => {

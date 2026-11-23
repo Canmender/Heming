@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）、S4 KNOW 属性表/浮层边界/文本域基元（第二十三轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`、第二十二轮 `af450cbb`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7319 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7322 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：二十二轮合计新增 100 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：二十三轮合计新增 103 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -410,9 +410,21 @@
 - `designScales.test.ts` +4 静态守卫（嵌入块 `border-editorial-rule bg-panel` 且旧 `bg-subtle p-2.5` 消失 / 表格走 `ui-table` 且 `.ui-table th|td` 为 `text-ui-sm` 不再 `text-ui-xs` / 画布无透明 outline、无 `selected ? var(--heat-3)`、有焦点光环且浮层不透明有投影 / 三处语义提示条改 success|warn|danger 且中性灰只剩一处）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7319** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
+## 二十七、第二十三轮：S4 KNOW 属性表 / 浮层边界 / 文本域基元
+
+`UPG-KNOW-DESIGN-010 / 011` —— 知识库最后两处「手搓表格」与「浮层不夹边界」的问题。
+
+- **反链属性表**（`BacklinkPane`，DESIGN-010）：`tab === "properties"` 的表格原先是 `w-full border-collapse text-ui-sm` + 每格 `border-b border-line-soft px-2 py-1` 手拼，与全站 `.ui-table` 规范重复；数组型 frontmatter（`tags` / `aliases`）还按 `value.join("、")` 拼成一整串，值一多就变成一条读不动长句。改为 `<table className="ui-table text-ui-sm">`（横向发丝线 + hover 行高亮自动生效），数组值渲染成 `flex flex-wrap gap-1` 的 `.ui-chip--plain` 一组，空数组给 `—`；单元格 `px-2.5 py-2` 取紧凑档。
+- **文件树右键菜单边界**（`FileTree`，DESIGN-011）：菜单是 `fixed` + 直接挂在鼠标坐标 `left/top` 上，靠近视口右/下边缘时会整个被裁到屏幕外。新增 `useLayoutEffect`：菜单挂载后量 `getBoundingClientRect()`，把 `x/y` 夹进 `window.innerWidth - rect.width - 8` / `window.innerHeight - rect.height - 8`（并保证不小于 8px 边距）；只有真的越界才 `setMenu` 回写，避免无限循环。
+- **Wiki 页面正文文本域**（`WikiPanel`，DESIGN-011）：原先手抄了一遍 `.ui-textarea` 的类（`rounded-lg border border-line-strong px-2.5 py-2 font-mono text-ui-sm leading-relaxed outline-hidden focus:border-ink`），圆角比基元大一档（`rounded-lg` vs `rounded-md`），disabled/placeholder 状态也没继承。改为 `ui-textarea min-h-0 flex-1 resize-none font-mono py-2`，统一由基元提供描边、焦点与占位符样式。
+
+### 回归守卫与验证
+- `designScales.test.ts` +3 静态守卫（属性表走 `ui-table` 且无 `join("、")`、有多值 chip / 菜单含 `useLayoutEffect` + 双向夹取表达式 / 文本域走 `ui-textarea` 且 `.ui-textarea` 基元仍为 `rounded-md` + `min-h-[72px]`）。
+- 测试同步：`BacklinkPane.test.tsx` 的「数组值以顿号连接」改为「渲染成 chip 而不是顿号拼串」，断言 chip 文本包含 `源` / `来源页` 且顿号串消失。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7322** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）以及 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫）和 S4 KNOW 嵌套地面/画布焦点/语义提示（DESIGN-005/007/008、编辑部引用块 + `.ui-table` 13px 地板 + SVG 焦点光环 + 强调色选中 + 四色语义提示条 + 4 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+十一轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）、MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫）、MODEL 品牌/状态/箭头语义化（BADGE-003/004/005、矢量火花 + 状态图标 + 箭头 chip + 3 守卫）、页签 FLIP 与异步按钮状态机（MOTION-004/006、FLIP 指示条 + 200ms 面板入场 + 宽度保持按钮 + 7 守卫）以及 S4 KNOW 字面符号矢量化（BADGE-001/002/005/009 + MOTION-003/006、CSS 点 + 矢量图标 + hover 接线 + 4 守卫）、S4 KNOW 状态徽标与键帽（BADGE-003/004/006/007/008、语义 chip + Kbd 键帽 + 5 守卫）、S4 KNOW 异步加载反馈（MOTION-005、ui-loading + 骨架占位 + 3 守卫）以及 S4 KNOW 浮层入场与悬停微交互（MOTION-001/007、浮层关键帧 + 下划线绘制 + 画布描边 + 3 守卫）和 S4 KNOW 选择器命中区（SELECT-006/007、QuickOpen 36px 选项行 + 语法提示 32px 命中 + 2 守卫）以及 S4 KNOW 密集列表行（SELECT-008、文件树/标签/过滤笔记三处统一 32px 行 + 左边栏 + 3 守卫）和 S4 KNOW 图标按钮基元化（BUTTON-004/005、图谱缩放走 IconButton/Button + 边界禁用 + 文件树行内 hover 淡入 + 3 守卫）以及 S4 KNOW 老式按钮收口（BUTTON-001/002/003、画布工具条走基元 + Wiki 临时按钮收口 + 删除页脚等高 + 3 守卫）和 S4 KNOW 编辑器排版与团队文档语义（DESIGN-004/006、字重 600 上限 + 14px 正文 + mark 命中共令 + 焦点环 + h1 跳级修复 + 语义提示条 + 3 守卫）以及 S4 KNOW 搜索条与三栏壳层（DESIGN-002/003、三处放大镜搜索 + 44px 命令条 + 暗色遮罩修复 + 页脚去重 + 3 守卫）以及 S4 KNOW 空态统一（DESIGN-001、六处空态收口到 EmptyState + 图标砖 + 2 守卫）和 S4 KNOW 嵌套地面/画布焦点/语义提示（DESIGN-005/007/008、编辑部引用块 + `.ui-table` 13px 地板 + SVG 焦点光环 + 强调色选中 + 四色语义提示条 + 4 守卫）以及 S4 KNOW 属性表/浮层边界/文本域基元（DESIGN-010/011、属性表走 `.ui-table` + 多值 chip + 右键菜单视口夹取 + 文本域收口基元 + 3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。

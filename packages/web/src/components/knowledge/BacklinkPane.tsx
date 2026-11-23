@@ -252,15 +252,31 @@ export function BacklinkPane({
           Object.keys(frontmatter).length === 0 ? (
             <Empty>这篇笔记没有属性。在文件开头写 --- 包裹的 frontmatter 就会出现。</Empty>
           ) : (
-            <table className="w-full border-collapse text-ui-sm">
+            /* UPG-KNOW-DESIGN-010：手搓四边框 + px-2 py-1 → .ui-table（横向发丝线）；
+               数组型 frontmatter（tags/aliases）不再「、」拼成一串，改成可换行的 chip 组。 */
+            <table className="ui-table text-ui-sm">
               <tbody>
                 {Object.entries(frontmatter).map(([key, value]) => (
                   <tr key={key} className="align-top">
-                    <th className="w-[38%] border-b border-line-soft px-2 py-1 text-left font-medium text-muted">
+                    <th className="w-[38%] px-2.5 py-2 text-left font-medium text-muted">
                       {key}
                     </th>
-                    <td className="border-b border-line-soft px-2 py-1 text-ink">
-                      {Array.isArray(value) ? value.join("、") : value}
+                    <td className="px-2.5 py-2 text-ink">
+                      {Array.isArray(value) ? (
+                        <span className="flex flex-wrap gap-1">
+                          {value.length === 0 ? (
+                            <span className="text-muted">—</span>
+                          ) : (
+                            value.map((item, index) => (
+                              <span key={`${key}-${index}`} className="ui-chip ui-chip--plain">
+                                {String(item)}
+                              </span>
+                            ))
+                          )}
+                        </span>
+                      ) : (
+                        value
+                      )}
                     </td>
                   </tr>
                 ))}

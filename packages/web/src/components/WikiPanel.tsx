@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SCHEMA,
   KIND_LABEL,
@@ -373,7 +373,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
                   value={draft.body}
                   placeholder="在这里写内容。用 [[其他页面]] 交叉引用。"
                   onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-                  className="min-h-0 flex-1 resize-none rounded-lg border border-line-strong px-2.5 py-2 font-mono text-ui-sm leading-relaxed outline-hidden focus:border-ink"
+                  className="ui-textarea min-h-0 flex-1 resize-none font-mono py-2"
                 />
               </>
             ) : (

@@ -82,11 +82,15 @@ describe("右栏面板", () => {
     expect(props.onJumpToLine).toHaveBeenCalledWith(6);
   });
 
-  it("属性：frontmatter 数组值以顿号连接", () => {
+  it("属性：frontmatter 数组值渲染成 chip 而不是顿号拼串", () => {
     setup();
     fireEvent.click(screen.getByRole("tab", { name: /属性/ }));
     expect(screen.getByText("aliases")).toBeInTheDocument();
-    expect(screen.getByText("源、来源页")).toBeInTheDocument();
+    // UPG-KNOW-DESIGN-010：多值属性改成 .ui-chip 一组，仍可分别读到每个值
+    const chips = Array.from(document.querySelectorAll(".ui-chip")).map((el) => el.textContent);
+    expect(chips).toContain("源");
+    expect(chips).toContain("来源页");
+    expect(screen.queryByText("源、来源页")).not.toBeInTheDocument();
   });
 
   it("属性为空时给说明", () => {
