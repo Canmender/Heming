@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+﻿import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { VaultBridge, VaultDoc, VaultEntry, VaultMeta } from "../../lib/vault/types.js";
 import { createMemoryVaultBridge } from "../../lib/vault/bridge.js";
@@ -261,7 +261,7 @@ describe("知识库页 · 三栏装配", () => {
 describe("知识库页 · 搜索与标签", () => {
   it("搜索页签：输入关键词出结果，点结果打开对应文件", async () => {
     const { store } = renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    fireEvent.click(screen.getByRole("tab", { name: "搜索" }));
     fireEvent.change(screen.getByLabelText("搜索知识库"), { target: { value: "预算" } });
     const hitButton = await screen.findByRole("button", { name: /打开 notes\/other\.md 第/ });
     fireEvent.click(hitButton);
@@ -270,7 +270,7 @@ describe("知识库页 · 搜索与标签", () => {
 
   it("标签页签：点标签后切回文件列表并按标签过滤", () => {
     const { store } = renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "标签" }));
+    fireEvent.click(screen.getByRole("tab", { name: "标签" }));
     fireEvent.click(screen.getByRole("button", { name: "按标签 项目 过滤（1 篇）" }));
     // 切回文件页签后是过滤结果
     expect(screen.getByText(/标签 #项目/)).toBeInTheDocument();

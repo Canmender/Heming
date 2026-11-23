@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）、S4 KNOW 属性表/浮层边界/文本域基元（第二十三轮）、S4 KNOW 表单字段/菜单键控/清除键（第二十四轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`、第二十二轮 `af450cbb`、第二十三轮 `c20c5248`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）、S3 MODEL 品牌/状态/箭头语义化（第九轮）、页签 FLIP 与异步按钮状态机（第十轮）、S4 KNOW 字面符号矢量化（第十一轮）、S4 KNOW 状态徽标与键帽（第十二轮）、S4 KNOW 异步加载反馈（第十三轮）、S4 KNOW 浮层入场与悬停微交互（第十四轮）、S4 KNOW 选择器命中区（第十五轮）、S4 KNOW 密集列表行（第十六轮）、S4 KNOW 图标按钮基元化（第十七轮）、S4 KNOW 老式按钮收口（第十八轮）、S4 KNOW 编辑器排版与团队文档语义（第十九轮）、S4 KNOW 搜索条与三栏壳层（第二十轮）、S4 KNOW 空态统一（第二十一轮）、S4 KNOW 嵌套地面/画布焦点/语义提示（第二十二轮）、S4 KNOW 属性表/浮层边界/文本域基元（第二十三轮）、S4 KNOW 表单字段/菜单键控/清除键（第二十四轮）、S4 KNOW 分段控件与页签统一（第二十五轮）、S4 KNOW 分段控件与页签统一（第二十五轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`、第八轮 `4257b22f`、第九轮 `919f67d8`、第十轮 `591353df`、第十一轮 `76aa5d18`、第十二轮 `a86a09e0`、第十三轮 `e644bdbd`、第十四轮 `df2175c1`、第十五轮 `a95c7344`、第十六轮 `c079b20d`、第十七轮 `f4d5535c`、第十八轮 `b8cb3f50`、第十九轮 `0967647d`、第二十轮 `a43e850a`、第二十一轮 `6946eb62`、第二十二轮 `af450cbb`、第二十三轮 `c20c5248`、第二十四轮 `e0027d90`）
 
 ## 一、本轮目标与策略
 
@@ -435,6 +435,20 @@
 ### 回归守卫与验证
 - `designScales.test.ts` +5 静态守卫（`.ui-field-*` 三基元 + 639px 媒体查询 + 三弹窗改用基元 / 两个弹窗 `aria-invalid` + `role="alert"` + 危险提示 / 页头 CTA `size="md"` + 清除无 `h-5` + 关闭键 `h-6 w-6` + 反链触发键走 IconButton / 清除键 28px + `::after inset: -2px` + 右内边距 36px / 两个菜单 32px 项 + 图标 + roving focus 与首项聚焦）。
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7327** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过（vault 页 命中区<32 = 0）。
+
+## 二十九、第二十五轮：S4 KNOW 分段控件与页签统一
+
+`UPG-KNOW-SELECT-003 / 004 / 005` —— 知识库里有 5 处「选择题」控件各写各的（分段切换、视图页签、侧栏页签、反链页签），选中态的视觉语言互不相同。
+
+- **编辑模式三态与图谱切换组**（SELECT-003）：`KnowledgePage` 的 源码/分栏/阅读 三态与 `GraphPane` 的 图谱范围 / 局部跳数 原来都是 `<Button size="sm">`，选中态用实心强调色填充——一排里同时出现两三个「主按钮」，与「强调色面积 <3%」的基准冲突。改为复用既有 `.ui-segment-group` / `.ui-segment`（33px 轨道、选中态「白色浮起 + 600 字重」，不填强调色），`GraphPane` 里 `局部` 禁用项补 `disabled:cursor-not-allowed disabled:opacity-45`。
+- **左栏文件 / 搜索 / 标签**（SELECT-004）：原来是三个带 `.ui-hit` 的普通按钮（`gap-0.5` 下 `::after` 命中区互相吃掉），语义上却是一组互斥视图。改为真 `role="tablist" aria-label="侧栏视图"` + 三个 `role="tab" aria-selected tabIndex`（roving tabIndex）+ `onKeyDown` 的 ←/→ 循环切换；视觉上仍是分段控件，但底部分隔线拉通、`flex-1` 等分。
+- **WikiPanel 视图切换**（SELECT-005）：原来是「盒状描边 + 竖线分隔 + 选中态实心 `bg-ink`」，与全站分段控件不是一套语言；改为 `.ui-segment-group` + `.ui-segment`，删掉手写的 `border-line` 盒与 `bg-ink font-semibold text-accent-on`。
+- **反链面板 5 个页签**（SELECT-005）：264px 宽下面板塞 5 个页签，原来是 12px 字 + `rounded-sm` + 选中态 `bg-subtle-3` 色块，挤到文字换行、扫读困难。新增两个基元：`.ui-tab-scroll`（`overflow-x-auto` + 隐藏滚动条 + 两端 `mask-image` 淡出遮罩）、`.ui-tab`（`min-h-8` 32px 命中区、`px-2.5`、13px 字、`aria-selected` 时转 `--ink` + 500 字重 + `::after` 2px 强调下划线，`left/right: 10px` 内缩避免与相邻项连成一条长线）。
+
+### 回归守卫与验证
+- `designScales.test.ts` +4 静态守卫（编辑模式/图谱两组走 `.ui-segment-group` 且不再用 Button / 左栏真 tablist + roving + ←→ / WikiPanel 分段控件 + 旧盒状样式已消失 / BacklinkPane 走 `ui-tab` + `.ui-tab-scroll` 与 `.ui-tab` 的 32px、`mask-image`、2px 强调下划线）。守卫总数 105。
+- 既有测试同步：`KnowledgePage.test.tsx` 两处 `getByRole("button", { name: "搜索"/"标签" })` 改 `getByRole("tab", …)`（语义升级带来的必然调整，非放宽断言）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / 7331 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 
 ## 七、覆盖范围说明与后续建议（诚实边界）
 

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Tailwind v4 入口写法：
  * - v3 的三条 @tailwind 指令（base/components/utilities）合并成一条 @import；
  * - @config 把现有 tailwind.config.js 接回来，本仓自定义色板（line / line-soft / ink /
@@ -513,6 +513,45 @@
        改用更亮一档的 subtle-4 保持「浮起」的层次。 */
     background-color: var(--subtle-4);
     box-shadow: var(--shadow-raised);
+  }
+
+  /* UPG-KNOW-SELECT-005：264px 宽的反链面板要塞下 5 个页签。
+   * 原来 12px 字 + rounded-sm + bg-subtle-3 选中块，挤到标签换行、扫读困难；
+   * 改成 32px 行高 + 2px 底部强调下划线，窄容器里横向滚动并做两端淡出遮罩。 */
+  .ui-tab-scroll {
+    @apply flex overflow-x-auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 10px),
+      transparent 100%
+    );
+  }
+  .ui-tab-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .ui-tab {
+    @apply relative inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2.5 text-ui-sm text-muted transition-colors;
+  }
+  .ui-tab:hover {
+    background-color: var(--subtle-2);
+    color: var(--ink);
+  }
+  .ui-tab[aria-selected="true"] {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .ui-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background-color: var(--heming-accent);
   }
 
   /* 过滤胶囊：全部/进行中/成功… 默认浅底可点，选中态用主题色填充（与分段控件区分语义） */

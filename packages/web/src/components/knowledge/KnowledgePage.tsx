@@ -1,4 +1,4 @@
-import {
+﻿import {
   useCallback,
   useEffect,
   useMemo,
@@ -1069,18 +1069,36 @@ function KnowledgePageShell({
           {/* 三栏各自的可见标签已经是页签/页头，再叠一个视觉标题只会重复；
               用 sr-only 的 h2 把「这两栏是什么」交给读屏与大纲（审计门禁只认 h1/h2/h3）。 */}
           <h2 className="sr-only">文件列表</h2>
-          <div className="flex shrink-0 items-center gap-0.5 border-b border-line-soft px-1.5 py-1">
+          {/* UPG-KNOW-SELECT-004：三个并列按钮各挂 .ui-hit，命中区在 2px 间距下互相吃掉；
+              改成标准分段控件 + 真正的 tablist 语义（aria-selected / →← roving）。 */}
+          <div
+            role="tablist"
+            aria-label="侧栏视图"
+            className="ui-segment-group flex shrink-0 rounded-none border-b border-line-soft px-1.5 py-1"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              const tabs: LeftTab[] = ["files", "search", "tags"];
+              const index = tabs.indexOf(leftTab);
+              const next =
+                event.key === "ArrowRight"
+                  ? (index + 1) % tabs.length
+                  : (index - 1 + tabs.length) % tabs.length;
+              event.preventDefault();
+              setLeftTab(tabs[next]!);
+              event.currentTarget
+                .querySelectorAll<HTMLElement>('[role="tab"]')
+                [next]?.focus();
+            }}
+          >
             {(["files", "search", "tags"] as LeftTab[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
-                aria-pressed={leftTab === tab}
+                role="tab"
+                aria-selected={leftTab === tab}
+                tabIndex={leftTab === tab ? 0 : -1}
                 onClick={() => setLeftTab(tab)}
-                className={`ui-hit flex-1 rounded-sm px-1.5 py-1 text-ui-md transition-colors ${
-                  leftTab === tab
-                    ? "bg-subtle-3 font-medium text-ink"
-                    : "text-muted hover:bg-subtle-2 hover:text-ink"
-                }`}
+                className="ui-segment flex-1 justify-center"
               >
                 {tab === "files" ? "文件" : tab === "search" ? "搜索" : "标签"}
               </button>
@@ -1231,7 +1249,9 @@ function KnowledgePageShell({
             </div>
           ) : activeRel ? (
             <>
-              {/* 面包屑 + 三态切换（raw/ 只读时换成只读徽标与原因） */}
+              {/* 面包屑 + 三态切换（raw/ 只读时换成只读徽标与原因）。
+                  UPG-KNOW-SELECT-003：三态原来各是一个 Button、选中态实心强调色填充，
+                  一排里出现多个「主按钮」；改为单个分段控件，克制强调色用量。 */}
               <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-ui-xs text-muted" title={activeRel}>
                   {parentOf(activeRel) ? `${parentOf(activeRel)} / ` : ""}
@@ -1243,7 +1263,11 @@ function KnowledgePageShell({
                     raw/ 是事实基准，编辑与保存已关闭
                   </span>
                 ) : (
-                  <span role="group" aria-label="编辑模式" className="flex items-center gap-0.5">
+                  <span
+                    role="group"
+                    aria-label="编辑模式"
+                    className="ui-segment-group shrink-0"
+                  >
                     {(
                       [
                         ["source", "源码"],
@@ -1251,15 +1275,15 @@ function KnowledgePageShell({
                         ["read", "阅读"],
                       ] as const
                     ).map(([mode, label]) => (
-                      <Button
+                      <button
                         key={mode}
                         type="button"
                         aria-pressed={store.mode === mode}
                         onClick={() => store.setMode(mode)}
-                        size="sm" variant={store.mode === mode ? "primary" : "ghost"}
+                        className="ui-segment"
                       >
                         {label}
-                      </Button>
+                      </button>
                     ))}
                   </span>
                 )}

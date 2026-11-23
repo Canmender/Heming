@@ -111,7 +111,7 @@ export function BacklinkPane({
         role="tablist"
         aria-label="笔记结构与链接"
         onKeyDown={onTabKeyDown}
-        className="flex shrink-0 items-center gap-0.5 border-b border-line-soft px-1.5 py-1"
+        className="ui-tab-scroll flex shrink-0 items-center gap-0.5 border-b border-line-soft px-1.5"
       >
         {TABS.map((item) => {
           const active = item.id === tab;
@@ -125,9 +125,7 @@ export function BacklinkPane({
               aria-controls={`vault-panel-${item.id}`}
               tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.id)}
-              className={`flex items-center gap-1 rounded-sm px-1.5 py-1 text-ui-xs transition-colors ${
-                active ? "bg-subtle-3 font-medium text-ink" : "text-muted hover:bg-subtle-2 hover:text-ink"
-              }`}
+              className="ui-tab"
             >
               {item.label}
               {counts[item.id] > 0 ? (

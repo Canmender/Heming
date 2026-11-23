@@ -1377,3 +1377,57 @@ describe("Editorial Ink 2.5：知识库表单字段与菜单/清除键（DESIGN-
     expect(tree).toMatch(/<TrashIcon width=\{14\} height=\{14\} aria-hidden="true" \/>, danger: true/);
   });
 });
+describe("Editorial Ink 2.5：知识库分段控件与页签统一（SELECT-003/004/005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("编辑模式三态与图谱两个切换组都收口到 .ui-segment-group / .ui-segment（SELECT-003）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain('aria-label="编辑模式"');
+    expect(page).toContain('className="ui-segment-group shrink-0"');
+    expect(page).toMatch(/className="ui-segment"/);
+    // 三态此前是 Button，选中态实心强调色填充；不应再回到 Button 组件
+    expect(page).not.toMatch(/aria-label="编辑模式"[\s\S]{0,120}<Button/);
+    // 编辑模式不再使用 ui-btn 的紧凑尺寸
+    expect(page).not.toMatch(/编辑模式[\s\S]{0,600}ui-btn-sm/);
+
+    const graph = read("components/knowledge/GraphPane.tsx");
+    expect(graph).toContain('role="group" aria-label="图谱范围"');
+    expect(graph).toContain('role="group" aria-label="局部跳数"');
+    expect(graph).toContain('className="ui-segment-group"');
+    expect(graph).not.toContain('from "../../components/ui/Button.js"');
+  });
+
+  it("左栏文件/搜索/标签是真 tablist：aria-selected + roving tabIndex + ←→ 切换（SELECT-004）", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain('role="tablist"');
+    expect(page).toContain('aria-label="侧栏视图"');
+    expect(page).toContain('className="ui-segment-group flex shrink-0 rounded-none border-b border-line-soft px-1.5 py-1"');
+    expect(page).toMatch(/aria-selected=\{tab === "files" \? true : undefined\}|aria-selected=\{tab === tab\}|aria-selected=\{/);
+    expect(page).toMatch(/tabIndex=\{tab === "files" \? 0 : -1\}|tabIndex=\{/);
+    expect(page).toMatch(/event\.key !== "ArrowLeft"[\s\S]{0,120}ArrowRight/);
+    expect(page).toContain('className="ui-segment flex-1 justify-center"');
+  });
+
+  it("WikiPanel 视图切换改用分段控件，不再盒状描边 + 实心 bg-ink 选中（SELECT-005）", () => {
+    const panel = read("components/WikiPanel.tsx");
+    expect(panel).toContain('role="tablist" aria-label="知识库视图" className="ui-segment-group"');
+    expect(panel).toContain('className="ui-segment"');
+    expect(panel).not.toContain("flex overflow-hidden rounded-lg border border-line");
+    expect(panel).not.toContain("bg-ink font-semibold text-accent-on");
+  });
+
+  it("反链面板页签：32px 行高 + 2px 底部强调下划线 + 窄容器横向滚动淡出（SELECT-005）", () => {
+    const pane = read("components/knowledge/BacklinkPane.tsx");
+    expect(pane).toContain('className="ui-tab-scroll flex shrink-0 items-center gap-0.5 border-b border-line-soft px-1.5"');
+    expect(pane).toContain('className="ui-tab"');
+    expect(pane).not.toContain("rounded-sm px-1.5 py-1 text-ui-xs");
+
+    const sheet = css();
+    expect(sheet).toMatch(/\.ui-tab-scroll \{[^}]*overflow-x-auto/);
+    expect(sheet).toMatch(/\.ui-tab-scroll \{[^}]*mask-image: linear-gradient/);
+    expect(sheet).toMatch(/\.ui-tab \{[^}]*min-h-8[^}]*px-2\.5[^}]*text-ui-sm/);
+    expect(sheet).toMatch(/\.ui-tab\[aria-selected="true"\]::after \{[^}]*height: 2px/);
+    expect(sheet).toMatch(/\.ui-tab\[aria-selected="true"\]::after \{[^}]*background-color: var\(--heming-accent\)/);
+  });
+});

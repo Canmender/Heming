@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_SCHEMA,
   KIND_LABEL,
@@ -210,8 +210,10 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
     <div className="flex h-full min-h-0 flex-col">
       {/* 顶栏：视图切换 + 根目录 + 新建 */}
       <div className="flex flex-wrap items-center gap-2 pb-3">
-        <div role="tablist" aria-label="知识库视图" className="flex overflow-hidden rounded-lg border border-line">
-          {(Object.keys(VIEW_LABEL) as View[]).map((v, i) => (
+        {/* UPG-KNOW-SELECT-005：原来是「盒状描边 + 竖线分隔 + 实心 bg-ink 选中」的老式按钮组，
+            与全站 .ui-segment-group 分段控件不是一套语言。 */}
+        <div role="tablist" aria-label="知识库视图" className="ui-segment-group">
+          {(Object.keys(VIEW_LABEL) as View[]).map((v) => (
             <button
               key={v}
               type="button"
@@ -219,9 +221,7 @@ export function WikiPanel({ bridge: injected }: { bridge?: WikiBridge } = {}) {
               aria-selected={view === v}
               aria-label={`知识库视图 ${VIEW_LABEL[v]}`}
               onClick={() => setView(v)}
-              className={`ui-hit min-h-8 ${i > 0 ? "border-l border-line" : ""} px-3 py-1.5 text-ui-sm ${
-                view === v ? "bg-ink font-semibold text-accent-on" : "text-muted hover:bg-subtle-2"
-              }`}
+              className="ui-segment"
             >
               {VIEW_LABEL[v]}
             </button>
