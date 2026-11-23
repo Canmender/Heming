@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { SearchHit } from "../../lib/vault/types.js";
+import { XIcon } from "../icons.js";
 
 /**
  * 搜索面板：Obsidian 风格子集查询（`tag:` / `path:` / `file:` / `line:` / 引号短语 / `-` 排除）。
@@ -114,7 +115,7 @@ export function SearchPanel({
             aria-label="清空搜索"
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-subtle-3 hover:text-ink"
           >
-            ×
+            <XIcon width={14} height={14} aria-hidden="true" />
           </button>
         ) : null}
       </div>

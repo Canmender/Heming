@@ -765,3 +765,49 @@ describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
     expect(catalog).not.toMatch(/testingAs === `\$\{row\.id\}:codex` \? "测试中…"/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十一轮：S4 KNOW 字面符号 → 矢量/CSS ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BADGE-001/002/005/009、MOTION-003/006）
+ */
+describe("Editorial Ink 2.5：知识库字面符号不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("脏标记 ● / 关闭 × / 清空 × / 置顶 📌 都换成矢量或 CSS 点", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toMatch(/aria-label="未保存"[\s\S]{0,180}rounded-full bg-warn/);
+    expect(page).not.toMatch(/>\s*●\s*</);
+    expect(page).toMatch(/aria-label=\{`关闭标签[^`]*`\}[\s\S]{0,320}<XIcon/);
+    expect(page).not.toMatch(/>×</);
+    const search = read("components/knowledge/SearchPanel.tsx");
+    expect(search).toContain("<XIcon");
+    expect(search).not.toMatch(/>×</);
+    const team = read("components/knowledge/TeamKnowledgeView.tsx");
+    expect(team).toContain("<PinIcon");
+    expect(team).not.toContain("📌");
+  });
+
+  it("图谱缩放 −/＋ 换矢量图标、孤儿计数走 ui-chip--warn", () => {
+    const graph = read("components/WikiGraphView.tsx");
+    expect(graph).toContain("<MinusIcon");
+    expect(graph).toContain("<PlusIcon");
+    expect(graph).not.toMatch(/>−</);
+    expect(graph).not.toMatch(/>＋</);
+    expect(graph).toMatch(/ui-chip ui-chip--warn[\s\S]{0,80}孤儿页/);
+  });
+
+  it("图谱 hover 高亮接线（setHover 被真正调用）、位移走动效令牌", () => {
+    const graph = read("components/WikiGraphView.tsx");
+    expect(graph).toMatch(/onMouseEnter=\{\(\) => setHover\(/);
+    expect(graph).toMatch(/onFocus=\{\(\) => setHover\(/);
+    expect(graph).toContain("transform var(--m-in) var(--m-ease)");
+    expect(graph).not.toContain("transform .15s ease");
+  });
+
+  it("右栏折叠箭头补 transition-transform，FileTree 目录箭头保留旋转过渡", () => {
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toMatch(/rightOpen \? "rotate-180"[\s\S]{0,20}transition-transform|transition-transform[\s\S]{0,40}rightOpen \? "rotate-180"/);
+    const tree = read("components/knowledge/FileTree.tsx");
+    expect(tree).toMatch(/ChevronIcon[\s\S]{0,200}transition-transform/);
+  });
+});

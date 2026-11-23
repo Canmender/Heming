@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WikiGraph, WikiPage, WikiKind } from "../lib/wiki/index.js";
 import { KIND_LABEL } from "../lib/wiki/index.js";
 import { layoutGraph, nodeRadius } from "../lib/wiki/layout.js";
+import { MinusIcon, PlusIcon } from "./icons.js";
 import {
   ZOOM_BUTTON_STEP,
   isDragBeyondThreshold,
@@ -244,7 +245,9 @@ export function WikiGraphView({
         <span className="font-semibold text-muted">图谱</span>
         <span>{graph.nodes.length} 页 · {graph.edges.length} 条链接</span>
         {orphans > 0 && (
-          <span className="text-warn">{orphans} 个孤儿页（无任何链接）</span>
+          <span className="ui-chip ui-chip--warn">
+            {orphans} 个孤儿页（无任何链接）
+          </span>
         )}
         <span className="ml-auto flex items-center gap-2.5">
           {showLegend
@@ -279,8 +282,8 @@ export function WikiGraphView({
         <svg width={size.w} height={size.h} className="block">
           <g
             transform={viewportTransform(viewport, size)}
-            // 拖拽/滚轮期间不加过渡（见文件头）；其余情况给按钮缩放一个短过渡
-            style={{ transition: animate ? "transform .15s ease" : "none" }}
+            // 拖拽/滚轮期间不加过渡（见文件头）；其余情况用统一动效令牌（UPG-KNOW-MOTION-006）
+            style={{ transition: animate ? "transform var(--m-in) var(--m-ease)" : "none" }}
           >
             {/* 连线 */}
             {graph.edges.map((edge, i) => {
@@ -316,6 +319,11 @@ export function WikiGraphView({
                   tabIndex={0}
                   aria-label={`打开页面 ${node.title}`}
                   onClick={(e) => selectNode(node.id, e)}
+                  // UPG-KNOW-MOTION-006：接上此前从未被调用的 hover 高亮（邻近连线与节点）
+                  onMouseEnter={() => setHover(node.id)}
+                  onMouseLeave={() => setHover((h) => (h === node.id ? null : h))}
+                  onFocus={() => setHover(node.id)}
+                  onBlur={() => setHover((h) => (h === node.id ? null : h))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
@@ -358,9 +366,9 @@ export function WikiGraphView({
             type="button"
             aria-label="缩小图谱"
             onClick={() => zoomBy(-ZOOM_BUTTON_STEP)}
-            className="rounded-sm px-1.5 py-0.5 text-ui-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
+            className="flex h-7 w-7 items-center justify-center rounded-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
           >
-            −
+            <MinusIcon width={14} height={14} aria-hidden="true" />
           </button>
           <span
             aria-live="polite"
@@ -373,9 +381,9 @@ export function WikiGraphView({
             type="button"
             aria-label="放大图谱"
             onClick={() => zoomBy(ZOOM_BUTTON_STEP)}
-            className="rounded-sm px-1.5 py-0.5 text-ui-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
+            className="flex h-7 w-7 items-center justify-center rounded-sm text-muted transition-colors hover:bg-subtle-3 hover:text-ink"
           >
-            ＋
+            <PlusIcon width={14} height={14} aria-hidden="true" />
           </button>
           <button
             type="button"

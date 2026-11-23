@@ -14,6 +14,7 @@ import { useTeamKnowledgeStore } from "../../lib/team/teamKnowledgeStore.js";
 import { favoriteMarkdown, favoriteRel } from "../../lib/team/teamKnowledgeShare.js";
 import { useVaultStore } from "../../lib/vault/store.js";
 import { Button } from "../ui/Button.js";
+import { PinIcon } from "../icons.js";
 import { PreviewPane } from "./PreviewPane.js";
 
 export interface TeamKnowledgeViewProps {
@@ -101,7 +102,11 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
               }`}
               title={doc.title}
             >
-              {doc.pinned ? "📌 " : ""}
+              {doc.pinned ? (
+                <span className="mr-1 inline-flex items-center align-middle text-muted" title="已置顶" aria-label="已置顶">
+                  <PinIcon width={14} height={14} aria-hidden="true" />
+                </span>
+              ) : null}
               {doc.title}
               <span className="block truncate text-ui-sm text-muted">{fmtTime(doc.updatedAt)}</span>
             </button>

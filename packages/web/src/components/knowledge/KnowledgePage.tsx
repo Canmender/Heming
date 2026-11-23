@@ -867,7 +867,7 @@ function KnowledgePageShell({
             />
             <IconButton
               label={rightOpen ? "折叠右侧面板" : "展开右侧面板"}
-              icon={<ChevronIcon width={16} height={16} className={rightOpen ? "rotate-180" : ""} />}
+              icon={<ChevronIcon width={16} height={16} className={`transition-transform duration-fast ${rightOpen ? "rotate-180" : ""}`} />}
               onClick={() => setRightOpen((prev) => !prev)}
             />
           </span>
@@ -1155,9 +1155,11 @@ function KnowledgePageShell({
                       }`}
                     >
                       {store.dirty.has(rel) ? (
-                        <span aria-label="未保存" className="mr-1 text-warn">
-                          ●
-                        </span>
+                        <span
+                          role="img"
+                          aria-label="未保存"
+                          className="mr-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-warn align-middle"
+                        />
                       ) : null}
                       {baseName(rel)}
                     </button>
@@ -1167,7 +1169,7 @@ function KnowledgePageShell({
                       onClick={() => requestClose(rel)}
                       className="ui-hit flex h-6 w-5 items-center justify-center rounded-sm text-muted hover:bg-subtle-4 hover:text-ink"
                     >
-                      ×
+                      <XIcon width={14} height={14} aria-hidden="true" />
                     </button>
                   </span>
                 );
