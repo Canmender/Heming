@@ -713,3 +713,55 @@ describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
     expect(provider).not.toMatch(/>← \{row\.usedBy/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十轮：页签 FLIP / 面板入场 / 异步按钮状态机 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-004/006）
+ */
+describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("tabpanel 不再 key={tab} 整树重挂，内联提示走 200ms .ui-panel-enter", () => {
+    const page = read("components/ModelPage.tsx");
+    // 剥掉注释再断言（说明性注释里会引用旧写法）。
+    const code = page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    expect(code).not.toMatch(/key=\{tab\}[\s\S]{0,120}role="tabpanel"/);
+    expect(code).not.toMatch(/role="tabpanel"[\s\S]{0,160}className="rta-enter"/);
+    expect(page).toContain("ui-panel-enter");
+    const css = read("index.css");
+    expect(css).toMatch(/\.ui-panel-enter \{[^}]*animation: ui-panel-enter var\(--m-panel\)/s);
+    expect(css).toContain("@keyframes ui-panel-enter");
+  });
+
+  it("FLIP 指示条：PageTabs 量选中项写 --tab-x/--tab-w，CSS 只动 transform", () => {
+    const tabs = read("components/layout/PageTabs.tsx");
+    expect(tabs).toContain("useLayoutEffect");
+    expect(tabs).toContain('[aria-selected="true"]');
+    expect(tabs).toMatch(/--tab-x/);
+    expect(tabs).toMatch(/--tab-w/);
+    expect(tabs).toContain("m-tab-ind");
+    const css = read("index.css");
+    expect(css).toMatch(/\.m-tab-ind \{[^}]*transform: translateX\(var\(--tab-x[^}]*scaleX\(var\(--tab-w/s);
+    expect(css).toMatch(/\.m-tab-ind \{[^}]*transition: transform var\(--m-slide\)/s);
+  });
+
+  it("轮询节点不再 rta-enter 重入闪烁", () => {
+    const trace = read("components/ModelTraceView.tsx");
+    expect(trace).not.toContain("rta-enter");
+  });
+
+  it("异步按钮宽度保持：标签留 DOM + is-wait/is-done 覆盖层", () => {
+    const css = read("index.css");
+    expect(css).toMatch(/\.ui-btn\.is-wait > \.ui-btn-label[\s\S]{0,80}opacity: 0/);
+    expect(css).toMatch(/\.ui-btn-state \{[^}]*position: absolute[\s\S]{0,200}opacity: 0/s);
+    const button = read("components/ui/Button.tsx");
+    expect(button).toContain("ui-btn-label");
+    expect(button).toContain("ui-btn-state");
+    expect(button).toContain("done?: boolean");
+    expect(button).toContain('<CheckIcon');
+    // 规范点名的高频保存按钮已迁到 busy prop，不再手拼「保存中…」
+    const catalog = read("components/model/ModelCatalogPanel.tsx");
+    expect(catalog).not.toMatch(/saving \? "保存中…"/);
+    expect(catalog).not.toMatch(/testingAs === `\$\{row\.id\}:codex` \? "测试中…"/);
+  });
+});

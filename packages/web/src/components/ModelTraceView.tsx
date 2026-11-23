@@ -338,7 +338,7 @@ export function ModelTraceView() {
               <button
                 key={node.id}
                 type="button"
-                className="ui-card ui-card-interactive rta-enter absolute px-3 text-left"
+                className="ui-card ui-card-interactive absolute px-3 text-left"
                 style={{ left: 0, top: rowY(index) - ROW_H / 2, width: LEFT_W, height: ROW_H }}
                 onMouseEnter={() => setHovered(graph.edges.find((edge) => edge.from === node.id)?.routeId ?? null)}
                 onMouseLeave={() => setHovered(null)}
@@ -397,7 +397,7 @@ export function ModelTraceView() {
                 <button
                   key={node.id}
                   type="button"
-                  className={`ui-card ui-card-interactive rta-enter absolute px-3 text-left ${
+                  className={`ui-card ui-card-interactive absolute px-3 text-left ${
                     active ? "border-ink" : ""
                   }`}
                   style={{ left: RIGHT_X, top: rowY(index) - ROW_H / 2, width: RIGHT_W, height: ROW_H }}

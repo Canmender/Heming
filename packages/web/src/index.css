@@ -1024,7 +1024,7 @@ samp {
      R16：md 与同高的 .ui-input 对齐到 13px（此前两者并排时文字大小不一致，
      输入框里的字比按钮上的字大一号）；sm 保持 12px，28px 高配 13px 会显得挤。 */
   .ui-btn {
-    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-ui-md font-medium leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border text-ui-md font-medium leading-5 transition-colors disabled:cursor-not-allowed disabled:opacity-50;
     /* UPG-CORE-BUTTON-001 / UPG-CORE-MOTION-006：非对称零回弹 hover/press。
        入场 150ms / 出场 120ms / 按压 90ms；只动 transform 与颜色，不动布局。
        指针门控见下方 @media (hover: hover) and (pointer: fine) 段。 */
@@ -1216,6 +1216,37 @@ samp {
 
   @keyframes ui-spin-rotate {
     to { transform: rotate(360deg); }
+  }
+
+  /* Editorial Ink 2.5（UPG-MODEL-MOTION-006）：异步按钮宽度保持状态机。
+     is-wait 时标签 opacity:0 留在文档流里撑住宽度，居中的 12px .ui-spin 覆盖其上；
+     is-done 时换成绿色对勾 1.2s 后回落到 idle。全程按钮宽度不抖动。 */
+  .ui-btn.is-wait > .ui-btn-label,
+  .ui-btn.is-done > .ui-btn-label {
+    opacity: 0;
+  }
+  .ui-btn.is-wait > .ui-btn-state,
+  .ui-btn.is-done > .ui-btn-state {
+    opacity: 1;
+  }
+  .ui-btn-state {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ui-btn-state .ui-spin {
+    color: var(--heming-on-accent);
+  }
+  .ui-btn-ghost.is-wait .ui-btn-state .ui-spin,
+  .ui-btn-ghost.is-done .ui-btn-state .ui-spin {
+    color: var(--ink);
+  }
+  .ui-btn.is-done > .ui-btn-state {
+    color: var(--success, #1f7a4d);
   }
 
   /* Editorial Ink 2.5（UPG-MODEL-MOTION-001）：循环动画暂停盘 32px 视觉 +
@@ -1558,6 +1589,29 @@ samp {
 .rta-enter {
   animation: ui-enter var(--transition-duration-slow) var(--ease-out-soft) both;
 }
+/* Editorial Ink 2.5（UPG-MODEL-MOTION-004）：内联编辑器/提示条用 200ms
+   入场（--m-panel），只动 opacity/transform，不再借用 300ms 的整树 rta-enter。 */
+.ui-panel-enter {
+  animation: ui-panel-enter var(--m-panel) var(--m-ease) both;
+}
+@keyframes ui-panel-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* FLIP 页签指示条：页签栏里只有一条下划线，在选中项间滑动（240ms --m-ease-io）。
+   位置/宽度由 PageTabs 量得后写入 --tab-x / --tab-w，动画只碰 transform。 */
+.m-tab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 1px;
+  background-color: var(--ink);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translateX(var(--tab-x, 0px)) scaleX(var(--tab-w, 0));
+  transition: transform var(--m-slide) var(--m-ease-io);
+}
 /* 命中区基元（d.140 R4，d.142 重写）：视觉尺寸不动，只把可点区撑到 ≥32px。
  *
  * 旧版用 `inset: -7px -6px` 固定外扩，14×14 的图标按钮只到 26×28，仍不达标；
@@ -1688,8 +1742,16 @@ samp {
   .plugin-card,
   .ui-segment,
   .ui-disclosure-chevron,
-  .ui-pause {
+  .ui-pause,
+  .m-tab-ind,
+  .ui-panel-enter {
     transition: none !important;
+  }
+  /* 面板入场在减少动效下退化为瞬时可见（不位移、不淡入）。 */
+  .ui-panel-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
   /* 折叠内容入场在减少动效下：transform 直接归位，opacity 仍做 120ms 淡入。 */
   .ui-disclosure[open] > :not(summary) {
@@ -1719,6 +1781,11 @@ samp {
   }
   .ui-spin {
     border-top-color: currentColor;
+  }
+  /* 异步按钮在减少动效下不玩淡出覆盖：标签保持可见，spinner 仍作静态提示。 */
+  .ui-btn.is-wait > .ui-btn-label,
+  .ui-btn.is-done > .ui-btn-label {
+    opacity: 1;
   }
   .ui-pipe__ico svg {
     display: none;

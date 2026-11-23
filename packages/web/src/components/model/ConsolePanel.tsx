@@ -111,7 +111,7 @@ export function ConsolePanel({
   };
 
   return (
-    <div className="rta-enter mt-3 rounded-lg border border-line-soft bg-subtle p-3">
+    <div className="ui-panel-enter mt-3 rounded-lg border border-line-soft bg-subtle p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-ui-sm font-semibold">
           {title}

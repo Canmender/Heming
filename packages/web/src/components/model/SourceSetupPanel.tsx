@@ -335,7 +335,7 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
               )}
 
               {presetKey && activePreset && activePlan && (
-                <div className="rta-enter mt-3 rounded-lg border border-line bg-subtle p-3">
+                <div className="ui-panel-enter mt-3 rounded-lg border border-line bg-subtle p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-ui-sm font-semibold">
                       添加 {activePreset.name}

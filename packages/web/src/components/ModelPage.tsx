@@ -117,7 +117,7 @@ export function ModelPage() {
       {notice && (
         <div
           role="status"
-          className={`ui-alert ${notice.failed ? "ui-alert-danger" : "ui-alert-success"} rta-enter mb-4 items-center justify-between`}
+          className={`ui-alert ${notice.failed ? "ui-alert-danger" : "ui-alert-success"} ui-panel-enter mb-4 items-center justify-between`}
         >
           <span className="flex items-center gap-2 text-ui-sm">
             {notice.failed ? (
@@ -133,13 +133,13 @@ export function ModelPage() {
         </div>
       )}
 
-      {/* 页签面板：id / aria-labelledby 与 PageTabs 的 `model-*` 约定对齐（tab↔panel 双向可达）。 */}
+      {/* 页签面板：id / aria-labelledby 与 PageTabs 的 `model-*` 约定对齐（tab↔panel 双向可达）。
+          UPG-MODEL-MOTION-004：去掉 key={tab} + 300ms rta-enter 的整树卸载/重挂，
+          切换连续性改由 PageTabs 的 FLIP 下划线指示条承担；面板容器保持挂载。 */}
       <div
-        key={tab}
         role="tabpanel"
         id={`model-${tab}-panel`}
         aria-labelledby={`model-${tab}-tab`}
-        className="rta-enter"
       >
 
         {/* ── 来源 ───────────────────────────────────────────── */}
@@ -181,7 +181,7 @@ export function ModelPage() {
       {output && (
         <div
           role={output.ok ? "status" : "alert"}
-          className={`rta-enter mt-4 block ${output.ok ? "ui-alert ui-alert-info" : "ui-alert ui-alert-danger"}`}
+          className={`ui-panel-enter mt-4 block ${output.ok ? "ui-alert ui-alert-info" : "ui-alert ui-alert-danger"}`}
         >
           <div className="flex w-full items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-ui-sm font-semibold">

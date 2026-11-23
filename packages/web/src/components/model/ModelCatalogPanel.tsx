@@ -457,10 +457,11 @@ export function ModelCatalogPanel({
                               type="button"
                               size="sm"
                               variant="ghost"
-                              disabled={!onReadSpec || reading}
+                              busy={reading}
+                              disabled={!onReadSpec}
                               onClick={() => void readSpec()}
                             >
-                              {reading ? "读取中…" : "读取现在的设置"}
+                              读取现在的设置
                             </Button>
                           </div>
                           <TextField
@@ -557,29 +558,29 @@ export function ModelCatalogPanel({
                               disabled={!cliReady || !dirty}
                               onClick={() => void save(row)}
                             >
-                              {saving ? "保存中…" : "保存"}
+                              保存
                             </Button>
                             {canTestModel(row.id) && (
                               <>
                                 <Button
                                   type="button"
                                   size="sm" variant="ghost"
+                                  busy={testingAs === `${row.id}:codex`}
                                   disabled={!cliReady || testingAs !== null}
                                   aria-label={`按 Codex 测试 ${row.id}`}
                                   onClick={() => void testModelAs(row, "codex")}
                                 >
-                                  {testingAs === `${row.id}:codex` ? "测试中…" : "按 Codex 测试"}
+                                  按 Codex 测试
                                 </Button>
                                 <Button
                                   type="button"
                                   size="sm" variant="ghost"
+                                  busy={testingAs === `${row.id}:claude-code`}
                                   disabled={!cliReady || testingAs !== null}
                                   aria-label={`按 Claude Code 测试 ${row.id}`}
                                   onClick={() => void testModelAs(row, "claude-code")}
                                 >
-                                  {testingAs === `${row.id}:claude-code`
-                                    ? "测试中…"
-                                    : "按 Claude Code 测试"}
+                                  按 Claude Code 测试
                                 </Button>
                               </>
                             )}

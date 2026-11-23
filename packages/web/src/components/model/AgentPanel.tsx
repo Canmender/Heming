@@ -536,7 +536,7 @@ export function AgentPanel({ model }: { model: ModelPageModel }) {
                 </ul>
 
                 {agentConfirm && (
-                  <div role="alert" className="ui-alert ui-alert-warn rta-enter mt-3 block">
+                  <div role="alert" className="ui-alert ui-alert-warn ui-panel-enter mt-3 block">
                     <div className="flex items-start gap-2">
                       <AlertIcon width={14} height={14} className="mt-0.5 shrink-0" />
                       <div className="min-w-0">

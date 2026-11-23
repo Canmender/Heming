@@ -289,7 +289,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                     现成的服务商用上面「API Key 服务商」；中转、局域网或自建接口加在这里。
                   </p>
                   {custom.open && (
-                    <div className="rta-enter mt-3 grid gap-2 rounded-xl border border-line bg-subtle p-3 sm:grid-cols-2">
+                    <div className="ui-panel-enter mt-3 grid gap-2 rounded-xl border border-line bg-subtle p-3 sm:grid-cols-2">
                       <TextField
                         label="来源名称"
                         placeholder="名称（如 relay）"
@@ -553,7 +553,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                             />
                           </div>
                           {advancedProvider === row.id && (
-                            <div className="rta-enter mt-2 rounded-lg border border-line bg-subtle p-3">
+                            <div className="ui-panel-enter mt-2 rounded-lg border border-line bg-subtle p-3">
                               <div className="flex flex-wrap items-baseline justify-between gap-2">
                                 <div className="text-ui-sm font-semibold">{row.id} 的高级设置</div>
                                 {showCache[row.id]?.chat && (
