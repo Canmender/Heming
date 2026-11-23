@@ -14,6 +14,7 @@ import { StepsList } from "./progress/StepsList.js";
 import { PHASE_TONES } from "./progress/status.js";
 import { EmptyState } from "./ui/EmptyState.js";
 import { IconButton } from "./ui/IconButton.js";
+import { TabIndicator, useTabIndicator } from "./ui/TabIndicator.js";
 
 /** 宽度刻度：240px 是四段内容还能读的下限（再窄流程图标签要碎成两字一行），
  *  560px 是「再宽就不像侧栏了」的上限；默认 280px 保持历来的观感。 */
@@ -239,6 +240,9 @@ export function ProgressPanel({
     persistWidth(applyWidth(next));
   };
 
+  // UPG-CHAT-MOTION-012：右侧面板页签切换走 FLIP 下划线滑块。
+  const { listRef, style: indicatorStyle } = useTabIndicator(tab);
+
   return (
     <aside
       aria-label={tab === "artifacts" ? "产物预览" : "会话进度"}
@@ -279,10 +283,12 @@ export function ProgressPanel({
           既有调用方（与既有测试）看到的 DOM 一字未变。 */}
       {onTabChange ? (
         <div
+          ref={listRef}
           role="tablist"
           aria-label="右侧面板"
-          className={`${PAGE_TABLIST} shrink-0 border-b border-line-soft px-2`}
+          className={`${PAGE_TABLIST} relative shrink-0 border-b border-line-soft px-2`}
         >
+          <TabIndicator style={indicatorStyle} />
           <button
             type="button"
             role="tab"

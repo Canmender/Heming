@@ -735,13 +735,17 @@ describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
     expect(css).toContain("@keyframes ui-panel-enter");
   });
 
-  it("FLIP 指示条：PageTabs 量选中项写 --tab-x/--tab-w，CSS 只动 transform", () => {
+  it("FLIP 指示条：基元量选中项写 --tab-x/--tab-w，CSS 只动 transform", () => {
+    // UPG-CHAT-MOTION-012：量位置的逻辑从 PageTabs 抽到 ui/TabIndicator（四个页签栏共用）。
+    const primitive = read("components/ui/TabIndicator.tsx");
+    expect(primitive).toContain("useLayoutEffect");
+    expect(primitive).toContain('[aria-selected="true"]');
+    expect(primitive).toMatch(/--tab-x/);
+    expect(primitive).toMatch(/--tab-w/);
+    expect(primitive).toContain("m-tab-ind");
     const tabs = read("components/layout/PageTabs.tsx");
-    expect(tabs).toContain("useLayoutEffect");
-    expect(tabs).toContain('[aria-selected="true"]');
-    expect(tabs).toMatch(/--tab-x/);
-    expect(tabs).toMatch(/--tab-w/);
-    expect(tabs).toContain("m-tab-ind");
+    expect(tabs).toContain("useTabIndicator(active)");
+    expect(tabs).toContain("<TabIndicator");
     const css = read("index.css");
     expect(css).toMatch(/\.m-tab-ind \{[^}]*transform: translateX\(var\(--tab-x[^}]*scaleX\(var\(--tab-w/s);
     expect(css).toMatch(/\.m-tab-ind \{[^}]*transition: transform var\(--m-slide\)/s);
@@ -1619,7 +1623,7 @@ describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-C
   it("右侧面板页签与全站一级页签同一套（PAGE_TABLIST + pageTabClass）", () => {
     const src = read("components/ProgressPanel.tsx");
     expect(src).toContain('import { PAGE_TABLIST, pageTabClass } from "../lib/ui/tabStyles.js";');
-    expect(src).toContain("${PAGE_TABLIST} shrink-0 border-b border-line-soft px-2");
+    expect(src).toContain("${PAGE_TABLIST} relative shrink-0 border-b border-line-soft px-2");
     expect(src).toContain("pageTabClass(tab === \"progress\")");
     expect(src).toContain("pageTabClass(tab === \"artifacts\")");
     // 手绘的 12px 下划线页签必须消失
@@ -1628,7 +1632,10 @@ describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-C
 
   it("产物预览的「预览 / 源码」走分段控件，不再自绘小药丸", () => {
     const src = read("components/chat/ArtifactPreviewPanel.tsx");
-    expect(src).toMatch(/role="tablist" aria-label="产物查看方式" className="ui-segment-group/);
+    // UPG-CHAT-MOTION-012：tablist 多挂了 ref/data-indicator/relative 与滑块，改为分段断言。
+    expect(src).toContain('aria-label="产物查看方式"');
+    expect(src).toContain('className="ui-segment-group relative shrink-0"');
+    expect(src).toContain("<TabIndicator style={indicatorStyle} variant=\"pill\" />");
     expect(src).toMatch(/aria-selected=\{mode === "preview"\}[\s\S]{0,120}className="ui-segment"/);
     expect(src).toMatch(/aria-selected=\{mode === "source"\}[\s\S]{0,120}className="ui-segment"/);
     expect(src).not.toContain("rounded-sm px-2 py-0.5 text-ui-xs");
@@ -2384,5 +2391,58 @@ describe("Editorial Ink 2.5：侧栏与对话框选态对比不倒退（UPG-CHAT
     // 裸 Unicode 箭头与 12px 小字都已清零
     expect(src).not.toContain("\u2192");
     expect(src).not.toContain("text-ui-xs");
+  });
+});
+
+describe("Editorial Ink 2.5：页签切换 FLIP 滑块不倒退（UPG-CHAT-MOTION-012）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("指示条基元只碰 transform，240ms 走 --m-ease-io，减少动效下静止", () => {
+    const sheet = css();
+    expect(sheet).toContain("transform: translateX(var(--tab-x, 0px)) scaleX(var(--tab-w, 0))");
+    expect(sheet).toContain("transition: transform var(--m-slide) var(--m-ease-io)");
+    // pill 变体：药丸形状、贴组内边距、浅色底 + 浮起阴影
+    expect(sheet).toContain(".m-tab-ind--pill");
+    expect(sheet).toContain("border-radius: 999px");
+    expect(sheet).toContain("box-shadow: var(--shadow-raised)");
+    // 段内选中项自己的底色要关掉，否则滑块被盖住
+    expect(sheet).toContain('.ui-segment-group[data-indicator="pill"] .ui-segment[aria-selected="true"]');
+    // 减少动效列表里必须有指示条
+    const reduced = sheet.slice(sheet.indexOf("prefers-reduced-motion: reduce"));
+    expect(reduced).toContain(".m-tab-ind");
+  });
+
+  it("会话视图 / 右侧面板 / 产物查看方式三处都挂上滑块", () => {
+    const orchestration = strip(read("components/chat/OrchestrationBar.tsx"));
+    expect(orchestration).toContain("useTabIndicator(view)");
+    expect(orchestration).toContain("<TabIndicator");
+    expect(orchestration).toContain("relative");
+
+    const panel = strip(read("components/ProgressPanel.tsx"));
+    expect(panel).toContain("useTabIndicator(tab)");
+    expect(panel).toContain("<TabIndicator");
+    expect(panel).toContain("relative shrink-0 border-b border-line-soft px-2");
+
+    const artifacts = strip(read("components/chat/ArtifactPreviewPanel.tsx"));
+    expect(artifacts).toContain("useTabIndicator(mode)");
+    expect(artifacts).toContain('variant="pill"');
+    expect(artifacts).toContain('data-indicator="pill"');
+    expect(artifacts).toContain("ui-segment-group relative shrink-0");
+  });
+
+  it("页面级页签复用同一基元，不再各量各的", () => {
+    const pageTabs = strip(read("components/layout/PageTabs.tsx"));
+    expect(pageTabs).toContain("useTabIndicator(active)");
+    expect(pageTabs).toContain("<TabIndicator style={indicatorStyle} />");
+    // 旧实现自己在 PageTabs 里量 offsetLeft
+    expect(pageTabs).not.toContain("offsetLeft");
+    const primitive = strip(read("components/ui/TabIndicator.tsx"));
+    expect(primitive).toContain("export function useTabIndicator");
+    expect(primitive).toContain("export function TabIndicator");
+    expect(primitive).toContain("getBoundingClientRect");
+    expect(primitive).toContain('aria-hidden="true"');
   });
 });

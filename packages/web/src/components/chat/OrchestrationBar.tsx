@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { PAGE_TABLIST, pageTabClass } from "../../lib/ui/tabStyles.js";
+import { TabIndicator, useTabIndicator } from "../ui/TabIndicator.js";
 
 /**
  * 会话页「编排条」（T32）：两行顶栏。
@@ -58,6 +59,8 @@ export function OrchestrationBar({
   right,
   leading,
 }: OrchestrationBarProps) {
+  // UPG-CHAT-MOTION-012：页签切换走 FLIP 下划线滑块，而不是原地换位。
+  const { listRef, style: indicatorStyle } = useTabIndicator(view);
   return (
     <div
       data-testid="chat-orchestration"
@@ -81,7 +84,8 @@ export function OrchestrationBar({
         {right ? <div className="ml-auto flex items-center gap-2">{right}</div> : null}
       </div>
       {/* 第二行：主区页签。下划线压住分隔线（pageTabClass 自带 -mb-px）。 */}
-      <div role="tablist" aria-label="会话视图" className={PAGE_TABLIST}>
+      <div ref={listRef} role="tablist" aria-label="会话视图" className={`${PAGE_TABLIST} relative`}>
+        <TabIndicator style={indicatorStyle} />
         {VIEW_TABS.map((tab) => {
           const active = tab.id === view;
           return (

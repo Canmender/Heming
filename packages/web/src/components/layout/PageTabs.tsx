@@ -24,9 +24,10 @@
  * </PageShell>
  * ```
  */
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { PAGE_TABLIST, pageTabClass } from "../../lib/ui/tabStyles.js";
 import { useRovingTabs } from "../../lib/ui/tabs.js";
+import { TabIndicator, useTabIndicator } from "../ui/TabIndicator.js";
 
 export interface PageTabItem {
   /** 稳定 key：同时作为 tab / panel 的 id 片段。 */
@@ -60,20 +61,10 @@ export function PageTabs({ label, items, active, onChange, idPrefix }: PageTabsP
     onChange: (index) => onChange(items[index].key),
   });
 
-  // UPG-MODEL-MOTION-004：FLIP 下划线指示条。量选中项的位置/宽度写进 CSS 变量，
-  // 由 .m-tab-ind 用 transform 滑动（240ms），替代在每个 tabpanel 上 key={tab}
-  // 触发整树卸载/重挂（此前 300ms rta-enter 全量重绘）。
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const [indicator, setIndicator] = useState({ x: 0, w: 0 });
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!list || !selected) return;
-    setIndicator({ x: selected.offsetLeft, w: selected.offsetWidth });
-    // 只依赖 active：items 常是内联数组（每次渲染新引用），列入依赖会用新对象
-    // 反复 setState 造成死循环；位置只在选中项变化时重测即可。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  // UPG-MODEL-MOTION-004 / UPG-CHAT-MOTION-012：FLIP 下划线指示条统一走 ui/TabIndicator。
+  // 量选中项的位置/宽度写进 CSS 变量，由 .m-tab-ind 用 transform 滑动（240ms），
+  // 替代在每个 tabpanel 上 key={tab} 触发整树卸载/重挂（此前 300ms rta-enter 全量重绘）。
+  const { listRef, style: indicatorStyle } = useTabIndicator(active);
 
   return (
     <div
@@ -83,13 +74,8 @@ export function PageTabs({ label, items, active, onChange, idPrefix }: PageTabsP
       className={`${PAGE_TABLIST} relative`}
       onKeyDown={tabs.onKeyDown}
     >
-      <span
-        aria-hidden="true"
-        className="m-tab-ind"
-        style={
-          { "--tab-x": `${indicator.x}px`, "--tab-w": indicator.w } as CSSProperties
-        }
-      />
+      <TabIndicator style={indicatorStyle} />
+
       {items.map((item, index) => {
         const selected = item.key === active;
         return (

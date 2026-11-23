@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
 import { Button } from "../ui/Button.js";
 import { EmptyState } from "../ui/EmptyState.js";
+import { TabIndicator, useTabIndicator } from "../ui/TabIndicator.js";
 
 /**
  * REQ-020：助手回复里「可预览产物」的自动识别与右侧沙箱预览。
@@ -329,6 +330,8 @@ export function ArtifactPreviewPanel({
   onSelect?: (id: string) => void;
 }) {
   const [mode, setMode] = useState<"preview" | "source">("preview");
+  // UPG-CHAT-MOTION-012：分段控件里的药丸滑块跟着选中项滑过去。
+  const { listRef, style: indicatorStyle } = useTabIndicator(mode);
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = artifacts.find((item) => item.id === activeId) ?? artifacts[0] ?? null;
@@ -414,8 +417,17 @@ export function ArtifactPreviewPanel({
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft px-2 py-1.5">
         {/* UPG-CHAT-SELECT-010：预览/源码是二选一，走全站唯一的分段控件，
-            不再自绘一套 border + rounded-sm 的小药丸（高度/内距都与其它切换器对不上）。 */}
-        <span role="tablist" aria-label="产物查看方式" className="ui-segment-group shrink-0">
+            不再自绘一套 border + rounded-sm 的小药丸（高度/内距都与其它切换器对不上）。
+            UPG-CHAT-MOTION-012：选中项底下垫一块会滑动的药丸滑块（`m-tab-ind--pill`），
+            切换时 240ms 平移过去，而不是原地换底色。 */}
+        <span
+          ref={listRef}
+          role="tablist"
+          aria-label="产物查看方式"
+          data-indicator="pill"
+          className="ui-segment-group relative shrink-0"
+        >
+          <TabIndicator style={indicatorStyle} variant="pill" />
           <button
             type="button"
             role="tab"

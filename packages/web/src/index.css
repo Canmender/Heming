@@ -2187,6 +2187,25 @@ samp {
   transform: translateX(var(--tab-x, 0px)) scaleX(var(--tab-w, 0));
   transition: transform var(--m-slide) var(--m-ease-io);
 }
+/* 分段控件里的滑块变体（UPG-CHAT-MOTION-012）：药丸形状、贴着组内边距，
+   垫在选中项底下。选中项自己的底色与阴影要关掉，否则滑块被盖住看不出在动。 */
+.m-tab-ind--pill {
+  top: 4px;
+  bottom: 4px;
+  height: auto;
+  border-radius: 999px;
+  background-color: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+.ui-segment-group[data-indicator="pill"] .ui-segment {
+  position: relative;
+  z-index: 1;
+}
+.ui-segment-group[data-indicator="pill"] .ui-segment[aria-selected="true"],
+.ui-segment-group[data-indicator="pill"] .ui-segment[aria-pressed="true"] {
+  background-color: transparent;
+  box-shadow: none;
+}
 /* 命中区基元（d.140 R4，d.142 重写）：视觉尺寸不动，只把可点区撑到 ≥32px。
  *
  * 旧版用 `inset: -7px -6px` 固定外扩，14×14 的图标按钮只到 26×28，仍不达标；
