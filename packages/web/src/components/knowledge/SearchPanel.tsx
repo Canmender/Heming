@@ -121,7 +121,7 @@ export function SearchPanel({
       </div>
 
       {focusedHint ? (
-        <div className="flex flex-wrap gap-1 px-2 pb-1.5" aria-label="搜索语法提示">
+        <div className="ui-panel-enter flex flex-wrap gap-1 px-2 pb-1.5" aria-label="搜索语法提示">
           {SYNTAX_HINTS.map((hint) => (
             <button
               key={hint.token}

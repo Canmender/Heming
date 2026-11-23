@@ -1518,6 +1518,49 @@ samp {
   }
 }
 
+/* UPG-KNOW-MOTION-001：浮层菜单（更多操作 / 文件右键）共用的入场动画。
+ * 只动 opacity + transform，200ms --m-ease-enter；transform-origin 由调用方按锚点覆盖。 */
+.ui-menu-pop {
+  animation: ui-menu-pop var(--m-panel) var(--m-ease-enter) both;
+  transform-origin: top left;
+}
+.ui-menu-pop--right {
+  transform-origin: top right;
+}
+@keyframes ui-menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* UPG-KNOW-MOTION-007：外链下划线由 currentColor 渐变画出，hover 时才显色，
+ * 199ms in / 120ms out，只动 background-size 与颜色。 */
+.ui-link-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1px;
+  transition: background-size var(--m-in) var(--m-ease), color var(--m-out) var(--m-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ui-link-underline:hover {
+    background-size: 100% 1px;
+    color: color-mix(in oklab, var(--info) 80%, var(--ink));
+  }
+  /* 画布节点描边：hover 从 --line-strong 加深到 --ink，只过渡颜色与描边宽度。 */
+  .ui-canvas-node rect {
+    transition: stroke var(--m-in) var(--m-ease), stroke-width var(--m-in) var(--m-ease);
+  }
+  .ui-canvas-node[data-selected="false"]:hover rect:not([stroke-dasharray]) {
+    stroke: var(--ink);
+  }
+}
+
 /* UPG-MODEL-MOTION-002：1.8s 斜向微光（只动 background-position，不触发布局）。 */
 @keyframes ui-skeleton-shimmer {
   0% { background-position: 150% 0; }
@@ -1748,9 +1791,15 @@ samp {
   .rta-enter,
   .plugin-rise,
   .plugin-dialog-pop,
+  .ui-menu-pop,
   .ui-skeleton,
   .animate-pulse {
     animation: none !important;
+  }
+  /* 外链下划线在减少动效下直接常显（不做绘制动画）。 */
+  .ui-link-underline {
+    background-size: 100% 1px;
+    transition: none;
   }
   .ui-card-interactive,
   .plugin-card,

@@ -552,7 +552,7 @@ export function CanvasPane({
               tabIndex={0}
               aria-label={nodeAriaLabel(node)}
               aria-pressed={selected}
-              className="cursor-pointer"
+              className="ui-canvas-node cursor-pointer"
               style={{ outline: "2px solid transparent" }}
               onPointerDown={(event) => handleNodePointerDown(event, node)}
               onDoubleClick={(event) => handleNodeDoubleClick(event, node)}

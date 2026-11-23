@@ -883,7 +883,7 @@ function KnowledgePageShell({
               <div
                 role="menu"
                 aria-label="更多操作"
-                className="absolute right-0 top-full z-40 mt-1 w-[196px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
+                className="ui-menu-pop ui-menu-pop--right absolute right-0 top-full z-40 mt-1 w-[196px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
               >
                 <button
                   type="button"

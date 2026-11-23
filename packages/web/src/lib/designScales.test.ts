@@ -908,3 +908,41 @@ describe("Editorial Ink 2.5：知识库异步加载反馈不倒退", () => {
     expect(preview).toMatch(/ui-spin[\s\S]{0,120}图片加载中/);
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第十四轮：S4 KNOW 浮层入场与悬停微交互 ──
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-MOTION-001 / 007）
+ */
+describe("Editorial Ink 2.5：浮层入场与悬停微交互不倒退", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+
+  it("浮层菜单入场：ui-menu-pop 关键帧 + 两处菜单挂载", () => {
+    expect(css).toContain("@keyframes ui-menu-pop");
+    expect(css).toMatch(/\.ui-menu-pop \{[^}]*animation: ui-menu-pop var\(--m-panel\) var\(--m-ease-enter\)/s);
+    expect(css).toContain(".ui-menu-pop--right");
+    const page = read("components/knowledge/KnowledgePage.tsx");
+    expect(page).toContain('className="ui-menu-pop ui-menu-pop--right');
+    expect(page).toMatch(/role="menu"[\s\S]{0,120}ui-menu-pop--right/);
+    const tree = read("components/knowledge/FileTree.tsx");
+    expect(tree).toContain('className="ui-menu-pop fixed');
+  });
+
+  it("外链下划线绘制动画 + 减少动效常显", () => {
+    expect(css).toContain(".ui-link-underline");
+    expect(css).toMatch(/background-size: 0% 1px/);
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\)[\s\S]*?\.ui-link-underline:hover[\s\S]{0,120}background-size: 100% 1px/);
+    const preview = read("components/knowledge/PreviewPane.tsx");
+    expect(preview).toMatch(/className="ui-link-underline text-info"/);
+    expect(preview).not.toMatch(/underline underline-offset-2 hover:text-info/);
+  });
+
+  it("搜索提示条淡入 + 画布节点描边悬停过渡", () => {
+    const search = read("components/knowledge/SearchPanel.tsx");
+    expect(search).toContain('ui-panel-enter flex flex-wrap');
+    const canvas = read("components/knowledge/canvas/CanvasPane.tsx");
+    expect(canvas).toContain('className="ui-canvas-node cursor-pointer"');
+    expect(css).toMatch(/\.ui-canvas-node rect \{[^}]*transition: stroke var\(--m-in\)/s);
+    expect(css).toMatch(/\.ui-canvas-node\[data-selected="false"\]:hover rect/);
+  });
+});

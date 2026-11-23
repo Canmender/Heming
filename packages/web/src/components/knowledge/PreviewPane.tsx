@@ -325,7 +325,7 @@ export function PreviewPane({
             href={href}
             target="_blank"
             rel="noreferrer noopener"
-            className="text-info underline underline-offset-2 hover:text-info"
+            className="ui-link-underline text-info"
           >
             {children}
           </a>
