@@ -368,7 +368,11 @@ export function ModelTraceView() {
                 <span className="relative text-ui-md font-semibold">鸣</span>
               </span>
               <div className="mt-1 text-ui-base font-semibold tracking-wide">和鸣</div>
-              <span className="mt-1 rounded-full bg-accent px-2.5 py-0.5 text-ui-xs font-medium text-accent-on">
+              <span
+                className={`mt-1 ui-chip ${
+                  stats.live > 0 && loopsActive ? "ui-chip--accent ui-chip--live" : "ui-chip--plain"
+                }`}
+              >
                 {stats.live > 0 ? "回答中" : "待命"}
               </span>
             </div>
@@ -465,7 +469,7 @@ export function ModelTraceView() {
                     {route.members.map((member) => member.model).join(" · ") || "还没有候选"}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full bg-subtle-3 px-2.5 py-0.5 text-ui-xs text-muted">
+                <span className="ui-chip ui-chip--plain shrink-0">
                   {STRATEGY_LABELS[route.strategy ?? "order"] ?? route.strategy}
                 </span>
               </li>

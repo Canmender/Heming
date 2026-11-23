@@ -408,14 +408,14 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                               <span className="flex items-center gap-1.5">
                                 <span className="truncate ui-body-sm font-semibold">{row.id}</span>
                                 <span
-                                  className={`shrink-0 rounded-full px-2 py-0.5 text-ui-xs ${badge.className}`}
+                                  className={`ui-chip shrink-0 ${badge.className}`}
                                 >
                                   {badge.label}
                                 </span>
                                 {row.off && (
                                   // 用户自己停的：不是坏了，Key 与记录都在，只是智能体拿不到它的模型。
                                   <span
-                                    className="shrink-0 rounded-full bg-subtle-3 px-2 py-0.5 text-ui-xs text-muted"
+                                    className="ui-chip ui-chip--plain shrink-0"
                                     title="已停用：Key 与记录都留着，只是智能体拿不到它的模型、请求也不会走它"
                                   >
                                     已停用
@@ -424,7 +424,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 {tunedSummary && (
                                   // 这家设过点什么：一句话挂在悬停里，行上只占两个字的位。
                                   <span
-                                    className="shrink-0 rounded-full bg-subtle-3 px-2 py-0.5 text-ui-xs text-muted"
+                                    className="ui-chip ui-chip--plain shrink-0"
                                     title={`这家跟默认不一样：${tunedSummary}`}
                                   >
                                     改过
@@ -433,7 +433,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 {quota && (
                                   // 额度就写在这一行：测试、换 Key、删除都在这儿，一眼看全。
                                   <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 text-ui-xs ${QUOTA_BADGE[cardTone(quota)]}`}
+                                    className={`ui-chip shrink-0 ${QUOTA_BADGE[cardTone(quota)]}`}
                                     title={`${quotaKindLabel(quota.kind)}${quota.plan ? ` · ${quota.plan}` : ""}${
                                       quota.error ? `：${engineText(quota.error)}` : ""
                                     }`}

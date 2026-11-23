@@ -630,3 +630,45 @@ describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
     }
   });
 });
+
+/*
+ * ── Editorial Ink 2.5 视觉升级第八轮：MODEL BADGE 徽标收口回归守卫 ───────────
+ * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-BADGE-002）
+ * 模型后台的手搓 h-5/rounded-full/text-ui-xs 胶囊、以及中心 hub 的实心 accent「待命」
+ * 必须收口到统一的 .ui-chip 语义变体；<3% 强调色预算下，只有活跃态才上 accent。
+ */
+describe("Editorial Ink 2.5：MODEL BADGE 徽标收口不倒退", () => {
+  it("ModelTraceView 中心的待命/回答中不再用实心 accent 胶囊", () => {
+    const src = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
+    expect(src).not.toMatch(/rounded-full bg-accent px-2\.5 py-0\.5 text-ui-xs font-medium text-accent-on/);
+    expect(src).toMatch(/ui-chip--accent ui-chip--live[\s\S]{0,200}回答中/);
+    expect(src).toMatch(/ui-chip--plain[\s\S]{0,200}待命/);
+    // 候选链策略标签也收口
+    expect(src).toContain('className="ui-chip ui-chip--plain shrink-0"');
+  });
+
+  it("ProviderList / Catalog / SourceSetup / SubscriptionRow 手搓 pill 全部收口", () => {
+    const files = [
+      join(SRC, "components", "model", "ProviderList.tsx"),
+      join(SRC, "components", "model", "ModelCatalogPanel.tsx"),
+      join(SRC, "components", "model", "SourceSetupPanel.tsx"),
+      join(SRC, "components", "model", "SubscriptionRow.tsx"),
+    ];
+    for (const file of files) {
+      const src = readFileSync(join(process.cwd(), file), "utf8");
+      expect(src, `${file} 不应残留 rounded-full ... text-ui-xs 手搓胶囊`).not.toMatch(/rounded-full px-2 py-0\.5 text-ui-xs/);
+      expect(src, `${file} 不应残留 inline-flex h-5 ... text-ui-xs 胶囊`).not.toMatch(/inline-flex h-5 shrink-0 items-center rounded-full px-2 text-ui-xs/);
+      expect(src, `${file} 应用 ui-chip 收口`).toContain("ui-chip");
+    }
+  });
+
+  it("PLAN_BADGE / STATE_BADGE 用语义 chip 变体，accent 只给活跃态", () => {
+    const bits = readFileSync(join(process.cwd(), SRC, "components", "model", "modelPageBits.tsx"), "utf8");
+    expect(bits).toMatch(/normal: \{ label: "普通地址", className: "ui-chip--plain" \}/);
+    expect(bits).toMatch(/coding: \{ label: "Coding Plan", className: "ui-chip--accent" \}/);
+    const sub = readFileSync(join(process.cwd(), SRC, "components", "model", "SubscriptionRow.tsx"), "utf8");
+    expect(sub).toMatch(/info: "ui-chip--accent"/);
+    expect(sub).toMatch(/danger: "ui-chip--danger"/);
+    expect(sub).toMatch(/muted: "ui-chip--plain"/);
+  });
+});

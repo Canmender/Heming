@@ -43,11 +43,11 @@ export interface SubscriptionRowProps {
   onCapChange?: (row: AccountRow, cap: number) => void;
 }
 
-/** 状态徽标：和页面里其它徽标同一套语义色（信息=在用，红=读不到/失效）。 */
+/** 状态徽标（UPG-MODEL-BADGE-002）：和页面里其它 chip 同一套语义变体（accent=在用，danger=读不到/失效）。 */
 const STATE_BADGE: Record<ReturnType<typeof accountState>["tone"], string> = {
-  info: "bg-info-soft text-info",
-  muted: "bg-subtle-3 text-muted",
-  danger: "bg-danger-soft text-danger",
+  info: "ui-chip--accent",
+  muted: "ui-chip--plain",
+  danger: "ui-chip--danger",
 };
 
 export function SubscriptionRow({
@@ -143,7 +143,7 @@ export function SubscriptionRow({
             )}
             {row.plan && <span className="ui-chip">{row.plan}</span>}
             <span
-              className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-ui-xs ${STATE_BADGE[state.tone]}`}
+              className={`ui-chip shrink-0 ${STATE_BADGE[state.tone]}`}
               title={state.detail}
             >
               {state.label}

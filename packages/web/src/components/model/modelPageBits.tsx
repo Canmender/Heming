@@ -276,10 +276,10 @@ export const SUBSCRIPTIONS = [
   { agent: "antigravity", label: "Antigravity", desc: "Google 账号" },
 ];
 
-/** 来源行的计划徽标：普通地址保持灰，Coding Plan 用蓝（不用红：它不是错误）。 */
+/** 来源行的计划徽标（UPG-MODEL-BADGE-002）：普通地址保持中性 chip，Coding Plan 用语义 chip 强调（它不是错误，不用红）。 */
 export const PLAN_BADGE: Record<PlanKind, { label: string; className: string }> = {
-  normal: { label: "普通地址", className: "bg-subtle-3 text-muted" },
-  coding: { label: "Coding Plan", className: "bg-info-soft text-info" },
+  normal: { label: "普通地址", className: "ui-chip--plain" },
+  coding: { label: "Coding Plan", className: "ui-chip--accent" },
 };
 
 /**

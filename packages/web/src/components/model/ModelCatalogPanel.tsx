@@ -410,14 +410,10 @@ export function ModelCatalogPanel({
                       </span>
                       <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                         {disabledHit && (
-                          <span className="rounded-full bg-warn-soft px-2 py-0.5 text-ui-xs font-medium text-warn">
-                            已禁用
-                          </span>
+                          <span className="ui-chip ui-chip--warn">已禁用</span>
                         )}
                         {!row.inCatalog && (
-                          <span className="rounded-full bg-subtle-3 px-2 py-0.5 text-ui-xs text-muted">
-                            未在网关目录
-                          </span>
+                          <span className="ui-chip ui-chip--plain">未在网关目录</span>
                         )}
                         {canTestModel(row.id) && (
                           <Button

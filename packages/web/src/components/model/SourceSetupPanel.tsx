@@ -339,9 +339,7 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-ui-sm font-semibold">
                       添加 {activePreset.name}
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-ui-xs ${PLAN_BADGE[activePlan.kind].className}`}
-                      >
+                      <span className={`ui-chip ${PLAN_BADGE[activePlan.kind].className}`}>
                         {activePlan.label}
                       </span>
                     </div>

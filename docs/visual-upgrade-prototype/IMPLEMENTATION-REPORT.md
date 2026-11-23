@@ -2,8 +2,8 @@
 
 > 依据：`docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 项升级清单）+ `docs/visual-upgrade-prototype/`（Editorial Ink 2.5 可运行基准）
 > 基准参照：`D:\testprogram\taste-skill-main`（tasteskill 2.5.1）
-> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）
-> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`）
+> 落地范围：`packages/web` 基础令牌层与高频共享基元（第一轮）、S2 CHAT 图表子系统（第二轮）、S2 CHAT BADGE 徽标族（第三轮）、CORE SELECT 选择控件族（第四轮）、S3 MODEL 选择控件（第五轮）、S3 MODEL 循环动效可暂停（第六轮）、S3 MODEL 异步反馈与微交互（第七轮）、S3 MODEL 徽标收口（第八轮）
+> 提交基线：`c7feb192`（第一轮 `32d785f9`、第二轮 `9881b19d`、第三轮 `3b6007e1`、第四轮 `0759c5c9`、第五轮 `3222ebb5`、第六轮 `4cf20c90`、第七轮 `f5d58630`）
 
 ## 一、本轮目标与策略
 
@@ -44,13 +44,13 @@
 | 门禁 | 结果 |
 |---|---|
 | `pnpm typecheck`（全 workspace） | ✅ Done |
-| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7268 测试通过 |
+| `pnpm --filter @heming/web test` | ✅ 498 文件 / 7271 测试通过 |
 | `node scripts/design-audit.mjs`（浅色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 | `node scripts/design-audit.mjs --theme dark`（深色） | ✅ 全部门槛通过（8 页 × 3 视口） |
 
 （最后一轮全量变更后复跑两主题审计，均保持 0 违规。）
 
-对比升级前基线（7219 测试）：七轮合计新增 49 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
+对比升级前基线（7219 测试）：八轮合计新增 52 项测试全部通过，既有测试无回归；两主题运行时审计的对比度/命中区/溢出/字号档位门槛均保持 0 违规。
 
 ## 五、第二轮：S2 CHAT 图表子系统（Editorial Ink 暗色适配）
 
@@ -172,9 +172,23 @@
 - 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7268** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
 - 备注：全量测试首跑有 1 例 async 测试瞬时失败，重跑 7268 全绿（新守卫为静态断言、定向 85 例已全过，与该瞬时抖动无关）。
 
+## 十二、第八轮：S3 MODEL 徽标收口
+
+本轮落地 `UPG-MODEL-BADGE-002`——把模型后台里跟统一 `.ui-chip` 竞争的手搓胶囊，以及中心 hub 上耗尽 accent 预算的实心「待命」标，全部收口到统一的 chip 语义变体。
+
+### `UPG-MODEL-BADGE-002` — 手搓 pill 收口 + accent 只给活跃态
+- **中心 hub 状态标**（`ModelTraceView`）：`<span className="rounded-full bg-accent ... text-accent-on">待命/回答中</span>` 改为 `.ui-chip`——活跃「回答中」用 `ui-chip--accent ui-chip--live`（呼吸点），空闲「待命」用 `ui-chip--plain`（中性）。修复了原先空闲态也吃满实心 accent、违反 <3% 强调色预算的问题；并接上第三轮的 `--live` 与第六轮的 `loopsActive` 门控（paused / 减少动效 / 小屏下不呼吸）。
+- **服务来源行**（`ProviderList`）：plan 徽标、`已停用`、`改过`、额度徽标四处手搓 `rounded-full px-2 py-0.5 text-ui-xs` 全部换成 `.ui-chip`；候选链策略标签同样收口。保留模型列表里**带删除按钮**的交互胶囊（非纯展示徽标，不在本条范围）。
+- **目录 / 来源 / 订阅**：`ModelCatalogPanel` 的「已禁用」→ `ui-chip--warn`、「未在网关目录」→ `ui-chip--plain`；`SourceSetupPanel` 的 plan 徽标接 `.ui-chip`；`SubscriptionRow` 的 `h-5 rounded-full` 状态标换成 `.ui-chip`，并把 `STATE_BADGE` / `PLAN_BADGE` 的 `bg-*-soft text-*` 语义色映射换成语义 chip 变体（`ui-chip--accent` / `--danger` / `--plain`）——active 态才上 accent，空闲保持中性。
+- `QUOTA_BADGE` 的 `bg-*-soft` 保持不变（`DomesticCard.test.tsx:27` 依赖 `.ui-chip.bg-danger-soft` 选择器，且额度色本就跟随余量语义）。
+
+### 回归守卫与验证
+- `designScales.test.ts` +3 静态守卫（中心 hub 无实心 accent 胶囊且活跃/空闲变体正确 / 四文件无手搓 pill 残留 / PLAN_BADGE 与 STATE_BADGE 用语义 chip 变体）。
+- 门禁全绿：`pnpm typecheck`（7 项目 Done）、`pnpm --filter @heming/web test`（498 文件 / **7271** 测试）、`design-audit.mjs` 浅色 + `--theme dark` 双主题全通过。
+
 ## 七、覆盖范围说明与后续建议（诚实边界）
 
-七轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）以及异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
+八轮合计完成 312 项中最具全局影响的 CORE/BUTTON/MOTION 基础条目、S2 CHAT 的图表子系统（DESIGN-008 / MOTION-007，约 12 项）、BADGE 徽标族（约 10+ 组件、4 守卫）、CORE SELECT 选择控件族（SELECT-001/002/004 + 高频组件收口、6 守卫）、S3 MODEL 选择控件（32+ 原生 select 皮肤 + 7 checkbox 收口、3 守卫）、周期动效可暂停（MOTION-001/003、暂停盘 + 统一门控 + 8 守卫）、异步反馈与微交互（MOTION-002/005、形状骨架 + hover 门控 + scaleX 条 + 4 守卫）以及 MODEL 徽标收口（BADGE-002、手搓 pill 收口 + accent 预算修复 + 3 守卫），但**并非 312 项逐条完成**。按清单分片的后续优先级建议：
 
 1. **S2 CHAT 剩余约 65 项** — 消息气泡、工具卡片、SELECT/BUTTON 类，视觉密度与用户感知最强，仍是下一轮重点（图表子系统与 BADGE 族已完成）。
 2. **S3 MODEL（28 项）/ S4 KNOW（43 项）** — 模型卡、知识库卡的字号/字重/描边收口。
