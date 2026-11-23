@@ -2348,3 +2348,41 @@ describe("Editorial Ink 2.5：语音播放条与缩略推近不倒退（UPG-CHAT
     expect(sheet).toMatch(/prefers-reduced-motion: reduce[\s\S]{0,400}\.ui-thumb > img[\s\S]{0,200}transition: none !important/);
   });
 });
+
+describe("Editorial Ink 2.5：侧栏与对话框选态对比不倒退（UPG-CHAT-SELECT-014）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("产物列表行 40px 高，选态 bg-subtle-3 + 2px 朱砂左锚点", () => {
+    const src = strip(read("components/chat/ArtifactPreviewPanel.tsx"));
+    expect(src).toContain("min-h-10");
+    expect(src).toContain("bg-subtle-3 font-medium text-ink");
+    expect(src).toContain("before:bg-heming-accent");
+    // 旧实现：选中态与未选中行的 hover 同为 bg-subtle-2，量级分不开
+    expect(src).not.toContain('"border-accent bg-subtle-2 text-ink"');
+    expect(src).not.toContain("hover:text-body");
+  });
+
+  it("变更文件列表行 40px 高，选态与 hover 拉开量级", () => {
+    const src = strip(read("components/ChangeDiffDialog.tsx"));
+    expect(src).toContain("min-h-10");
+    expect(src).toContain("bg-subtle-3 font-medium text-ink");
+    expect(src).toContain("before:bg-heming-accent");
+    expect(src).toContain("hover:bg-subtle-2 hover:text-ink");
+    expect(src).not.toContain('"bg-subtle-2 text-body"');
+  });
+
+  it("任务行有描边 hover、箭头图标与 3px 位移，裸 → 清零", () => {
+    const src = strip(read("components/MyTasksDialog.tsx"));
+    expect(src).toContain('import { ArrowRightIcon } from "./icons.js";');
+    const arrows = src.match(/<ArrowRightIcon/g) ?? [];
+    expect(arrows.length).toBe(2);
+    expect(src).toContain("group-hover:translate-x-[3px]");
+    expect(src).toContain("hover:border-line-strong");
+    expect(src).toContain("motion-reduce:group-hover:translate-x-0");
+    // 裸 Unicode 箭头与 12px 小字都已清零
+    expect(src).not.toContain("\u2192");
+    expect(src).not.toContain("text-ui-xs");
+  });
+});

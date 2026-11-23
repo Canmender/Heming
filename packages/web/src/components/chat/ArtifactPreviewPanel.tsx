@@ -397,10 +397,12 @@ export function ArtifactPreviewPanel({
               aria-label={`预览${item.label}产物 ${index + 1}`}
               aria-current={item.id === active.id ? "true" : undefined}
               onClick={() => onSelect?.(item.id)}
-              className={`flex min-w-0 items-center gap-2 rounded-md border px-2 py-1 text-left text-ui-xs ${FOCUS_RING} ${
+              /* UPG-CHAT-SELECT-014：行高 40px、选态用 bg-subtle-3 + 2px 朱砂左锚点，
+                 与未选中行的 hover（bg-subtle-2）拉开量级——此前两者同为 bg-subtle-2。 */
+              className={`relative flex min-h-10 min-w-0 items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${FOCUS_RING} ${
                 item.id === active.id
-                  ? "border-accent bg-subtle-2 text-ink"
-                  : "border-line-soft text-muted hover:bg-subtle-2 hover:text-body"
+                  ? "bg-subtle-3 font-medium text-ink before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                  : "text-muted hover:bg-subtle-2 hover:text-ink"
               }`}
             >
               <span className="ui-chip ui-chip--plain shrink-0">{item.label}</span>

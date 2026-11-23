@@ -180,8 +180,10 @@ export function ChangeDiffDialog({
                   title={item.path}
                   aria-current={active ? "true" : undefined}
                   onClick={() => onPick?.(item.path)}
-                  className={`flex w-full flex-col items-start gap-0.5 border-b border-line-soft px-2 py-1.5 text-left text-ui-xs last:border-b-0 ${
-                    active ? "bg-subtle-2 text-body" : "text-muted hover:bg-subtle-2 hover:text-body"
+                  className={`relative flex min-h-10 w-full flex-col items-start justify-center gap-0.5 border-b border-line-soft px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast last:border-b-0 motion-reduce:transition-none ${
+                    active
+                      ? "bg-subtle-3 font-medium text-ink before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-heming-accent"
+                      : "text-muted hover:bg-subtle-2 hover:text-ink"
                   }`}
                 >
                   <span className="max-w-full truncate">{itemName}</span>

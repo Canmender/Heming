@@ -6,6 +6,7 @@ import {
   buildMyTaskPrompt,
   describeMyTaskMeta,
 } from "../lib/team/myTaskPrompt.js";
+import { ArrowRightIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 import { Dialog } from "./ui/Dialog.js";
 
@@ -116,13 +117,21 @@ export function MyTasksDialog({ onClose, onPick }: MyTasksDialogProps) {
                     <button
                       type="button"
                       aria-label={`让和鸣接着做：${item.task.title}`}
-                      className="ui-hit flex w-full flex-col items-start gap-0.5 rounded-md border border-line-soft px-3 py-2 text-left hover:bg-subtle-2"
+                      className="ui-hit group flex w-full flex-col items-start gap-0.5 rounded-md border border-line-soft px-3 py-2 text-left transition-colors duration-fast hover:border-line-strong hover:bg-subtle-2 motion-reduce:transition-none"
                       data-testid={`my-task-${item.task.id}`}
                       onClick={() => onPick(item, buildMyTaskPrompt(item))}
                     >
                       <span className="w-full truncate text-ui-sm text-ink">{item.task.title}</span>
-                      <span className="w-full truncate text-ui-xs text-muted">{meta}</span>
-                      <span className="text-ui-xs text-accent">让它接着做 →</span>
+                      <span className="w-full truncate text-ui-sm text-muted">{meta}</span>
+                      <span className="inline-flex items-center gap-1 text-ui-sm text-accent">
+                        让它接着做
+                        <ArrowRightIcon
+                          width={14}
+                          height={14}
+                          aria-hidden="true"
+                          className="transition-transform duration-fast group-hover:translate-x-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+                        />
+                      </span>
                     </button>
                   </li>
                 );
@@ -143,13 +152,21 @@ export function MyTasksDialog({ onClose, onPick }: MyTasksDialogProps) {
                       <button
                         type="button"
                         aria-label={`认领并接着做：${item.task.title}`}
-                        className="ui-hit flex w-full flex-col items-start gap-0.5 rounded-md border border-line-soft px-3 py-2 text-left hover:bg-subtle-2"
+                        className="ui-hit group flex w-full flex-col items-start gap-0.5 rounded-md border border-line-soft px-3 py-2 text-left transition-colors duration-fast hover:border-line-strong hover:bg-subtle-2 motion-reduce:transition-none"
                         data-testid={`claimable-task-${item.task.id}`}
                         onClick={() => onPick(item, buildClaimTaskPrompt(item))}
                       >
                         <span className="w-full truncate text-ui-sm text-ink">{item.task.title}</span>
-                        <span className="w-full truncate text-ui-xs text-muted">{meta}</span>
-                        <span className="text-ui-xs text-accent">认领并接着做 →</span>
+                        <span className="w-full truncate text-ui-sm text-muted">{meta}</span>
+                        <span className="inline-flex items-center gap-1 text-ui-sm text-accent">
+                          认领并接着做
+                          <ArrowRightIcon
+                            width={14}
+                            height={14}
+                            aria-hidden="true"
+                            className="transition-transform duration-fast group-hover:translate-x-[3px] motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+                          />
+                        </span>
                       </button>
                     </li>
                   );
