@@ -1502,3 +1502,61 @@ describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁
   });
 });
 
+
+describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MOTION-001/002/003、SELECT-005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("浮层入场基元：一个 keyframe + 三个起手位移，reduced-motion 下静止", () => {
+    const style = css();
+    expect(style).toMatch(/\.ui-enter-pop \{[^}]*animation: ui-enter-pop var\(--m-panel\) var\(--m-ease-enter\) both/);
+    expect(style).toMatch(/@keyframes ui-enter-pop \{[\s\S]*?transform: var\(--enter-from, translateY\(6px\)\)/);
+    expect(style).toMatch(/\.ui-pop-enter \{[^}]*--enter-from: translateY\(6px\) scale\(0\.98\)/);
+    expect(style).toMatch(/\.ui-drop-enter \{[^}]*--enter-from: translateY\(-4px\)/);
+    expect(style).toMatch(/\.ui-slide-enter \{[^}]*--enter-from: translateX\(12px\)/);
+    expect(style).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.ui-enter-pop,[\s\S]{0,200}animation: none !important/);
+  });
+
+  it("浮条抬手反馈只在精确指针门控上抬，按下 90ms 收一下", () => {
+    const style = css();
+    expect(style).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*\.ui-lift:hover \{[^}]*transform: translateY\(-1px\)/);
+    expect(style).toMatch(/\.ui-lift:active \{[^}]*transform: translateY\(1px\) scale\(0\.985\)[^}]*transition-duration: var\(--m-press\)/);
+    expect(style).toMatch(/\.ui-lift:hover,\s*\.ui-lift:active \{\s*transform: none !important/);
+  });
+
+  it("首屏骨架按消息形态占位，不再用等宽呼吸块", () => {
+    const src = read("components/chat/ChatPageRuntime.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(src).toContain("MESSAGE_SKELETON_ROWS");
+    expect(src).toContain("w-[62%]");
+    expect(src).toContain("w-[38%]");
+    expect(src).toContain("w-[54%]");
+    expect(src).toContain("animationDelay");
+    expect(src).toContain("i * 120");
+    expect(src).not.toContain("animate-pulse");
+  });
+
+  it("三个输入区浮层与 EmojiPicker 都有入场", () => {
+    const src = read("components/chat/ChatPageRuntime.tsx");
+    const layers = src.match(/className="ui-enter-pop ui-pop-enter[^"]*"/g) ?? [];
+    expect(layers.length).toBeGreaterThanOrEqual(3);
+    expect(read("components/EmojiPicker.tsx")).toContain("ui-enter-pop ui-pop-enter");
+  });
+
+  it("搜索条与命中列表落下、回底浮条可抬起、右侧栏滑入", () => {
+    const src = read("components/chat/ChatPageRuntime.tsx");
+    expect(src).toMatch(/ui-enter-pop ui-drop-enter [^"]*border-b border-line-soft bg-subtle-2/);
+    expect(src).toMatch(/ui-enter-pop ui-drop-enter max-h-44 overflow-y-auto/);
+    expect(src).toMatch(/ui-enter-pop ui-pop-enter ui-lift[^"]*absolute bottom-4 right-4/);
+    expect(read("components/ProgressPanel.tsx")).toContain("ui-enter-pop ui-slide-enter");
+  });
+
+  it("上下文折叠说明走 .ui-disclosure，无原生三角与 40% 底色", () => {
+    const src = read("components/chat/ChatPageRuntime.tsx");
+    const at = src.indexOf('data-testid="context-fold-marker"');
+    const win = src.slice(at - 200, at + 400);
+    expect(win).toContain("ui-disclosure");
+    expect(win).toContain("ui-disclosure-chevron");
+    expect(win).not.toContain("bg-subtle/40");
+  });
+});

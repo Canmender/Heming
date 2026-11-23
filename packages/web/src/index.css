@@ -1719,6 +1719,51 @@ samp {
   }
 }
 
+/* UPG-CHAT-MOTION-002 / 003：聊天页浮层、搜索条、回底浮条、右侧栏共用一套入场。
+ * 一个 keyframe + 三个「起手位移」变体：起手方向由 --enter-from 给，收尾一律归零。
+ * 只动 opacity / transform（合成层，不触发重排）；reduced-motion 下在文件末尾统一瞬时可见。 */
+.ui-enter-pop {
+  animation: ui-enter-pop var(--m-panel) var(--m-ease-enter) both;
+}
+@keyframes ui-enter-pop {
+  from {
+    opacity: 0;
+    transform: var(--enter-from, translateY(6px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* 向上弹出的浮层（输入区上方）：从下方 6px 处微微放大着推上来。 */
+.ui-pop-enter {
+  --enter-from: translateY(6px) scale(0.98);
+}
+/* 从上方降下的条（搜索栏 / 命中列表）：从 -4px 处落位。 */
+.ui-drop-enter {
+  --enter-from: translateY(-4px);
+}
+/* 从右侧滑入的侧栏（ProgressPanel）：横向 12px，比纵向位移更贴「抽屉」语义。 */
+.ui-slide-enter {
+  --enter-from: translateX(12px);
+}
+
+/* UPG-CHAT-MOTION-003：「新消息」这类浮条需要抬手反馈——与 .ui-btn 同一套节拍，
+ * hover -1px / 按下 +1px 并收一点，只在精确指针设备上抬，触屏不会点一下跳一下。 */
+.ui-lift {
+  transition: transform var(--m-out) var(--m-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ui-lift:hover {
+    transform: translateY(-1px);
+    transition-duration: var(--m-in);
+  }
+}
+.ui-lift:active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: var(--m-press);
+}
+
 /* UPG-KNOW-MOTION-007：外链下划线由 currentColor 渐变画出，hover 时才显色，
  * 199ms in / 120ms out，只动 background-size 与颜色。 */
 .ui-link-underline {
@@ -1983,6 +2028,7 @@ samp {
   .plugin-rise,
   .plugin-dialog-pop,
   .ui-menu-pop,
+  .ui-enter-pop,
   .ui-skeleton,
   .animate-pulse {
     animation: none !important;
@@ -1998,6 +2044,7 @@ samp {
   .ui-disclosure-chevron,
   .ui-pause,
   .m-tab-ind,
+  .ui-lift,
   .ui-panel-enter {
     transition: none !important;
   }
@@ -2017,7 +2064,9 @@ samp {
   }
   .ui-card-interactive:hover,
   .ui-card-interactive:active,
-  .plugin-card:hover {
+  .plugin-card:hover,
+  .ui-lift:hover,
+  .ui-lift:active {
     transform: none !important;
   }
   /* Editorial Ink 2.5：按钮的抬起/按压 transform 也要在减少动效下完全关闭。 */

@@ -530,6 +530,17 @@ type TeamBriefsPayload = Awaited<ReturnType<typeof fetchMyTeamBriefs>>;
 const teamTasksSwr = createSwrSlot<TeamTasksPayload>();
 const teamBriefsSwr = createSwrSlot<TeamBriefsPayload>();
 
+/**
+ * UPG-CHAT-MOTION-001：首屏骨架按真实消息形态占位——长短不一、左右交替、120ms 递进。
+ * 三条等宽 animate-pulse 读起来像「三条进度条」，不像「正在读的消息」；换成 .ui-skeleton
+ * 的斜向微光（1.8s，reduced-motion 下静止）后节奏与其他加载态一致。
+ */
+const MESSAGE_SKELETON_ROWS = [
+  { width: "w-[62%]", height: "h-9", align: "" },
+  { width: "w-[38%]", height: "h-14", align: "justify-end" },
+  { width: "w-[54%]", height: "h-9", align: "" },
+] as const;
+
 export function ChatPageRuntime({
   // 待确认超时可注入：生产用 60 分钟，测试用它把「超时 → 拒绝 + 留痕」跑到，
   // 不必依赖 fake timers（那会与流式/等待逻辑互相打架）。
@@ -6252,7 +6263,7 @@ export function ChatPageRuntime({
         </div>
       )}
       {searchOpen && (
-        <div className="flex items-center gap-2 border-b border-line-soft bg-subtle-2 px-chat-gutter py-2">
+        <div className="ui-enter-pop ui-drop-enter flex items-center gap-2 border-b border-line-soft bg-subtle-2 px-chat-gutter py-2">
           <SearchIcon width={14} height={14} className="shrink-0 text-muted" />
           <input
             autoFocus
@@ -6305,7 +6316,7 @@ export function ChatPageRuntime({
       {searchOpen && searchRows.length > 0 ? (
         <ul
           data-testid="search-hit-list"
-          className="max-h-44 overflow-y-auto border-b border-line-soft bg-surface"
+          className="ui-enter-pop ui-drop-enter max-h-44 overflow-y-auto border-b border-line-soft bg-surface"
         >
           {searchRows.map((row, i) => {
             const message = searchMessageById.get(row.id);
@@ -6368,15 +6379,25 @@ export function ChatPageRuntime({
           </div>
         )}
         {/* d.375：折叠说明常驻在列表最上面——提示条会消失，这个不会。 */}
+        {/* UPG-CHAT-SELECT-005：原生 <details> 的 ▶ 三角由浏览器绘制，和全站 Chevron 语言打架；
+            换 .ui-disclosure 后三角消失、行高抬到 32px 命中区，13px 字地板。 */}
         {contextFold ? (
           <details
             data-testid="context-fold-marker"
-            className="mb-3 rounded-lg border border-line-soft bg-subtle/40 px-3 py-2 text-ui-xs text-muted"
+            className="ui-disclosure mb-3 rounded-lg border border-line-soft bg-panel px-3 py-2 text-ui-sm text-muted"
           >
-            <summary className="cursor-pointer select-none">
-              {contextFold.manual ? "你手动压缩过：更早的" : "这轮发送时，更早的"} {contextFold.foldedCount} 条消息折成了摘要
-              {" · "}
-              {formatFoldAgeMinutes(foldAgeMinutes(contextFold))}
+            <summary className="select-none">
+              <ChevronIcon
+                width={14}
+                height={14}
+                className="ui-disclosure-chevron"
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1">
+                {contextFold.manual ? "你手动压缩过：更早的" : "这轮发送时，更早的"} {contextFold.foldedCount} 条消息折成了摘要
+                {" · "}
+                {formatFoldAgeMinutes(foldAgeMinutes(contextFold))}
+              </span>
             </summary>
             <p className="mt-1 leading-relaxed">
               折的是发给模型的那份上下文：更早的消息被换成一段摘要，模型不再逐字看到原文；界面里这些消息仍在，往上翻还能找到全文。
@@ -6392,9 +6413,12 @@ export function ChatPageRuntime({
               aria-label="正在加载消息"
               className="space-y-3"
             >
-              {[0, 1, 2].map((i) => (
-                <div key={i} className={`flex ${i % 2 === 1 ? "justify-end" : ""}`}>
-                  <div className="h-9 w-[46%] animate-pulse rounded-xl bg-subtle-3" />
+              {MESSAGE_SKELETON_ROWS.map((row, i) => (
+                <div key={i} className={`flex ${row.align}`}>
+                  <div
+                    className={`ui-skeleton rounded-xl ${row.height} ${row.width}`}
+                    style={{ animationDelay: `${i * 120}ms` }}
+                  />
                 </div>
               ))}
             </div>
@@ -6576,7 +6600,7 @@ export function ChatPageRuntime({
         <button
           type="button"
           aria-label="滚动到最新消息"
-          className="absolute bottom-4 right-4 z-10 flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-ui-sm text-body ui-overlay-shadow hover:bg-subtle-2"
+          className="ui-enter-pop ui-pop-enter ui-lift absolute bottom-4 right-4 z-10 flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-ui-sm text-body ui-overlay-shadow hover:bg-subtle-2"
           onClick={() => scrollToLatest()}
         >
           <ChevronIcon width={14} height={14} className="rotate-90" aria-hidden="true" />
@@ -7017,7 +7041,7 @@ export function ChatPageRuntime({
           />
           {/* 语音双选项浮层：转文字（原 STT）/ 录音（MediaRecorder）；无该 API 时录音项禁用 */}
           {voiceMenu && (
-            <div className="absolute bottom-full right-0 z-40 mb-1 w-[160px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow">
+            <div className="ui-enter-pop ui-pop-enter absolute bottom-full right-0 z-40 mb-1 w-[160px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow">
               <button
                 type="button"
                 className="w-full rounded-lg px-2 py-1.5 text-left text-ui-sm hover:bg-subtle-2"
@@ -7078,7 +7102,7 @@ export function ChatPageRuntime({
                 <div
                   role="menu"
                   aria-label="更多操作菜单"
-                  className="absolute bottom-full left-0 z-40 mb-1 w-[176px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
+                  className="ui-enter-pop ui-pop-enter absolute bottom-full left-0 z-40 mb-1 w-[176px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
                 >
                   <button
                     type="button"
@@ -7205,7 +7229,7 @@ export function ChatPageRuntime({
                   role="menu"
                   aria-label="安全范围"
                   data-testid="safety-scope-menu"
-                  className="absolute bottom-full left-0 z-40 mb-1 w-[268px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
+                  className="ui-enter-pop ui-pop-enter absolute bottom-full left-0 z-40 mb-1 w-[268px] rounded-xl border border-line-soft bg-surface p-1 ui-overlay-shadow"
                 >
                   {SAFETY_SCOPES.map((scope) => (
                     <button

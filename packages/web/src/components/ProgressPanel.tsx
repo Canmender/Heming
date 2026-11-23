@@ -241,7 +241,7 @@ export function ProgressPanel({
     <aside
       aria-label={tab === "artifacts" ? "产物预览" : "会话进度"}
       style={{ width: effectiveWidth }}
-      className="relative flex shrink-0 flex-col border-l border-line-soft bg-subtle"
+      className="ui-enter-pop ui-slide-enter relative flex shrink-0 flex-col border-l border-line-soft bg-subtle"
     >
       {/*
         调宽手柄：8px 宽的透明带正好压在左边界上（-left-1 + w-2），
