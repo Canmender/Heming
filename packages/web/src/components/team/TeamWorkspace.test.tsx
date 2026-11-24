@@ -241,9 +241,10 @@ describe("团队工作台（d.92）", () => {
     await waitFor(() => expect(createTeamPlan).toHaveBeenCalled());
     expect(await screen.findByText("把复盘变成习惯")).toBeInTheDocument();
 
-    // 点状态标签：doing → done
+    // 状态下拉直接选目标档：doing → done（UPG-TEAM-SELECT-003）
     const plan = screen.getByText("先把周报自动化").closest("li") as HTMLElement;
-    fireEvent.click(within(plan).getByRole("button", { name: "进行中" }));
+    fireEvent.click(within(plan).getByLabelText("方案状态 先把周报自动化"));
+    fireEvent.click(within(plan).getByRole("option", { name: "已完成" }));
     await waitFor(() =>
       expect(updateTeamPlan).toHaveBeenCalledWith("t1", "p1", { status: "done" }),
     );
@@ -309,9 +310,10 @@ describe("团队工作台（d.92）", () => {
     );
     expect(await screen.findByText("整理复盘清单")).toBeInTheDocument();
 
-    // 切换状态：todo → doing
+    // 切换状态：todo → doing（UPG-TEAM-SELECT-003，直接选目标档而不是点着往前挪）
     const task = screen.getByText("产出本周周报初稿").closest("li") as HTMLElement;
-    fireEvent.click(within(task).getByRole("button", { name: "待开始" }));
+    fireEvent.click(within(task).getByLabelText("任务状态 产出本周周报初稿"));
+    fireEvent.click(within(task).getByRole("option", { name: "进行中" }));
     await waitFor(() =>
       expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", { status: "doing" }),
     );
@@ -656,10 +658,11 @@ describe("团队工作台（d.92）", () => {
   });
 
   /**
-   * W-04：状态胶囊用最新快照推进。此前用渲染闭包里的旧 status 算下一档，
-   * 连点两次会从 todo 直接跳到 done。
+   * W-04（UPG-TEAM-SELECT-003 改写）：状态不再是「点一下往前挪一档」的胶囊，
+   * 而是显式四选一的 Select。这条守两件事：提交中整颗下拉禁用（连点选不到第二档），
+   * 以及选与当前相同的档位不发请求。
    */
-  it("连点状态胶囊只发一次更新、只前进一档", async () => {
+  it("状态下拉提交中禁用、选同一档不发请求", async () => {
     render(<TeamWorkspace />);
     expect(await screen.findByText("产出本周周报初稿")).toBeInTheDocument();
 
@@ -672,20 +675,26 @@ describe("团队工作台（d.92）", () => {
     );
 
     const row = screen.getByText("产出本周周报初稿").closest("li") as HTMLElement;
-    const pill = within(row).getByRole("button", { name: "待开始" });
-    fireEvent.click(pill);
-    fireEvent.click(pill);
 
+    // 选当前所处的「待开始」：状态没变，不发请求。
+    fireEvent.click(within(row).getByLabelText("任务状态 产出本周周报初稿"));
+    fireEvent.click(within(row).getByRole("option", { name: "待开始" }));
+    expect(updateTeamTask).not.toHaveBeenCalled();
+
+    // 选「进行中」：发一次请求，提交中下拉禁用（连点也开不出来）。
+    fireEvent.click(within(row).getByLabelText("任务状态 产出本周周报初稿"));
+    fireEvent.click(within(row).getByRole("option", { name: "进行中" }));
     await waitFor(() => expect(updateTeamTask).toHaveBeenCalledTimes(1));
     expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", { status: "doing" });
-    expect(pill).toBeDisabled();
+    const pendingRow = screen.getByText("产出本周周报初稿").closest("li") as HTMLElement;
+    expect(within(pendingRow).getByLabelText("任务状态 产出本周周报初稿")).toBeDisabled();
 
     await act(async () => {
       resolveUpdate({ ...snapshot().tasks[0], status: "doing" });
     });
     const rowAfter = screen.getByText("产出本周周报初稿").closest("li") as HTMLElement;
     await waitFor(() =>
-      expect(within(rowAfter).getByRole("button", { name: "待开始" })).not.toBeDisabled(),
+      expect(within(rowAfter).getByLabelText("任务状态 产出本周周报初稿")).not.toBeDisabled(),
     );
     expect(updateTeamTask).toHaveBeenCalledTimes(1);
   });
@@ -934,8 +943,8 @@ describe("任务级权限：别人名下的活改不动（d.254）", () => {
     const mineRow = (await screen.findByText("我自己的活")).closest("li") as HTMLElement;
     const bossRow = screen.getByText("组长的活").closest("li") as HTMLElement;
 
-    expect(within(mineRow).getByRole("button", { name: "待开始" })).toBeEnabled();
-    expect(within(bossRow).getByRole("button", { name: "待开始" })).toBeDisabled();
+    expect(within(mineRow).getByLabelText("任务状态 我自己的活")).toBeEnabled();
+    expect(within(bossRow).getByLabelText("任务状态 组长的活")).toBeDisabled();
     const deleteBoss = within(bossRow).getByRole("button", { name: "删除任务 组长的活" });
     expect(deleteBoss).toBeDisabled();
     expect(deleteBoss.getAttribute("title")).toContain("别人名下的任务");

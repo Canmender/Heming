@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
@@ -4293,17 +4293,18 @@ describe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-D
 describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE-001）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
-  it("任务与计划的四种状态都是 .ui-chip 语义变体，手画药丸清零", () => {
+  it("任务与计划的四种状态不再手画药丸，改走状态下拉（第 88 轮）", () => {
     for (const file of ["components/team/TeamTaskPanel.tsx", "components/team/TeamPlanPanel.tsx"]) {
       const src = read(file);
-      expect(src, file).toContain("const STATUS_CHIP: Record<TeamItemStatus, string> = {");
-      expect(src, file).toContain('todo: "ui-chip--plain",');
-      expect(src, file).toContain('doing: "ui-chip--accent",');
-      expect(src, file).toContain('done: "ui-chip--ok",');
-      expect(src, file).toContain('blocked: "ui-chip--warn",');
       expect(src, file).not.toContain("STATUS_STYLE");
+      expect(src, file).not.toContain("STATUS_CHIP");
       expect(src, file).not.toContain("rounded-full border px-1.5 py-0.5 text-ui-xs");
     }
+    // 四种状态名仍留在标签表里，只是从「胶囊」搬到 select 选项上。
+    const plan = read("components/team/TeamPlanPanel.tsx");
+    expect(plan).toContain("PLAN_STATUS_LABEL[value]");
+    const task = read("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain("STATUS_LABEL[value]");
   });
 
   it("整句提醒不再包成巨型药丸，改成 2px 左侧竖线的行内提示", () => {
@@ -4521,7 +4522,9 @@ describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELE
     // 行内两个用标题拼读屏名，且是 inline 变体（32px 药丸、悬停才浮出底）。
     expect(panel).toContain("label={`任务优先级 ${task.title}`}");
     expect(panel).toContain("label={`任务负责人 ${task.title}`}");
-    expect(panel.split('variant="inline"').length - 1).toBe(2);
+    // 第 88 轮又多了「任务状态」一颗内联下拉（第 87 轮是优先级 / 负责人两颗）。
+    expect(panel.split('variant="inline"').length - 1).toBe(3);
+    expect(read("components/team/TeamPlanPanel.tsx").split('variant="inline"').length - 1).toBe(1);
     expect(read("components/team/TeamWorkspace.tsx")).toContain('label="周报回看天数"');
   });
 
@@ -4533,5 +4536,43 @@ describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELE
     expect(sheet).toContain(".ui-select-trigger--inline {");
     expect(sheet).toContain(".ui-select-trigger--inline:hover:not(:disabled) {");
     expect(sheet).toContain(".ui-select-trigger--inline.ui-select-trigger--open {");
+  });
+});
+
+describe("Editorial Ink 2.5：团队勾选框与状态下拉（UPG-TEAM-SELECT-002/003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripped = (rel: string) =>
+    read(rel)
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("仅看在线走 .ui-check，14px 原生小方块清零", () => {
+    const page = read("components/TeamPage.tsx");
+    expect(page).toContain('className="ui-check"');
+    expect(page).toContain("ui-hit inline-flex cursor-pointer items-center gap-2 text-ui-sm text-body");
+    expect(page).not.toContain("h-3.5 w-3.5 accent-ink");
+  });
+
+  it("截止时间抬高到 40px 并带日历图标", () => {
+    const task = read("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain('className="ui-input h-10 w-auto"');
+    expect(task).toContain("<CalendarIcon width={16} height={16}");
+    expect(task).not.toContain('className="ui-input w-auto"\n              />');
+  });
+
+  it("状态由盲循环改显式四选一下拉（含已完成约束）", () => {
+    const plan = stripped("components/team/TeamPlanPanel.tsx");
+    const task = stripped("components/team/TeamTaskPanel.tsx");
+    expect(plan).toContain('export const TEAM_STATUS_ORDER: TeamItemStatus[] = ["todo", "doing", "blocked", "done"];');
+    expect(plan).not.toContain("NEXT_STATUS");
+    expect(task).not.toContain("NEXT_STATUS");
+    expect(plan).toContain('label={`方案状态 ${plan.title}`}');
+    expect(task).toContain('label={`任务状态 ${task.title}`}');
+    expect(plan).toContain('variant="inline"');
+    expect(task).toContain('variant="inline"');
+    expect(task).toContain('disabled: task.status === "done" && value !== "done",');
+    expect(plan).not.toContain("STATUS_CHIP");
+    expect(task).not.toContain("STATUS_CHIP");
   });
 });

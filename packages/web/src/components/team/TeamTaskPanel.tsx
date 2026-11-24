@@ -21,7 +21,8 @@ import {
   updateTeamTask,
   uploadFile,
 } from "../../lib/api.js";
-import { NEXT_STATUS } from "./TeamPlanPanel.js";
+import { TEAM_STATUS_ORDER } from "./TeamPlanPanel.js";
+import { CalendarIcon } from "../icons.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { fmtLocalDateTime, isOverdue } from "../../lib/format/datetime.js";
 import { matchesTaskQuery } from "../../lib/team/findTasks.js";
@@ -91,14 +92,6 @@ const STATUS_LABEL: Record<TeamItemStatus, string> = {
   doing: "进行中",
   done: "已完成",
   blocked: "有卡点",
-};
-
-/** UPG-TEAM-BADGE-001：状态一律走 22px / 6px 圆角 / 13px·500 的 .ui-chip 语义变体，不再手画药丸。 */
-const STATUS_CHIP: Record<TeamItemStatus, string> = {
-  todo: "ui-chip--plain",
-  doing: "ui-chip--accent",
-  done: "ui-chip--ok",
-  blocked: "ui-chip--warn",
 };
 
 /** 任务筛选：默认看未完成的（完成的多起来会淹掉真正要做的）。 */
@@ -215,8 +208,6 @@ export function TeamTaskPanel({
    * 点击时从这里取「最新一次 props」里的任务，而不是渲染时捕获的旧对象：
    * 45s 轮询/写操作刷新都可能已经把状态推到了下一档，用旧 prop 会把状态推错。
    */
-  const tasksRef = useRef(tasks);
-  tasksRef.current = tasks;
 
   const isPending = (id: string) => pendingIds.includes(id);
 
@@ -380,19 +371,18 @@ export function TeamTaskPanel({
     }
   };
 
-  const cycle = async (task: TeamTask) => {
-    // 状态机收紧（1.3）：已完成任务不能靠点胶囊退回 todo 绕过验收。
-    // 重开的正道是组长在下方「验收」区打回重做（必须写原因，任务回到进行中）。
+  // UPG-TEAM-SELECT-003：状态改成显式下拉，不再「点一下往前挪一档」的盲循环。
+  // 状态机不变：已完成任务不能靠下拉退回，重开的正道是组长在「验收」区打回重做（必须写原因）。
+  const setTaskStatus = async (task: TeamTask, next: TeamItemStatus) => {
+    if (next === task.status) return;
     if (task.status === "done") {
-      report("已完成的任务不能点状态退回：请让组长打回重做（会记下原因）");
+      report("已完成的任务不能改状态：请让组长打回重做（会记下原因）");
       return;
     }
     if (!beginPending(task.id)) return;
     setPanelError("");
     try {
-      // 用最新 props 里的状态算下一档；连点第二下在 pending 期间被忽略，只前进一档。
-      const latest = tasksRef.current.find((t) => t.id === task.id) ?? task;
-      await updateTeamTask(teamId, task.id, { status: NEXT_STATUS[latest.status] });
+      await updateTeamTask(teamId, task.id, { status: next });
       await refresh();
     } catch (err) {
       report(err instanceof Error && err.message ? err.message : "更新任务失败");
@@ -827,16 +817,17 @@ export function TeamTaskPanel({
                 className="w-[104px]"
               />
             </span>
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-xs text-muted">
+              <CalendarIcon width={16} height={16} aria-hidden="true" className="shrink-0" />
               截止
               <input
                 aria-label="任务截止时间"
                 type="datetime-local"
                 value={dueAt}
                 onChange={(e) => setDueAt(e.target.value)}
-                className="ui-input w-auto"
+                className="ui-input h-10 w-auto"
               />
-            </label>
+            </span>
             <label className="flex items-center gap-1 text-ui-xs text-muted">
               <input
                 ref={fileRef}
@@ -887,9 +878,11 @@ export function TeamTaskPanel({
           {shown.map((task) => (
             <li key={task.id} className="rounded-lg border border-line-soft px-2.5 py-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => void cycle(task)}
+                <Select
+                  label={`任务状态 ${task.title}`}
+                  variant="inline"
+                  size="sm"
+                  value={task.status}
                   disabled={isPending(task.id) || !canTouch(task)}
                   title={
                     task.status === "done"
@@ -897,12 +890,15 @@ export function TeamTaskPanel({
                       : touchHint(task) ??
                         (blockerNotes.get(task.id)?.open
                           ? `前置还没完成：${blockerNotes.get(task.id)!.text}`
-                          : "点击切换状态")
+                          : "改任务状态")
                   }
-                  className={`ui-chip ${STATUS_CHIP[task.status]} ${isPending(task.id) ? "opacity-60" : ""}`}
-                >
-                  {STATUS_LABEL[task.status]}
-                </button>
+                  onChange={(next) => void setTaskStatus(task, next as TeamItemStatus)}
+                  options={TEAM_STATUS_ORDER.map((value) => ({
+                    value,
+                    label: STATUS_LABEL[value],
+                    disabled: task.status === "done" && value !== "done",
+                  }))}
+                />
                 {task.priority === "high" ? (
                   <span
                     data-testid="task-priority-high"

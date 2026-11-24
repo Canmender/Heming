@@ -9,6 +9,7 @@ import {
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Button } from "../../components/ui/Button.js";
+import { Select } from "../ui/Select.js";
 
 /** 方案项状态的中文与流转顺序（点一下切下一档，与任务一致）。 */
 export const PLAN_STATUS_LABEL: Record<TeamItemStatus, string> = {
@@ -18,20 +19,8 @@ export const PLAN_STATUS_LABEL: Record<TeamItemStatus, string> = {
   blocked: "有卡点",
 };
 
-export const NEXT_STATUS: Record<TeamItemStatus, TeamItemStatus> = {
-  todo: "doing",
-  doing: "done",
-  done: "todo",
-  blocked: "doing",
-};
-
-/** UPG-TEAM-BADGE-001：与 TeamTaskPanel 同一套 .ui-chip 状态变体。 */
-const STATUS_CHIP: Record<TeamItemStatus, string> = {
-  todo: "ui-chip--plain",
-  doing: "ui-chip--accent",
-  done: "ui-chip--ok",
-  blocked: "ui-chip--warn",
-};
+/** UPG-TEAM-SELECT-003：状态不再「点一下往前挪一档」，改成显式四选一。 */
+export const TEAM_STATUS_ORDER: TeamItemStatus[] = ["todo", "doing", "blocked", "done"];
 
 /**
  * 团队方案（d.92）：目标拆成的几条「打算怎么做」。
@@ -78,8 +67,6 @@ export function TeamPlanPanel({
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const pendingRef = useRef(new Set<string>());
   /** 点击时取最新 props 里的方案，避免用闭包里的旧状态算下一档。 */
-  const plansRef = useRef(plans);
-  plansRef.current = plans;
 
   /** 每个方案挂了多少任务、完成多少、是否逾期（痛点 7：一眼看到方案进度）。 */
   const planProgress = (planId: string) => {
@@ -143,13 +130,13 @@ export function TeamPlanPanel({
     }
   };
 
-  const cycle = async (plan: TeamPlanItem) => {
+  // UPG-TEAM-SELECT-003：直接选目标状态，不再「点一下往前挪一档」。
+  const setPlanStatus = async (plan: TeamPlanItem, next: TeamItemStatus) => {
+    if (next === plan.status) return;
     if (!beginPending(plan.id)) return;
     setPanelError("");
     try {
-      // 用最新 props 里的状态算下一档；pending 期间第二下点击被忽略。
-      const latest = plansRef.current.find((p) => p.id === plan.id) ?? plan;
-      await updateTeamPlan(teamId, plan.id, { status: NEXT_STATUS[latest.status] });
+      await updateTeamPlan(teamId, plan.id, { status: next });
       await refresh();
     } catch (err) {
       report(err instanceof Error && err.message ? err.message : "更新方案失败");
@@ -259,15 +246,19 @@ export function TeamPlanPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-ui-md font-medium">{plan.title}</span>
-                  <button
-                    type="button"
-                    onClick={() => void cycle(plan)}
+                  <Select
+                    label={`方案状态 ${plan.title}`}
+                    variant="inline"
+                    size="sm"
+                    value={plan.status}
                     disabled={isPending(plan.id)}
-                    title="点击切换状态"
-                    className={`ui-chip ${STATUS_CHIP[plan.status]} ${isPending(plan.id) ? "opacity-60" : ""}`}
-                  >
-                    {PLAN_STATUS_LABEL[plan.status]}
-                  </button>
+                    title={isPending(plan.id) ? "正在提交…" : "改方案状态"}
+                    onChange={(next) => void setPlanStatus(plan, next as TeamItemStatus)}
+                    options={TEAM_STATUS_ORDER.map((value) => ({
+                      value,
+                      label: PLAN_STATUS_LABEL[value],
+                    }))}
+                  />
                 </div>
                 {plan.detail && (
                   <p className="mt-0.5 whitespace-pre-wrap text-ui-xs leading-5 text-muted">

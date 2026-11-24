@@ -576,14 +576,15 @@ export function TeamPage() {
                 className={`ui-input mt-2.5 w-full ${FOCUS_RING}`}
               />
               <div className="mt-2 flex items-center justify-between gap-2 ui-caption text-muted">
-                <label className="flex items-center gap-1.5">
+                {/* UPG-TEAM-SELECT-002：14px 原生勾选框换成 .ui-check（20px 视觉 + 32px 命中），整块标签可点。 */}
+                <label className="ui-hit inline-flex cursor-pointer items-center gap-2 text-ui-sm text-body">
                   <input
                     type="checkbox"
-                    className="h-3.5 w-3.5 accent-ink"
+                    className="ui-check"
                     checked={onlineOnly}
                     onChange={(e) => setOnlineOnly(e.target.checked)}
                   />
-                  仅看在线
+                  <span>仅看在线</span>
                 </label>
               </div>
             </div>
