@@ -83,7 +83,7 @@ export function BundlePluginCard({
       className="ui-card plugin-card p-4"
     >
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="plugin-icon-tile h-9 w-9 text-ui-md font-semibold">
+        <span aria-hidden="true" className="plugin-icon-tile h-10 w-10 text-ui-md">
           {initial}
         </span>
         <div className="min-w-0 flex-1">
@@ -91,13 +91,8 @@ export function BundlePluginCard({
             <span className={CHIP}>{UNIT_SOURCE_LABELS[unit.source]}</span>
             <span className="truncate text-ui-md font-semibold">{record.name}</span>
             <span className={CHIP}>v{record.version}</span>
-            <span className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-muted">
-              <span
-                aria-hidden="true"
-                className="plugin-dot"
-                data-off={record.enabled ? undefined : "true"}
-                data-warn={broken ? "true" : undefined}
-              />
+            <span className="ic-state" data-state={record.enabled ? (broken ? "warn" : "on") : "off"}>
+              <span aria-hidden="true" className="ic-state__dot" />
               {record.enabled ? "已启用" : "已停用"}
             </span>
           </div>

@@ -612,7 +612,7 @@ export function PluginsPage({
                 <FileIcon width={14} height={14} aria-hidden="true" />
                 手动粘贴清单
               </Button>
-              <span className="ml-auto hidden ui-micro sm:inline">
+              <span className="ml-auto hidden text-ui-sm text-muted sm:inline">
                 安装只写本机清单，不运行代码
               </span>
             </div>
@@ -744,7 +744,7 @@ export function PluginsPage({
             <section aria-label="工具授权" className="mt-6 border-t border-line-soft pt-4">
               <div className="mb-2 flex flex-wrap items-baseline gap-2">
                 <h2 className="ui-section-title">工具授权</h2>
-                <span className="ui-micro text-muted">
+                <span className="text-ui-sm text-muted">
                   按服务逐个开启；写操作仍逐次人工确认，插件声明的风险上限在这里执行
                 </span>
               </div>

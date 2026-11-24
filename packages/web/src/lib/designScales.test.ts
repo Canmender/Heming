@@ -3515,3 +3515,72 @@ describe("Editorial Ink 2.5：逗号串模型 id 与思考档改用自动补全�
     expect(catalog).toContain("for (const effort of row.efforts) values.add(effort);");
   });
 });
+describe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-001/002/004/005）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("插件图标砖统一成瓷片语言：11px 圆角 / 表面混色底 / 发丝边 / 微投影，尺寸只有 40 与 32 两档", () => {
+    const sheet = css();
+    expect(sheet).toContain("border-radius: 11px;");
+    expect(sheet).toContain("color-mix(in oklab, var(--surface) 72%, var(--subtle))");
+    expect(sheet).toContain("box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);");
+    expect(sheet).toContain('[data-theme="dark"] .plugin-icon-tile');
+    expect(sheet).toContain("inset 0 1px 0 oklch(1 0 0 / 0.06);");
+    expect(sheet).toContain(".plugin-icon-tile--compact");
+    expect(sheet).toContain("border-radius: 9px;");
+    // 磁贴尺寸只剩卡片/弹窗 40px 与紧凑头 32px 两档。
+    const tiles = ["PluginCard", "BundlePluginCard", "UnitListView", "InstallDialog"].map((name) =>
+      strip(read(`components/plugins/${name}.tsx`)),
+    );
+    for (const src of tiles) {
+      expect(src).toContain('className="plugin-icon-tile h-10 w-10 text-ui-md"');
+      expect(src).not.toContain("plugin-icon-tile h-9 w-9");
+    }
+    for (const name of ["SystemPluginCard", "PluginBundlePage"]) {
+      const src = strip(read(`components/plugins/${name}.tsx`));
+      expect(src).toContain("plugin-icon-tile plugin-icon-tile--compact h-8 w-8");
+      expect(src).not.toContain("plugin-icon-tile h-7 w-7");
+    }
+  });
+
+  it("清单差异徽标走 .ui-chip 语义变体，不再写死亮色粉彩", () => {
+    const src = strip(read("components/plugins/shared.tsx"));
+    expect(src).not.toContain("emerald-");
+    expect(src).not.toContain("amber-");
+    expect(src).not.toContain("red-50");
+    expect(src).not.toContain("text-ui-xs");
+    expect(src).toContain("add: \"ui-chip--ok\"");
+    expect(src).toContain("change: \"ui-chip--warn\"");
+    expect(src).toContain("remove: \"ui-chip--danger\"");
+    expect(src).toContain("ui-chip ui-numeric");
+    // 行标题也抬到 13px 地板。
+    expect(src).toContain('<div className="text-ui-sm text-body">');
+  });
+
+  it("启用状态从裸圆点升级成 .ic-state（6px 点 + 13px 词），旧 .plugin-dot 已消失", () => {
+    const sheet = css();
+    expect(sheet).toContain(".ic-state {");
+    expect(sheet).toContain("width: 6px;");
+    expect(sheet).toContain(".ic-state__dot {");
+    expect(sheet).toContain('.ic-state[data-state="on"] .ic-state__dot');
+    expect(sheet).toContain('.ic-state[data-state="warn"] .ic-state__dot');
+    expect(sheet).toContain('.ic-state[data-state="off"] .ic-state__dot');
+    expect(sheet).not.toContain(".plugin-dot");
+    for (const name of ["PluginCard", "BundlePluginCard"]) {
+      const src = strip(read(`components/plugins/${name}.tsx`));
+      expect(src).toContain('className="ic-state" data-state=');
+      expect(src).toContain('className="ic-state__dot"');
+      expect(src).not.toContain("plugin-dot");
+    }
+  });
+
+  it("插件页的栏目名/版本/提示抬到 13px 地板，不再用 12px 的 ui-micro", () => {
+    for (const name of ["InstallDialog", "PluginBundlePage", "PluginHomeCards"]) {
+      expect(strip(read(`components/plugins/${name}.tsx`))).not.toContain("ui-micro");
+    }
+    expect(strip(read("components/PluginsPage.tsx"))).not.toContain("ui-micro");
+    expect(strip(read("components/plugins/PluginBundlePage.tsx"))).toContain("text-ui-sm tabular-nums");
+  });
+});

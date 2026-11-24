@@ -185,7 +185,7 @@ function UnitRow({
       className="ui-card plugin-card p-4"
     >
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="plugin-icon-tile h-9 w-9 text-ui-md font-semibold">
+        <span aria-hidden="true" className="plugin-icon-tile h-10 w-10 text-ui-md">
           {initial}
         </span>
         <div className="min-w-0 flex-1">

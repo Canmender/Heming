@@ -67,23 +67,15 @@ export function PluginCard({
       className={`${PLUGIN_CARD} plugin-card p-4 ${highlighted ? "ring-2 ring-ink/25" : ""}`}
     >
       <div className="flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="plugin-icon-tile h-9 w-9 text-ui-md font-semibold"
-        >
+        <span aria-hidden="true" className="plugin-icon-tile h-10 w-10 text-ui-md">
           {initial}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate text-ui-md font-semibold">{manifest.name}</span>
             <span className={CHIP}>v{manifest.version}</span>
-            <span className="inline-flex items-center gap-1.5 text-ui-xs font-medium text-muted">
-              <span
-                aria-hidden="true"
-                className="plugin-dot"
-                data-off={plugin.enabled ? undefined : "true"}
-                data-warn={partiallyDisabled && plugin.enabled ? "true" : undefined}
-              />
+            <span className="ic-state" data-state={plugin.enabled ? (partiallyDisabled ? "warn" : "on") : "off"}>
+              <span aria-hidden="true" className="ic-state__dot" />
               {plugin.enabled ? "已启用" : "已停用"}
             </span>
             {partiallyDisabled && (

@@ -303,8 +303,8 @@ export function InstallDialog({
             }`}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="ui-micro">插件清单</span>
-              <span className="ui-micro text-muted">· 拖入 plugin.json 也可以</span>
+              <span className="text-ui-sm">插件清单</span>
+              <span className="text-ui-sm text-muted">· 拖入 plugin.json 也可以</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <input
                   id="plugin-file-input"
@@ -366,7 +366,7 @@ export function InstallDialog({
             <div className="plugin-rise mt-3 overflow-hidden rounded-xl border border-line bg-surface">
               <div className="flex flex-wrap items-start gap-3 border-b border-line-soft bg-subtle-2 px-3 py-3">
                 <span
-                  className="plugin-icon-tile h-9 w-9 text-ui-md font-semibold"
+                  className="plugin-icon-tile h-10 w-10 text-ui-md"
                   aria-hidden="true"
                 >
                   {Array.from(preview.manifest.name)[0]?.toUpperCase() ?? "?"}

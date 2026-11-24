@@ -18,7 +18,7 @@ export function SystemPluginCard({ system }: { system: SystemPlugin }) {
       className="ui-card plugin-card mb-4 bg-panel p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="plugin-icon-tile h-8 w-8" aria-hidden="true">
+        <span className="plugin-icon-tile plugin-icon-tile--compact h-8 w-8" aria-hidden="true">
           <ShieldIcon width={16} height={16} />
         </span>
         <span className="text-ui-md font-semibold">{system.name}</span>

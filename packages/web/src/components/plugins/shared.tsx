@@ -38,12 +38,17 @@ export function fmtBytes(bytes: number): string {
  */
 export { Switch } from "../ui/Switch.js";
 
-const diffChipCls = "rounded-sm border px-1.5 py-0.5 text-ui-xs";
-const diffTone = {
-  add: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  change: "border-amber-200 bg-amber-50 text-amber-700",
-  remove: "border-red-200 bg-red-50 text-red-700",
+/**
+ * UPG-PLG-BADGE-002：清单差异徽标不再写死亮色粉彩（emerald/amber/red-50 在暗色下
+ * 是一块刺眼的亮底），改用全站统一的 `.ui-chip` 22px 几何 + 语义变体，
+ * 前缀 +/~/− 保留（它是扫码时的第一眼线索），数字走 tabular-nums。
+ */
+const DIFF_CHIP_TONE = {
+  add: "ui-chip--ok",
+  change: "ui-chip--warn",
+  remove: "ui-chip--danger",
 } as const;
+const DIFF_CHIP_PREFIX = { add: "+", change: "~", remove: "-" } as const;
 
 export function DiffChips({
   items,
@@ -51,7 +56,7 @@ export function DiffChips({
   label,
 }: {
   items: string[];
-  tone: keyof typeof diffTone;
+  tone: keyof typeof DIFF_CHIP_TONE;
   label: string;
 }) {
   if (items.length === 0) return null;
@@ -60,10 +65,10 @@ export function DiffChips({
       {items.map((name) => (
         <span
           key={`${label}:${name}`}
-          className={`${diffChipCls} ${diffTone[tone]}`}
+          className={`ui-chip ui-numeric ${DIFF_CHIP_TONE[tone]}`}
           title={`${label}：${name}`}
         >
-          {tone === "add" ? "+" : tone === "change" ? "~" : "-"} {name}
+          {DIFF_CHIP_PREFIX[tone]} {name}
         </span>
       ))}
     </>
@@ -80,7 +85,7 @@ export function DiffLine({
   const total = diff.added.length + diff.changed.length + diff.removed.length + diff.unchanged.length;
   return (
     <div>
-      <div className="text-ui-xs text-body">
+      <div className="text-ui-sm text-body">
         <span className="font-semibold">{label}</span>
         {total === 0 ? (
           <span className="ml-1">无</span>

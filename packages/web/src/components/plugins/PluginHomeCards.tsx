@@ -97,14 +97,14 @@ function PluginHomeCardTile({
           // 纯展示文本：不省行、不做点击，最多 3 条（归一化时已截断）。
           <div className="flex flex-col gap-0.5">
             {card.items.map((item, index) => (
-              <div key={`${index}:${item}`} className="ui-micro text-muted">
+              <div key={`${index}:${item}`} className="text-ui-sm text-muted">
                 {item}
               </div>
             ))}
           </div>
         ) : null}
-        {card.detail ? <div className="ui-micro text-muted">{card.detail}</div> : null}
-        {card.pluginName ? <div className="ui-micro text-muted">{card.pluginName}</div> : null}
+        {card.detail ? <div className="text-ui-sm text-muted">{card.detail}</div> : null}
+        {card.pluginName ? <div className="text-ui-sm text-muted">{card.pluginName}</div> : null}
       </button>
       {hasActions ? (
         <div className="flex flex-wrap gap-1.5 px-3 pb-2.5">

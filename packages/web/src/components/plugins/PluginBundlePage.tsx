@@ -330,14 +330,14 @@ export function PluginBundlePage({ pluginId }: PluginBundlePageProps) {
   return (
     <section aria-label="插件页面" className="flex h-full min-h-0 flex-col gap-2 p-3">
       <header className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-line-soft bg-surface px-3 py-2">
-        <span className="plugin-icon-tile h-7 w-7" aria-hidden="true">
+        <span className="plugin-icon-tile plugin-icon-tile--compact h-8 w-8" aria-hidden="true">
           <PackageIcon width={14} height={14} />
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="ui-block-title truncate">{page?.title || record?.name || pluginId}</h2>
             <span className="ui-chip">插件</span>
-            <span className="ui-micro ui-numeric">v{version}</span>
+            <span className="text-ui-sm tabular-nums">v{version}</span>
           </div>
           {page?.summary ? <p className="ui-caption truncate">{page.summary}</p> : null}
         </div>

@@ -2244,15 +2244,35 @@ samp {
   /* 2026-11 UI/UX 轮留下的 `.plugin-hero` 卡片壳已随 d.138 一并删除：
      能力统计不再是一张「hero 大卡」，而是页面上直接排的标题行 + 数字格，
      避免卡套卡。有语义的部分（图标砖、启用竖条、悬停位移）仍在下面。 */
+  /*
+   * UPG-PLG-BADGE-001：插件图标砖改成与 `.ic-tile` / 厂商品牌瓷片同一套瓷片语言。
+   *
+   * 旧版是「8% 主题色底 + 14% 主题色描边」，六处调用点还各写 h-7/h-8/h-9 三种尺寸，
+   * 亮色像贴纸、暗色没有内高光。现在统一成：表面混色底 + 1px 发丝边 + 0 1px 2px 投影，
+   * 暗色换 panel 底并补 inset 顶部内高光；尺寸由调用方给（卡片/弹窗 40px、紧凑头 32px）。
+   */
   .plugin-icon-tile {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    border-radius: 12px;
-    border: 1px solid color-mix(in srgb, var(--heming-accent) 14%, var(--line-soft));
-    background: color-mix(in srgb, var(--heming-accent) 8%, var(--surface));
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: color-mix(in oklab, var(--surface) 72%, var(--subtle));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
     color: var(--ink);
+    font-family: var(--heming-font-display);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+  }
+  [data-theme="dark"] .plugin-icon-tile {
+    background: var(--panel);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+  }
+  /* 紧凑头（插件包页标题、系统插件行）用 32px 一档，圆角跟着收到 9px。 */
+  .plugin-icon-tile--compact {
+    border-radius: 9px;
   }
   .plugin-card {
     position: relative;
@@ -2279,21 +2299,36 @@ samp {
     background: var(--heming-accent);
     opacity: 0.8;
   }
-  /* d.138：6px 实心点 + 3px 半透明光圈 → 7px 实心点。
-     光圈在浅色卡上是「发光」而不是阴影，同一屏里又和图表图例点重复；
-     状态区分已经由旁边文字/开关承担，点只做视觉锚点。 */
-  .plugin-dot {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: var(--success);
+  /*
+   * UPG-PLG-BADGE-004：`.plugin-dot`（裸 7px 圆点 + data-off/data-warn）升级成
+   * `.ic-state` 状态指示器——6px 圆点 + 13px/500 文字，点与词一起承担语义，
+   * 不再靠「点变灰了你自己猜」。三档：on（成功）/ warn（部分）/ off（停用）。
+   */
+  .ic-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-ui-sm);
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--muted);
   }
-  .plugin-dot[data-off="true"] {
+  .ic-state__dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 9999px;
     background: var(--muted);
   }
-  .plugin-dot[data-warn="true"] {
+  .ic-state[data-state="on"] .ic-state__dot {
+    background: var(--success);
+  }
+  .ic-state[data-state="warn"] .ic-state__dot {
     background: var(--warn);
+  }
+  .ic-state[data-state="off"] .ic-state__dot {
+    background: var(--muted);
   }
   /* UPG-CORE-SELECT-004：删除已经无人使用的 .plugin-segment（第三套分段控件），
      全站分段只留 .ui-segment-group / .ui-segment。 */
