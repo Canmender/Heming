@@ -153,6 +153,22 @@ declare global {
       onOpen: (cb: (conversationId: string | null) => void) => () => void;
     };
     /**
+     * 内部：桌面端灵动岛主窗桥（preload 暴露；浏览器里 undefined）。
+     *
+     * 形态 B（桌面悬浮胶囊）由主进程 `island-bridge.js` 单独建透明窗；
+     * 主窗只负责推快照、收动作与同步偏好，浏览器里没有它——形态 A 完全不受影响。
+     */
+    __heming_island?: {
+      /** 主窗 → 主进程：推送当前岛快照（跨进程白名单字段）。 */
+      pushSnapshot: (snapshot: unknown) => void;
+      /** 主进程 → 主窗：岛窗里点按产生的动作（已白名单净化）。 */
+      onRemoteAction: (callback: (action: unknown) => void) => () => void;
+      /** 主窗 → 主进程：桌面模式等偏好（决定何时接管显示）。 */
+      setPreferences: (preferences: unknown) => void;
+      /** 读主进程当前偏好（用于联调与测试）。 */
+      getPreferences: () => Promise<unknown>;
+    };
+    /**
      * 内部：桌面端 InfoHub 本机桥（preload 暴露；浏览器里 undefined）。
      *
      * 归档数据只在本机：主进程用 stdio 拉起 Python 子进程，不开端口、不走网络。

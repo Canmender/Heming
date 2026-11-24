@@ -626,7 +626,7 @@ describe("设置区 · 外观与恢复默认外观", () => {
     const ids = Array.from(container.querySelectorAll<HTMLElement>("[data-settings-id]")).map(
       (el) => el.dataset.settingsId,
     );
-    expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound"]);
+    expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound", "island"]);
     // d.136：桌面小组件的窗口设置挪到了插件区「插件详情」，外观区不该再有这张卡
     expect(container.querySelector('[data-settings-id="widgets"]')).toBeNull();
     expect(container.querySelector('[data-settings-id="nav-mode"]')).toBeNull();
@@ -642,7 +642,7 @@ describe("设置区 · 外观与恢复默认外观", () => {
     expect(wrap).not.toBeNull();
     expect(wrap!.className).toContain("flex-col");
     expect(wrap!.className).toContain("gap-3");
-    expect(wrap!.querySelectorAll(":scope > [data-settings-id]").length).toBe(3);
+    expect(wrap!.querySelectorAll(":scope > [data-settings-id]").length).toBe(4);
   });
 
   // REQ-026：启动音的 localStorage 钥匙此前只被 BootWave 读，设置页没有可见入口。

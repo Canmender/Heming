@@ -23,6 +23,7 @@ import { buildChangePreview, type ChangePreview } from "../hitl/preview.js";
 import { subscribeTeamSignals, toTeamIslandSignal } from "../team/teamSignals.js";
 import { toIslandActivity } from "../team/teamIslandAdapter.js";
 import { classifyModelAlertReason } from "./modelAlert.js";
+import { installIslandDesktopBridge } from "./desktopBridge.js";
 import {
   hitlActivityId,
   jobReadyActivityId,
@@ -313,6 +314,9 @@ export function startIslandAdapters(): () => void {
   );
 
   // ---- TTL 过期与「已跑 N 秒」的时钟 ----
+  // ---- 形态 B：桌面悬浮窗桥（浏览器里是 no-op，主进程不存在时静默）----
+  cleanups.push(installIslandDesktopBridge());
+
   const timer = window.setInterval(() => store().tick(), 1000);
   cleanups.push(() => window.clearInterval(timer));
 

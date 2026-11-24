@@ -26,6 +26,26 @@ function percent(ratio: number): string {
   return `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%`;
 }
 
+/** 指示器色调（应用内胶囊与桌面临窗共用同一套口径）。 */
+export type IslandTone = "accent" | "danger" | "warn" | "ok";
+
+/** 活动 → 指示器色调。P0 一律危险色，运行为朱砂，警告类转暖黄/绿。 */
+export function islandActivityTone(activity: IslandActivity): IslandTone {
+  switch (activity.kind) {
+    case "hitl":
+    case "model-alert":
+      return "danger";
+    case "team":
+    case "context-warn":
+      return "warn";
+    case "job-ready":
+      return "ok";
+    case "turn-progress":
+    case "turn-undo":
+      return "accent";
+  }
+}
+
 function teamLabel(activity: Extract<IslandActivity, { kind: "team" }>): string {
   switch (activity.eventType) {
     case "assigned":

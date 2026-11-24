@@ -12,6 +12,7 @@ import { HitlPolicyCard } from "./HitlPolicyCard.js";
 import { StorageUsageCard } from "./StorageUsageCard.js";
 import { MemorySettingsPanel } from "./settings/MemorySettingsPanel.js";
 import { ThemeModeCard } from "./settings/ThemeModeCard.js";
+import { IslandSettingsCard } from "./settings/IslandSettingsCard.js";
 import { useUiStore } from "../store/ui.js";
 import { useThemeStore, ACCENT_PRESETS } from "../store/theme.js";
 import { normalizeHex, setThemeMode, watchThemeMode } from "../lib/theme.js";
@@ -663,6 +664,9 @@ function AppearanceTab({ highlightedId }: { highlightedId: string | null }) {
       </div>
       <div data-settings-id="boot-sound" className={anchorClass(highlightedId === "boot-sound")}>
         <BootSoundCard />
+      </div>
+      <div data-settings-id="island" className={anchorClass(highlightedId === "island")}>
+        <IslandSettingsCard />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft bg-subtle px-4 py-3">
