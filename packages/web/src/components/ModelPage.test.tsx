@@ -1831,7 +1831,6 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
     const { calls } = installBridge();
     render(<ModelPage />);
     fireEvent.click(screen.getByRole("tab", { name: "运行" }));
-    fireEvent.click(screen.getByText("更多设置（可选）：资源库与搜索、网关密钥、会话与启动器、高级命令").closest("summary") as HTMLElement);
     fireEvent.click(screen.getByText("网页搜索用谁（可选）").closest("summary") as HTMLElement);
 
     // 没设置过时，一句话说清「和鸣自己挑、先问来源自己的搜索、思考档用默认」。
@@ -1858,8 +1857,8 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
     const { calls } = installBridge();
     render(<ModelPage />);
     fireEvent.click(screen.getByRole("tab", { name: "运行" }));
-    fireEvent.click(screen.getByText("更多设置（可选）：资源库与搜索、网关密钥、会话与启动器、高级命令").closest("summary") as HTMLElement);
-    fireEvent.click(screen.getByText("网络代理（可选）").closest("summary") as HTMLElement);
+    // UPG-MODEL-DESIGN-002：更多设置已收成单级页签，直接切到「网络代理」。
+    fireEvent.click(screen.getByRole("tab", { name: "网络代理" }));
 
     // 默认是「跟随系统」：这时保存＝把 proxy 清回默认值，不是发一个空串。
     expect(screen.getByText(/现在：跟着系统的环境变量走/)).toBeTruthy();
@@ -1881,19 +1880,34 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
     await waitFor(() => expect(calls).toContainEqual(["settings", "set", "proxy", "http://127.0.0.1:7890"]));
   });
 
-  it("运行页的可选设置收在一处：四块折成一行，要用哪块再展开", async () => {
+  it("运行页的可选设置收成单级页签：一次只看一块，切页签不丢输入", async () => {
     installBridge();
     render(<ModelPage />);
     fireEvent.click(screen.getByRole("tab", { name: "运行" }));
-    const parent = screen
-      .getByText("更多设置（可选）：资源库与搜索、网关密钥、会话与启动器、高级命令")
-      .closest("details");
-    expect(parent).not.toBeNull();
-    // 默认收着：四块不再各占一屏，先看见这一行。
-    expect(parent).not.toHaveAttribute("open");
-    for (const label of ["资源库与网页搜索", "网关密钥", "会话与启动器", "高级命令"]) {
-      expect(parent).toContainElement(screen.getByText(label));
-    }
+
+    // UPG-MODEL-DESIGN-002：原来是「详情里再套 5 个 details」的三层折叠，
+    // 现在是单级页签检视器——一排页签 + 一个可见面板。
+    const tablist = screen.getByRole("tablist", { name: "更多设置" });
+    expect(tablist).toBeTruthy();
+    const tabNames = screen
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent)
+      .filter((name) => ["资源库与网页搜索", "网关密钥", "会话与启动器", "高级命令", "网络代理"].includes(name ?? ""));
+    expect(tabNames).toEqual(["资源库与网页搜索", "网关密钥", "会话与启动器", "高级命令", "网络代理"]);
+
+    // 默认停在「资源库与网页搜索」，其余面板挂在 DOM 里但 hidden。
+    const current = screen.getByRole("tab", { name: "资源库与网页搜索" });
+    expect(current).toHaveAttribute("aria-selected", "true");
+    const resourcesPanel = document.getElementById("more-panel-resources");
+    const gatewayPanel = document.getElementById("more-panel-gateway");
+    expect(resourcesPanel).not.toBeNull();
+    expect(resourcesPanel).not.toHaveAttribute("hidden");
+    expect(gatewayPanel).toHaveAttribute("hidden");
+
+    fireEvent.click(screen.getByRole("tab", { name: "网关密钥" }));
+    expect(screen.getByRole("tab", { name: "网关密钥" })).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("more-panel-gateway")).not.toHaveAttribute("hidden");
+    expect(screen.getByRole("tab", { name: "资源库与网页搜索" })).toHaveAttribute("aria-selected", "false");
   });
 
   it("高级命令在「运行」里：流式输出写进面板", async () => {

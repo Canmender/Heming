@@ -3389,3 +3389,40 @@ describe("Editorial Ink 2.5：链路图响应式排版与相邻详情不倒退�
     expect(c).toContain("font-variant-numeric: tabular-nums;");
   });
 });
+
+describe("Editorial Ink 2.5：更多设置单级页签检视器不倒退（UPG-MODEL-DESIGN-002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+
+  it("更多设置收成单级页签：一排页签 + 一个可见面板，不再套多层 details", () => {
+    const more = strip(read("components/model/MorePanel.tsx"));
+    expect(more).toContain('role="tablist"');
+    expect(more).toContain('aria-label="更多设置"');
+    expect(more).toContain('type MoreTabKey = "resources" | "gateway" | "session" | "terminal" | "proxy";');
+    expect(more).toContain("const MORE_TABS: Array<{ key: MoreTabKey; label: string }> = [");
+    for (const label of ["资源库与网页搜索", "网关密钥", "会话与启动器", "高级命令", "网络代理"]) {
+      expect(more).toContain('label: "' + label + '"');
+    }
+    // 五个面板全部挂载、用 hidden 切显隐，切页签不会丢输入。
+    expect(more).toContain("role=\"tabpanel\"");
+    expect(more).toContain('hidden={moreTab !== "');
+    // 旧的三层折叠壳「外层 details + 5 个嵌套 details」必须整体消失。
+    expect(more).not.toContain("<details");
+    expect(more).not.toContain("更多设置（可选）：资源库与搜索");
+  });
+
+  it("网页搜索设置搬进「资源库与网页搜索」面板，而不是挂在卡片尾巴上", () => {
+    const more = strip(read("components/model/MorePanel.tsx"));
+    const panel = more.indexOf("more-panel-resources");
+    const search = more.indexOf("<SearchProviderSettings");
+    expect(panel).toBeGreaterThan(-1);
+    expect(search).toBeGreaterThan(panel);
+  });
+
+  it("旧的 summary 折叠交互不再被测试引用", () => {
+    const test = read("components/ModelPage.test.tsx");
+    expect(test).not.toContain("更多设置（可选）：资源库与搜索");
+    expect(test).toContain("运行页的可选设置收成单级页签");
+    expect(test).toContain('getByRole("tablist", { name: "更多设置" })');
+  });
+});

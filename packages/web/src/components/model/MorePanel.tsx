@@ -216,6 +216,22 @@ import { TABS, SOURCE_ANCHORS, RUN_ANCHORS, jumpTo, AGENT_CUSTOM, SUBSCRIPTIONS,
 
 
 // REQ-024: extracted verbatim from ModelPage.tsx (identical DOM + handlers).
+type MoreTabKey = "resources" | "gateway" | "session" | "terminal" | "proxy";
+
+const MORE_TABS: Array<{ key: MoreTabKey; label: string }> = [
+  { key: "resources", label: "资源库与网页搜索" },
+  { key: "gateway", label: "网关密钥" },
+  { key: "session", label: "会话与启动器" },
+  { key: "terminal", label: "高级命令" },
+  { key: "proxy", label: "网络代理" },
+];
+
+/**
+ * UPG-MODEL-DESIGN-002：原来是「详情里再套 5 个 details」的三层折叠，
+ * 现在收成单级页签检视器——一次只展开一层；面板内容全部挂载、用 hidden 切显隐，
+ * 所以切页签不会丢掉输入到一半的表单。
+ */
+
 export function MorePanel({ model }: { model: ModelPageModel }) {
   const {
     profiles, catalogModels, refreshCatalog, gatewayConfig, cli, tab,
@@ -258,12 +274,36 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
     applyBulkModel, confirmBulkModel, activePreset, activePlan, presetKeyCheck, customUrlCheck,
     customKeyCheck,
   } = model;
+  const [moreTab, setMoreTab] = useState<MoreTabKey>("resources");
   return (
-            <details id="run-more" className="ui-disclosure ui-card p-4">
-              <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />更多设置（可选）：资源库与搜索、网关密钥、会话与启动器、高级命令</summary>
-              <p className="mt-1 ui-caption">这四块都不常用：要用哪块就展开哪块，每块里的按钮自己发命令，这里什么都不保存。</p>
-              <details className="ui-disclosure mt-2">
-                <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />资源库与网页搜索</summary>
+            <section id="run-more" className="ui-card p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-ui-md font-semibold">更多设置（可选）</h3>
+                <p className="ui-caption">五块并排成一排页签，切到哪块看哪块；每块里的按钮自己发命令，这里什么都不保存。</p>
+              </div>
+              <div role="tablist" aria-label="更多设置" className="ui-segment-group mt-2 w-fit">
+                {MORE_TABS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={moreTab === item.key}
+                    aria-controls={`more-panel-${item.key}`}
+                    id={`more-tab-${item.key}`}
+                    className="ui-segment"
+                    onClick={() => setMoreTab(item.key)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div
+                role="tabpanel"
+                id={`more-panel-resources`}
+                aria-labelledby={`more-tab-resources`}
+                hidden={moreTab !== "resources"}
+                className="mt-3"
+              >
                 <div className="ui-action-row mt-2">
                   <Button type="button" size="sm" variant="ghost" disabled={!cli} onClick={() => void run("库状态", ["library"])}>
                     查看库
@@ -340,10 +380,27 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     </Button>
                   </div>
                 </div>
-              </details>
+                <div className="mt-3 border-t border-line-soft pt-3">
+                <SearchProviderSettings
+                  rows={modelRows}
+                  route={searchRoute}
+                  cliReady={cli !== null}
+                  onRun={async (title, args) => {
+                    const result = await runDetailed(title, args);
+                    if (result.ok) await Promise.all([loadGlobals(), loadSettings()]);
+                    return result.ok;
+                  }}
+                />
+                </div>
+              </div>
 
-              <details className="ui-disclosure mt-2">
-                <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />网关密钥</summary>
+              <div
+                role="tabpanel"
+                id={`more-panel-gateway`}
+                aria-labelledby={`more-tab-gateway`}
+                hidden={moreTab !== "gateway"}
+                className="mt-3"
+              >
                 <p className="mt-1 ui-caption">
                   给其他设备、CI 或局域网内的工具发一条调用密钥；只读密钥只能查用量与配额。
                 </p>
@@ -423,10 +480,15 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     </Button>
                   </div>
                 </div>
-              </details>
+              </div>
 
-              <details className="ui-disclosure mt-2">
-                <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />会话与启动器</summary>
+              <div
+                role="tabpanel"
+                id={`more-panel-session`}
+                aria-labelledby={`more-tab-session`}
+                hidden={moreTab !== "session"}
+                className="mt-3"
+              >
                 <p className="mt-1 ui-caption">
                   看各智能体最近的会话记录；启动器命令由模型服务提供（在终端里直接运行它给出的那条），
                   只影响那一次会话，不改配置。
@@ -449,10 +511,15 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     近 7 天
                   </Button>
                 </div>
-              </details>
+              </div>
 
-              <details className="ui-disclosure mt-2">
-                <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />高级命令</summary>
+              <div
+                role="tabpanel"
+                id={`more-panel-terminal`}
+                aria-labelledby={`more-tab-terminal`}
+                hidden={moreTab !== "terminal"}
+                className="mt-3"
+              >
                 <div className="ui-action-row ui-action-row--end mt-2">
                   <TextField
                     label="命令"
@@ -506,10 +573,15 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     await cli.cliInput(runId, text);
                   }}
                 />
-              </details>
+              </div>
 
-              <details className="ui-disclosure mt-2">
-                <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />网络代理（可选）</summary>
+              <div
+                role="tabpanel"
+                id={`more-panel-proxy`}
+                aria-labelledby={`more-tab-proxy`}
+                hidden={moreTab !== "proxy"}
+                className="mt-3"
+              >
                 <p className="mt-1 ui-caption">
                   和鸣自己去问模型服务时走哪条线。空着是跟着系统的环境变量走，直连是不走代理，
                   也可以指定一个地址（http:// / socks5://，只写 host:port 时当 http 用）。
@@ -559,17 +631,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   )}
                   。
                 </p>
-              </details>
-              <SearchProviderSettings
-                rows={modelRows}
-                route={searchRoute}
-                cliReady={cli !== null}
-                onRun={async (title, args) => {
-                  const result = await runDetailed(title, args);
-                  if (result.ok) await Promise.all([loadGlobals(), loadSettings()]);
-                  return result.ok;
-                }}
-              />
-            </details>
+              </div>
+            </section>
   );
 }
