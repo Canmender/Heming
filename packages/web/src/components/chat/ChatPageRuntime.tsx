@@ -6412,7 +6412,7 @@ export function ChatPageRuntime({
       >
         {/* 消息列宽度自适应：宽屏最宽 1080，窄屏跟视口走（左右由 px-chat-gutter 兜底）；
             滚动容器保持在外层。输入区/工具栏用同一宽度档（视觉上是同一根竖线）。 */}
-        <div className="mx-auto w-full max-w-[min(100%,1080px)]">
+        <div className="ui-chat-col">
         {/* 窗口之外还有历史时给一个显式入口：滚到顶会自动加载，
             但触控板/滚轮行为在部分设备上不可靠，按钮是兜底，也让人知道「上面还有」。 */}
         {visibleMessages.length > windowCount && (
@@ -6668,7 +6668,7 @@ export function ChatPageRuntime({
       <form onSubmit={send} className="relative shrink-0 px-chat-gutter pb-4 pt-2">
         <SlashCommandMenu items={slashItems} activeIndex={slashIndex} onPick={pickSlashCommand} />
         {/* 输入区与消息列同宽（宽屏最宽 1080 自适应）：提示条、圆角输入容器、快捷键提示对齐同一列。 */}
-        <div className="mx-auto w-full max-w-[min(100%,1080px)]">
+        <div className="ui-chat-col">
         {/* E2E 常驻横幅（硬验收⑤ / 设计 §2.1）：无 subtle 环境红字提示 + 全发送路径拦截。
             UPG-CHAT-DESIGN-005：去掉与外层 px-chat-gutter 叠加的 mx-6，改走 .ui-alert 语义骨架。 */}
         {!subtleOk && (
@@ -7479,7 +7479,7 @@ export function ChatPageRuntime({
           aria-labelledby="chat-view-tab-trail"
           className="flex-1 overflow-y-auto px-chat-gutter py-6"
         >
-          <div className="mx-auto w-full max-w-[min(100%,1080px)]">
+          <div className="ui-chat-col ui-chat-col--wide">
             <TrajectoryView progress={progress} conversationId={convId} />
           </div>
         </div>
@@ -7491,7 +7491,7 @@ export function ChatPageRuntime({
           aria-labelledby="chat-view-tab-context"
           className="flex-1 overflow-y-auto px-chat-gutter py-6"
         >
-          <div className="mx-auto w-full max-w-[min(100%,1080px)]">
+          <div className="ui-chat-col ui-chat-col--wide">
             <ContextView
               conversationId={convId}
               // 预算还没算出来（首次加载）就不传：让页签按本机设置回落，避免闪一下 0 / 0。

@@ -122,9 +122,11 @@ export function AssistantPage() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 justify-center overflow-y-auto px-6 py-8">
-          <div className="w-full max-w-[600px]">
+          <div className="ui-chat-col">
             <ChatEmptyState examples={examples} onPick={pickExample} />
-            <form onSubmit={onSubmit} className="rounded-xl border border-line bg-surface p-2">
+            {/* UPG-CHAT-DESIGN-003：空状态输入框与会话页的 composer 用同一个壳
+                （20px 圆角 + 发丝描边 + 同一列宽），发出第一句时不横跳也不换形。 */}
+            <form onSubmit={onSubmit} className="ui-composer-shell p-2">
               <label htmlFor="assistant-instant-input" className="sr-only">
                 输入第一条消息
               </label>

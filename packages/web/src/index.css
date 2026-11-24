@@ -174,6 +174,14 @@
  */
 :root {
   --chat-gutter: 1.5rem;
+  /*
+   * 对话阅读列宽（UPG-CHAT-DESIGN-003 / DESIGN-007）：空状态页与会话页共用同一档，
+   * 发出第一句话时不再从 600px 横跳到 1080px；800px 在 16px 正文下约 66ch 的可读行长，
+   * 轨迹/上下文这类表格面板另用更宽的一档。
+   */
+  --chat-col-max: 800px;
+  /* 轨迹/上下文这类表格式面板放宽一档（列多，窄列会挤成两三行）。 */
+  --chat-col-wide: 1040px;
 }
 
 @media (max-width: 640px) {
@@ -946,6 +954,32 @@ samp {
    * 现在：静止态无模糊阴影，只靠 9%（暗色 12%）墨发丝描边 + 暗色 1px 顶部内高光分层；
    * 圆角走 --r-lg；聚焦时才出现朱砂描边与 4px 柔光环（只动颜色与阴影，不动布局）。
    */
+  /*
+   * 对话列容器（UPG-CHAT-DESIGN-003 / DESIGN-007）：消息流、输入区、空状态输入框共用。
+   * 用类而不是逐处 arbitrary 值，是为了让「同一根竖线」这件事只有一个定义点。
+   */
+  .ui-chat-col {
+    @apply mx-auto w-full;
+    max-width: min(100%, var(--chat-col-max));
+  }
+
+  /* 表格式面板（轨迹 / 上下文）用宽档：列多，收窄会挤成多行。 */
+  .ui-chat-col--wide {
+    max-width: min(100%, var(--chat-col-wide));
+  }
+
+  /* 正文行宽：800px 列里中文混排也不至于一行 90+ 字；表格/代码块/图表不受此限。 */
+  .markdown-body {
+    text-wrap: pretty;
+  }
+
+  .markdown-body > p,
+  .markdown-body > ul,
+  .markdown-body > ol,
+  .markdown-body > blockquote {
+    max-width: 66ch;
+  }
+
   .ui-composer-shell {
     border-radius: var(--r-lg);
     border: 1px solid var(--c-border);

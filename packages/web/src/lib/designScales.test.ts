@@ -2526,3 +2526,40 @@ describe("Editorial Ink 2.5：工作区选择菜单与行操作不倒退（UPG-C
     expect(src).not.toContain("block w-full rounded-sm px-2 py-1 text-left hover:bg-subtle-3");
   });
 });
+
+describe("Editorial Ink 2.5：对话阅读列宽统一不倒退（UPG-CHAT-DESIGN-003、DESIGN-007）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("列宽令牌与容器基元：800px 阅读列 + 1040px 表格宽档", () => {
+    const source = css();
+    expect(source).toContain("--chat-col-max: 800px;");
+    expect(source).toContain("--chat-col-wide: 1040px;");
+    expect(source).toContain("max-width: min(100%, var(--chat-col-max));");
+    expect(source).toContain("max-width: min(100%, var(--chat-col-wide));");
+  });
+
+  it("正文行宽 66ch 且开启 text-wrap: pretty（表格/代码块不受限）", () => {
+    const source = css();
+    expect(source).toContain("text-wrap: pretty;");
+    expect(source).toContain("max-width: 66ch;");
+  });
+
+  it("空状态页与会话页共用同一列宽与同一个输入壳（不再 600px 跳 1080px）", () => {
+    const assistant = read("components/AssistantPage.tsx");
+    expect(assistant).toContain('<div className="ui-chat-col">');
+    expect(assistant).toContain('className="ui-composer-shell p-2"');
+    expect(assistant).not.toContain("max-w-[600px]");
+
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    // 消息流与输入区用阅读列，轨迹/上下文用宽档
+    expect((runtime.match(/className="ui-chat-col"/g) ?? []).length).toBe(2);
+    expect((runtime.match(/className="ui-chat-col ui-chat-col--wide"/g) ?? []).length).toBe(2);
+    // 1080px 手写列宽已清零
+    expect(runtime).not.toContain("1080px");
+  });
+});

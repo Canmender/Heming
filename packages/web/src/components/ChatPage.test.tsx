@@ -673,18 +673,17 @@ describe("ChatPage", () => {
     expect(screen.getByTestId("conversation-meter").textContent).toContain("1.2K tokens");
   });
 
-  it("d.62 / d.346：消息列 1080 居中，输入区/工具栏同宽（宽屏行长可读）", async () => {
+  it("d.62 / d.346：消息列居中，输入区/工具栏同宽（UPG-CHAT-DESIGN-007 统一阅读列宽）", async () => {
     mockMessagesFetch([msg("l1", "布局检查", "2026-10-14T00:00:00.000Z")]);
     render(<ChatPage />);
     await waitFor(() => expect(screen.getByText("布局检查")).toBeInTheDocument());
 
-    const columnSelector = '[class*="max-w-[min(100%,1080px)]"]';
+    const columnSelector = ".ui-chat-col";
     const scroller = screen.getByTestId("message-list");
     const column = scroller.querySelector(columnSelector);
     expect(column).not.toBeNull();
-    expect(column!.className).toContain("mx-auto");
-    expect(column!.className).toContain("w-full");
-    // 消息行确实在 1080 列内部（不是直接挂在滚动容器上）
+    expect(column!.className).toContain("ui-chat-col");
+    // 消息行确实在阅读列内部（不是直接挂在滚动容器上）
     expect(column!.querySelector('[id^="msg-l1"]')).not.toBeNull();
 
     // 输入区、工具栏、快捷键提示共用同一宽度档
