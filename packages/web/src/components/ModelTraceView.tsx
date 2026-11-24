@@ -36,16 +36,39 @@ const COLORS: Record<EdgeState, string> = {
   failed: "var(--warn)",
 };
 
-const W = 960;
 const ROW_H = 64;
 const ROW_GAP = 12;
 const TOP = 10;
-const LEFT_W = 232;
-const HUB_W = 196;
-const RIGHT_W = 268;
-const HUB_X = (W - HUB_W) / 2;
-const RIGHT_X = W - RIGHT_W;
 const HUB_H = 116;
+/**
+ * UPG-MODEL-DESIGN-004：链路图不再按 960px 绝对坐标排版再套 CSS `zoom` 缩放
+ * （缩放会让文字发虚，且 <690px 时整块被推出卡片产生横向滚动）。
+ * 现在宽度取自容器实测值，节点与连线在同一套 px 里排版；<680px 换成竖向管道。
+ */
+const GRAPH_MIN_W = 680;
+const GRAPH_MAX_W = 1100;
+const GRAPH_FALLBACK_W = 960;
+
+interface TraceLayout {
+  w: number;
+  leftW: number;
+  hubW: number;
+  rightW: number;
+  hubX: number;
+  rightX: number;
+}
+
+function layoutFor(width: number): TraceLayout {
+  const w = Math.round(Math.max(GRAPH_MIN_W, Math.min(GRAPH_MAX_W, width || GRAPH_FALLBACK_W)));
+  return {
+    w,
+    leftW: Math.round(Math.min(232, Math.max(160, w * 0.235))),
+    rightW: Math.round(Math.min(268, Math.max(196, w * 0.265))),
+    hubW: Math.round(Math.min(196, Math.max(150, w * 0.2))),
+    hubX: Math.round((w - Math.min(196, Math.max(150, w * 0.2))) / 2),
+    rightX: w - Math.round(Math.min(268, Math.max(196, w * 0.265))),
+  };
+}
 
 const STRATEGY_LABELS: Record<string, string> = {
   order: "按声明顺序",
@@ -85,26 +108,29 @@ export function ModelTraceView() {
   const [isMobile, setIsMobile] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   /**
-   * 链路图自适应宽度（d.141）：图按 960px 绝对坐标排版（节点是绝对定位的 HTML，
-   * 不是 SVG 内元素，所以单改 viewBox 会让节点与连线错位）。卡片变窄时整块等比缩小，
-   * 下限 0.72——再小字就不可读了，剩下的宽度靠卡片自身的横向滚动。
+   * 链路图宽度跟随容器（UPG-MODEL-DESIGN-004）：读实测宽度后按 px 排版，
+   * 不再缩放。宽度不足 680px 时改用竖向管道（0 横向溢出）。
    */
   const fitRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState(1);
+  const [graphW, setGraphW] = useState(GRAPH_FALLBACK_W);
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     const el = fitRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const update = () => {
       const avail = el.clientWidth - 32; // .p-4 左右内边距
-      if (avail <= 0) return; // jsdom / 隐藏状态下没有布局，保持 1
-      setFit(Math.max(0.72, Math.min(1, avail / W)));
+      if (avail <= 0) return; // jsdom / 隐藏状态下没有布局，保持默认宽
+      setGraphW(avail);
+      setCompact(avail < GRAPH_MIN_W);
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  const layout = useMemo(() => layoutFor(graphW), [graphW]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
@@ -262,7 +288,7 @@ export function ModelTraceView() {
         </div>
       )}
 
-      <div ref={fitRef} className="ui-card overflow-x-auto p-4">
+      <div ref={fitRef} className="ui-card p-4">
         {visibleRows.length === 0 ? (
           <div className="flex min-h-[240px] flex-col items-center justify-center gap-2 text-center">
             <span className="ui-icon-tile mb-1">
@@ -278,11 +304,47 @@ export function ModelTraceView() {
             </p>
           </div>
         ) : (
-          <div style={{ width: W, height, zoom: fit }} className="relative mx-auto">
+          <div
+            className={
+              compact
+                ? "relative mx-auto"
+                : "relative mx-auto"
+            }
+            style={compact ? undefined : { width: layout.w, height }}
+          >
+            {compact && (
+              <ol className="ui-trace-rail" aria-label="路由路径（竖向管道）">
+                {[...visibleRows]
+                  .reverse()
+                  .slice(0, 6)
+                  .map(({ route, account, state }) => (
+                    <li key={route.id} className="ui-trace-rail__row" data-state={state}>
+                      <button
+                        type="button"
+                        className="ui-hit flex min-h-9 w-full items-center gap-2 rounded-md px-1.5 py-1 text-left"
+                        aria-pressed={selected === route.id}
+                        onClick={() => setSelected(route.id)}
+                        onMouseEnter={() => setHovered(route.id)}
+                        onMouseLeave={() => setHovered(null)}
+                      >
+                        <span aria-hidden="true" className="ui-trace-rail__dot" />
+                        <span className="min-w-0 flex-1 truncate text-ui-sm">
+                          {route.agent || "客户端"} → {account}
+                        </span>
+                        <span className="shrink-0 font-mono text-ui-sm tabular-nums text-muted">
+                          {route.ms ? `${route.ms}ms` : "—"}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+              </ol>
+            )}
+            {!compact && (
+            <>
             <svg
               role="img"
               aria-label="路由节点图"
-              width={W}
+              width={layout.w}
               height={height}
               className="pointer-events-none absolute inset-0"
             >
@@ -307,14 +369,14 @@ export function ModelTraceView() {
                       fill="none"
                       opacity={opacity}
                     >
-                      <path d={curve(LEFT_W, y1, HUB_X, hubY)} strokeDasharray={edge.state === "live" ? "5 6" : undefined} className={flowClass} />
+                      <path d={curve(layout.leftW, y1, layout.hubX, hubY)} strokeDasharray={edge.state === "live" ? "5 6" : undefined} className={flowClass} />
                       <path
-                        d={curve(HUB_X + HUB_W, hubY, RIGHT_X, y2)}
+                        d={curve(layout.hubX + layout.hubW, hubY, layout.rightX, y2)}
                         strokeDasharray={edge.state === "live" ? "5 6" : undefined}
                         className={flowClass}
                       />
                       <circle
-                        cx={RIGHT_X}
+                        cx={layout.rightX}
                         cy={y2}
                         r={3}
                         fill={COLORS[edge.state]}
@@ -325,7 +387,7 @@ export function ModelTraceView() {
                           <animateMotion
                             dur="1.6s"
                             repeatCount="indefinite"
-                            path={`M ${LEFT_W} ${y1} C ${(LEFT_W + HUB_X) / 2} ${y1}, ${(LEFT_W + HUB_X) / 2} ${hubY}, ${HUB_X} ${hubY} L ${HUB_X + HUB_W} ${hubY} C ${(HUB_X + HUB_W + RIGHT_X) / 2} ${hubY}, ${(HUB_X + HUB_W + RIGHT_X) / 2} ${y2}, ${RIGHT_X} ${y2}`}
+                            path={`M ${layout.leftW} ${y1} C ${(layout.leftW + layout.hubX) / 2} ${y1}, ${(layout.leftW + layout.hubX) / 2} ${hubY}, ${layout.hubX} ${hubY} L ${layout.hubX + layout.hubW} ${hubY} C ${(layout.hubX + layout.hubW + layout.rightX) / 2} ${hubY}, ${(layout.hubX + layout.hubW + layout.rightX) / 2} ${y2}, ${layout.rightX} ${y2}`}
                           />
                         </circle>
                       )}
@@ -334,14 +396,23 @@ export function ModelTraceView() {
                 })}
             </svg>
 
-            {agents.map((node, index) => (
+            {agents.map((node, index) => {
+              // UPG-MODEL-DESIGN-004：左列客户端节点此前只挂 onMouseEnter/Leave，
+              // 能 Tab 到却点不动（死焦点控件）。现在点击选中它最近的一次请求。
+              const latestRouteId =
+                [...graph.edges].reverse().find((edge) => edge.from === node.id)?.routeId ?? null;
+              return (
               <button
                 key={node.id}
                 type="button"
                 className="ui-card ui-card-interactive absolute px-3 text-left"
-                style={{ left: 0, top: rowY(index) - ROW_H / 2, width: LEFT_W, height: ROW_H }}
-                onMouseEnter={() => setHovered(graph.edges.find((edge) => edge.from === node.id)?.routeId ?? null)}
+                style={{ left: 0, top: rowY(index) - ROW_H / 2, width: layout.leftW, height: ROW_H }}
+                aria-pressed={latestRouteId !== null && selected === latestRouteId}
+                onMouseEnter={() => setHovered(latestRouteId)}
                 onMouseLeave={() => setHovered(null)}
+                onClick={() => {
+                  if (latestRouteId !== null) setSelected(latestRouteId);
+                }}
               >
                 <span className="flex items-center gap-2">
                   <Avatar name={node.label} size={24} />
@@ -351,11 +422,12 @@ export function ModelTraceView() {
                   </span>
                 </span>
               </button>
-            ))}
+              );
+            })}
 
             <div
               className="ui-card ui-overlay-shadow absolute flex flex-col items-center justify-center border-ink"
-              style={{ left: HUB_X, top: hubY - HUB_H / 2, width: HUB_W, height: HUB_H }}
+              style={{ left: layout.hubX, top: hubY - HUB_H / 2, width: layout.hubW, height: HUB_H }}
             >
               <span className="relative flex h-8 w-8 items-center justify-center">
                 <span className="absolute inset-0 rounded-full bg-subtle-3" />
@@ -400,7 +472,7 @@ export function ModelTraceView() {
                   className={`ui-card ui-card-interactive absolute px-3 text-left ${
                     active ? "border-ink" : ""
                   }`}
-                  style={{ left: RIGHT_X, top: rowY(index) - ROW_H / 2, width: RIGHT_W, height: ROW_H }}
+                  style={{ left: layout.rightX, top: rowY(index) - ROW_H / 2, width: layout.rightW, height: ROW_H }}
                   onMouseEnter={() => setHovered(routeId)}
                   onMouseLeave={() => setHovered(null)}
                   onClick={() => {
@@ -426,6 +498,8 @@ export function ModelTraceView() {
                 </button>
               );
             })}
+            </>
+            )}
           </div>
         )}
       </div>
@@ -488,7 +562,10 @@ export function ModelTraceView() {
       {graph.rows.length > 0 && (
         <div ref={listRef} className="ui-card p-4">
           <div className="text-ui-md font-semibold">最近请求是怎么走的</div>
-          <ul className="mt-2 space-y-2">
+          {/* UPG-MODEL-DESIGN-004：详情不再钉在整页最底下（离点击的节点隔着两张卡），
+              改成与请求列表相邻的内嵌面板；>=1024px 时停在右栏并吸顶。 */}
+          <div className="mt-2 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+          <ul className="space-y-2">
             {[...visibleRows]
               .reverse()
               .slice(0, 8)
@@ -523,43 +600,71 @@ export function ModelTraceView() {
                 </li>
               ))}
           </ul>
-        </div>
-      )}
 
-      {selected && (
-        <div className="rounded-lg border border-line-soft bg-subtle p-3 text-ui-sm">
-          <div className="flex items-center justify-between">
-            <div className="font-semibold">请求详情</div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(null)}>
-              关闭
-            </Button>
+          <aside aria-label="请求详情" className="ui-panel-inset lg:sticky lg:top-4">
+            <div className="flex items-center justify-between gap-2">
+              {/* 未选中时不出现「请求详情」标题：面板常驻但不占语义，选中后才成为详情。 */}
+              <div className="text-ui-sm font-medium text-ink">
+                {selected ? "请求详情" : "看哪条请求"}
+              </div>
+              {selected && (
+                <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(null)}>
+                  关闭
+                </Button>
+              )}
+            </div>
+            {seen ? (
+              <>
+                <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ui-sm">
+                  <dt className="text-muted">客户端</dt>
+                  <dd className="min-w-0 truncate text-ink">{seen.route.agent || "—"}</dd>
+                  <dt className="text-muted">模型</dt>
+                  <dd className="min-w-0 truncate font-mono text-ink">{seen.route.model}</dd>
+                  <dt className="text-muted">落点</dt>
+                  <dd className="min-w-0 truncate text-ink">{seen.account}</dd>
+                  <dt className="text-muted">耗时</dt>
+                  <dd className="ui-numeric text-ink">{seen.route.ms ? `${seen.route.ms}ms` : "—"}</dd>
+                  <dt className="text-muted">token</dt>
+                  <dd className="ui-numeric text-ink">{seen.route.tokens ?? "—"}</dd>
+                  <dt className="text-muted">状态</dt>
+                  <dd className="ui-numeric text-ink">
+                    {seen.route.status ?? (seen.route.done ? "完成" : "进行中")}
+                  </dd>
+                </dl>
+                {seen.route.error && (
+                  <p role="alert" className="ui-alert ui-alert-danger mt-2">
+                    {seen.route.error}
+                  </p>
+                )}
+                {seen.route.tries?.length ? (
+                  <div className="mt-3">
+                    <div className="text-ui-sm font-medium text-ink">试过谁、为什么没成</div>
+                    <ol className="mt-1 space-y-1">
+                      {(seen.route.tries ?? []).map((tryItem, index) => (
+                        <li key={`${tryItem.id}-${index}`} className="flex gap-1.5 text-ui-sm">
+                          <span className="shrink-0 tabular-nums text-muted">{index + 1}.</span>
+                          <span
+                            className={
+                              (tryItem.status ?? 0) >= 400 || tryItem.fail || tryItem.error
+                                ? "min-w-0 text-danger"
+                                : "min-w-0 text-body"
+                            }
+                          >
+                            {describeTry(tryItem, seen.route)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="mt-2 ui-caption">
+                点一条请求，或点链路图上的客户端 / 账号节点，这里显示它走的路。
+              </p>
+            )}
+          </aside>
           </div>
-          {seen && (
-            <div className="mt-1 grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
-              <span>客户端：{seen.route.agent || "—"}</span>
-              <span>模型：{seen.route.model}</span>
-              <span>落点：{seen.account}</span>
-              <span>耗时：{seen.route.ms ? `${seen.route.ms}ms` : "—"}</span>
-              <span>token：{seen.route.tokens ?? "—"}</span>
-              <span>状态：{seen.route.status ?? (seen.route.done ? "完成" : "进行中")}</span>
-            </div>
-          )}
-          {seen?.route.error && <div className="mt-1 text-danger">{seen.route.error}</div>}
-          {seen && (seen.route.tries?.length ?? 0) > 0 && (
-            <div className="mt-2">
-              <div className="font-semibold">试过谁、为什么没成</div>
-              <ol className="mt-1 space-y-0.5">
-                {(seen.route.tries ?? []).map((tryItem, index) => (
-                  <li key={`${tryItem.id}-${index}`} className="ui-caption">
-                    <span className="mr-1 text-ink-4">{index + 1}.</span>
-                    <span className={(tryItem.status ?? 0) >= 400 || tryItem.fail || tryItem.error ? "text-danger" : ""}>
-                      {describeTry(tryItem, seen.route)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
         </div>
       )}
     </section>

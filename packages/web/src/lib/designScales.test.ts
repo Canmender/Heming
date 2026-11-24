@@ -3338,3 +3338,54 @@ describe("Editorial Ink 2.5：动作行分组与两条带不倒退（UPG-MODEL-B
     expect(more).not.toContain('className="mt-2 flex flex-wrap');
   });
 });
+
+describe("Editorial Ink 2.5：链路图响应式排版与相邻详情不倒退（UPG-MODEL-DESIGN-004）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+  const view = () => strip(read("components/ModelTraceView.tsx"));
+
+  it("画布按容器实测宽度排版：不写死 960px、不套 zoom、不再横向滚动", () => {
+    const src = view();
+    expect(src).not.toContain("const W = 960;");
+    expect(src).not.toContain("zoom: fit");
+    expect(src).not.toContain("overflow-x-auto");
+    expect(src).toContain("function layoutFor(width: number): TraceLayout {");
+    expect(src).toContain("const GRAPH_MIN_W = 680;");
+    expect(src).toContain("new ResizeObserver(update);");
+    expect(src).toContain("const layout = useMemo(() => layoutFor(graphW), [graphW]);");
+    expect(src).toContain("width={layout.w}");
+  });
+
+  it("<680px 走竖向管道：0 横向溢出，且管道行可点选", () => {
+    const src = view();
+    expect(src).toContain("setCompact(avail < GRAPH_MIN_W);");
+    expect(src).toContain('className="ui-trace-rail"');
+    expect(src).toContain("路由路径（竖向管道）");
+    expect(src).toContain("{!compact && (");
+    const c = css();
+    expect(c).toContain(".ui-trace-rail {");
+    expect(c).toContain(".ui-trace-rail__row::before {");
+    expect(c).toContain('.ui-trace-rail__row[data-state="failed"] .ui-trace-rail__dot {');
+  });
+
+  it("左列客户端节点不再是死焦点：点击选中它最近的一次请求", () => {
+    const src = view();
+    expect(src).toContain("const latestRouteId =");
+    expect(src).toContain("aria-pressed={latestRouteId !== null && selected === latestRouteId}");
+    expect(src).toContain("if (latestRouteId !== null) setSelected(latestRouteId);");
+  });
+
+  it("请求详情与列表相邻（内嵌面板），不再钉在整页最底下", () => {
+    const src = view();
+    expect(src).toContain('<aside aria-label="请求详情"');
+    expect(src).toContain("ui-panel-inset");
+    expect(src).toContain("lg:grid-cols-[minmax(0,1fr)_320px]");
+    const c = css();
+    expect(c).toContain(".ui-panel-inset {");
+    expect(c).toContain("font-variant-numeric: tabular-nums;");
+  });
+});

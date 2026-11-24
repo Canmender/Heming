@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ModelTraceView } from "./ModelTraceView.js";
 import { useLlmStore, DEFAULT_GATEWAY } from "../store/llm.js";
 
@@ -97,10 +97,40 @@ describe("ModelTraceView", () => {
     await screen.findByRole("img", { name: "路由节点图" });
     fireEvent.click(screen.getByText(/由 工作号 回答/));
     expect(screen.getByText("请求详情")).toBeInTheDocument();
-    expect(screen.getByText(/落点：工作号/)).toBeInTheDocument();
-    expect(screen.getByText(/token：320/)).toBeInTheDocument();
+    // UPG-MODEL-DESIGN-004：详情改成与列表相邻的内嵌面板，字段是 dl/dt/dd 而非一行「落点：…」。
+    const inspector = screen.getByRole("complementary", { name: "请求详情" });
+    expect(within(inspector).getByText("工作号")).toBeInTheDocument();
+    expect(within(inspector).getByText("320")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "关闭" }));
     expect(screen.queryByText("请求详情")).not.toBeInTheDocument();
+  });
+
+  it("窄屏（<680px）退化成竖向管道，不再横向溢出（UPG-MODEL-DESIGN-004）", async () => {
+    const savedRO = globalThis.ResizeObserver;
+    // jsdom 没有布局也没有 ResizeObserver：这里造一个只在 observe 时回调一次的替身，
+    // 并把 clientWidth 压到 600（减去 .p-4 的 32 后仍 <680），触发 compact 分支。
+    class StubObserver {
+      constructor(private cb: () => void) {}
+      observe() {
+        this.cb();
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    // @ts-expect-error 测试替身只实现组件用到的方法
+    globalThis.ResizeObserver = StubObserver;
+    const widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+    try {
+      mockFetch(snapshot);
+      render(<ModelTraceView />);
+      const rail = await screen.findByRole("list", { name: "路由路径（竖向管道）" });
+      expect(within(rail).getAllByRole("button").length).toBeGreaterThan(0);
+      // 图形与 SVG 连线在窄屏不渲染，因此没有横向滚动来源
+      expect(screen.queryByRole("img", { name: "路由节点图" })).toBeNull();
+    } finally {
+      widthSpy.mockRestore();
+      globalThis.ResizeObserver = savedRO;
+    }
   });
 
   it("按状态筛选：只看进行中，再切回全部", async () => {

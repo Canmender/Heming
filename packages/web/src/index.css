@@ -1164,6 +1164,59 @@ samp {
      已知厂商原先画成「高饱和实心圆 + 白字」，一页并排五六颗彩球既认不出品牌、
      也吃光「单一朱砂强调色 <3%」的预算。瓷片只留墨色淡底 + 1px 发丝描边，
      字母走墨色；暗色下淡底改透明墨，避免与卡片地面糊在一起。 */
+  /* UPG-MODEL-DESIGN-004：<680px 时链路图退化成竖向管道——
+     节点与连线不再横向排版，因此 0 横向溢出；每一行是一次请求的「客户端 → 账号」。 */
+  .ui-trace-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    border-left: 2px solid var(--line);
+    padding-left: 0.5rem;
+  }
+
+  .ui-trace-rail__row {
+    position: relative;
+  }
+
+  .ui-trace-rail__row::before {
+    content: "";
+    position: absolute;
+    left: calc(-0.5rem - 5px);
+    top: 50%;
+    width: 8px;
+    height: 1px;
+    background-color: var(--line-strong);
+  }
+
+  .ui-trace-rail__dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background-color: var(--muted);
+  }
+
+  .ui-trace-rail__row[data-state="live"] .ui-trace-rail__dot {
+    background-color: var(--info);
+  }
+
+  .ui-trace-rail__row[data-state="ok"] .ui-trace-rail__dot {
+    background-color: var(--success);
+  }
+
+  .ui-trace-rail__row[data-state="failed"] .ui-trace-rail__dot {
+    background-color: var(--warn);
+  }
+
+  /* 与列表/图形相邻的内嵌详情面板（比 .ui-card 低一层地面，不再卡里套卡）。 */
+  .ui-panel-inset {
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-soft);
+    background-color: var(--subtle);
+    padding: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* UPG-MODEL-BUTTON-004：动作行不再靠手写 flex 拼。
      一行最多两颗按钮；新增/保存与「管理已有对象」用 .ui-action-band 分成两条带，
      破坏性动作因此不会紧贴主推进键。 */
