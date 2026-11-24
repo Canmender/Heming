@@ -93,7 +93,7 @@ describe("ProgressPanel · 有数据", () => {
     render(<ProgressPanel conversationId="c1" onClose={() => {}} />);
 
     const panel = screen.getByRole("complementary", { name: "会话进度" });
-    for (const title of ["本轮进度", "动态流程图", "任务步骤", "工具调用"]) {
+    for (const title of ["本轮进度", "步骤时间线", "工具调用"]) {
       expect(within(panel).getByRole("heading", { level: 3, name: title })).toBeInTheDocument();
     }
 
@@ -104,8 +104,8 @@ describe("ProgressPanel · 有数据", () => {
     expect(bar).toHaveAttribute("aria-valuemax", "3");
     expect(within(panel).getByTestId("progress-flow")).toBeInTheDocument();
     expect(within(panel).getByTestId("progress-flow-node-t1")).toBeInTheDocument();
-    // 同一步骤会同时出现在「动态流程图」和「任务步骤」里（两处都是真实的读屏内容）。
-    expect(within(panel).getAllByText("调用 read_file").length).toBeGreaterThanOrEqual(2);
+    // UPG-CHAT-DESIGN-013：同一份 steps 只渲染一条时间线，步骤名只出现一次。
+    expect(within(panel).getAllByText("调用 read_file").length).toBe(1);
     expect(within(panel).getByTestId("progress-counts")).toHaveTextContent("工具 1 次");
     expect(within(panel).queryByRole("heading", { level: 2, name: "这一轮还没有进度" })).toBeNull();
   });

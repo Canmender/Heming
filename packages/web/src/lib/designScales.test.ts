@@ -1978,7 +1978,7 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
     const bubble = code(read("components/AgentStreamBubble.tsx"));
     expect(bubble).toContain("ui-live-dot");
     expect(bubble).not.toContain("animate-pulse");
-    const flow = strip(read("components/progress/FlowDiagram.tsx"));
+    const flow = strip(read("components/progress/StepsPipe.tsx"));
     expect(flow).toContain("[animation-duration:700ms]");
     expect(flow).not.toContain("[animation-duration:1s]");
     const badge = strip(read("components/RunningTurnBadge.tsx"));
@@ -2702,5 +2702,49 @@ describe("Editorial Ink 2.5：聊天内联碎片按钮收口不倒退（UPG-CHAT
     const md = read("components/MarkdownMessage.tsx");
     expect(md).toContain("ui-hit inline-flex h-7 min-w-[3.25rem]");
     expect(md).toContain("text-ui-sm font-medium");
+  });
+});
+
+describe("Editorial Ink 2.5：进度侧栏步骤时间线不倒退（UPG-CHAT-DESIGN-013）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("流程图与步骤列表合流成一条 .ui-pipe，同一份 steps 只渲染一次", () => {
+    const panel = read("components/ProgressPanel.tsx");
+    expect(panel).toContain("StepsPipe");
+    expect(panel).toContain("<StepsPipe steps={progress.steps}");
+    // 两段旧标题（各渲染一遍 steps）已合并为一段
+    expect(panel).not.toContain("动态流程图");
+    expect(panel).not.toContain("任务步骤");
+    expect(panel).toContain("步骤时间线");
+    // 旧的两个组件文件已删除，避免两套时间线再分叉
+    const files = readdirSync(join(process.cwd(), "src", "components", "progress"));
+    expect(files).not.toContain("FlowDiagram.tsx");
+    expect(files).not.toContain("StepsList.tsx");
+  });
+
+  it(".ui-pipe 是单层容器 + 发丝分隔线，不再卡片套卡片", () => {
+    const pipe = read("components/progress/StepsPipe.tsx");
+    expect(pipe).toContain('className="ui-pipe list-none"');
+    // 旧实现各自套一层 rounded-lg border bg-surface 的卡片
+    expect(pipe).not.toContain("rounded-lg border border-line-soft bg-surface");
+    // 时间线不再 aria-hidden 掉整张图（DESIGN-012 同类缺陷）
+    expect(pipe).not.toContain('aria-hidden="true">\n        <ol');
+    expect(pipe).toContain('aria-label="本轮步骤时间线"');
+    const style = css();
+    expect(style).toContain(".ui-pipe {");
+    expect(style).toMatch(/\.ui-pipe \{[\s\S]{0,160}border-line-soft/);
+    expect(style).toMatch(/\.ui-pipe \{[\s\S]{0,200}background-color: var\(--subtle\)/);
+    expect(style).toMatch(/\.ui-pipe > li \+ li \{[\s\S]{0,80}border-top: 1px solid var\(--line-soft\)/);
+  });
+
+  it("窄栏文案到 13px 地板，段标题 13px/500", () => {
+    const panel = read("components/ProgressPanel.tsx");
+    expect(panel).not.toContain("text-ui-xs");
+    expect(panel).toContain('<h3 className="mb-2 text-ui-sm font-medium text-muted">{title}</h3>');
   });
 });

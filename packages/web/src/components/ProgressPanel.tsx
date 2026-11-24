@@ -9,8 +9,7 @@ import { useConversationProgress } from "../lib/progress/useConversationProgress
 import { PAGE_TABLIST, pageTabClass } from "../lib/ui/tabStyles.js";
 import { ToolTraceList, toolSummaryLabel } from "./AgentStreamBubble.js";
 import { TaskIcon, XIcon } from "./icons.js";
-import { FlowDiagram } from "./progress/FlowDiagram.js";
-import { StepsList } from "./progress/StepsList.js";
+import { StepsPipe } from "./progress/StepsPipe.js";
 import { PHASE_TONES } from "./progress/status.js";
 import { EmptyState } from "./ui/EmptyState.js";
 import { IconButton } from "./ui/IconButton.js";
@@ -89,7 +88,7 @@ function useViewportMaxWidth(): number {
 
 /**
  * 右侧「会话进度」面板（d.147.4.88）：把这一轮的三件事摊开——走到哪一步（阶段与进度条）、
- * 顺序长什么样（动态流程图）、具体做了什么（任务步骤 + 工具调用）。
+ * 顺序长什么样（步骤时间线）、具体做了什么（每步行里的详情 + 工具调用）。
  *
  * 为什么四块按这个顺序：顶部是「一句话结论 + 百分比」（扫一眼就够），中间流程图回答
  * 「卡在哪、还剩几步」，下面两块才是逐条细节。反过来（先列工具）就变成日志面板，
@@ -317,7 +316,7 @@ export function ProgressPanel({
       {agentNote !== undefined ? (
         <p
           data-testid="progress-agent-note"
-          className="border-b border-line-soft bg-subtle-2 px-3 py-1.5 text-ui-xs leading-4 text-muted"
+          className="border-b border-line-soft bg-subtle-2 px-3 py-1.5 text-ui-sm leading-5 text-muted"
         >
           智能体打开了这一栏：{agentNote}
         </p>
@@ -362,7 +361,7 @@ export function ProgressPanel({
               ) : null}
               {/* 计数只列非零项：一行「工具 0 次」纯占位置；没有工具就整行不渲染。 */}
               {toolCount > 0 ? (
-                <p className="mt-1.5 text-ui-xs leading-4 text-muted" data-testid="progress-counts">
+                <p className="mt-1.5 text-ui-sm leading-5 tabular-nums text-muted" data-testid="progress-counts">
                   工具 {toolCount} 次{toolSummary ? ` · ${toolSummary}` : ""}
                 </p>
               ) : null}
@@ -375,19 +374,17 @@ export function ProgressPanel({
                   <p className="text-ui-sm font-medium text-warn">
                     等待你确认 {progress.pendingConfirms} 项工具调用
                   </p>
-                  <p className="mt-0.5 text-ui-xs leading-4 text-warn">
+                  <p className="mt-0.5 text-ui-sm leading-5 text-warn">
                     在对话里允许或拒绝后，这里会继续
                   </p>
                 </div>
               ) : null}
             </Section>
 
-            <Section title="动态流程图">
-              <FlowDiagram steps={progress.steps} phase={progress.phase} />
-            </Section>
-
-            <Section title="任务步骤">
-              <StepsList steps={progress.steps} />
+            {/* UPG-CHAT-DESIGN-013：同一份 progress.steps 不再渲染两遍。
+                一条时间线同时给顺序、状态、耗时与详情，窄栏里少一层卡、少一屏重复。 */}
+            <Section title="步骤时间线">
+              <StepsPipe steps={progress.steps} phase={progress.phase} />
             </Section>
 
             {/* 没有工具调用时整段不出现：空标题比没有更让人以为「还没加载出来」。 */}
@@ -402,7 +399,7 @@ export function ProgressPanel({
             <EmptyState
               titleAs="h2"
               title="这一轮还没有进度"
-              desc="发送一条消息后，任务步骤、工具调用和流程图会出现在这里。"
+              desc="发送一条消息后，步骤时间线、工具调用与产物会出现在这里。"
               icon={<TaskIcon />}
               className="max-w-[240px]"
             />
@@ -425,7 +422,7 @@ export function ProgressPanel({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col">
-      <h3 className="ui-micro mb-2">{title}</h3>
+      <h3 className="mb-2 text-ui-sm font-medium text-muted">{title}</h3>
       {children}
     </section>
   );

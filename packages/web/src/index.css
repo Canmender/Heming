@@ -980,6 +980,19 @@ samp {
     max-width: 66ch;
   }
 
+  /* UPG-CHAT-DESIGN-013：进度侧栏的步骤时间线。一行一步，一个容器 + 一层发丝分隔线，
+     不再「卡片里套卡片」；状态点沿用 .ui-pipe__ico 的尺寸约定。 */
+  .ui-pipe {
+    @apply overflow-hidden rounded-lg border border-line-soft p-0;
+    background-color: var(--subtle);
+  }
+  .ui-pipe > li {
+    @apply relative flex items-start gap-2 px-2.5 py-2;
+  }
+  .ui-pipe > li + li {
+    border-top: 1px solid var(--line-soft);
+  }
+
   .ui-composer-shell {
     border-radius: var(--r-lg);
     border: 1px solid var(--c-border);
