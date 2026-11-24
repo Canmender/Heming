@@ -80,9 +80,10 @@ function RecallActions({ runId, itemId, layer, initialContent }: {
   };
 
   return (
-    <span data-recall-run={runId} data-recall-item={itemId}>
+    <div data-recall-run={runId} data-recall-item={itemId}>
+      {/* UPG-CHAT-DESIGN-011：编辑态单独占一行，不再把 input 塞在记忆正文末尾。 */}
       {editing ? (
-        <span className="ml-1 inline-flex items-center gap-1">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <input
             aria-label={`编辑召回 ${itemId}`}
             value={value}
@@ -91,7 +92,7 @@ function RecallActions({ runId, itemId, layer, initialContent }: {
               if (e.key === "Enter") commit();
               if (e.key === "Escape") setEditing(false);
             }}
-            className="rounded border border-line bg-surface px-1 text-ui-xs text-ink"
+            className="ui-input h-8 w-full max-w-[16rem] text-ui-sm"
           />
           <Button size="sm" variant="primary" onClick={commit}>
             保存
@@ -99,9 +100,9 @@ function RecallActions({ runId, itemId, layer, initialContent }: {
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
             取消
           </Button>
-        </span>
+        </div>
       ) : (
-        <span className="ml-1 inline-flex gap-1">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <Button
             size="sm"
             variant="primary"
@@ -119,8 +120,9 @@ function RecallActions({ runId, itemId, layer, initialContent }: {
           >
             遗忘此条
           </Button>
-        </span>
-      )}    </span>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -196,10 +198,11 @@ function ContextRing({ percent }: { percent: number }) {
   const radius = 24;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, percent));
-  const tone = clamped >= 80 ? "var(--warn, #d97706)" : "var(--heming-accent, #2563eb)";
+  // UPG-CHAT-DESIGN-011：环只用主题令牌，不再带硬编码十六进制兜底（暗色下会掉色）。
+  const tone = clamped >= 80 ? "var(--warn)" : "var(--heming-accent)";
   return (
     <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true" className="shrink-0">
-      <circle cx="28" cy="28" r={radius} fill="none" stroke="var(--line-soft, #e5e7eb)" strokeWidth="4" />
+      <circle cx="28" cy="28" r={radius} fill="none" stroke="var(--line-soft)" strokeWidth="4" />
       <circle
         cx="28"
         cy="28"
@@ -406,10 +409,10 @@ export function ContextView({
             >
               {percent}%
             </div>
-            <div className="mt-1.5 text-ui-xs text-muted">上下文已用</div>
+            <div className="mt-1.5 text-ui-sm text-muted">上下文已用</div>
           </div>
         </div>
-        <dl className="grid grid-cols-3 gap-x-6 gap-y-1 text-ui-xs tabular-nums">
+        <dl className="grid grid-cols-3 gap-x-6 gap-y-1 text-ui-sm tabular-nums">
           <div>
             <dt className="text-muted">窗口</dt>
             <dd className="mt-0.5 text-ui-sm text-ink">{formatTokens(windowTokens)}</dd>
@@ -424,32 +427,20 @@ export function ContextView({
           </div>
         </dl>
       </div>
-      <div className="rounded-lg border border-line-soft bg-surface p-3">
-        <div
-          role="progressbar"
-          aria-label="上下文窗口占用"
-          aria-valuemin={0}
-          aria-valuemax={windowTokens}
-          aria-valuenow={used}
-          aria-valuetext={`${used} / ${windowTokens} tokens`}
-          className="h-2.5 w-full overflow-hidden rounded-full bg-subtle-3"
-        >
-          <div
-            className={`ui-bar-fill h-full rounded-full ${used >= budget ? "bg-warn" : "bg-accent"}`}
-            style={{ "--ratio": occupancy } as CSSProperties}
-          />
-        </div>
-        <p className="mt-2 text-ui-sm tabular-nums text-ink">
+      {/* 进度只用一条分段条表达（UPG-CHAT-DESIGN-011）：此前环 + 整条 + 分段条把同一个百分比说了三遍。
+          环和大数字留在头部当读数，这里只保留「按来源拆开」的那一条，并让它成为唯一的 progressbar。 */}
+      <div className="mt-1">
+        <p className="text-ui-sm tabular-nums text-ink">
           {used} / {windowTokens} tokens
           {used >= budget ? (
-            <span className="ml-2 text-ui-xs text-warn">已到压缩阈值，下一轮会先压缩历史</span>
+            <span className="ml-2 text-ui-sm text-warn">已到压缩阈值，下一轮会先压缩历史</span>
           ) : (
-            <span className="ml-2 text-ui-xs text-muted">
+            <span className="ml-2 text-ui-sm text-muted">
               距阈值还有 {formatTokens(Math.max(0, budget - used))}
             </span>
           )}
         </p>
-        <p className="mt-0.5 text-ui-xs text-muted">
+        <p className="mt-0.5 text-ui-sm text-muted">
           {reported?.calibrated ? "估算已按本机实测校准" : "估算值（与压缩链同一估算器）"}
         </p>
         {onCompact ? (
@@ -470,7 +461,15 @@ export function ContextView({
          * 剩余额度单独留白——长任务里「工具结果占了八成」是要立刻能看出来的。
          */}
         <div className="mt-3" data-testid="context-breakdown">
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-subtle-3" aria-hidden="true">
+          <div
+            role="progressbar"
+            aria-label="上下文窗口占用"
+            aria-valuemin={0}
+            aria-valuemax={windowTokens}
+            aria-valuenow={used}
+            aria-valuetext={`${used} / ${windowTokens} tokens`}
+            className="flex h-2.5 w-full overflow-hidden rounded-full bg-subtle-3"
+          >
             {([
               ["注入预留", DEFAULT_RESERVED_TOKENS, "bg-line-strong"],
               ["消息", msgTokens, "bg-accent"],
@@ -481,7 +480,7 @@ export function ContextView({
               return <span key={label} className={`${tone} h-full`} style={{ width: `${width}%` }} />;
             })}
           </div>
-          <ul className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-muted">
+          <ul className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-sm text-muted">
             <li className="flex items-center gap-1">
               <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-line-strong" />
               预留 {formatTokens(DEFAULT_RESERVED_TOKENS)}
@@ -525,7 +524,7 @@ export function ContextView({
       {fold ? (
         <p
           data-testid="context-fold"
-          className="mt-3 rounded-md border border-line-soft bg-subtle px-2 py-1.5 text-ui-xs leading-5 text-muted"
+          className="mt-3 rounded-md border border-line-soft bg-subtle px-2 py-1.5 text-ui-sm leading-5 text-muted"
         >
           {foldNoticeText(fold.foldedCount)}
           <span className="ml-1 tabular-nums">（{formatFoldAgeMinutes(foldAgeMinutes(fold))}）</span>
@@ -534,7 +533,7 @@ export function ContextView({
       {/* 真实消耗（P0-T2）：记账按会话/回合归因，回答「这句话花了多少、贵在哪」。
           与上面的上下文预算不是一套口径：上面是「还没发出去的行会有多大」，这里是「已经花掉多少」。 */}
       {/* d.400：会话的量级——几轮、几步、几步没成。与下面的「本会话消耗」分工：那是钱，这是活。 */}
-      <p data-testid="context-session-stats" className="mt-3 text-ui-xs tabular-nums text-muted">
+      <p data-testid="context-session-stats" className="mt-3 text-ui-sm tabular-nums text-muted">
         {sessionStats.rounds} 轮 · {sessionStats.steps} 步
         {sessionStats.failed > 0 ? ` · ${sessionStats.failed} 步没成` : ""}
       </p>
@@ -558,24 +557,24 @@ export function ContextView({
       {/* 提示缓存命中率（REQ）：网关上报了用量且缓存读 >0 才显示百分比，否则显示「—」，
            把「没上报」和「真的 0」分开；有断链时提示是哪一类输入变了。 */}
       <div data-testid="context-cache-panel" className="mt-3 rounded-md border border-line-soft px-2 py-1.5">
-        <p className="text-ui-xs text-muted">提示缓存命中率</p>
+        <p className="text-ui-sm text-muted">提示缓存命中率</p>
         <p className="mt-0.5 text-ui-sm tabular-nums text-ink">
           {cacheStats.hitRate === null
             ? "—（未上报缓存用量）"
             : `${(cacheStats.hitRate * 100).toFixed(1)}% · 缓存读 ${formatTokens(cacheStats.totals.cacheRead)} / 输入 ${formatTokens(cacheStats.totals.input)}`}
         </p>
         {cacheStats.breaks > 0 ? (
-          <p data-testid="cache-break-summary" className="mt-1 text-ui-xs text-danger">
+          <p data-testid="cache-break-summary" className="mt-1 text-ui-sm text-danger">
             {cacheStats.breaks} 个回合检测到提示缓存断裂（system/tools 变化）
           </p>
         ) : null}
       </div>
       {usage.turns.length > 0 ? (
-        <ol aria-label="回合消耗明细" className="mt-3 list-none space-y-1.5 p-0">
+        <ol aria-label="回合消耗明细" className="mt-2 list-none p-0">
           {usage.turns.map((turn) => (
             <li
               key={turn.streamId}
-              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-md border border-line-soft px-2 py-1.5 text-ui-sm"
+              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-line-soft py-1.5 text-ui-sm last:border-b-0"
             >
               <span className="min-w-0 truncate text-muted" title={turn.streamId}>
                 {turn.model}
@@ -631,12 +630,12 @@ export function ContextView({
       {recalls.length > 0 ? (
         <>
           <h4 className="ui-section-title mb-2 mt-5">记忆注入</h4>
-          <ul aria-label="记忆注入" className="list-none space-y-2 p-0">
+          <ul aria-label="记忆注入" className="list-none p-0">
             {recalls.map((run) => {
               const recalledTotal =
                 run.recalled.semantic + run.recalled.episodic + run.recalled.working;
               return (
-                <li key={run.id} className="rounded-md border border-line-soft px-2 py-1.5 text-ui-sm">
+                <li key={run.id} className="border-b border-line-soft pb-2 text-ui-sm last:border-b-0">
                   <p className="truncate text-ink" title={run.query}>
                     {run.query || "（空提问）"}
                   </p>

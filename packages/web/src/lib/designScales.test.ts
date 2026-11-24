@@ -1962,13 +1962,16 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
 
     const progress = strip(read("components/ProgressPanel.tsx"));
     const todo = strip(read("components/TodoPanel.tsx"));
-    const context = strip(read("components/chat/ContextView.tsx"));
-    for (const src of [progress, todo, context]) {
+    for (const src of [progress, todo]) {
       expect(src).toContain("ui-bar-fill");
       expect(src).toContain('"--ratio"');
     }
     expect(progress).not.toContain("transition-all duration-base");
     expect(todo).not.toContain("transition-all");
+    // 上下文页签（UPG-CHAT-DESIGN-011）已把重复的单色整条删掉，只留按来源拆开的分段条，
+    // 所以这里反过来断「它不该再有 ui-bar-fill」与「不该有宽度动画」。
+    const context = strip(read("components/chat/ContextView.tsx"));
+    expect(context).not.toContain("ui-bar-fill");
     expect(context).not.toContain("transition-[width]");
   });
 
@@ -2855,5 +2858,55 @@ describe("Editorial Ink 2.5：会话栏窄栏解压与层级不倒退（UPG-CHAT
     const rail = read("components/assistant/ConversationRail.tsx");
     expect(rail).toContain("ui-alert ui-alert-danger mx-2 mb-2");
     expect(rail).not.toContain("border-t border-line-soft px-3 py-2 text-ui-sm text-danger");
+  });
+});
+
+describe("Editorial Ink 2.5：上下文页签冗余进度与行内混排不倒退（UPG-CHAT-DESIGN-011）", () => {
+  const view = () =>
+    readFileSync(join(process.cwd(), "src", "components", "chat", "ContextView.tsx"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("占用环只用主题令牌，没有硬编码十六进制兜底色", () => {
+    const src = view();
+    expect(src).toContain("var(--heming-accent)");
+    expect(src).toContain("var(--warn)");
+    expect(src).toContain('stroke="var(--line-soft)"');
+    // 兜底色在暗色主题下会掉色，必须清零
+    expect(src).not.toContain("#d97706");
+    expect(src).not.toContain("#2563eb");
+    expect(src).not.toContain("#e5e7eb");
+  });
+
+  it("同一个百分比只画一次：环 + 唯一一条分段 progressbar", () => {
+    const src = view();
+    // 整条单色进度条与分段条重复，单色那条已删
+    expect(src).not.toContain("ui-bar-fill");
+    const bars = src.match(/role="progressbar"/g) ?? [];
+    expect(bars).toHaveLength(1);
+    // 唯一那条就是分段条（四项图例仍在同一个 testid 块里）
+    expect(src).toContain('data-testid="context-breakdown"');
+    expect(src).toContain('aria-label="上下文窗口占用"');
+  });
+
+  it("回合与记忆行改发丝分隔，不再是一条条带边框小卡", () => {
+    const src = view();
+    expect(src).toContain("border-b border-line-soft py-1.5 text-ui-sm last:border-b-0");
+    expect(src).toContain("border-b border-line-soft pb-2 text-ui-sm last:border-b-0");
+    expect(src).not.toContain("rounded-md border border-line-soft px-2 py-1.5 text-ui-sm");
+  });
+
+  it("召回编辑/遗忘单独一行，输入框不再混排进正文", () => {
+    const src = view();
+    // 动作区是块级一行（div），不是紧跟正文的行内 span
+    expect(src).toContain("<div data-recall-run={runId}");
+    expect(src).not.toContain("<span data-recall-run={runId}");
+    expect(src).toContain('className="ui-input h-8 w-full max-w-[16rem] text-ui-sm"');
+    expect(src).not.toContain('className="ml-1 inline-flex gap-1"');
+  });
+
+  it("这一页签没有 12px 文案（13px 地板）", () => {
+    expect(view()).not.toContain("text-ui-xs");
   });
 });
