@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QFont, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSplitter,
-    QStyle,
     QSystemTrayIcon,
     QTextBrowser,
     QVBoxLayout,
@@ -57,6 +56,33 @@ def source_color(source: str, colors: dict[str, str] | None = None) -> str:
     """来源标记色：走调色板语义令牌，未知来源落 muted。"""
     colors = colors or {}
     return colors.get(SOURCE_TONE.get(source or "", ""), colors.get("muted", "#6f6f6f"))
+
+
+SEAL_PAPER = "#fbfaf7"
+SEAL_INK = "#a63d2e"
+
+
+def seal_icon(size: int = 32) -> QIcon:
+    """品牌茶标：暖纸底 + 朱砂「讯」，给托盘与窗口图标用（不再用系统问号图标）。"""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(SEAL_PAPER))
+    radius = max(2.0, size * 0.22)
+    painter.drawRoundedRect(0.0, 0.0, float(size), float(size), radius, radius)
+    painter.setPen(QColor(SEAL_INK))
+    font = QFont()
+    font.setFamilies(["Instrument Sans", "Microsoft YaHei UI", "Segoe UI"])
+    font.setPixelSize(max(8, int(size * 0.58)))
+    font.setWeight(QFont.DemiBold)
+    painter.setFont(font)
+    painter.drawText(pixmap.rect(), Qt.AlignCenter, "讯")
+    painter.end()
+    return QIcon(pixmap)
+
+
 BUBBLE_LINE_CHARS = 50.0
 BUBBLE_MAX_PCT = 78
 
@@ -155,6 +181,7 @@ class ListRow(QWidget):
         color: str,
         detail: str = "",
         colors: dict[str, str] | None = None,
+        tone: str = "",
     ):
         super().__init__()
         colors = colors or {}
@@ -171,12 +198,6 @@ class ListRow(QWidget):
         self.title.setStyleSheet(
             f"font-size:13px; font-weight:600; color:{ink}; background:transparent;"
         )
-        badge_label = QLabel(badge)
-        badge_label.setStyleSheet(
-            f"color:{color}; border:1px solid {color}; border-radius:4px;"
-            "padding:0px 4px; font-size:9px; background:transparent;"
-        )
-        badge_label.setFixedHeight(16)
         top.addWidget(self.title, 1)
         if detail:
             detail_label = QLabel(detail)
@@ -184,7 +205,16 @@ class ListRow(QWidget):
                 f"color:{muted}; font-size:13px; background:transparent;"
             )
             top.addWidget(detail_label, 0)
-        top.addWidget(badge_label, 0)
+        if badge:
+            badge_label = QLabel(badge)
+            soft = colors.get(f"{tone}_soft", "") if tone else ""
+            badge_label.setStyleSheet(
+                f"color:{color}; border:1px solid {color}; border-radius:6px;"
+                "padding:0 8px; font-size:13px; font-weight:500;"
+                f"background:{soft or 'transparent'};"
+            )
+            badge_label.setFixedHeight(22)
+            top.addWidget(badge_label, 0)
         layout.addLayout(top)
 
         self.subtitle = QLabel(subtitle)
@@ -437,6 +467,11 @@ class MainWindow(QMainWindow):
         brand = QLabel("InfoHub")
         brand.setObjectName("brand")
         top.addWidget(brand)
+        stamp = QLabel("讯")
+        stamp.setObjectName("sealStamp")
+        stamp.setFixedSize(24, 24)
+        stamp.setAlignment(Qt.AlignCenter)
+        top.addWidget(stamp, 0)
 
         self.sync_btn = QPushButton("同步全部")
         self.sync_btn.setObjectName("primary")
@@ -552,10 +587,12 @@ class MainWindow(QMainWindow):
         splitter.setStretchFactor(1, 1)
         outer.addWidget(splitter, 1)
         self.setCentralWidget(central)
+        self.setWindowIcon(seal_icon(32))
 
         status = self.statusBar()
         self.stats_label = QLabel("")
         self.source_label = QLabel("")
+        self.source_label.setTextFormat(Qt.RichText)
         self.bot_label = QLabel("")
         self.progress = QProgressBar()
         self.progress.setFixedWidth(180)
@@ -1005,7 +1042,7 @@ class MainWindow(QMainWindow):
         if not (self.cfg.digest or {}).get("toast", True):
             return
         if self.tray is None:
-            icon = self.style().standardIcon(QStyle.SP_MessageBoxInformation)
+            icon = seal_icon(32)
             self.tray = QSystemTrayIcon(icon, self)
             self.tray.setToolTip("InfoHub")
             self.tray.show()
@@ -1131,7 +1168,10 @@ class MainWindow(QMainWindow):
                 if overdue_row
                 else source_color(row["source"], self._html())
             )
-                widget = ListRow(title, sub, badge, color, detail=due_label(row))
+                widget = ListRow(
+                    title, sub, badge, color, detail=due_label(row),
+                    colors=self._html(), tone=SOURCE_TONE.get(row["source"], "muted"),
+                )
                 item.setSizeHint(widget.sizeHint())
                 self.conv_list.addItem(item)
                 self.conv_list.setItemWidget(item, widget)
@@ -1154,6 +1194,7 @@ class MainWindow(QMainWindow):
                 badge,
                 source_color(row["source"], self._html()),
                 colors=self._html(),
+                tone=SOURCE_TONE.get(row["source"], "muted"),
             )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
@@ -1200,6 +1241,8 @@ class MainWindow(QMainWindow):
                 badge,
                 source_color(row["source"], self._html()),
                 detail=fmt_time(row["ts"]),
+                colors=self._html(),
+                tone=SOURCE_TONE.get(row["source"], "muted"),
             )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
@@ -1503,20 +1546,25 @@ class MainWindow(QMainWindow):
             f"会话 {stats['conversations']} · 消息 {stats['messages']:,} · 日程 {events}"
             + (f" · 语音转写 {transcripts}" if transcripts else "")
         )
+        pal = self._html()
+
+        def tone_dot(name: str) -> str:
+            return f"<span style='color:{pal.get(name, pal['muted'])}'>&#9679;</span>"
+
         states = self.store.source_states()
         chunks = []
         for source in ("wechat", "qq"):
             row = states.get(source)
             if row is None:
-                chunks.append(f"{SOURCE_LABEL[source]} 未同步")
+                chunks.append(f"{SOURCE_LABEL[source]} 未同步 {tone_dot('muted')}")
                 continue
             stamp = fmt_time(row["last_run_ts"])
             if row["status"] == "ok":
-                chunks.append(f"{SOURCE_LABEL[source]} {stamp} ✓")
+                chunks.append(f"{SOURCE_LABEL[source]} {stamp} {tone_dot('success')}")
             elif row["status"] == "partial":
-                chunks.append(f"{SOURCE_LABEL[source]} {stamp} 部分成功")
+                chunks.append(f"{SOURCE_LABEL[source]} {stamp} 部分成功 {tone_dot('warn')}")
             else:
-                chunks.append(f"{SOURCE_LABEL[source]} {stamp} 失败")
+                chunks.append(f"{SOURCE_LABEL[source]} {stamp} 失败 {tone_dot('danger')}")
         self.source_label.setText("   ".join(chunks))
 
     def open_config(self) -> None:
@@ -1527,7 +1575,8 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def on_settings_synced(self, ok: bool, detail: str) -> None:
-        self.statusBar().showMessage(("✓ " if ok else "✗ ") + detail, 8000)
+        mark = "● 已同步" if ok else "● 同步失败"
+        self.statusBar().showMessage(f"{mark}：{detail}", 8000)
         QTimer.singleShot(600, self.refresh_bot_status)
 
     def on_settings_saved(self, bot_syncing: bool = False) -> None:

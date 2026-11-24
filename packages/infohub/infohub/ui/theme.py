@@ -40,6 +40,10 @@ PALETTES: dict[str, dict[str, str]] = {
         "success": "#1d6b3a",
         "warn": "#b45309",
         "danger": "#b42318",
+        "success_soft": "#eaf5ee",
+        "warn_soft": "#fdf3e3",
+        "danger_soft": "#fef3f2",
+        "muted_soft": "#f0ece1",
     },
     "dark": {
         "subtle": "#111214",
@@ -61,6 +65,10 @@ PALETTES: dict[str, dict[str, str]] = {
         "success": "#6bd08a",
         "warn": "#f0b24a",
         "danger": "#ff8a80",
+        "success_soft": "#132a1c",
+        "warn_soft": "#2a2113",
+        "danger_soft": "#2a0f0f",
+        "muted_soft": "#232529",
     },
 }
 
@@ -101,9 +109,10 @@ _QSS_TEMPLATE = """
 QMainWindow, QWidget { background: @subtle; color: @ink; }
 QFrame#topbar { background: @surface; border-bottom: 1px solid @line; }
 QLabel#brand { color: @seal; font-size: 15px; font-weight: 600; }
-QLabel#sectionTitle { color: @muted; font-size: 11px; font-weight: 600; }
+QLabel#sealStamp { color: @on_seal; background: @seal; border-radius: 6px; font-size: 13px; font-weight: 600; }
+QLabel#sectionTitle { color: @muted; font-size: 13px; font-weight: 500; }
 QLabel#convTitle { font-size: 17px; font-weight: 600; color: @ink; }
-QLabel#convMeta { color: @muted; font-size: 11px; }
+QLabel#convMeta { color: @muted; font-size: 13px; }
 QLineEdit { border: 1px solid @line; border-radius: 7px; padding: 7px 11px; background: @surface; color: @ink; selection-background-color: @seal_soft; selection-color: @ink; }
 QLineEdit:focus { border-color: @seal; }
 QPushButton { border: 1px solid @line; background: @surface; color: @ink; border-radius: 7px; padding: 7px 13px; }
@@ -124,7 +133,7 @@ QListWidget::item:selected { background: @seal_soft; color: @ink; }
 QListWidget::item:hover { background: @hover; }
 QTextBrowser { border: none; background: @surface; color: @ink; }
 QStatusBar { background: @surface; border-top: 1px solid @line; }
-QStatusBar QLabel { color: @muted; font-size: 11px; }
+QStatusBar QLabel { color: @muted; font-size: 13px; }
 QProgressBar { border: none; background: @line; border-radius: 3px; max-height: 6px; min-height: 6px; }
 QProgressBar::chunk { background: @seal; border-radius: 3px; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
@@ -134,12 +143,12 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 QSpinBox { border: 1px solid @line; border-radius: 7px; padding: 5px 8px; background: @surface; color: @ink; }
 QCheckBox { spacing: 7px; color: @ink; }
-QLabel#hint { color: @muted; font-size: 11px; }
+QLabel#hint { color: @muted; font-size: 13px; }
 QTabWidget::pane { border: none; border-top: 1px solid @line; top: -1px; }
 QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: @seal; border-bottom: 2px solid @seal; font-weight: 600; }
 QGroupBox { border: none; border-top: 1px solid @line; border-radius: 0; margin-top: 12px; padding: 10px 0 4px 0; color: @ink; }
-QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 6px 0 0; color: @muted; font-size: 13px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 6px 0 0; color: @muted; font-size: 13px; font-weight: 500; }
 """
 
 

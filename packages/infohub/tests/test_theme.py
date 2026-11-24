@@ -113,3 +113,43 @@ def test_palette_and_html_tokens_are_complete():
 
 def test_system_prefers_dark_is_boolean_and_does_not_raise_without_app():
     assert isinstance(system_prefers_dark(), bool)
+
+
+def test_label_rules_use_13px_floor_and_a_brand_seal():
+    """UPG-INFO-BADGE-001：11px 元信息标签全部抬到 13px 地板，品牌旁有朱砂茶标。"""
+    for qss in (QSS, QSS_DARK):
+        assert "font-size: 11px" not in qss
+        for selector in ("QLabel#sectionTitle", "QLabel#convMeta", "QStatusBar QLabel", "QLabel#hint"):
+            rule = next(line for line in qss.splitlines() if line.startswith(selector + " {"))
+            assert "font-size: 13px" in rule, rule
+        stamp = next(line for line in qss.splitlines() if line.startswith("QLabel#sealStamp {"))
+        assert "border-radius: 6px" in stamp and "font-size: 13px" in stamp, stamp
+    # 茶标是朱砂底 + 纸色字（亮）与暗朱砂底 + 深色字（暗）
+    assert "QLabel#sealStamp { color: #ffffff; background: #a63d2e;" in QSS
+    assert "QLabel#sealStamp { color: #111214; background: #e0785f;" in QSS_DARK
+
+
+def test_semantic_soft_surfaces_keep_badge_text_readable():
+    """徽标用语义软底：亮暗两套都得有，且正文色压在软底上仍 ≥ 4.5:1。"""
+    pairs = {
+        False: (
+            ("#a63d2e", "#f2ded4"),
+            ("#1d6b3a", "#eaf5ee"),
+            ("#b45309", "#fdf3e3"),
+            ("#b42318", "#fef3f2"),
+            ("#6e695e", "#f0ece1"),
+        ),
+        True: (
+            ("#e0785f", "#2a1a16"),
+            ("#6bd08a", "#132a1c"),
+            ("#f0b24a", "#2a2113"),
+            ("#ff8a80", "#2a0f0f"),
+            ("#9aa0a8", "#232529"),
+        ),
+    }
+    for dark, rows in pairs.items():
+        colors = palette(dark)
+        for key in ("seal_soft", "success_soft", "warn_soft", "danger_soft", "muted_soft"):
+            assert re.fullmatch(r"#[0-9a-f]{6}", colors[key]), (dark, key)
+        for fg, bg in rows:
+            assert _contrast(fg, bg) >= 4.5, f"{fg} on {bg} = {_contrast(fg, bg):.2f}:1"

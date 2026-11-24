@@ -983,3 +983,56 @@ describe("Editorial Ink 2.5：信息中枢版面与主题收口（UPG-INFO-DESIG
     }
   });
 });
+
+describe("Editorial Ink 2.5：信息中枢状态徽标与品牌茶标（UPG-INFO-BADGE-001）", () => {
+  it("元信息标签抬到 13px 地板，品牌旁挂朱砂茶标", () => {
+    const theme = repoText("packages/infohub/infohub/ui/theme.py");
+    // 11px 的 #sectionTitle / #convMeta / 状态栏 / #hint 全部收口到 13px
+    expect(theme).not.toContain("font-size: 11px");
+    expect(theme).toContain("QLabel#sectionTitle { color: @muted; font-size: 13px; font-weight: 500; }");
+    expect(theme).toContain("QLabel#convMeta { color: @muted; font-size: 13px; }");
+    expect(theme).toContain("QStatusBar QLabel { color: @muted; font-size: 13px; }");
+    expect(theme).toContain("QLabel#hint { color: @muted; font-size: 13px; }");
+    // 茶标：朱砂底 + 纸色字，24×24 由 main_window 定
+    expect(theme).toContain(
+      "QLabel#sealStamp { color: @on_seal; background: @seal; border-radius: 6px; font-size: 13px; font-weight: 600; }",
+    );
+    // 语义软底令牌两套都要有（徽标背景用，不能拿正色铺满）
+    expect(theme).toContain('"success_soft": "#eaf5ee"');
+    expect(theme).toContain('"warn_soft": "#fdf3e3"');
+    expect(theme).toContain('"danger_soft": "#fef3f2"');
+    expect(theme).toContain('"success_soft": "#132a1c"');
+    expect(theme).toContain('"danger_soft": "#2a0f0f"');
+
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    expect(main).toContain("def seal_icon(size: int = 32) -> QIcon:");
+    expect(main).toContain('painter.drawText(pixmap.rect(), Qt.AlignCenter, "讯")');
+    expect(main).toContain("stamp.setObjectName(\"sealStamp\")");
+    expect(main).toContain("stamp.setFixedSize(24, 24)");
+    // 托盘 + 窗口图标都用品牌茶标
+    expect(main.match(/seal_icon\(32\)/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(main).not.toContain("SP_MessageBoxInformation");
+  });
+
+  it("来源徽标 22px 语义底，状态用色点而非 ✓/✗ 字符", () => {
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    // 22px 高 / 13px 字 / 6px 圆角 / 语义软底
+    expect(main).toContain("badge_label.setFixedHeight(22)");
+    expect(main).toContain('"padding:0 8px; font-size:13px; font-weight:500;"');
+    expect(main).toContain("border-radius:6px");
+    expect(main).toContain('soft = colors.get(f"{tone}_soft", "") if tone else ""');
+    expect(main).toContain('tone: str = "",');
+    // 三个来源列表（日程 / 会话 / 搜索）都显式传 tone
+    expect(main.match(/tone=SOURCE_TONE\.get\(/g)?.length).toBe(3);
+    // 状态栏与同步提示改用语义圆点
+    expect(main).not.toContain("✓");
+    expect(main).not.toContain("✗");
+    expect(main).toContain("&#9679;");
+    expect(main).toContain("tone_dot('success')");
+    expect(main).toContain('mark = "● 已同步" if ok else "● 同步失败"');
+
+    const tests = repoText("packages/infohub/tests/test_theme.py");
+    expect(tests).toContain("def test_label_rules_use_13px_floor_and_a_brand_seal():");
+    expect(tests).toContain("def test_semantic_soft_surfaces_keep_badge_text_readable():");
+  });
+});
