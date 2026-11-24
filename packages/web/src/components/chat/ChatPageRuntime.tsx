@@ -6789,10 +6789,10 @@ export function ChatPageRuntime({
         {/* 圆角输入容器（d.147.4.90 起仿 Codex/ChatGPT 的单框样式；d.350 重做层次）：
             UPG-CHAT-DESIGN-001：手写 rgba 内外阴影 + `rounded-[24px]` 收口到 `.ui-composer-shell`
             （--r-lg 20px、静止态零模糊阴影、只靠发丝描边分层、聚焦才出朱砂环）。 */}
-        <div className="ui-composer-shell">
-        {/* 本轮改动（d.176，d.350 移进框内）：不再挂在正文上方，但撤回入口还在。 */}
+        {/* 本轮改动（d.176，d.350 移出输入框；UPG-CHAT-DESIGN-004：辅助动作条一律放在
+            `.ui-composer-shell` 之外——容器里只留输入本身，不再卡里套卡。 */}
         {turnWrites.length > 0 && !planMode ? (
-          <div className="border-b border-line-soft/70 px-2 pb-2 pt-2">
+          <div className="space-y-1.5">
             <TurnUndoBar
               paths={turnWrites}
               busy={undoing}
@@ -6805,6 +6805,16 @@ export function ChatPageRuntime({
             />
           </div>
         ) : null}
+        {/* 「接着做」（d.189）：用户点了停止、或应用重启后发现上一轮没收口。不自动发。
+            UPG-CHAT-DESIGN-004：与其它辅助动作条一起放在输入容器之外。 */}
+        {resumeState ? (
+          <ResumeBar
+            reason={resumeState.reason}
+            onContinue={continueResume}
+            onDismiss={() => setResumeState(null)}
+          />
+        ) : null}
+        <div className="ui-composer-shell">
         {/* 待发附件（E1）：选中后先堆在这里，可逐个移除；发送时随正文一起提交 */}
         {pendingFiles.length > 0 ? (
           <ul
@@ -6814,7 +6824,7 @@ export function ChatPageRuntime({
             {pendingFiles.map((p) => (
               <li
                 key={p.key}
-                className="flex max-w-full items-center gap-2 rounded-lg border border-line bg-subtle-2 py-1 pl-2 pr-1"
+                className="ui-chip ui-chip--plain flex max-w-full items-center gap-1.5 py-0 pl-2 pr-1"
               >
                 <FileIcon width={14} height={14} className="shrink-0 text-muted" aria-hidden="true" />
                 <span
@@ -6831,7 +6841,7 @@ export function ChatPageRuntime({
                   aria-label={`移除附件 ${p.file.name}`}
                   title="移除附件"
                   disabled={uploading}
-                  className={`ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
+                  className={`ui-hit flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                   onClick={() => removePendingFile(p.key)}
                 >
                   <XIcon width={12} height={12} aria-hidden="true" />
@@ -6849,14 +6859,6 @@ export function ChatPageRuntime({
         ) : null}
         {/* 上下文用量（d.187）：安静档自己隐掉；到 80% 提醒可以 /compact。 */}
         <ContextMeter used={contextUsage.used} budget={contextUsage.budget} calibrated={contextUsage.calibrated} />
-        {/* 「接着做」（d.189）：用户点了停止、或应用重启后发现上一轮没收口。不自动发。 */}
-        {resumeState ? (
-          <ResumeBar
-            reason={resumeState.reason}
-            onContinue={continueResume}
-            onDismiss={() => setResumeState(null)}
-          />
-        ) : null}
         {/* 引用的文件（d.175）：显示在输入区上方，可逐个删掉。 */}
         {fileRefs.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5 px-4 pt-1" aria-label="本轮引用的文件">
@@ -6864,14 +6866,14 @@ export function ChatPageRuntime({
             {fileRefs.map((path) => (
               <span
                 key={path}
-                className="inline-flex max-w-[240px] items-center gap-1 rounded-md border border-line bg-subtle-2 px-2 py-0.5 text-ui-sm text-ink"
+                className="ui-chip ui-chip--plain inline-flex max-w-[240px] items-center gap-1 py-0 pl-2 pr-1 text-ink"
                 title={path}
               >
                 <span className="truncate">{path.split("/").pop()}</span>
                 <button
                   type="button"
                   aria-label={`取消引用 ${path.split("/").pop()}`}
-                  className={`ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
+                  className={`ui-hit flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-subtle-4 hover:text-ink active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                   onClick={() => {
                     const next = fileRefs.filter((item) => item !== path);
                     fileRefsRef.current = next;
@@ -6901,7 +6903,7 @@ export function ChatPageRuntime({
           <div
             data-testid="steer-pending"
             role="status"
-            className="mx-4 mb-1 flex items-center gap-2 rounded-md border border-line-soft bg-subtle px-3 py-1 text-ui-sm text-muted"
+            className="flex items-center gap-2 border-b border-line-soft bg-subtle/50 px-4 py-1.5 text-ui-sm text-muted"
           >
             <span>已排队 {steerPendingCount} 条插话 · 这一轮下一步就会看到</span>
             <button

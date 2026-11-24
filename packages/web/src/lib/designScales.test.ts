@@ -2248,7 +2248,8 @@ describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UP
 
   it("两处移除键统一 24px 圆盘 + 32px 命中区 + 按下回弹", () => {
     const src = runtime();
-    const hits = src.match(/ui-hit flex h-6 w-6 shrink-0 items-center justify-center rounded-full/g) ?? [];
+    // 第五十二轮把两个移除键收到 .ui-chip 药丸里，视觉 20px（命中区仍靠 .ui-hit 撑到 32px）
+    const hits = src.match(/ui-hit flex h-5 w-5 shrink-0 items-center justify-center rounded-full/g) ?? [];
     expect(hits.length).toBeGreaterThanOrEqual(2);
     expect(src).not.toContain("ui-hit rounded-sm text-muted hover:text-ink");
     expect(src).not.toMatch(/ui-hit flex h-6 w-6[^\n]*rounded-md text-muted/);
@@ -2783,5 +2784,41 @@ describe("Editorial Ink 2.5：轨迹时间线可达与窄容器折叠不倒退�
 
   it("轨迹视图全文案到 13px 地板", () => {
     expect(read("components/chat/TrajectoryView.tsx")).not.toContain("text-ui-xs");
+  });
+});
+
+describe("Editorial Ink 2.5：输入容器不再卡里套卡不倒退（UPG-CHAT-DESIGN-004）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("辅助动作条（撤回本轮改动、接着做）都在 .ui-composer-shell 之外", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const shellAt = runtime.indexOf('className="ui-composer-shell"');
+    const undoAt = runtime.indexOf("<TurnUndoBar");
+    const resumeAt = runtime.indexOf("<ResumeBar");
+    expect(shellAt).toBeGreaterThan(0);
+    // 两条横幅必须先于输入容器出现——容器里只留输入本身
+    expect(undoAt).toBeGreaterThan(0);
+    expect(undoAt).toBeLessThan(shellAt);
+    expect(resumeAt).toBeGreaterThan(0);
+    expect(resumeAt).toBeLessThan(shellAt);
+    // 旧的内层带边框包裹层已删
+    expect(runtime).not.toContain("border-b border-line-soft/70 px-2 pb-2 pt-2");
+  });
+
+  it("排队插话压成发丝分隔的状态行，不再是一张带边框小卡", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain("border-b border-line-soft bg-subtle/50 px-4 py-1.5");
+    expect(runtime).not.toContain("rounded-md border border-line-soft bg-subtle px-3 py-1");
+  });
+
+  it("待发附件与引用文件都是 .ui-chip 药丸，不再是带边框子卡", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    expect(runtime).toContain("ui-chip ui-chip--plain flex max-w-full items-center gap-1.5 py-0 pl-2 pr-1");
+    expect(runtime).toContain("ui-chip ui-chip--plain inline-flex max-w-[240px] items-center gap-1 py-0 pl-2 pr-1");
+    expect(runtime).not.toContain("rounded-lg border border-line bg-subtle-2 py-1 pl-2 pr-1");
   });
 });
