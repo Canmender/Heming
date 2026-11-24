@@ -6,6 +6,7 @@ import { Button } from "./ui/Button.js";
 import { useModelPage } from "./model/useModelPage.js";
 import { SourceSetupPanel } from "./model/SourceSetupPanel.js";
 import { RunPanel } from "./model/RunPanel.js";
+import { TerminalRunPanel } from "./model/TerminalRunPanel.js";
 import { TABS, type TabKey } from "./model/modelPageBits.js";
 
 /**
@@ -179,24 +180,21 @@ export function ModelPage() {
       )}
 
       {output && (
-        <div
-          role={output.ok ? "status" : "alert"}
-          className={`ui-panel-enter mt-4 block ${output.ok ? "ui-alert ui-alert-info" : "ui-alert ui-alert-danger"}`}
-        >
-          <div className="flex w-full items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-ui-sm font-semibold">
-              {output.ok ? (
-                <CheckIcon width={14} height={14} className="shrink-0" />
-              ) : (
-                <AlertIcon width={14} height={14} className="shrink-0" />
-              )}
-              {output.title}
-            </div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setOutput(null)}>
-              关闭
-            </Button>
-          </div>
-          <pre className="mt-1 max-h-64 w-full overflow-auto whitespace-pre-wrap text-ui-sm">{output.text}</pre>
+        /* UPG-MODEL-DESIGN-007：命令产物不再堆在整页最底下当一条大 <pre> 告警，
+           改成底部停靠的抽屉——触发动作在哪一屏都能看到结果，且能随时关掉。
+           外壳复用 TerminalRunPanel（状态头 + 复制输出 + .ui-terminal 地面）。 */
+        <div className="ui-terminal-drawer" role={output.ok ? "status" : "alert"}>
+          <TerminalRunPanel
+            title={output.title}
+            status={output.ok ? "done" : "error"}
+            output={output.text}
+            className="ui-panel-enter"
+            actions={
+              <Button type="button" size="sm" variant="ghost" onClick={() => setOutput(null)}>
+                关闭
+              </Button>
+            }
+          />
         </div>
       )}
     </PageShell>

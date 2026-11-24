@@ -22,6 +22,7 @@ import { Stat } from "../ui/Stat.js";
 import { TextAreaField, TextField } from "../ui/Field.js";
 import { ModelUsageView } from "../ModelUsageView.js";
 import { BackupPanel } from "./BackupPanel.js";
+import { TerminalRunPanel } from "./TerminalRunPanel.js";
 import { CloudSyncCard } from "./CloudSyncCard.js";
 import { Avatar } from "../Avatar.js";
 import { ModelCatalogPanel } from "./ModelCatalogPanel.js";
@@ -471,9 +472,14 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     取消
                   </Button>
                 </div>
-                <pre aria-label="命令输出" className="mt-2 h-56 overflow-auto rounded-xl bg-console-bg p-3 text-ui-sm text-console-ink">
-                  {live || "（输出会出现在这里）"}
-                </pre>
+                {/* UPG-MODEL-DESIGN-007：与备份/恢复面板同一套终端外壳（状态头 + 复制输出 + 发丝描边地面） */}
+                <TerminalRunPanel
+                  className="mt-2"
+                  title="命令输出"
+                  status={runId ? "running" : live ? "done" : "idle"}
+                  output={live}
+                  height="md"
+                />
                 <TextField
                   label="命令输入"
                   className="mt-2"

@@ -1164,6 +1164,43 @@ samp {
      已知厂商原先画成「高饱和实心圆 + 白字」，一页并排五六颗彩球既认不出品牌、
      也吃光「单一朱砂强调色 <3%」的预算。瓷片只留墨色淡底 + 1px 发丝描边，
      字母走墨色；暗色下淡底改透明墨，避免与卡片地面糊在一起。 */
+  /* UPG-MODEL-DESIGN-007：统一的终端运行面板（备份/恢复与高级命令共用）。
+     暗色下 --console-bg(#0c0d0f) 贴在 #151517 卡片里几乎分不出边界，所以给终端自己
+     一条 22% 墨发丝描边 + 1px 顶部内高光：既满足 >=3:1 的分层，也不再靠模糊阴影。 */
+  .ui-terminal-panel {
+    border-radius: var(--r-lg);
+    border: 1px solid var(--c-border);
+    background-color: var(--surface);
+    box-shadow: inset 0 1px 0 var(--card-top-hi);
+    padding: 12px;
+  }
+
+  .ui-terminal {
+    border: 1px solid color-mix(in oklab, var(--ink) 22%, transparent);
+    border-radius: var(--r-md);
+    background-color: var(--console-bg);
+    color: var(--console-ink);
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.07);
+    font-family: var(--heming-font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-wrap;
+  }
+
+  [data-theme="dark"] .ui-terminal {
+    border-color: color-mix(in oklab, var(--ink) 24%, transparent);
+  }
+
+  /* 命令产物停靠在底部：不再被推到整页最下面（触发动作可能在第 3 屏）。 */
+  .ui-terminal-drawer {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(100% - 2rem, 760px);
+    margin-inline: auto;
+    margin-bottom: 1rem;
+  }
+
   .ic-tile {
     @apply inline-flex items-center justify-center border font-medium;
     border-color: var(--c-border);

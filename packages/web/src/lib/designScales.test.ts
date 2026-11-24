@@ -695,10 +695,14 @@ describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
     expect(provider).toMatch(/state === "ok"[\s\S]{0,120}<CheckIcon/);
     expect(provider).toMatch(/state === "bad"[\s\S]{0,120}<AlertIcon/);
     expect(provider).toMatch(/ui-spin shrink-0/);
+    // UPG-MODEL-DESIGN-007：状态头的图标从 ConsolePanel 下沉到共用的 TerminalRunPanel，
+    // 两个终端消费方（备份/恢复、高级命令）都经它渲染，图标与状态词只在这里定义一次。
     const consolePanel = read("components/model/ConsolePanel.tsx");
-    expect(consolePanel).toMatch(/status === "done"[\s\S]{0,120}<CheckIcon/);
-    expect(consolePanel).toContain("<AlertIcon");
-    expect(consolePanel).toContain('className="ui-spin"');
+    expect(consolePanel).toContain("<TerminalRunPanel");
+    const terminalPanel = read("components/model/TerminalRunPanel.tsx");
+    expect(terminalPanel).toMatch(/status === "done"[\s\S]{0,120}<CheckIcon/);
+    expect(terminalPanel).toContain("<AlertIcon");
+    expect(terminalPanel).toContain('className="ui-spin"');
     const agent = read("components/model/AgentPanel.tsx");
     expect(agent).toContain("ui-chip ui-chip--warn ml-1");
   });
@@ -3250,5 +3254,47 @@ describe("Editorial Ink 2.5：厂商品牌瓷片不倒退（UPG-MODEL-BADGE-001�
       .filter((f) => f.endsWith(".tsx"))
       .filter((f) => read(join("components", "model", f)).includes('from "./Avatar.js"'));
     expect(stale).toEqual([]);
+  });
+});
+
+describe("Editorial Ink 2.5：终端面板统一与底部停靠不倒退（UPG-MODEL-DESIGN-007）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("终端地面有自己的描边与顶部内高光，暗色再加一档", () => {
+    const c = css();
+    expect(c).toContain(".ui-terminal {");
+    expect(c).toContain("background-color: var(--console-bg);");
+    expect(c).toContain("border: 1px solid color-mix(in oklab, var(--ink) 22%, transparent);");
+    expect(c).toContain("box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.07);");
+    expect(c).toContain('[data-theme="dark"] .ui-terminal {');
+    expect(c).toContain(".ui-terminal-panel {");
+  });
+
+  it("备份/恢复面板与高级命令共用 TerminalRunPanel，不再各写一份 <pre>", () => {
+    const console_ = strip(read("components/model/ConsolePanel.tsx"));
+    expect(console_).toContain("<TerminalRunPanel");
+    expect(console_).not.toContain("bg-console-bg");
+    const more = strip(read("components/model/MorePanel.tsx"));
+    expect(more).toContain("<TerminalRunPanel");
+    expect(more).not.toContain("bg-console-bg");
+    const panel = strip(read("components/model/TerminalRunPanel.tsx"));
+    expect(panel).toContain('aria-label="命令输出"');
+    expect(panel).toContain("复制输出");
+    expect(panel).toContain("ui-terminal");
+  });
+
+  it("命令产物改成底部停靠抽屉，不再堆在整页最下面当大段告警", () => {
+    const page = strip(read("components/ModelPage.tsx"));
+    expect(page).toContain('className="ui-terminal-drawer"');
+    expect(page).toContain("<TerminalRunPanel");
+    expect(page).not.toContain('<pre className="mt-1 max-h-64 w-full overflow-auto whitespace-pre-wrap text-ui-sm">');
+    expect(css()).toContain(".ui-terminal-drawer {");
+    expect(css()).toContain("position: fixed;");
+    expect(css()).toContain("width: min(100% - 2rem, 760px);");
   });
 });

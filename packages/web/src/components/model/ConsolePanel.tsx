@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getMagpieCliBridge, stripAnsi, tailText, type MagpieCliEvent } from "../../lib/magpieCli.js";
 import { engineText } from "../../lib/engineText.js";
 import { Button } from "../../components/ui/Button.js";
-import { AlertIcon, CheckIcon } from "../icons.js";
+import { TerminalRunPanel } from "./TerminalRunPanel.js";
 
 /**
  * 交互式命令面板（d.112）：备份/恢复这类要口令的命令在这里跑。
@@ -110,48 +110,35 @@ export function ConsolePanel({
     await bridge.cliInput(runId, text);
   };
 
+  // UPG-MODEL-DESIGN-007：终端外壳（状态头 / 复制输出 / .ui-terminal 地面）
+  // 与 MorePanel 的「高级命令」共用一套，不再各写一遍 <pre class="bg-console-bg">。
   return (
-    <div className="ui-panel-enter mt-3 rounded-lg border border-line-soft bg-subtle p-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-ui-sm font-semibold">
-          {title}
-          <span className="ml-2 inline-flex items-center gap-1.5 font-normal text-muted">
-            {/* UPG-MODEL-BADGE-004：控制台状态配图标，不只靠文字。
-                running 用 .ui-spin，done 用绿勾，error 用 danger 告警三角。 */}
-            {status === "running" ? (
-              <span aria-hidden="true" className="ui-spin" />
-            ) : status === "done" ? (
-              <CheckIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-success" />
-            ) : (
-              <AlertIcon width={14} height={14} aria-hidden="true" className="shrink-0 text-danger" />
-            )}
-            {status === "running" ? "进行中…" : status === "done" ? "已完成" : "失败"}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          {status === "running" && runId && (
+    <TerminalRunPanel
+      className="ui-panel-enter mt-3"
+      title={title}
+      status={status}
+      output={output}
+      hint={hint}
+      error={error}
+      actions={
+        <>
+          {status === "running" && runId ? (
             <Button
               type="button"
-              size="sm" variant="ghost"
+              size="sm"
+              variant="ghost"
               onClick={() => void bridge?.cliKill(runId)}
             >
               取消
             </Button>
-          )}
+          ) : null}
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
             关闭
           </Button>
-        </div>
-      </div>
-      {hint && <p className="mt-1 ui-caption">{hint}</p>}
-      {error && <p className="mt-1 text-ui-sm text-danger">{error}</p>}
-      <pre
-        aria-label="命令输出"
-        className="mt-2 h-44 overflow-auto rounded-lg bg-console-bg p-3 text-ui-sm text-console-ink"
-      >
-        {output || "（输出会出现在这里）"}
-      </pre>
-      <div className="mt-2 flex gap-2">
+        </>
+      }
+    >
+      <div className="flex gap-2">
         <input
           aria-label="命令输入"
           className="ui-input flex-1 font-mono text-ui-sm"
@@ -166,13 +153,14 @@ export function ConsolePanel({
         />
         <Button
           type="button"
-          size="sm" variant="primary"
+          size="sm"
+          variant="primary"
           disabled={status !== "running" || !runId}
           onClick={() => void send()}
         >
           发送
         </Button>
       </div>
-    </div>
+    </TerminalRunPanel>
   );
 }
