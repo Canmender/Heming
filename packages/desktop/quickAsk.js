@@ -43,19 +43,24 @@ ipcRenderer.on(CH_RESULTS, (_event, payload) => {
   entry.resolve(payload);
 });
 
-function ask(question) {
+/**
+ * 提问并等待结果。options.scope：「all」（默认，全部知识库）或「current」（本库）。
+ * 范围只是随请求带上，真正的过滤在主窗口 web 侧（浮窗拿不到 vault 身份）。
+ */
+function ask(question, options) {
   const text = String(question ?? "").trim().slice(0, 2000);
+  const scope = options && options.scope === "current" ? "current" : "all";
   if (!text) {
-    return Promise.resolve({ requestId: "", question: "", hits: [], error: "请输入问题" });
+    return Promise.resolve({ requestId: "", question: "", scope, hits: [], error: "请输入问题" });
   }
   const requestId = `qa-${Date.now().toString(36)}-${(++sequence).toString(36)}`;
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       if (!pending.delete(requestId)) return;
-      resolve({ requestId, question: text, hits: [], error: "检索超时，请重试" });
+      resolve({ requestId, question: text, scope, hits: [], error: "检索超时，请重试" });
     }, 30000);
     pending.set(requestId, { resolve, timer });
-    ipcRenderer.send(CH_QUERY, { requestId, question: text });
+    ipcRenderer.send(CH_QUERY, { requestId, question: text, scope });
   });
 }
 

@@ -198,6 +198,27 @@
     @keyframes qa-spin { to { transform: rotate(360deg); } }
 
     .status { min-height: 18px; color: var(--muted); font-size: 13px; }
+    /* UPG-DESK-SELECT-001：检索范围分段控件（32px 选项 + 8px 轨道，与主 Web 的分段同规格）。 */
+    .qa-toolbar { display: flex; align-items: center; gap: 12px; margin: 2px 0 0; }
+    .qa-seg {
+      display: inline-flex; flex: none; gap: 2px; padding: 2px;
+      border-radius: 8px; background: var(--subtle-2);
+    }
+    .qa-seg [role="radio"] {
+      height: 32px; padding: 0 14px; border: 0; border-radius: 6px;
+      background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer;
+      transition: background-color var(--m-out) var(--m-ease), color var(--m-out) var(--m-ease);
+    }
+    .qa-seg [role="radio"]:hover { color: var(--ink); }
+    .qa-seg [role="radio"][aria-checked="true"] {
+      background: var(--surface); color: var(--ink);
+      box-shadow: 0 1px 2px color-mix(in oklab, var(--ink) 12%, transparent);
+    }
+    .qa-seg [role="radio"]:focus-visible {
+      outline: 2px solid var(--action); outline-offset: 2px; transition-duration: 0s;
+    }
+    .qa-scope-hint { color: var(--muted); font-size: 13px; }
     .status.error { color: var(--danger); }
     .results { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .empty { color: var(--muted); text-align: center; padding: 28px 8px; font-size: 13px; }
@@ -260,7 +281,7 @@
       .hit, .qa-spin { animation: none; }
       .hit { opacity: 1; transform: none; }
       header button:active, button.primary:active:not(:disabled), .hit-actions button:active { transform: none; }
-      textarea, button.primary, header button, .hit-actions button, .hit { transition: none; }
+      textarea, button.primary, header button, .hit-actions button, .hit, .qa-seg [role="radio"] { transition: none; }
     }
   </style>
 </head>
@@ -285,6 +306,13 @@
         aria-controls="results" aria-describedby="status"></textarea>
       <button class="primary" id="ask"><span class="qa-spin" aria-hidden="true" hidden></span><span>检索</span></button>
     </div>
+    <div class="qa-toolbar">
+      <div class="qa-seg" role="radiogroup" aria-label="检索范围" data-qa-scope-group>
+        <button type="button" role="radio" aria-checked="true" data-scope="all">全部</button>
+        <button type="button" role="radio" aria-checked="false" data-scope="current" tabindex="-1">本库</button>
+      </div>
+      <span class="qa-scope-hint" id="scope-hint">在全部知识库里检索</span>
+    </div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
     <div class="results" id="results" role="listbox" aria-label="检索结果">
       <div class="empty">输入问题后回车检索。选中片段可「转入主会话」继续追问。</div>
@@ -304,6 +332,11 @@
       var currentQuestion = "";
       var optionEls = [];
       var activeIndex = -1;
+      // UPG-DESK-SELECT-001：检索范围（全部 / 本库）。「本库」= 主窗口里当前打开的知识库，
+      // 具体过滤在主窗口 web 侧的 quickAskBridge 里做——浮窗拿不到 vault 身份。
+      var scopeEls = Array.prototype.slice.call(document.querySelectorAll("[data-scope]"));
+      var scopeHint = document.getElementById("scope-hint");
+      var currentScope = "all";
 
       function setStatus(text, isError) {
         statusEl.textContent = text || "";
@@ -327,6 +360,34 @@
         return parts.length ? " · " + parts.join(" ") : "";
       }
 
+      function setScope(next, focus) {
+        currentScope = next === "current" ? "current" : "all";
+        scopeEls.forEach(function (el) {
+          var on = el.getAttribute("data-scope") === currentScope;
+          el.setAttribute("aria-checked", on ? "true" : "false");
+          el.setAttribute("tabindex", on ? "0" : "-1");
+          if (on && focus && typeof el.focus === "function") el.focus();
+        });
+        if (scopeHint) {
+          scopeHint.textContent = currentScope === "current" ? "只在当前打开的知识库里检索" : "在全部知识库里检索";
+        }
+      }
+
+      // 左右/上下键在同一组里移动选择（roving tabindex + 自动聚焦）。
+      function stepScope(delta) {
+        var index = currentScope === "current" ? 1 : 0;
+        setScope(index + delta > 0 ? "current" : "all", true);
+      }
+
+      scopeEls.forEach(function (el) {
+        el.addEventListener("click", function () { setScope(el.getAttribute("data-scope"), false); });
+        el.addEventListener("keydown", function (event) {
+          if (event.key === "ArrowRight" || event.key === "ArrowDown") { event.preventDefault(); stepScope(1); }
+          else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { event.preventDefault(); stepScope(-1); }
+        });
+      });
+      setScope("all", false);
+
       function render(hits) {
         currentHits = Array.isArray(hits) ? hits : [];
         resultsEl.textContent = "";
@@ -336,7 +397,9 @@
         if (!currentHits.length) {
           var empty = document.createElement("div");
           empty.className = "empty";
-          empty.textContent = currentQuestion ? "没有找到相关片段，换个说法试试。" : "输入问题后回车检索。";
+          empty.textContent = currentQuestion
+            ? (currentScope === "current" ? "本库没有命中，切到「全部」再试。" : "没有找到相关片段，换个说法试试。")
+            : "输入问题后回车检索。";
           resultsEl.appendChild(empty);
           return;
         }
@@ -416,14 +479,14 @@
         currentQuestion = question;
         setStatus("检索中…");
         setLoading(true);
-        bridge.ask(question).then(function (payload) {
+        bridge.ask(question, { scope: currentScope }).then(function (payload) {
           setLoading(false);
           if (!payload || payload.error) {
             setStatus((payload && payload.error) || "检索失败", true);
             render([]);
             return;
           }
-          setStatus("找到 " + (payload.hits || []).length + " 个片段");
+          setStatus((payload.scope === "current" ? "本库命中 " : "找到 ") + (payload.hits || []).length + " 个片段");
           render(payload.hits || []);
         }).catch(function (error) {
           setLoading(false);

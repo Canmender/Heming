@@ -1433,3 +1433,40 @@ describe("Editorial Ink 2.5：主窗原生菜单栏与关于页（UPG-DESK-SELEC
     expect(settings).toContain('className="ui-seal-stamp"');
   });
 });
+
+describe("Editorial Ink 2.5：随手问检索范围筛选（UPG-DESK-SELECT-001 后半）", () => {
+  it("浮窗有「全部 / 本库」分段控件，32px 选项与 0s 焦点环", () => {
+    const page = desktopText("quick-ask.html").replace(/\r\n/g, "\n");
+    expect(page).toContain('<div class="qa-seg" role="radiogroup" aria-label="检索范围"');
+    expect(page).toContain('data-scope="all">全部</button>');
+    expect(page).toContain('data-scope="current"');
+    expect(page).toContain(">本库</button>");
+    expect(page).toMatch(/\.qa-seg \[role="radio"\] \{\n[\s\S]{0,220}?height: 32px;/);
+    expect(page).toContain('.qa-seg [role="radio"][aria-checked="true"] {');
+    expect(page).toMatch(/\.qa-seg \[role="radio"\]:focus-visible \{\n[\s\S]{0,160}?transition-duration: 0s;/);
+    expect(page).toContain('el.setAttribute("aria-checked", on ? "true" : "false");');
+    expect(page).toContain('el.setAttribute("tabindex", on ? "0" : "-1");');
+    expect(page).toContain('setScope("all", false);');
+    expect(page).toContain("bridge.ask(question, { scope: currentScope })");
+    expect(page).toContain("本库没有命中，切到「全部」再试。");
+  });
+
+  it("scope 一路白名单化，主窗口按库名裁剪命中", () => {
+    const preload = desktopText("quickAsk.js").replace(/\r\n/g, "\n");
+    expect(preload).toContain("function ask(question, options)");
+    expect(preload).toContain('const scope = options && options.scope === "current" ? "current" : "all";');
+    expect(preload).toContain("ipcRenderer.send(CH_QUERY, { requestId, question: text, scope });");
+
+    const main = desktopText("main.js").replace(/\r\n/g, "\n");
+    expect(main).toContain('const scope = payload && payload.scope === "current" ? "current" : "all";');
+    expect(main).toContain('if (!postToMainWindow("quickask:request", { requestId, question, scope })) {');
+
+    const bridge = repoText("packages/web/src/lib/vault/quickAskBridge.ts");
+    expect(bridge).toContain('export type QuickAskScope = "all" | "current";');
+    expect(bridge).toContain('const scope: QuickAskScope = payload?.scope === "current" ? "current" : "all";');
+    expect(bridge).toContain("const prefix = `${name}/`;");
+    expect(bridge).toContain("hit.rel.startsWith(prefix)");
+    expect(bridge).toContain('const limit = scope === "current" ? QUICK_ASK_WIDE_LIMIT : QUICK_ASK_LIMIT;');
+    expect(bridge).toContain("还没打开知识库，先切到「全部」");
+  });
+});

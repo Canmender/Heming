@@ -22,13 +22,23 @@ import {
   type VectorIndexData,
 } from "./searchVector.js";
 import type { VaultEntry, VaultMeta } from "./types.js";
+import { useVaultStore } from "./store.js";
+
+/** 检索范围：全部知识库 / 主窗口当前打开的那个库（UPG-DESK-SELECT-001）。 */
+export type QuickAskScope = "all" | "current";
+
+/** 浮窗一次最多展示的片段数。 */
+const QUICK_ASK_LIMIT = 8;
+/** 「本库」范围下先放宽取，再按库名过滤，避免 8 条里全是别的库。 */
+const QUICK_ASK_WIDE_LIMIT = 32;
 
 /** preload 暴露的 Quick Ask 最小传输桥（只含白名单 IPC）。 */
 export interface QuickAskTransport {
-  onRequest(handler: (payload: { requestId: string; question: string }) => void): () => void;
+  onRequest(handler: (payload: { requestId: string; question: string; scope?: string }) => void): () => void;
   replyResults(payload: {
     requestId: string;
     question: string;
+    scope?: QuickAskScope;
     hits: HybridHit[];
     error?: string;
   }): void;
@@ -108,26 +118,71 @@ export function invalidateQuickAskIndex(): void {
   cached = null;
 }
 
+/**
+ * 主窗口当前打开的知识库名。索引里 chunk 的 rel 是 `${库名}/${相对路径}`（见 indexVaults），
+ * 所以「本库」范围直接按这个前缀过滤，不需要给每个 chunk 再加字段。
+ */
+function activeVaultName(): string {
+  try {
+    const state = useVaultStore.getState();
+    const vault = state.vaults.find((item) => item.id === state.activeVaultId);
+    return vault?.name ?? "";
+  } catch {
+    // store 尚未初始化（例如极早的启动阶段）：当作「没有本库」
+    return "";
+  }
+}
+
+/** 按范围裁剪命中：全部直接取前 N 条；本库只留 rel 以「库名/」开头的。 */
+export function scopeQuickAskHits(
+  hits: readonly HybridHit[],
+  scope: QuickAskScope,
+): HybridHit[] {
+  if (scope !== "current") return hits.slice(0, QUICK_ASK_LIMIT);
+  const name = activeVaultName();
+  if (!name) return [];
+  const prefix = `${name}/`;
+  return hits.filter((hit) => hit.rel.startsWith(prefix)).slice(0, QUICK_ASK_LIMIT);
+}
+
 /** 主窗口收到请求后执行检索并回传。 */
 export async function answerQuickAsk(
-  payload: { requestId: string; question: string },
+  payload: { requestId: string; question: string; scope?: string },
   transportOverride?: QuickAskTransport,
 ): Promise<void> {
   const target = transportOverride ?? transport();
   if (!target) return;
+  const scope: QuickAskScope = payload?.scope === "current" ? "current" : "all";
   const question = typeof payload?.question === "string" ? payload.question.trim().slice(0, 2000) : "";
   if (!question) {
-    target.replyResults({ requestId: payload?.requestId ?? "", question: "", hits: [], error: "请输入问题" });
+    target.replyResults({ requestId: payload?.requestId ?? "", question: "", scope, hits: [], error: "请输入问题" });
+    return;
+  }
+  if (scope === "current" && !activeVaultName()) {
+    target.replyResults({
+      requestId: payload.requestId,
+      question,
+      scope,
+      hits: [],
+      error: "还没打开知识库，先切到「全部」",
+    });
     return;
   }
   try {
     const { chunks, index } = await indexVaults();
-    const hits = hybridSearch(chunks, question, { index, limit: 8 });
-    target.replyResults({ requestId: payload.requestId, question, hits });
+    const limit = scope === "current" ? QUICK_ASK_WIDE_LIMIT : QUICK_ASK_LIMIT;
+    const raw = hybridSearch(chunks, question, { index, limit });
+    target.replyResults({
+      requestId: payload.requestId,
+      question,
+      scope,
+      hits: scopeQuickAskHits(raw, scope),
+    });
   } catch (error) {
     target.replyResults({
       requestId: payload.requestId,
       question,
+      scope,
       hits: [],
       error: error instanceof Error ? error.message : "检索失败",
     });

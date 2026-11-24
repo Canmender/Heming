@@ -1214,11 +1214,14 @@ if (!gotLock) {
   quickAskIpc.on("quickask:query", (_event, payload) => {
     const requestId = payload && typeof payload.requestId === "string" ? payload.requestId : "";
     const question = payload && typeof payload.question === "string" ? payload.question.slice(0, 2000) : "";
+    // UPG-DESK-SELECT-001：检索范围只有两档，白名单化后再转发，别把任意字符串递进主窗口。
+    const scope = payload && payload.scope === "current" ? "current" : "all";
     if (!question) return;
-    if (!postToMainWindow("quickask:request", { requestId, question })) {
+    if (!postToMainWindow("quickask:request", { requestId, question, scope })) {
       postToQuickAskWindow("quickask:results", {
         requestId,
         question,
+        scope,
         hits: [],
         error: "主窗口尚未就绪，请稍后再试",
       });
