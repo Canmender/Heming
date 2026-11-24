@@ -1,4 +1,4 @@
-﻿import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { TurnProgressLine } from "./TurnProgressLine.js";
@@ -9,6 +9,7 @@ const AT = 1_700_000_000_000;
 /** 拼一条完整进度（d.218 起多了 startedAt / tools / done / endedAt）。 */
 function progress(overrides: Partial<TurnProgress> = {}): TurnProgress {
   return {
+    conversationId: "c1",
     round: 1,
     phase: "round",
     tool: null,

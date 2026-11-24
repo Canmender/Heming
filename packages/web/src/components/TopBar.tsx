@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { FOCUS_RING_TIGHT } from "../lib/a11y/focus.js";
 import { useUiStore } from "../store/ui.js";
 import { IconButton } from "./ui/IconButton.js";
+import { DynamicIslandHost } from "./island/DynamicIslandHost.js";
 import { KeyboardIcon, MenuIcon, SearchIcon } from "./icons.js";
 import { NotificationCenter } from "./NotificationCenter.js";
 import { Wordmark } from "./Wordmark.js";
@@ -86,6 +87,10 @@ export function TopBar({
         >
           <Wordmark width={78} className="text-ink" />
         </button>
+
+        {/* 灵动岛：绝对定位在标题栏正中，不参与左右两组的 flex 分配，
+            所以 Wordmark 与 topbar-actions 的位置和宽度都不受影响。 */}
+        <DynamicIslandHost />
 
         <div data-testid="topbar-actions" className="app-no-drag ml-auto flex items-center gap-1">
           {/* REQ-019：侧栏宽度开关。图标用菜单（不是浏览器常见的粗体 B），

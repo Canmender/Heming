@@ -23,6 +23,7 @@ const BASE = Date.now();
 /** 拼一条完整进度（新增字段都有默认值，用例只写自己关心的那几项）。 */
 function make(overrides: Partial<TurnProgress> = {}): TurnProgress {
   return {
+    conversationId: "c1",
     round: 1,
     phase: "round",
     tool: null,

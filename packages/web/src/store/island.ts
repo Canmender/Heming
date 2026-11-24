@@ -1,0 +1,394 @@
+/**
+ * 灵动岛状态中心。
+ *
+ * 职责只有三件：保存活动账本、按调度器算出快照、把远程动作派发到既有 store。
+ * 所有「什么时候该展开」的克制规则在 `scheduler.ts`，这里不重复判断。
+ */
+import { create } from "zustand";
+import {
+  layoutIsland,
+  mergeActivity,
+  pruneExpired,
+  shouldAutoExpand,
+} from "../lib/island/scheduler.js";
+import {
+  DEFAULT_ISLAND_PREFERENCES,
+  ISLAND_PREFERENCES_KEY,
+  type IslandActivity,
+  type IslandPreferences,
+  type IslandPresentation,
+  type IslandRemoteAction,
+  type IslandSnapshot,
+} from "../lib/island/types.js";
+import { useHitlStore } from "./hitl.js";
+import { useUiStore } from "./ui.js";
+
+type IslandMutation = "insert" | "update";
+
+interface IslandEnvironment {
+  mainModalBlocking: boolean;
+  viewportNarrow: boolean;
+  theme: "light" | "dark";
+  animationsPaused: boolean;
+}
+
+interface IslandState {
+  activities: IslandActivity[];
+  preferences: IslandPreferences;
+  expanded: boolean;
+  /** 手动折叠到 Minimal（视口窄或被用户收起）；新活动不会自动恢复。 */
+  minimized: boolean;
+  now: number;
+  environment: IslandEnvironment;
+  lastMutation: IslandMutation;
+  snapshot: IslandSnapshot;
+
+  upsertActivity: (activity: IslandActivity, now?: number) => void;
+  dismissActivity: (id: string) => void;
+  setPresentation: (presentation: IslandPresentation) => void;
+  toggleExpanded: () => void;
+  setExpanded: (expanded: boolean) => void;
+  updatePreferences: (patch: Partial<IslandPreferences>) => void;
+  setEnvironment: (patch: Partial<IslandEnvironment>) => void;
+  /** P0 到达时按克制规则决定是否自动展开（由适配器在拿到 page/会话上下文后调用）。 */
+  autoExpandForHitl: (context: {
+    page: string;
+    activeConversationId: string | null;
+  }) => void;
+  tick: (now?: number) => void;
+  handleRemoteAction: (action: IslandRemoteAction) => void;
+  resetForTests: () => void;
+}
+
+function storage(): Storage | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** 只接受完整合法的偏好对象，逐字段校验后再合并默认值。 */
+export function readStoredPreferences(): IslandPreferences {
+  const raw = (() => {
+    try {
+      return storage()?.getItem(ISLAND_PREFERENCES_KEY) ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!raw) return { ...DEFAULT_ISLAND_PREFERENCES };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return { ...DEFAULT_ISLAND_PREFERENCES };
+    const record = parsed as Record<string, unknown>;
+    const desktopMode = record.desktopMode;
+    const motionStyle = record.motionStyle;
+    return {
+      enabledInApp:
+        typeof record.enabledInApp === "boolean"
+          ? record.enabledInApp
+          : DEFAULT_ISLAND_PREFERENCES.enabledInApp,
+      desktopMode:
+        desktopMode === "auto-handoff" || desktopMode === "always-on" || desktopMode === "off"
+          ? desktopMode
+          : DEFAULT_ISLAND_PREFERENCES.desktopMode,
+      motionStyle:
+        motionStyle === "editorial" || motionStyle === "spring"
+          ? motionStyle
+          : DEFAULT_ISLAND_PREFERENCES.motionStyle,
+      autoExpandHitlOnDesktop:
+        typeof record.autoExpandHitlOnDesktop === "boolean"
+          ? record.autoExpandHitlOnDesktop
+          : DEFAULT_ISLAND_PREFERENCES.autoExpandHitlOnDesktop,
+      dndMode:
+        typeof record.dndMode === "boolean"
+          ? record.dndMode
+          : DEFAULT_ISLAND_PREFERENCES.dndMode,
+    };
+  } catch {
+    return { ...DEFAULT_ISLAND_PREFERENCES };
+  }
+}
+
+function writeStoredPreferences(preferences: IslandPreferences): void {
+  try {
+    storage()?.setItem(ISLAND_PREFERENCES_KEY, JSON.stringify(preferences));
+  } catch {
+    /* 存不下就只在本次会话生效 */
+  }
+}
+
+function detectTheme(): "light" | "dark" {
+  try {
+    return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function detectAnimationsPaused(): boolean {
+  try {
+    return typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      : false;
+  } catch {
+    return false;
+  }
+}
+
+function detectViewportNarrow(): boolean {
+  try {
+    return typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 560px)").matches
+      : false;
+  } catch {
+    return false;
+  }
+}
+
+interface ComputeInput {
+  activities: readonly IslandActivity[];
+  preferences: IslandPreferences;
+  expanded: boolean;
+  minimized: boolean;
+  now: number;
+  environment: IslandEnvironment;
+}
+
+function computeSnapshot(input: ComputeInput): IslandSnapshot {
+  const layout = layoutIsland({
+    activities: input.activities,
+    now: input.now,
+    expanded: input.expanded,
+    minimized: input.minimized,
+    viewportNarrow: input.environment.viewportNarrow,
+    dndMode: input.preferences.dndMode,
+  });
+  return {
+    presentation: layout.presentation,
+    primary: layout.primary,
+    secondary: layout.secondary,
+    queuedCount: layout.queuedCount,
+    mainModalBlocking: input.environment.mainModalBlocking,
+    theme: input.environment.theme,
+    animationsPaused: input.environment.animationsPaused,
+  };
+}
+
+const initialPreferences = readStoredPreferences();
+const initialEnvironment: IslandEnvironment = {
+  mainModalBlocking: false,
+  viewportNarrow: detectViewportNarrow(),
+  theme: detectTheme(),
+  animationsPaused: detectAnimationsPaused(),
+};
+
+export const useIslandStore = create<IslandState>((set, get) => {
+  /** 统一入口：改任意字段后按最新组合重算快照，避免各处手写一致性。 */
+  const patch = (partial: Partial<IslandState>): void => {
+    set((state) => {
+      const next = { ...state, ...partial };
+      // 活动消失（裁决/过期）时连展开态一起收口，否则下一个活动会凭空弹开。
+      const activeCount = layoutIsland({
+        activities: next.activities,
+        now: next.now,
+        expanded: false,
+        minimized: false,
+        viewportNarrow: next.environment.viewportNarrow,
+        dndMode: next.preferences.dndMode,
+      }).activeCount;
+      const expanded = activeCount === 0 ? false : next.expanded;
+      const minimized = activeCount === 0 ? false : next.minimized;
+      return {
+        ...partial,
+        expanded,
+        minimized,
+        snapshot: computeSnapshot({
+          activities: next.activities,
+          preferences: next.preferences,
+          expanded,
+          minimized,
+          now: next.now,
+          environment: next.environment,
+        }),
+      };
+    });
+  };
+
+  return {
+    activities: [],
+    preferences: initialPreferences,
+    expanded: false,
+    minimized: false,
+    now: Date.now(),
+    environment: initialEnvironment,
+    lastMutation: "update",
+    snapshot: computeSnapshot({
+      activities: [],
+      preferences: initialPreferences,
+      expanded: false,
+      minimized: false,
+      now: Date.now(),
+      environment: initialEnvironment,
+    }),
+
+    upsertActivity: (activity, now = Date.now()) => {
+      const { activities } = get();
+      const merged = mergeActivity(activities, activity);
+      patch({
+        activities: merged.activities,
+        lastMutation: merged.mutation,
+        now,
+        // 之前手动折叠过：P0 到达仍然立刻展开（安全优先），其余保持折叠。
+        ...(activity.priority === 0 ? { minimized: false } : {}),
+      });
+    },
+
+    dismissActivity: (id) => {
+      const { activities } = get();
+      const next = activities.filter((activity) => activity.id !== id);
+      if (next.length === activities.length) return;
+      patch({ activities: next, now: Date.now() });
+    },
+
+    setPresentation: (presentation) => {
+      const state = get();
+      if (state.snapshot.presentation === "dormant") return;
+      patch({
+        expanded: presentation === "expanded",
+        minimized: presentation === "minimal" || presentation === "dormant",
+        now: Date.now(),
+      });
+    },
+
+    toggleExpanded: () => {
+      const { snapshot, expanded, minimized } = get();
+      if (snapshot.primary === null) return;
+      const nextOpen = !expanded || minimized;
+      patch({ expanded: nextOpen, minimized: false, now: Date.now() });
+    },
+
+    setExpanded: (expanded) => {
+      patch({
+        expanded,
+        minimized: expanded ? false : get().minimized,
+        now: Date.now(),
+      });
+    },
+
+    updatePreferences: (partial) => {
+      const next = { ...get().preferences, ...partial };
+      writeStoredPreferences(next);
+      patch({ preferences: next, now: Date.now() });
+    },
+
+    setEnvironment: (partial) => {
+      const current = get().environment;
+      const next = { ...current, ...partial };
+      if (
+        current.mainModalBlocking === next.mainModalBlocking &&
+        current.viewportNarrow === next.viewportNarrow &&
+        current.theme === next.theme &&
+        current.animationsPaused === next.animationsPaused
+      ) {
+        return;
+      }
+      patch({ environment: next, now: Date.now() });
+    },
+
+    autoExpandForHitl: (context) => {
+      const state = get();
+      const allow = shouldAutoExpand(state.snapshot.primary, {
+        page: context.page,
+        activeConversationId: context.activeConversationId,
+        mainModalBlocking: state.environment.mainModalBlocking,
+        dndMode: state.preferences.dndMode,
+      });
+      if (!allow) return;
+      patch({ expanded: true, minimized: false, now: Date.now() });
+    },
+
+    tick: (now = Date.now()) => {
+      const state = get();
+      const pruned = pruneExpired(state.activities, now);
+      if (pruned === state.activities && now === state.now) return;
+      patch({ activities: [...pruned], now });
+    },
+
+    handleRemoteAction: (action) => {
+      switch (action.type) {
+        case "island:dismiss":
+          get().dismissActivity(action.activityId);
+          return;
+        case "hitl:decide":
+          useHitlStore.getState().decide({
+            requestId: action.requestId,
+            verdicts: action.verdicts,
+          });
+          return;
+        case "nav:open-conversation":
+          useUiStore.getState().openConversation(action.conversationId);
+          return;
+        case "nav:open-team":
+          // 团队活动只带 taskId（看板内部再定位），先走统一入口进团队页。
+          useUiStore.getState().setPage("team");
+          return;
+        case "turn:undo-all":
+        case "turn:undo-one":
+        case "turn:abort":
+        case "turn:compact":
+        case "model:switch":
+          // P1 接线：撤回走 ChatPageRuntime 的 file_undo 状态机，中止/压缩走会话控制器，
+          // 切模型走 ModelSwitcher。P0 阶段这些动作在卡片上不渲染入口。
+          return;
+        default: {
+          const never: never = action;
+          void never;
+        }
+      }
+    },
+
+    resetForTests: () => {
+      try {
+        storage()?.removeItem(ISLAND_PREFERENCES_KEY);
+      } catch {
+        /* 同 write */
+      }
+      const preferences = { ...DEFAULT_ISLAND_PREFERENCES };
+      const environment: IslandEnvironment = {
+        mainModalBlocking: false,
+        viewportNarrow: false,
+        theme: "light",
+        animationsPaused: false,
+      };
+      set({
+        activities: [],
+        preferences,
+        expanded: false,
+        minimized: false,
+        now: Date.now(),
+        environment,
+        lastMutation: "update",
+        snapshot: computeSnapshot({
+          activities: [],
+          preferences,
+          expanded: false,
+          minimized: false,
+          now: Date.now(),
+          environment,
+        }),
+      });
+    },
+  };
+});
+
+/** 常用选择器：组件只订阅快照本身，活动账本变化不会引起额外渲染。 */
+export function useIslandSnapshot(): IslandSnapshot {
+  return useIslandStore((state) => state.snapshot);
+}
+
+export function useIslandPreferences(): IslandPreferences {
+  return useIslandStore((state) => state.preferences);
+}

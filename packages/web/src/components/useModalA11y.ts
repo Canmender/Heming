@@ -13,6 +13,26 @@ const FOCUSABLE =
 type DialogEntry = { token: symbol; panel: () => HTMLElement | null; modal: boolean };
 const openDialogs: DialogEntry[] = [];
 
+/** 弹窗开关的订阅者：动态岛据此判断「主窗已弹审批框，别再自动展开」。 */
+const dialogListeners = new Set<() => void>();
+
+function notifyDialogListeners(): void {
+  for (const listener of dialogListeners) listener();
+}
+
+/**
+ * 订阅「当前是否有模态弹窗打开」的变化。
+ *
+ * 为什么不轮询：轮询在 500ms 窗口里既可能错过「弹窗刚开→岛又弹一次」的瞬间，
+ * 也会让一个纯 UI 状态在后台持续耗电。弹窗挂载/卸载本来就是离散事件，直接推送最准。
+ */
+export function subscribeModalState(listener: () => void): () => void {
+  dialogListeners.add(listener);
+  return () => {
+    dialogListeners.delete(listener);
+  };
+}
+
 /**
  * 是否有「屏蔽背景的模态弹窗」正开着。给 App 的全局快捷键当门禁。
  *
@@ -160,9 +180,11 @@ export function useModalA11y(
       modal: blockBackground,
     };
     openDialogs.push(entry);
+    notifyDialogListeners();
     return () => {
       const index = openDialogs.indexOf(entry);
       if (index >= 0) openDialogs.splice(index, 1);
+      notifyDialogListeners();
     };
   }, [active, blockBackground]);
 

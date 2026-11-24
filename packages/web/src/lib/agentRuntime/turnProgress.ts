@@ -14,6 +14,8 @@
 import type { TurnProgressEvent } from "../agentStream.js";
 
 export interface TurnProgress {
+  /** 属于哪个会话（全量列出时岛适配器要靠它定位并一键跳回）。 */
+  conversationId: string;
   /** 本会话当前这一轮走到第几轮工具循环（从 1 开始）。 */
   round: number;
   /**
@@ -174,6 +176,7 @@ export function hydrateTurnSummaries(): void {
     // 内存里已有更权威的状态（比如这一轮正在跑）就不要用旧档覆盖它。
     if (progress.has(conversationId)) continue;
     const restored: TurnProgress = {
+      conversationId,
       round: saved.round,
       phase: "round",
       tool: null,
@@ -236,6 +239,7 @@ export function recordTurnProgress(
   const prev = progress.get(conversationId);
   const fresh = prev === undefined || prev.done;
   const next: TurnProgress = {
+    conversationId,
     round,
     phase: tool ? "tool" : "round",
     tool,
@@ -338,6 +342,17 @@ export function clearTurnProgress(conversationId?: string): void {
     changed = true;
   }
   if (changed) emit();
+}
+
+/**
+ * 列出当前有进度的全部会话（跑动中 + 收口小结）。
+ *
+ * 为什么需要这个「全量」入口：动态岛的 P2 事实播报要在**非会话页**也说出
+ * 「主对话第几轮、在跑什么」，只给单会话的 `getTurnProgress` 无法回答「现在谁在跑」。
+ * 返回新数组但元素引用稳定；只读，不触发落盘或订阅。
+ */
+export function listTurnProgress(): TurnProgress[] {
+  return Array.from(snapshots.values());
 }
 
 export function subscribeTurnProgress(listener: () => void): () => void {
