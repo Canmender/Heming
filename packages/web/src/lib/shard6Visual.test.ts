@@ -748,3 +748,37 @@ describe("Editorial Ink 2.5：开屏工作台预览控件（UPG-SPLASH-SELECT-00
     expect(preview).toContain("document.documentElement.classList.contains('is-reduced-motion')");
   });
 });
+
+describe("Editorial Ink 2.5：开屏动效令牌与减少动效（UPG-SPLASH-MOTION-001）", () => {
+  it("动效收敛到两条令牌曲线，不再散落 ease 与自定义贝塞尔", () => {
+    const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
+    // 两条曲线就是「进入」与「机械」，与 packages/web/src/lib/tokens.ts 的 MOTION 同源
+    expect(py).toContain("--m-ease-enter: cubic-bezier(.22, 1, .36, 1);");
+    expect(py).toContain("--m-ease: cubic-bezier(.2, .8, .2, 1);");
+    expect(py).toContain("--m-press: 90ms;");
+    // 粒子 / 核心 / 隐去的手写字都改用令牌
+    expect(py).toMatch(/\.particle \{[^}]*transition: transform 1\.5s var\(--m-ease-enter\);/);
+    expect(py).toMatch(/\.core \{[^}]*transition: transform 400ms var\(--m-ease-enter\);/);
+    expect(py).toContain("transition: opacity 200ms var(--m-ease-enter);");
+    // 旧写法清零
+    expect(py).not.toContain("transition: transform 0.4s ease;");
+    expect(py).not.toContain("cubic-bezier(0.22, 0.61, 0.36, 1)");
+    expect(py).not.toContain("transition: opacity 200ms ease;");
+  });
+
+  it("减少动效下关掉过渡，并取消上一轮遗留的 rAF", () => {
+    const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
+    const preview = repoText("splash-pipa-workbench/preview/splash-combined.html");
+    for (const src of [py, preview]) {
+      expect(src).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\{?\s*\.particle, \.core, \.wordmark\.fading \{\{? transition: none !important; \}\}?/);
+      expect(src).toMatch(/html\.is-reduced-motion \.particle,\s*html\.is-reduced-motion \.core,\s*html\.is-reduced-motion \.wordmark\.fading \{\{? transition: none !important; \}\}?/);
+      // 重播必须先取消上一轮 rAF，否则会去改已经被移出文档的粒子
+      expect(src).toContain("var particleRaf = 0;");
+      expect(src).toContain("cancelAnimationFrame(particleRaf)");
+      // 「减少动效」写的 inline transition 必须清掉，否则切回正常动效后核心不再缩放
+      expect(src).toContain("core.style.removeProperty('transition')");
+    }
+    // 生成物里不能残留双写花括号（f-string 写错的指纹）
+    expect(preview).not.toContain("{{");
+  });
+});

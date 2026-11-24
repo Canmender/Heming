@@ -31,6 +31,12 @@
     --subtle: #f7f6f2;
     --muted: #6f6f6f;
     --line-strong: rgba(26, 26, 26, 0.22);
+
+    /* 动效令牌（UPG-SPLASH-MOTION-001）：与 packages/web/src/lib/tokens.ts 的 MOTION
+       同源，两条曲线就是「进入」与「机械」两档；不再散落写 ease / 自定义贝塞尔。 */
+    --m-ease-enter: cubic-bezier(.22, 1, .36, 1);
+    --m-ease: cubic-bezier(.2, .8, .2, 1);
+    --m-press: 90ms;
   }
   html[data-theme="dark"] {
     --splash-bg: #16171a;
@@ -113,7 +119,7 @@
     fill: none;
     stroke: var(--ink);
   }
-  .wordmark.fading { opacity: 0; transition: opacity 200ms ease; }
+  .wordmark.fading { opacity: 0; transition: opacity 200ms var(--m-ease-enter); }
 
   /* ---- 粒子与核心圆点（严格对齐 splash.test.js 断言） ---- */
   .particle {
@@ -121,7 +127,7 @@
     width: 2px; height: 2px;
     background: var(--ink);
     border-radius: 50%;
-    transition: transform 1.5s cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition: transform 1.5s var(--m-ease-enter);
   }
   .core {
     position: absolute;
@@ -130,10 +136,19 @@
     background: var(--ink);
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0);
-    transition: transform 0.4s ease;
+    transition: transform 400ms var(--m-ease-enter);
     box-shadow: 0 0 20px var(--ink-shadow);
   }
   .core.visible { transform: translate(-50%, -50%) scale(1); }
+
+  /* UPG-SPLASH-MOTION-001：减少动效下不做位移/缩放过渡，粒子与核心直接落位；
+     同时覆盖系统偏好与工坊「减弱动态」开关（html.is-reduced-motion）两条路径。 */
+  @media (prefers-reduced-motion: reduce) {
+    .particle, .core, .wordmark.fading { transition: none !important; }
+  }
+  html.is-reduced-motion .particle,
+  html.is-reduced-motion .core,
+  html.is-reduced-motion .wordmark.fading { transition: none !important; }
   /* ---- 预览控制条（生产版已剔除） ----
      UPG-SPLASH-SELECT-001 / BUTTON-001：预览控件也按产品口径做几何与态——
      主题从「单键循环」改成 系统/浅色/深色 分段控件，另加「减弱动态」开关，
@@ -335,17 +350,22 @@
     return particles;
   }
 
+  /* 粒子聚拢只跑一次 rAF（时间轴由 CSS transition 承担）；重播前必须取消，
+     否则上一轮的 rAF 会去改已经被 remove() 的元素（UPG-SPLASH-MOTION-001）。 */
+  var particleRaf = 0;
+
   function animateParticles(particles) {
     var w = window.innerWidth, h = window.innerHeight;
     var cx = w / 2, cy = h / 2;
-    requestAnimationFrame(function () {
+    particleRaf = requestAnimationFrame(function () {
+      particleRaf = 0;
       particles.forEach(function (p) {
         p.el.style.transform = 'translate(' + (cx - p.x) + 'px,' + (cy - p.y) + 'px)';
       });
     });
-    setTimeout(function () {
+    timers.push(setTimeout(function () {
       document.getElementById('core').classList.add('visible');
-    }, DURATION - 100);
+    }, DURATION - 100));
   }
 
   /* ---- 音效 ---- */
@@ -410,9 +430,12 @@
   function startSequence() {
     timers.forEach(clearTimeout);
     timers = [];
+    if (particleRaf) { cancelAnimationFrame(particleRaf); particleRaf = 0; }
     document.querySelectorAll('.particle').forEach(function (el) { el.remove(); });
     var core = document.getElementById('core');
     core.classList.remove('visible');
+    // 清掉上一轮「减少动效」写的 inline transition，否则切回正常动效后核心永远不做缩放。
+    core.style.removeProperty('transition');
 
     // 系统偏好 OR 预览控制条上的「减弱动态」开关（只影响本次预览，不改系统设置）。
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
