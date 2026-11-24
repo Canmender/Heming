@@ -666,7 +666,7 @@ export function TeamTaskPanel({
           role="group"
           aria-label="按成员看任务"
         >
-          <span className="text-ui-xs text-muted">按人看：</span>
+          <span className="text-ui-sm text-muted">按人看：</span>
           {groups.map((group) => {
             const active = assigneeFilter === group.key;
             return (
@@ -723,24 +723,21 @@ export function TeamTaskPanel({
       )}
 
       {panelError && (
-        <p
-          role="alert"
-          className="mt-2 flex items-start gap-2 rounded-lg border border-danger-line bg-danger-soft px-2.5 py-2 text-ui-sm text-danger"
-        >
+        <div role="alert" className="ui-alert ui-alert-danger mt-2 flex items-start gap-2">
           <span className="min-w-0 flex-1 break-words">{panelError}</span>
           <button
             type="button"
-            className="shrink-0 text-ui-xs underline"
+            className="shrink-0 text-ui-sm underline"
             onClick={() => setPanelError("")}
           >
             关闭
           </button>
-        </p>
+        </div>
       )}
 
       {adding && (
         <form
-          className="ui-panel-enter mt-2 flex flex-col gap-1.5 rounded-lg border border-line-soft p-2.5"
+          className="ui-panel-enter mt-3 flex flex-col gap-1.5 border-t border-line-soft pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
@@ -762,7 +759,7 @@ export function TeamTaskPanel({
             className="ui-input w-full resize-y"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-sm text-muted">
               指给
               <Select
                 label="任务负责人"
@@ -782,7 +779,7 @@ export function TeamTaskPanel({
                 ]}
               />
             </span>
-            <span className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-sm text-muted">
               归属方案
               <Select
                 label="归属方案"
@@ -795,7 +792,7 @@ export function TeamTaskPanel({
                 ]}
               />
             </span>
-            <span className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-sm text-muted">
               前置
               <Select
                 label="前置任务"
@@ -809,7 +806,7 @@ export function TeamTaskPanel({
                 className="max-w-[180px]"
               />
             </span>
-            <span className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-sm text-muted">
               优先级
               <Select
                 label="任务优先级"
@@ -820,7 +817,7 @@ export function TeamTaskPanel({
                 className="w-[104px]"
               />
             </span>
-            <span className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-sm text-muted">
               <CalendarIcon width={16} height={16} aria-hidden="true" className="shrink-0" />
               截止
               <input
@@ -831,7 +828,7 @@ export function TeamTaskPanel({
                 className="ui-input h-10 w-auto"
               />
             </span>
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+            <label className="flex items-center gap-1 text-ui-sm text-muted">
               <input
                 ref={fileRef}
                 type="file"
@@ -853,7 +850,7 @@ export function TeamTaskPanel({
             )}
           </div>
           {leader ? null : (
-            <p data-testid="team-assign-hint" className="text-ui-xs text-muted">
+            <p data-testid="team-assign-hint" className="text-ui-sm text-muted">
               {LEADER_ASSIGN_HINT}
             </p>
           )}
@@ -868,6 +865,8 @@ export function TeamTaskPanel({
         </form>
       )}
 
+      {/* UPG-TEAM-DESIGN-001：任务行从「带边框小卡」改成发丝分隔行——卡片已经是页面第三层盒子，
+          再套一层边框就是三层嵌套；行内子块（历史/留言/进展）改用 2px 左竖线 + 缩进，层级只到 2 层。 */}
       {shown.length === 0 ? (
         <p className="mt-2 ui-caption">
           {tasks.length === 0
@@ -877,9 +876,12 @@ export function TeamTaskPanel({
               : "这个筛选下没有任务。"}
         </p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-1.5">
+        <ul className="mt-3 flex flex-col">
           {shown.map((task) => (
-            <li key={task.id} className="rounded-lg border border-line-soft px-2.5 py-2">
+            <li
+              key={task.id}
+              className="border-b border-line-soft py-3 first:pt-0 last:border-b-0 last:pb-0"
+            >
               <div className="flex flex-wrap items-center gap-1.5">
                 <Select
                   label={`任务状态 ${task.title}`}
@@ -914,12 +916,12 @@ export function TeamTaskPanel({
                 {task.status === "done" ? (
                   <span
                     data-testid="task-review-state"
-                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-ui-xs ${
+                    className={`shrink-0 ui-chip ${
                       (task.reviewState ?? "pending") === "approved"
-                        ? "bg-success-soft text-success"
+                        ? "ui-chip--ok"
                         : (task.reviewState ?? "pending") === "changes"
-                          ? "bg-warn-soft text-warn"
-                          : "bg-subtle-2 text-muted"
+                          ? "ui-chip--warn"
+                          : "ui-chip--plain"
                     }`}
                     title={task.reviewNote || undefined}
                   >
@@ -941,7 +943,7 @@ export function TeamTaskPanel({
                   }))}
                   className="shrink-0"
                 />
-                <span className="flex shrink-0 items-center gap-1 text-ui-xs text-muted">
+                <span className="flex shrink-0 items-center gap-1 text-ui-sm text-muted">
                   负责
                   <Select
                     label={`任务负责人 ${task.title}`}
@@ -1069,7 +1071,7 @@ export function TeamTaskPanel({
                     rows={2}
                     maxLength={500}
                     placeholder="为什么做不了（权限不够 / 信息不足 / 不归你）——组长会看到这句"
-                    className="ui-input min-w-0 flex-1 py-1 text-ui-xs"
+                    className="ui-input min-w-0 flex-1 py-1 text-ui-sm"
                   />
                   <Button type="button" size="sm" variant="primary" disabled={isPending(task.id)} onClick={() => void returnTask(task)}>
                     确认退回
@@ -1088,7 +1090,7 @@ export function TeamTaskPanel({
                     rows={2}
                     maxLength={500}
                     placeholder="做到哪、卡在哪（会替换上一条进展）"
-                    className="ui-input min-w-0 flex-1 py-1 text-ui-xs"
+                    className="ui-input min-w-0 flex-1 py-1 text-ui-sm"
                   />
                   <Button type="button" size="sm" variant="primary" disabled={isPending(task.id)} onClick={() => void writeProgress(task)}>
                     保存进展
@@ -1174,9 +1176,7 @@ export function TeamTaskPanel({
                   <span>
                     截止 {fmtLocalDateTime(task.dueAt)}
                     {task.status !== "done" && isOverdue(task.dueAt) ? (
-                      <span className="ml-1 rounded-full border border-danger-line bg-danger-soft px-1.5 py-0.5 text-ui-xs text-danger">
-                        已逾期
-                      </span>
+                      <span className="ui-chip ui-chip--danger ml-1">已逾期</span>
                     ) : null}
                   </span>
                 )}
@@ -1194,14 +1194,17 @@ export function TeamTaskPanel({
                 </span>
               </div>
               {task.detail && (
-                <p className="mt-1 whitespace-pre-wrap text-ui-xs leading-5 text-muted">
+                <p className="ui-measure mt-1 whitespace-pre-wrap text-ui-md leading-relaxed text-body">
                   {task.detail}
                 </p>
               )}
               {historyTaskId === task.id ? (
-                <div data-testid="task-history" className="ui-panel-enter mt-1 rounded-sm border border-line-soft bg-subtle px-2 py-1">
+                <div
+                  data-testid="task-history"
+                  className="ui-panel-enter mt-2 border-l-2 border-line pl-3"
+                >
                   {historyError !== "" ? (
-                    <p data-testid="task-history-error" className="text-ui-xs text-danger">
+                    <p data-testid="task-history-error" className="text-ui-sm text-danger">
                       {historyError}
                     </p>
                   ) : null}
@@ -1212,7 +1215,7 @@ export function TeamTaskPanel({
                   ) : null}
                   <ul className="flex flex-col gap-1">
                     {(history[task.id] ?? []).map((event) => (
-                      <li key={event.id} className="flex flex-wrap items-baseline gap-2 text-ui-xs">
+                      <li key={event.id} className="flex flex-wrap items-baseline gap-2 text-ui-sm">
                         <span className="shrink-0 tabular-nums text-muted">
                           {fmtLocalDateTime(event.createdAt).slice(5, 16)}
                         </span>
@@ -1228,26 +1231,26 @@ export function TeamTaskPanel({
               {commentTaskId === task.id ? (
                 <div
                   data-testid="task-comments"
-                  className="ui-panel-enter mt-1 rounded-md border border-line-soft bg-subtle-2 px-2 py-1.5"
+                  className="ui-panel-enter mt-2 border-l-2 border-line pl-3"
                 >
                   {commentError !== "" ? (
-                    <p data-testid="task-comments-error" className="text-ui-xs text-danger">
+                    <p data-testid="task-comments-error" className="text-ui-sm text-danger">
                       {commentError}
                     </p>
                   ) : null}
                   {(comments[task.id] ?? []).length === 0 ? (
-                    <p className="text-ui-xs text-muted">
+                    <p className="text-ui-sm text-muted">
                       还没有留言。有疑问就留一句，对方的智能体下一轮能看到。
                     </p>
                   ) : (
                     <ul className="flex flex-col gap-1">
                       {(comments[task.id] ?? []).map((comment) => (
-                        <li key={comment.id} className="text-ui-xs leading-5">
+                        <li key={comment.id} className="text-ui-sm leading-6">
                           <span className="text-muted">
                             {memberName.get(comment.authorId) ?? comment.authorId} ·{" "}
                             {fmtLocalDateTime(comment.createdAt).slice(5, 16)}
                           </span>
-                          <span className="ml-1 whitespace-pre-wrap text-body">{comment.text}</span>
+                          <span className="ml-1 whitespace-pre-wrap text-ui-md text-body">{comment.text}</span>
                         </li>
                       ))}
                     </ul>
@@ -1260,7 +1263,7 @@ export function TeamTaskPanel({
                       onChange={(e) => setCommentDraft(e.target.value)}
                       maxLength={2000}
                       placeholder="问口径 / 补一条约束（最多 2000 字）"
-                      className="ui-input min-w-0 flex-1 py-1 text-ui-xs"
+                      className="ui-input min-w-0 flex-1 py-1 text-ui-sm"
                       onKeyDown={(e) => {
                         if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                           e.preventDefault();
@@ -1293,7 +1296,7 @@ export function TeamTaskPanel({
                     }}
                     maxLength={500}
                     placeholder="打回时写清要改什么（通过可不填）"
-                    className="ui-input min-w-0 flex-1 py-1 text-ui-xs"
+                    className="ui-input min-w-0 flex-1 py-1 text-ui-sm"
                   />
                   {/* UPG-TEAM-BUTTON-001：验收动作升级成真按钮，主次分明（通过=primary，打回=ghost+警示色）。 */}
                   <Button

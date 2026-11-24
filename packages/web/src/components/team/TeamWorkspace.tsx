@@ -937,8 +937,23 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
               </div>
             </section>
 
-            {/* 宽屏两列，窄屏自动单列；四块内容复用同一套卡片，不引入新层级。 */}
+            {/* UPG-TEAM-DESIGN-001：宽屏两列，但任务清单是这页的主工作面——它自己跨满两列，
+                行宽能到 1000–1200px，状态/优先级/负责人/动作不再挤成多行；方案与日程成对并排，
+                动态时间线同样跨满（流水按行读，窄栏会截断事件摘要）。 */}
             <div className="grid items-start gap-4 xl:grid-cols-2">
+              <div className="min-w-0 xl:col-span-2">
+                <TeamTaskPanel
+                  teamId={snapshot.team.id}
+                  viewerId={me?.id ?? ""}
+                  ownerId={snapshot.team.ownerId}
+                  plans={snapshot.plans}
+                  members={snapshot.members}
+                  tasks={snapshot.tasks}
+                  busy={busy}
+                  onChanged={(next) => setSnapshot(next)}
+                />
+              </div>
+
               <TeamPlanPanel
                 teamId={snapshot.team.id}
                 plans={snapshot.plans}
@@ -950,18 +965,9 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
               {/* 按截止日看：和任务板是两条不同的轴（谁在做什么 vs 今天该交什么）。 */}
               <TeamSchedulePanel tasks={snapshot.tasks} members={snapshot.members} />
 
-              <TeamTaskPanel
-                teamId={snapshot.team.id}
-                viewerId={me?.id ?? ""}
-                ownerId={snapshot.team.ownerId}
-                plans={snapshot.plans}
-                members={snapshot.members}
-                tasks={snapshot.tasks}
-                busy={busy}
-                onChanged={(next) => setSnapshot(next)}
-              />
-
-              <TeamActivityPanel teamId={snapshot.team.id} members={snapshot.members} />
+              <div className="min-w-0 xl:col-span-2">
+                <TeamActivityPanel teamId={snapshot.team.id} members={snapshot.members} />
+              </div>
             </div>
           </div>
         )}

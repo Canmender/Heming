@@ -182,10 +182,7 @@ export function TeamPlanPanel({
       </div>
 
       {panelError && (
-        <p
-          role="alert"
-          className="mt-2 flex items-start gap-2 rounded-lg border border-danger-line bg-danger-soft px-2.5 py-2 text-ui-sm text-danger"
-        >
+        <div role="alert" className="ui-alert ui-alert-danger mt-2 flex items-start gap-2">
           <span className="min-w-0 flex-1 break-words">{panelError}</span>
           {/* UPG-TEAM-BUTTON-001：错误条里的关闭键从裸下划线（约 16px 高）改成 32px 命中区的文字键。 */}
           <button
@@ -195,12 +192,12 @@ export function TeamPlanPanel({
           >
             关闭
           </button>
-        </p>
+        </div>
       )}
 
       {adding && (
         <form
-          className="mt-2 rounded-lg border border-line-soft p-2.5"
+          className="mt-3 border-t border-line-soft pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
@@ -232,18 +229,19 @@ export function TeamPlanPanel({
         </form>
       )}
 
+      {/* UPG-TEAM-DESIGN-001：方案行同样收成发丝分隔行，卡片只保留页面这一层。 */}
       {plans.length === 0 ? (
         <p className="mt-2 ui-caption">
           还没有方案。方案是「从目标到任务」的中间层：先写几条做法，再把任务挂上去。
         </p>
       ) : (
-        <ol className="mt-2 flex flex-col gap-1.5">
+        <ol className="mt-3 flex flex-col">
           {plans.map((plan, i) => (
             <li
               key={plan.id}
-              className={`flex items-start gap-2 rounded-lg border border-line-soft px-2.5 py-2 ${FOCUS_RING}`}
+              className={`flex items-start gap-2 border-b border-line-soft py-3 first:pt-0 last:border-b-0 last:pb-0 ${FOCUS_RING}`}
             >
-              <span className="mt-0.5 w-4 shrink-0 text-ui-xs tabular-nums text-muted">
+              <span className="mt-0.5 w-4 shrink-0 text-ui-sm tabular-nums text-muted">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">
@@ -264,7 +262,7 @@ export function TeamPlanPanel({
                   />
                 </div>
                 {plan.detail && (
-                  <p className="mt-0.5 whitespace-pre-wrap text-ui-xs leading-5 text-muted">
+                  <p className="ui-measure mt-1 whitespace-pre-wrap text-ui-md leading-relaxed text-body">
                     {plan.detail}
                   </p>
                 )}
@@ -273,7 +271,7 @@ export function TeamPlanPanel({
                   if (p.total === 0) return null;
                   return (
                     <div className="mt-1" aria-label={`方案进度 ${plan.title}`}>
-                      <div className="flex items-center gap-2 text-ui-xs text-muted">
+                      <div className="flex items-center gap-2 text-ui-sm text-muted">
                         <span>
                           {p.done}/{p.total} 任务完成
                         </span>

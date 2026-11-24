@@ -4686,3 +4686,40 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
     expect(styles).toMatch(/prefers-reduced-motion: reduce[\s\S]{0,220}\.m-arrow/);
   });
 });
+describe("Editorial Ink 2.5：团队任务平面版面（UPG-TEAM-DESIGN-001）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
+
+  it("任务面板与动态时间线跨满两列，任务面板排在最前", () => {
+    const ws = src("components/team/TeamWorkspace.tsx");
+    const spans = ws.split('className="min-w-0 xl:col-span-2"').length - 1;
+    expect(spans).toBe(2);
+    expect(ws.indexOf("<TeamTaskPanel")).toBeGreaterThan(-1);
+    expect(ws.indexOf("<TeamTaskPanel")).toBeLessThan(ws.indexOf("<TeamPlanPanel"));
+    expect(ws).toContain("xl:grid-cols-2");
+  });
+
+  it("任务行与子块只留两级嵌套：发丝分隔行 + 左竖线缩进", () => {
+    const task = src("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain("border-b border-line-soft py-3 first:pt-0 last:border-b-0 last:pb-0");
+    expect(task).not.toContain('className="rounded-lg border border-line-soft px-2.5 py-2"');
+    const subBlocks = task.split("border-l-2 border-line pl-3").length - 1;
+    expect(subBlocks).toBeGreaterThanOrEqual(2);
+    expect(task).toContain("ui-alert ui-alert-danger");
+    expect(task).not.toContain('rounded-sm border border-line-soft bg-subtle px-2 py-1');
+    expect(task).not.toContain('rounded-md border border-line-soft bg-subtle-2 px-2 py-1.5');
+    expect(task).not.toContain("text-ui-xs");
+  });
+
+  it("任务描述与留言抬到 14px，方案行同样走发丝分隔行", () => {
+    const task = src("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain("whitespace-pre-wrap text-ui-md leading-relaxed text-body");
+    expect(task).toContain('text-ui-sm leading-6">');
+    const plan = src("components/team/TeamPlanPanel.tsx");
+    expect(plan).toContain("flex items-start gap-2 border-b border-line-soft py-3 first:pt-0 last:border-b-0 last:pb-0");
+    expect(plan).not.toContain('rounded-lg border border-line-soft px-2.5 py-2 ');
+    expect(plan).toContain("whitespace-pre-wrap text-ui-md leading-relaxed text-body");
+    expect(plan).not.toContain("text-ui-xs");
+    expect(plan).toContain("border-t border-line-soft pt-3");
+  });
+});
