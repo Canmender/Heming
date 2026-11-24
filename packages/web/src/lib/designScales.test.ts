@@ -3081,7 +3081,11 @@ describe("Editorial Ink 2.5：模型页按钮几何与筛选语法不倒退（UP
     for (const rel of fields) {
       const src = strip(read(rel));
       expect(src).not.toContain("mt-5");
-      expect(src).toContain("flex flex-wrap items-end gap-2");
+      // 第 63 轮起 MorePanel 的行尾对齐交给 .ui-action-row--end 基元（等价于 items-end），
+      // 仍手写 flex 行的两个文件继续用类名直写。
+      const aligned =
+        src.includes("flex flex-wrap items-end gap-2") || src.includes("ui-action-row ui-action-row--end");
+      expect(aligned).toBe(true);
     }
   });
 
@@ -3296,5 +3300,41 @@ describe("Editorial Ink 2.5：终端面板统一与底部停靠不倒退（UPG-M
     expect(css()).toContain(".ui-terminal-drawer {");
     expect(css()).toContain("position: fixed;");
     expect(css()).toContain("width: min(100% - 2rem, 760px);");
+  });
+});
+
+describe("Editorial Ink 2.5：动作行分组与两条带不倒退（UPG-MODEL-BUTTON-004）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("动作行基元：一行 flex + 两条带的分隔 + 13px 小标题", () => {
+    const c = css();
+    expect(c).toContain(".ui-action-row {");
+    expect(c).toContain("flex-wrap: wrap;");
+    expect(c).toContain(".ui-action-row--end {");
+    expect(c).toContain(".ui-action-band {");
+    expect(c).toContain("border-top: 1px solid var(--line-soft);");
+    expect(c).toContain(".ui-action-label {");
+    expect(c).toContain("font-size: var(--text-ui-sm);");
+  });
+
+  it("路由页：保存与「管理已有分组」分成两条带，不再手写 flex 行", () => {
+    const routing = strip(read("components/model/RoutingPanel.tsx"));
+    expect(routing).toContain("ui-action-band");
+    expect(routing).toContain("管理已有分组");
+    expect(routing).toContain("删除分组");
+    expect(routing).not.toContain('className="mt-2 flex flex-wrap');
+  });
+
+  it("更多设置页：搜索来源与网关密钥各拆成「新增」+「管理已有」两条带", () => {
+    const more = strip(read("components/model/MorePanel.tsx"));
+    expect(more).toContain("管理已有搜索来源");
+    expect(more).toContain("轮换或删除密钥");
+    expect(more).toContain('className="ui-action-row mt-2"');
+    expect(more).not.toContain('className="mt-2 flex flex-wrap');
   });
 });

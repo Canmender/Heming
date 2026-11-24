@@ -264,7 +264,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
               <p className="mt-1 ui-caption">这四块都不常用：要用哪块就展开哪块，每块里的按钮自己发命令，这里什么都不保存。</p>
               <details className="ui-disclosure mt-2">
                 <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />资源库与网页搜索</summary>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="ui-action-row mt-2">
                   <Button type="button" size="sm" variant="ghost" disabled={!cli} onClick={() => void run("库状态", ["library"])}>
                     查看库
                   </Button>
@@ -296,9 +296,9 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     onChange={(event) => setSearchForm({ ...searchForm, target: event.target.value })}
                   />
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="ui-action-row mt-2">
                   {/* 以前是一个「执行」按钮按填了哪个字段猜动作：既藏了三种语义，也让删除和
-                      添加共用同一颗主按钮。拆成三个显式动作，删除单独走确认。 */}
+                      添加共用同一颗主按钮。现在添加/查看一条带，删除自己一条带。 */}
                   <Button
                     type="button"
                     size="sm" variant="primary"
@@ -317,22 +317,28 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   >
                     查看已有
                   </Button>
-                  <Button
-                    type="button"
-                    size="sm" variant="ghost"
-                    disabled={!cli || !searchForm.target.trim()}
-                    onClick={() => {
-                      const target = searchForm.target.trim();
-                      setConfirmAction({
-                        title: "删除搜索来源？",
-                        desc: `搜索来源「${target}」删除后不可恢复（地址与 Key 一并移除）。`,
-                        confirmLabel: "删除",
-                        action: () => void run("删除搜索来源", ["search", "rm", target]),
-                      });
-                    }}
-                  >
-                    删除来源
-                  </Button>
+                </div>
+                {/* UPG-MODEL-BUTTON-004：删除作用于「删除搜索 API」那个字段，不该和添加键挤在一行。 */}
+                <div className="ui-action-band">
+                  <span className="ui-action-label">管理已有搜索来源</span>
+                  <div className="ui-action-row">
+                    <Button
+                      type="button"
+                      size="sm" variant="danger"
+                      disabled={!cli || !searchForm.target.trim()}
+                      onClick={() => {
+                        const target = searchForm.target.trim();
+                        setConfirmAction({
+                          title: "删除搜索来源？",
+                          desc: `搜索来源「${target}」删除后不可恢复（地址与 Key 一并移除）。`,
+                          confirmLabel: "删除",
+                          action: () => void run("删除搜索来源", ["search", "rm", target]),
+                        });
+                      }}
+                    >
+                      删除来源
+                    </Button>
+                  </div>
                 </div>
               </details>
 
@@ -370,7 +376,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                     新建密钥
                   </Button>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="ui-action-row mt-2">
                   <Button
                     type="button"
                     size="sm" variant="ghost"
@@ -379,36 +385,43 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   >
                     列出密钥
                   </Button>
-                  <TextField
-                    label="密钥 ID"
-                    placeholder="密钥 ID（轮换/删除用）"
-                    value={gatewayKeyForm.target}
-                    onChange={(event) => setGatewayKeyForm({ ...gatewayKeyForm, target: event.target.value })}
-                  />
-                  <Button
-                    type="button"
-                    size="sm" variant="ghost"
-                    disabled={!cli || !gatewayKeyForm.target.trim()}
-                    onClick={() => void run("轮换密钥", ["gateway-key", "rotate", gatewayKeyForm.target.trim()])}
-                  >
-                    轮换
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm" variant="danger"
-                    disabled={!cli || !gatewayKeyForm.target.trim()}
-                    onClick={() =>
-                      setConfirmAction({
-                        title: "删除密钥？",
-                        desc: `密钥「${gatewayKeyForm.target.trim()}」删除后不可恢复。`,
-                        confirmLabel: "删除",
-                        action: () =>
-                          void run("删除密钥", ["gateway-key", "remove", gatewayKeyForm.target.trim()]),
-                      })
-                    }
-                  >
-                    删除
-                  </Button>
+                </div>
+                {/* UPG-MODEL-BUTTON-004：把「新建」与「轮换/删除已有密钥」分成两条带。
+                    一行最多两颗按钮，破坏性动作不再紧贴新建键。 */}
+                <div className="ui-action-band">
+                  <span className="ui-action-label">轮换或删除密钥</span>
+                  <div className="ui-action-row">
+                    <TextField
+                      label="密钥 ID"
+                      placeholder="密钥 ID（轮换/删除用）"
+                      value={gatewayKeyForm.target}
+                      onChange={(event) => setGatewayKeyForm({ ...gatewayKeyForm, target: event.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      size="sm" variant="ghost"
+                      disabled={!cli || !gatewayKeyForm.target.trim()}
+                      onClick={() => void run("轮换密钥", ["gateway-key", "rotate", gatewayKeyForm.target.trim()])}
+                    >
+                      轮换
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm" variant="danger"
+                      disabled={!cli || !gatewayKeyForm.target.trim()}
+                      onClick={() =>
+                        setConfirmAction({
+                          title: "删除密钥？",
+                          desc: `密钥「${gatewayKeyForm.target.trim()}」删除后不可恢复。`,
+                          confirmLabel: "删除",
+                          action: () =>
+                            void run("删除密钥", ["gateway-key", "remove", gatewayKeyForm.target.trim()]),
+                        })
+                      }
+                    >
+                      删除
+                    </Button>
+                  </div>
                 </div>
               </details>
 
@@ -418,7 +431,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   看各智能体最近的会话记录；启动器命令由模型服务提供（在终端里直接运行它给出的那条），
                   只影响那一次会话，不改配置。
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="ui-action-row mt-2">
                   <Button
                     type="button"
                     size="sm" variant="ghost"
@@ -440,7 +453,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
 
               <details className="ui-disclosure mt-2">
                 <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />高级命令</summary>
-                <div className="mt-2 flex flex-wrap items-end gap-2">
+                <div className="ui-action-row ui-action-row--end mt-2">
                   <TextField
                     label="命令"
                     className="flex-1"
@@ -502,7 +515,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   也可以指定一个地址（http:// / socks5://，只写 host:port 时当 http 用）。
                   只影响和鸣自己发出的请求，不动别的程序。
                 </p>
-                <div className="mt-2 flex flex-wrap items-end gap-2">
+                <div className="ui-action-row ui-action-row--end mt-2">
                   <label className="grid gap-1">
                     <span className="ui-caption">怎么走</span>
                     <select

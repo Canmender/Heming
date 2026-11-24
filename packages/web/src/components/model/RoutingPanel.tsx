@@ -288,7 +288,7 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                   </select>
                 </label>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="ui-action-row mt-2">
                 <Button
                   type="button"
                   size="sm" variant="primary"
@@ -313,35 +313,42 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                 >
                   看分组清单
                 </Button>
-                <TextField
-                  label="分组 ID"
-                  placeholder="分组名（查看/删除用）"
-                  value={groupForm.target}
-                  onChange={(event) => setGroupForm({ ...groupForm, target: event.target.value })}
-                />
-                <Button
-                  type="button"
-                  size="sm" variant="ghost"
-                  disabled={!cli || !groupForm.target.trim()}
-                  onClick={() => void run("分组详情", ["group", groupForm.target.trim()])}
-                >
-                  详情
-                </Button>
-                <Button
-                  type="button"
-                  size="sm" variant="danger"
-                  disabled={!cli || !groupForm.target.trim()}
-                  onClick={() =>
-                    setConfirmAction({
-                      title: "删除分组？",
-                      desc: `分组「${groupForm.target.trim()}」删除后不可恢复。`,
-                      confirmLabel: "删除",
-                      action: () => void run("删除分组", ["group", "rm", groupForm.target.trim()]),
-                    })
-                  }
-                >
-                  删除
-                </Button>
+              </div>
+              {/* UPG-MODEL-BUTTON-004：保存与「管理已有分组」拆成两条带 —— 一行最多两颗按钮，
+                  破坏性的删除不再贴着主推进的保存键。 */}
+              <div className="ui-action-band">
+                <span className="ui-action-label">管理已有分组</span>
+                <div className="ui-action-row">
+                  <TextField
+                    label="分组 ID"
+                    placeholder="分组名（查看/删除用）"
+                    value={groupForm.target}
+                    onChange={(event) => setGroupForm({ ...groupForm, target: event.target.value })}
+                  />
+                  <Button
+                    type="button"
+                    size="sm" variant="ghost"
+                    disabled={!cli || !groupForm.target.trim()}
+                    onClick={() => void run("分组详情", ["group", groupForm.target.trim()])}
+                  >
+                    详情
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm" variant="danger"
+                    disabled={!cli || !groupForm.target.trim()}
+                    onClick={() =>
+                      setConfirmAction({
+                        title: "删除分组？",
+                        desc: `分组「${groupForm.target.trim()}」删除后不可恢复。`,
+                        confirmLabel: "删除",
+                        action: () => void run("删除分组", ["group", "rm", groupForm.target.trim()]),
+                      })
+                    }
+                  >
+                    删除
+                  </Button>
+                </div>
               </div>
               <p className="ui-caption mt-1">
                 「看分组清单」会把你自己建的组和 magpie 自己找到的组一起列出来（结果在页面底部）。
@@ -349,7 +356,7 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
 
               <div className="mt-3 border-t border-line pt-3">
                 <div className="text-ui-sm font-semibold">按模板建组（可选）：不必自己想填哪些模型</div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="ui-action-row mt-2">
                   {GROUP_TEMPLATES.map((template) => (
                     <Button
                       key={template.kind}
@@ -413,7 +420,7 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                     ),
                   )}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                <div className="ui-action-row mt-2">
                   <Button
                     type="button"
                     size="sm" variant="primary"
@@ -479,7 +486,7 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                     onChange={(event) => setRuleForm({ ...ruleForm, intent: event.target.value })}
                   />
                 </div>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="ui-action-row mt-2">
                   <Button
                     type="button"
                     size="sm" variant="primary"
