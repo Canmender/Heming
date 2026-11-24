@@ -376,6 +376,7 @@ export function InterfacesView({
               aria-label={`连接 ${server.name}`}
               onClick={() => void connect(server)}
               disabled={state === "connecting"}
+              busy={state === "connecting"}
               size="sm" variant="ghost"
             >
               {state === "connecting" ? "连接中…" : tools.length ? "刷新工具" : "连接"}

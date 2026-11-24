@@ -3749,3 +3749,61 @@ describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行�
     expect(sheet).toContain(".ui-enter-pop,");
   });
 });
+describe("Editorial Ink 2.5：异步态有内联加载指示（UPG-PLG-MOTION-003）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("纯文本加载态改成带 .ui-spin 的 ui-loading 行，并标 aria-busy", () => {
+    const bundle = read("components/plugins/PluginBundlePage.tsx");
+    expect(bundle.split('className="ui-loading ui-caption" aria-busy="true"').length - 1).toBe(2);
+    expect(bundle).toContain("正在读取插件…");
+    expect(bundle).toContain("正在加载插件页面…");
+    expect(bundle).not.toContain('<p className="ui-caption">正在读取插件…</p>');
+    expect(bundle).not.toContain('<p className="ui-caption">正在加载插件页面…</p>');
+
+    const catalog = read("components/plugins/OnlineCatalogPanel.tsx");
+    expect(catalog).toContain('className="ui-loading mt-2 ui-caption" aria-busy="true"');
+    expect(catalog).toContain("正在获取云端插件目录…");
+    expect(catalog.split('<span className="ui-spin" aria-hidden="true" />').length - 1).toBe(1);
+
+    const hub = read("components/skills/SkillHubPanel.tsx");
+    expect(hub).toContain('aria-busy="true"');
+    expect(hub).toContain("正在读取安全信息…");
+    expect(hub).toContain("ui-loading mt-1 ");
+
+    const sheet = css();
+    expect(sheet).toContain(".ui-loading {");
+    expect(sheet).toContain("display: inline-flex;");
+    expect(sheet).toContain("border-top-color: currentColor;");
+    expect(sheet).toMatch(/prefers-reduced-motion: reduce[\s\S]{0,600}\.ui-spin/);
+  });
+
+  it("异步按钮改用 busy / .ui-spin，而不是把文案换长（宽度不跳）", () => {
+    const cap = read("components/mcp/SystemCapabilityStatus.tsx");
+    expect(cap).toContain('busy={state === "connecting"}');
+    expect(cap).toContain('{state === "connecting" ? "连接中…" : "重新连接"}');
+
+    const iface = read("components/InterfacesPage.tsx");
+    expect(iface).toContain('busy={state === "connecting"}');
+    expect(iface).toContain('{state === "connecting" ? "连接中…" : tools.length ? "刷新工具" : "连接"}');
+
+    const catalog = read("components/plugins/OnlineCatalogPanel.tsx");
+    expect(catalog).toContain("busy={busy}");
+    expect(catalog).toContain('{busy ? "下载中…" : "载入清单"}');
+
+    const hub = read("components/skills/SkillHubPanel.tsx");
+    expect(hub).toContain("busy={running}");
+    expect(hub).toContain("busy={list.loading}");
+    expect(hub).toContain("busy={busyId === item.id}");
+  });
+
+  it("验签这种非按钮异步态也带转圈，且 aria-busy 只在验签期间出现", () => {
+    const src = read("components/plugins/InstallDialog.tsx");
+    expect(src).toContain('className={verifying ? "ui-loading" : undefined}');
+    expect(src).toContain("aria-busy={verifying || undefined}");
+    expect(src).toContain('<span className="ui-spin" aria-hidden="true" />');
+    expect(src).toContain("校验中…");
+    expect(src).not.toContain('{verifying ? "校验中…" : signatureStatusLabel(');
+  });
+});

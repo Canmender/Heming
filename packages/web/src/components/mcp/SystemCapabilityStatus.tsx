@@ -151,6 +151,7 @@ export function SystemCapabilityStatus({
                 aria-label={`重新连接 ${server.name}`}
                 onClick={() => void reconnect(server)}
                 disabled={state === "connecting"}
+                busy={state === "connecting"}
                 size="sm"
                 variant="ghost"
               >

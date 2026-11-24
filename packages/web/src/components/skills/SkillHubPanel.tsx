@@ -434,7 +434,10 @@ function HubDetailDialog({
       <section aria-label="安全信息" className="mt-3 rounded-lg border border-line-soft p-3">
         <h3 className="ui-body-sm font-semibold">安全信息</h3>
         {state.loading ? (
-          <p className={`mt-1 ${HINT}`}>正在读取安全信息…</p>
+          <p className={`ui-loading mt-1 ${HINT}`} aria-busy="true">
+                <span className="ui-spin" aria-hidden="true" />
+                正在读取安全信息…
+              </p>
         ) : state.error ? (
           <div className="mt-1">
             <p role="alert" className={ERROR_TEXT}>
@@ -668,6 +671,7 @@ function BulkUpdateDialog({
               type="button"
               size="md" variant="primary"
               disabled={running || rows.length === 0}
+              busy={running}
               onClick={onConfirm}
             >
               {running ? "更新中…" : "确认更新"}
@@ -1300,6 +1304,7 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
                       type="button"
                       size="sm" variant="primary"
                       disabled={Boolean(busyId) || bulkRunning}
+                      busy={busyId === item.id}
                       onClick={() =>
                         void startInstall({
                           id: item.id,
@@ -1318,7 +1323,7 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
           </ul>
           {list.hasMore && (
             <div className="mt-3 flex justify-center">
-              <Button type="button" size="sm" variant="ghost" disabled={list.loading} onClick={() => setPage((n) => n + 1)}>
+              <Button type="button" size="sm" variant="ghost" disabled={list.loading} busy={list.loading} onClick={() => setPage((n) => n + 1)}>
                 {list.loading ? "加载中…" : "加载更多"}
               </Button>
             </div>

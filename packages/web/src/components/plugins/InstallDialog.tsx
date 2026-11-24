@@ -419,8 +419,15 @@ export function InstallDialog({
                       <div className="mt-1 flex flex-wrap items-center gap-2 ui-caption">
                         <span>
                           签名：
-                          <span role="status">
-                            {verifying ? "校验中…" : signatureStatusLabel(signatureCheck?.status ?? "unsupported")}
+                          <span role="status" className={verifying ? "ui-loading" : undefined} aria-busy={verifying || undefined}>
+                            {verifying ? (
+                              <>
+                                <span className="ui-spin" aria-hidden="true" />
+                                校验中…
+                              </>
+                            ) : (
+                              signatureStatusLabel(signatureCheck?.status ?? "unsupported")
+                            )}
                           </span>
                         </span>
                         {manifest?.publisher && (

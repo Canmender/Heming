@@ -85,7 +85,12 @@ export function OnlineCatalogPanel({
         </div>
       </div>
 
-      {loading && <p className="mt-2 ui-caption">正在获取云端插件目录…</p>}
+      {loading && (
+          <p className="ui-loading mt-2 ui-caption" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
+            正在获取云端插件目录…
+          </p>
+        )}
 
       {!loading && error && (
         <div className="mt-2">
@@ -132,6 +137,7 @@ export function OnlineCatalogPanel({
                       aria-label={`载入 ${entry.name}`}
                       onClick={() => onLoad(entry)}
                       disabled={busy}
+                      busy={busy}
                       size="sm" variant="primary"
                     >
                       {busy ? "下载中…" : "载入清单"}

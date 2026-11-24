@@ -292,7 +292,10 @@ export function PluginBundlePage({ pluginId }: PluginBundlePageProps) {
   if (!loaded) {
     return (
       <section aria-label="插件页面" className="flex h-full items-start justify-center p-6 pt-16">
-        <p className="ui-caption">正在读取插件…</p>
+        <p className="ui-loading ui-caption" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
+            正在读取插件…
+          </p>
       </section>
     );
   }
@@ -382,7 +385,10 @@ export function PluginBundlePage({ pluginId }: PluginBundlePageProps) {
 
         {phase === "loading" && !pageError ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <p className="ui-caption">正在加载插件页面…</p>
+            <p className="ui-loading ui-caption" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
+            正在加载插件页面…
+          </p>
           </div>
         ) : null}
 
