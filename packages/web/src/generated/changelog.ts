@@ -12,6 +12,28 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.415.4.198.14",
+    "date": "2026-11-25",
+    "title": "视觉美术升级收尾与并行线功能入库",
+    "bullets": [
+      "**Shard 6 跨栈视觉 27/27 收口**：桌面壳（标题栏令牌、闪屏纸面与品牌句点、启动时间轴 4.5s → 1.9s、随手问浮窗主题同步与「全部 / 本库」范围筛选、托盘护底圆片、原生菜单栏摘除与关于页、快捷键接管）；自绘安装器（暖纸调色板、按钮 / 勾选框 / 路径行、落章动效去回弹、进度条改 `scaleX`、波浪可暂停、NSIS 调色板与 `SetCtlColors`）；开屏工坊（预览控件、动效令牌、品牌印记、字体随包与 `HANDOFF.md` 六个坑）；信息中枢（双主题令牌、语义气泡、状态徽标与茶标、动效基元、选择控件自绘、按钮体系）。",
+      "**模型页 `MODEL-DESIGN-003` 做「能验证的一半」**：8 个面板的 229 字段解构收敛到 175 个（两个纯容器面板归零），`providerForm` 的 15 个 setter 从陈旧闭包改成函数式更新并抽出可单测的 `providerFormSetters`；「1,858 行 god-hook 拆五个领域 hook」明确标注不在视觉范围（理由与代价写在报告第一百一十九轮节）。",
+      "**看板骨架与空态落点补落**：`TEAM-TEAM-DESIGN-004` 的看板空列虚线拖放提示、团队面板骨架、空态 `.ui-empty` 由搁置的第 95 轮成果单独入库。",
+      "**并行线一并入库**（本次提交包含）：强类型本地智能体事件协议（单调 `seq`）与 `@heming/agent-core` 包；断线原子重连合并器、加密会话日志桥（`safeStorage` → `userData/sessions/*.jsonl`）、持久收件箱桥、缓存安全上下文、快照固定、turn 项与本地规则；复合命令 ExecPolicy（按 `&&`/`||`/`;`/`|`/换行拆段、取最严、fail-closed、安全配置直接 deny）；流式补丁预览与四级匹配、工具结果溢写（默认关闭）、渐进式技能加载、工作树管理、脱敏遥测导出；团队信号订阅、评审预检、评审统计、任务会话映射、智能分诊建议；灵动岛 UI；`evals/` 评测框架（用例 / 夹具 / 基线 / runner）。",
+      "**门禁收紧**：`design-audit.mjs` 新增静态页审计（随手问 / 闪屏 / 安装器 × 浅深 × 常规 / 减少动效）、字号档位 7 → 5、`screenReaderOnly` 排除、`--page` 单页迭代与样例元素定位。",
+      "`pnpm typecheck`（全仓 build + tsc）EXIT=0；`pnpm test`（全仓 build + 各包测试）**EXIT=0**（web 539 文件 / 7883 测试；桌面端 112；安装器 78；CLI 30；agent-core、server、shared 全绿）。",
+      "`node scripts/design-audit.mjs` **全部门槛通过**（8 路由 × 3 视口 + 3 静态页 × 浅深 × 常规/减少动效）。",
+      "infohub：`py -3.14 -m pytest tests -q` **232 passed, 2 subtests passed**（连跑 3 次 2 次干净；偶发 abort 落在 `test_wecom_bot` 的本地 HTTP 守护线程，属既有环境抖动，非本轮引入）。",
+      "视觉升级逐轮记录与「如实说明」见 `docs/visual-upgrade-prototype/IMPLEMENTATION-REPORT.md`（2850 行、120 轮）。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "d.414 已把视觉语言的地基（令牌层、共享基元）与三个大页换完，但还留着四条尾巴：跨栈的桌面壳 / 安装器 / 开屏工坊 / PySide6 信息中枢（Shard 6 共 27 项）、模型页的 229 字段巨型解构与陈旧闭包、看板骨架与空态落点、以及只差可验证部分的最后一条 `MODEL-DESIGN-003`。同时另一条并行线（智能体运行时、加密会话日志、执行策略、团队信号、评测框架）在工作区里已实现完成，需要在同一个版本里一并入库并接受全量门禁。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.414.4.198.14",
     "date": "2026-11-24",
     "title": "视觉美术升级：Editorial Ink 2.5 全站落地",
