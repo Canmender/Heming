@@ -7,8 +7,6 @@ import time
 from PySide6.QtCore import QTime, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
     QDialog,
     QFormLayout,
     QGroupBox,
@@ -18,9 +16,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QSpinBox,
     QTabWidget,
-    QTimeEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -28,6 +24,7 @@ from PySide6.QtWidgets import (
 from .. import llm, wecom_bot
 from ..config import CONFIG_PATH, Config
 from ..push import push as send_push
+from .controls import ChevronComboBox, SealCheckBox, SmoothSpinBox, SmoothTimeEdit
 from .motion import ResultPill, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
@@ -132,9 +129,9 @@ class SettingsDialog(QDialog):
         top = QFormLayout()
         top.setLabelAlignment(Qt.AlignRight)
         top.setHorizontalSpacing(10)
-        self.push_enabled = QCheckBox("整点简报生成后自动推送到手机（界面开着时）")
+        self.push_enabled = SealCheckBox("整点简报生成后自动推送到手机（界面开着时）")
         top.addRow("", self.push_enabled)
-        self.channel = QComboBox()
+        self.channel = ChevronComboBox()
         for key, label in CHANNEL_ITEMS:
             self.channel.addItem(label, key)
         self.channel.currentIndexChanged.connect(self._sync_channel)
@@ -145,16 +142,16 @@ class SettingsDialog(QDialog):
         nf = QFormLayout(self.notice_box)
         nf.setLabelAlignment(Qt.AlignRight)
         nf.setHorizontalSpacing(10)
-        self.notice_enabled = QCheckBox("每天到点把班级公共事务整理成可转发的通知并推送")
-        self.notice_time = QTimeEdit()
+        self.notice_enabled = SealCheckBox("每天到点把班级公共事务整理成可转发的通知并推送")
+        self.notice_time = SmoothTimeEdit()
         self.notice_time.setDisplayFormat("HH:mm")
         self.notice_time.setMaximumWidth(100)
         self.notice_class = QLineEdit()
         self.notice_class.setMaximumWidth(180)
-        self.notice_max = QSpinBox()
+        self.notice_max = SmoothSpinBox()
         self.notice_max.setRange(1, 20)
         self.notice_max.setMaximumWidth(100)
-        self.notice_ai = QCheckBox("用大模型合并成文（关闭则按规则拼接，标题质量较差）")
+        self.notice_ai = SealCheckBox("用大模型合并成文（关闭则按规则拼接，标题质量较差）")
         nf.addRow("", self.notice_enabled)
         nf.addRow("发送时间", self.notice_time)
         nf.addRow("落款班级", self.notice_class)
@@ -172,7 +169,7 @@ class SettingsDialog(QDialog):
         self.bot_secret = QLineEdit()
         self.bot_secret.setEchoMode(QLineEdit.EchoMode.Password)
         self.bot_secret.setPlaceholderText("只保存在本机 config.json")
-        self.bot_port = QSpinBox()
+        self.bot_port = SmoothSpinBox()
         self.bot_port.setRange(1024, 65535)
         self.bot_port.setMaximumWidth(140)
         self.bot_state = QLabel("")
@@ -212,7 +209,7 @@ class SettingsDialog(QDialog):
         sf = QFormLayout(self.smtp_box)
         sf.setLabelAlignment(Qt.AlignRight)
         self.smtp_host = QLineEdit()
-        self.smtp_port = QSpinBox()
+        self.smtp_port = SmoothSpinBox()
         self.smtp_port.setRange(1, 65535)
         self.smtp_port.setMaximumWidth(140)
         self.smtp_user = QLineEdit()
@@ -232,7 +229,7 @@ class SettingsDialog(QDialog):
         sf.addRow("收件邮箱", self.mail_to)
         lay.addWidget(self.smtp_box)
 
-        self.send_empty = QCheckBox("这一小时没有新消息也发一条")
+        self.send_empty = SealCheckBox("这一小时没有新消息也发一条")
         lay.addWidget(self.send_empty)
 
         test_row = QHBoxLayout()
@@ -259,7 +256,7 @@ class SettingsDialog(QDialog):
         lay.setContentsMargins(4, 10, 4, 6)
         lay.setSpacing(10)
 
-        self.llm_enabled = QCheckBox("启用 AI 分析报告：大模型读简报后给出结论、待办、通知和风险")
+        self.llm_enabled = SealCheckBox("启用 AI 分析报告：大模型读简报后给出结论、待办、通知和风险")
         lay.addWidget(self.llm_enabled)
 
         form = QFormLayout()
@@ -273,7 +270,7 @@ class SettingsDialog(QDialog):
         self.llm_key = QLineEdit()
         self.llm_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.llm_key.setPlaceholderText("本机 Ollama 留空；云端填 API Key")
-        self.llm_timeout = QSpinBox()
+        self.llm_timeout = SmoothSpinBox()
         self.llm_timeout.setRange(5, 600)
         self.llm_timeout.setSuffix(" 秒")
         self.llm_timeout.setMaximumWidth(140)
@@ -337,7 +334,7 @@ class SettingsDialog(QDialog):
         row = QVBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(2)
-        self.llm_remote = QCheckBox("接口不是本机地址时，允许把简报内容发到该地址")
+        self.llm_remote = SealCheckBox("接口不是本机地址时，允许把简报内容发到该地址")
         self.llm_remote.toggled.connect(self._sync_llm_warning)
         row.addWidget(self.llm_remote)
         row.addWidget(_hint("不收图片、文件；只发当小时的简报文字。"))

@@ -972,7 +972,8 @@ describe("Editorial Ink 2.5：信息中枢版面与主题收口（UPG-INFO-DESIG
     }
 
     const theme = repoText("packages/infohub/infohub/ui/theme.py");
-    expect(theme).toContain("QTabWidget::pane { border: none; border-top: 1px solid @line; top: -1px; }");
+    // 页签从「下划线条 + 外框」改成分段胶囊，pane 不再有边框
+    expect(theme).toContain("QTabWidget::pane { border: none; top: 0; }");
     expect(theme).toContain("QGroupBox { border: none; border-top: 1px solid @line; border-radius: 0; margin-top: 12px; padding: 10px 0 4px 0; color: @ink; }");
 
     const digest = repoText("packages/infohub/infohub/digest.py");
@@ -1016,11 +1017,15 @@ describe("Editorial Ink 2.5：信息中枢状态徽标与品牌茶标（UPG-INFO
 
   it("来源徽标 22px 语义底，状态用色点而非 ✓/✗ 字符", () => {
     const main = repoText("packages/infohub/infohub/ui/main_window.py");
-    // 22px 高 / 13px 字 / 6px 圆角 / 语义软底
+    // 22px 高 / 13px 字 / 6px 圆角 / 语义软底（第 113 轮起样式上收到 QSS，徽标只留 tone 属性）
     expect(main).toContain("badge_label.setFixedHeight(22)");
-    expect(main).toContain('"padding:0 8px; font-size:13px; font-weight:500;"');
-    expect(main).toContain("border-radius:6px");
-    expect(main).toContain('soft = colors.get(f"{tone}_soft", "") if tone else ""');
+    expect(main).toContain('badge_label.setObjectName("rowBadge")');
+    expect(main).toContain('badge_label.setProperty("tone", tone or "muted")');
+    const themeSrc = repoText("packages/infohub/infohub/ui/theme.py");
+    expect(themeSrc).toContain(
+      "QLabel#rowBadge { border-radius: 6px; padding: 0 8px; font-size: 13px; font-weight: 500;",
+    );
+    expect(themeSrc).toContain(`QLabel#rowBadge[tone="seal"] {`);
     expect(main).toContain('tone: str = "",');
     // 三个来源列表（日程 / 会话 / 搜索）都显式传 tone
     expect(main.match(/tone=SOURCE_TONE\.get\(/g)?.length).toBe(3);
@@ -1106,5 +1111,98 @@ describe("Editorial Ink 2.5：信息中枢动效基元（UPG-INFO-MOTION-001）"
     expect(themeTests).toContain(
       "def test_motion_primitives_are_styled_and_tokens_fill_in_longest_first():",
     );
+  });
+});
+describe("Editorial Ink 2.5：信息中枢选择控件与列表行（UPG-INFO-SELECT-001）", () => {
+  it("下拉 / 勾选 / 数值 / 页签都换成纸墨样式", () => {
+    const theme = repoText("packages/infohub/infohub/ui/theme.py");
+    // 下拉框：36px 高、8px 圆角、右侧留出 26px 自绘箭头位
+    expect(theme).toContain(
+      "QComboBox { border: 1px solid @line; border-radius: 8px; padding: 6px 32px 6px 10px; background: @surface; color: @ink; min-width: 90px; min-height: 36px; }",
+    );
+    expect(theme).not.toContain("QComboBox::drop-down { border: none; width: 18px; }");
+    expect(theme).toContain("QComboBox::drop-down { border: none; width: 26px; }");
+    // 原生箭头关掉（高 DPI 下发虚），箭头由 controls.py 现画
+    expect(theme).toContain("QComboBox::down-arrow { image: none; width: 0; height: 0; }");
+    // 弹出列表必须显式上主题，否则会退回 Win32 白底 + 系统蓝选中
+    expect(theme).toContain(
+      "QComboBox QAbstractItemView { background: @panel; color: @ink; border: 1px solid @line; border-radius: 8px; padding: 4px; outline: none; selection-background-color: @seal_soft; selection-color: @seal; }",
+    );
+    expect(theme).toContain(
+      "QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1px solid @line_strong; background: @panel; }",
+    );
+    expect(theme).toContain(
+      "QCheckBox::indicator:checked { background: @seal; border: 1px solid @seal; }",
+    );
+    expect(theme).toContain(
+      "QSpinBox, QTimeEdit { border: 1px solid @line; border-radius: 8px; padding: 5px 28px 5px 8px; background: @surface; color: @ink; min-height: 36px; }",
+    );
+    expect(theme).toContain(
+      "QSpinBox::up-button, QTimeEdit::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 24px; border: none; background: transparent; }",
+    );
+    // 分段胶囊页签：--subtle 轨道 + 选中项抬成 --surface
+    expect(theme).toContain("QTabBar { background: @subtle; border-radius: 8px; }");
+    expect(theme).toContain(
+      "QTabBar::tab:selected { background: @surface; color: @ink; font-weight: 500; }",
+    );
+    // 列表行改 objectName + tone 属性
+    for (const name of ["rowTitle", "rowSub", "rowMeta", "rowBadge", "rowHeader"]) {
+      expect(theme).toContain(`QLabel#${name} `);
+    }
+    expect(theme).toContain(`QLabel#rowBadge[tone="seal"] {`);
+    expect(theme).toContain(`QLabel#rowBadge[tone="success"] {`);
+  });
+
+  it("控件换成自绘类，列表行不再内联样式", () => {
+    const controls = repoText("packages/infohub/infohub/ui/controls.py");
+    expect(controls).toContain("CONTROL_MIN_HEIGHT = 36");
+    expect(controls).toContain("class ChevronComboBox(QComboBox):");
+    expect(controls).toContain("class SealCheckBox(QCheckBox):");
+    expect(controls).toContain("class SmoothSpinBox(_ChevronSpinMixin, QSpinBox):");
+    expect(controls).toContain("class SmoothTimeEdit(_ChevronSpinMixin, QTimeEdit):");
+    expect(controls).toContain("def _chevron(");
+    // 对勾用 style().subElementRect 拿到真实指示器矩形再叠画，不写死坐标
+    expect(controls).toContain("self.style().subElementRect(QStyle.SE_CheckBoxIndicator, option, self)");
+    expect(controls).toContain("painter.drawPath(path)");
+
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    expect(main).toContain("from .controls import ChevronComboBox");
+    expect(main).toContain("self.source_combo = ChevronComboBox()");
+    expect(main).toContain("self.setMinimumHeight(52)");
+    expect(main).toContain('self.title.setObjectName("rowTitle")');
+    expect(main).toContain('self.subtitle.setObjectName("rowSub")');
+    expect(main).toContain('detail_label.setObjectName("rowMeta")');
+    expect(main).toContain('badge_label.setObjectName("rowBadge")');
+    expect(main).toContain('badge_label.setProperty("tone", tone or "muted")');
+    expect(main).toContain('header_label.setObjectName("rowHeader")');
+    // 旧内联样式清零（子串特征来自原实现）
+    expect(main).not.toContain("font-size:13px; font-weight:600;");
+    expect(main).not.toContain('f"color:{color}; border:1px solid {color}');
+    expect(main).not.toContain("QComboBox,");
+
+    const settings = repoText("packages/infohub/infohub/ui/settings.py");
+    expect(settings).toContain(
+      "from .controls import ChevronComboBox, SealCheckBox, SmoothSpinBox, SmoothTimeEdit",
+    );
+    expect(settings).toContain("self.channel = ChevronComboBox()");
+    expect(settings).toContain("self.notice_time = SmoothTimeEdit()");
+    expect(settings.split("= SealCheckBox(").length - 1).toBe(6);
+    expect(settings.split("= SmoothSpinBox()").length - 1).toBe(4);
+    expect(settings).not.toContain("= QCheckBox(");
+    expect(settings).not.toContain("= QSpinBox()");
+    expect(settings).not.toContain("self.channel = QComboBox()");
+    expect(settings).not.toContain("self.notice_time = QTimeEdit()");
+
+    const themeTests = repoText("packages/infohub/tests/test_theme.py");
+    expect(themeTests).toContain("def test_selects_checkboxes_and_tabs_use_editorial_styles():");
+    const controlTests = repoText("packages/infohub/tests/test_controls.py");
+    for (const name of [
+      "def test_chevron_combo_paints_its_own_arrow():",
+      "def test_seal_checkbox_draws_a_check_mark_when_checked():",
+      "def test_spin_and_time_edits_paint_chevrons():",
+      "def test_controls_still_paint_under_the_dark_stylesheet():",
+    ]) {
+      expect(controlTests).toContain(name);
+    }
   });
 });

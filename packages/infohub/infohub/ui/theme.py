@@ -111,6 +111,14 @@ QMainWindow, QWidget { background: @subtle; color: @ink; }
 QFrame#topbar { background: @surface; border-bottom: 1px solid @line; }
 QLabel#brand { color: @seal; font-size: 15px; font-weight: 600; }
 QLabel#sealStamp { color: @on_seal; background: @seal; border-radius: 6px; font-size: 13px; font-weight: 600; }
+QLabel#rowTitle { background: transparent; color: @ink; font-size: 14px; font-weight: 500; }
+QLabel#rowSub { background: transparent; color: @muted; font-size: 13px; }
+QLabel#rowMeta { background: transparent; color: @muted; font-size: 13px; }
+QLabel#rowBadge { border-radius: 6px; padding: 0 8px; font-size: 13px; font-weight: 500; border: 1px solid @line_strong; color: @muted; background: transparent; }
+QLabel#rowBadge[tone="seal"] { color: @seal; border-color: @seal; background: @seal_soft; }
+QLabel#rowBadge[tone="success"] { color: @success; border-color: @success; background: @success_soft; }
+QLabel#rowBadge[tone="muted"] { color: @muted; border-color: @line_strong; background: transparent; }
+QLabel#rowHeader { background: transparent; color: @muted; font-size: 13px; font-weight: 500; }
 QLabel#sectionTitle { color: @muted; font-size: 13px; font-weight: 500; }
 QLabel#convTitle { font-size: 17px; font-weight: 600; color: @ink; }
 QLabel#convMeta { color: @muted; font-size: 13px; }
@@ -125,9 +133,13 @@ QPushButton#primary { background: @seal; border: none; color: @on_seal; font-wei
 QPushButton#primary:hover { background: @seal_hover; }
 QPushButton#primary:pressed { background: @seal_pressed; }
 QPushButton#primary:disabled { background: @disabled_bg; color: @disabled_ink; }
-QComboBox { border: 1px solid @line; border-radius: 7px; padding: 6px 10px; background: @surface; color: @ink; min-width: 76px; }
-QComboBox::drop-down { border: none; width: 18px; }
-QComboBox QAbstractItemView { background: @panel; color: @ink; border: 1px solid @line; selection-background-color: @seal_soft; selection-color: @seal; }
+QComboBox { border: 1px solid @line; border-radius: 8px; padding: 6px 32px 6px 10px; background: @surface; color: @ink; min-width: 90px; min-height: 36px; }
+QComboBox:hover { border-color: @line_strong; }
+QComboBox:focus { border: 2px solid @seal; padding: 5px 31px 5px 9px; }
+QComboBox::drop-down { border: none; width: 26px; }
+QComboBox::down-arrow { image: none; width: 0; height: 0; }
+QComboBox QAbstractItemView { background: @panel; color: @ink; border: 1px solid @line; border-radius: 8px; padding: 4px; outline: none; selection-background-color: @seal_soft; selection-color: @seal; }
+QComboBox QAbstractItemView::item { min-height: 30px; padding: 4px 8px; }
 QListWidget { border: none; background: @surface; color: @ink; outline: none; }
 QListWidget::item { border-bottom: 1px solid @line; }
 QListWidget::item:selected { background: @seal_soft; color: @ink; }
@@ -153,12 +165,24 @@ QScrollBar::handle:vertical { background: @line_strong; border-radius: 5px; min-
 QScrollBar::handle:vertical:hover { background: @seal; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
-QSpinBox { border: 1px solid @line; border-radius: 7px; padding: 5px 8px; background: @surface; color: @ink; }
-QCheckBox { spacing: 7px; color: @ink; }
+QSpinBox, QTimeEdit { border: 1px solid @line; border-radius: 8px; padding: 5px 28px 5px 8px; background: @surface; color: @ink; min-height: 36px; }
+QSpinBox:hover, QTimeEdit:hover { border-color: @line_strong; }
+QSpinBox:focus, QTimeEdit:focus { border: 2px solid @seal; padding: 4px 27px 4px 7px; }
+QSpinBox::up-button, QTimeEdit::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 24px; border: none; background: transparent; }
+QSpinBox::down-button, QTimeEdit::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 24px; border: none; background: transparent; }
+QSpinBox::up-arrow, QTimeEdit::up-arrow, QSpinBox::down-arrow, QTimeEdit::down-arrow { image: none; width: 0; height: 0; }
+QCheckBox { spacing: 8px; color: @ink; min-height: 26px; }
+QCheckBox::indicator { width: 18px; height: 18px; border-radius: 5px; border: 1px solid @line_strong; background: @panel; }
+QCheckBox::indicator:hover { border-color: @seal; }
+QCheckBox::indicator:checked { background: @seal; border: 1px solid @seal; }
+QCheckBox::indicator:disabled { background: @disabled_bg; border-color: @line; }
 QLabel#hint { color: @muted; font-size: 13px; }
-QTabWidget::pane { border: none; border-top: 1px solid @line; top: -1px; }
-QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border-bottom: 2px solid transparent; }
-QTabBar::tab:selected { color: @seal; border-bottom: 2px solid @seal; font-weight: 600; }
+QTabWidget::pane { border: none; top: 0; }
+QTabWidget::tab-bar { alignment: left; }
+QTabBar { background: @subtle; border-radius: 8px; }
+QTabBar::tab { background: transparent; color: @muted; padding: 7px 16px; margin: 2px; border: none; border-radius: 6px; font-size: 13px; min-height: 22px; }
+QTabBar::tab:hover { color: @ink; }
+QTabBar::tab:selected { background: @surface; color: @ink; font-weight: 500; }
 QGroupBox { border: none; border-top: 1px solid @line; border-radius: 0; margin-top: 12px; padding: 10px 0 4px 0; color: @ink; }
 QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 6px 0 0; color: @muted; font-size: 13px; font-weight: 500; }
 """

@@ -171,3 +171,60 @@ def test_motion_primitives_are_styled_and_tokens_fill_in_longest_first():
     assert "_soft" not in QSS and "_soft" not in QSS_DARK
     assert "color: #1d6b3a; background: #eaf5ee;" in QSS
     assert "color: #6bd08a; background: #132a1c;" in QSS_DARK
+
+def test_selects_checkboxes_and_tabs_use_editorial_styles():
+    """UPG-INFO-SELECT-001：下拉 / 勾选 / 数值 / 页签 / 列表行都走纸墨语言。
+
+    `image: none` 是刻意的：Qt 样式表渲染原生 Windows 箭头时在高 DPI 下发虚，
+    箭头一律交给 `controls.py` 用 `QPainter` 现画，QSS 只负责占位与留白。
+    """
+    for qss in (QSS, QSS_DARK):
+        combo = next(line for line in qss.splitlines() if line.startswith("QComboBox {"))
+        assert "border-radius: 8px" in combo and "min-height: 36px" in combo, combo
+        assert "padding: 6px 32px 6px 10px" in combo, combo
+        assert "QComboBox::down-arrow { image: none; width: 0; height: 0; }" in qss
+        view = next(
+            line for line in qss.splitlines() if line.startswith("QComboBox QAbstractItemView {")
+        )
+        assert "border-radius: 8px" in view and "selection-color:" in view, view
+        assert "QComboBox::drop-down { border: none; width: 26px; }" in qss
+        check = next(line for line in qss.splitlines() if line.startswith("QCheckBox::indicator {"))
+        assert "width: 18px" in check and "height: 18px" in check, check
+        assert "border-radius: 5px" in check, check
+        assert "QCheckBox::indicator:checked {" in qss
+        spin = next(line for line in qss.splitlines() if line.startswith("QSpinBox, QTimeEdit {"))
+        assert "min-height: 36px" in spin and "padding: 5px 28px 5px 8px" in spin, spin
+        assert (
+            "QSpinBox::up-arrow, QTimeEdit::up-arrow, QSpinBox::down-arrow, "
+            "QTimeEdit::down-arrow { image: none; width: 0; height: 0; }"
+        ) in qss
+        assert "QSpinBox::up-button, QTimeEdit::up-button {" in qss
+        # 页签从「下划线条」改成分段胶囊：底色是 --subtle 轨道、选中项抬成 --surface
+        assert "QTabBar { background:" in qss and "border-radius: 8px; }" in qss
+        assert "QTabBar::tab:selected { background:" in qss and "font-weight: 500; }" in qss
+        assert "QTabWidget::pane { border: none; top: 0; }" in qss
+        # 列表行不再内联样式：全部走 objectName + tone 属性
+        for name in ("rowTitle", "rowSub", "rowMeta", "rowBadge", "rowHeader"):
+            assert f"QLabel#{name} " in qss, name
+        assert 'QLabel#rowBadge[tone="seal"] {' in qss
+        assert 'QLabel#rowBadge[tone="success"] {' in qss
+
+    # 令牌替换后的精确取值：分段胶囊轨道 / 选中抬升 / 徽标语义软底
+    assert "QCheckBox::indicator:checked { background: #a63d2e; border: 1px solid #a63d2e; }" in QSS
+    assert "QCheckBox::indicator:checked { background: #e0785f; border: 1px solid #e0785f; }" in QSS_DARK
+    assert "QTabBar { background: #f5f2ea; border-radius: 8px; }" in QSS
+    assert "QTabBar::tab:selected { background: #fbfaf7; color: #1a1a1a; font-weight: 500; }" in QSS
+    assert "QTabBar { background: #111214; border-radius: 8px; }" in QSS_DARK
+    assert "QTabBar::tab:selected { background: #16171a; color: #f2f4f7; font-weight: 500; }" in QSS_DARK
+    assert (
+        'QLabel#rowBadge[tone="seal"] { color: #a63d2e; border-color: #a63d2e; '
+        "background: #f2ded4; }"
+    ) in QSS
+    assert (
+        'QLabel#rowBadge[tone="success"] { color: #1d6b3a; border-color: #1d6b3a; '
+        "background: #eaf5ee; }"
+    ) in QSS
+    assert (
+        'QLabel#rowBadge[tone="seal"] { color: #e0785f; border-color: #e0785f; '
+        "background: #2a1a16; }"
+    ) in QSS_DARK

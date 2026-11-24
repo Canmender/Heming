@@ -12,7 +12,6 @@ from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -44,6 +43,7 @@ from ..store import Store
 from ..sync import open_store, sync_all
 from .agent_dialog import AgentDialog
 from .settings import SettingsDialog
+from .controls import ChevronComboBox
 from .motion import SmoothProgressBar, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
@@ -184,9 +184,7 @@ class ListRow(QWidget):
         tone: str = "",
     ):
         super().__init__()
-        colors = colors or {}
-        ink = colors.get("ink", "#1a1a1a")
-        muted = colors.get("muted", "#6f6f6f")
+        self.setMinimumHeight(52)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -195,32 +193,22 @@ class ListRow(QWidget):
         top = QHBoxLayout()
         top.setSpacing(6)
         self.title = QLabel(title)
-        self.title.setStyleSheet(
-            f"font-size:13px; font-weight:600; color:{ink}; background:transparent;"
-        )
+        self.title.setObjectName("rowTitle")
         top.addWidget(self.title, 1)
         if detail:
             detail_label = QLabel(detail)
-            detail_label.setStyleSheet(
-                f"color:{muted}; font-size:13px; background:transparent;"
-            )
+            detail_label.setObjectName("rowMeta")
             top.addWidget(detail_label, 0)
         if badge:
             badge_label = QLabel(badge)
-            soft = colors.get(f"{tone}_soft", "") if tone else ""
-            badge_label.setStyleSheet(
-                f"color:{color}; border:1px solid {color}; border-radius:6px;"
-                "padding:0 8px; font-size:13px; font-weight:500;"
-                f"background:{soft or 'transparent'};"
-            )
+            badge_label.setObjectName("rowBadge")
+            badge_label.setProperty("tone", tone or "muted")
             badge_label.setFixedHeight(22)
             top.addWidget(badge_label, 0)
         layout.addLayout(top)
 
         self.subtitle = QLabel(subtitle)
-        self.subtitle.setStyleSheet(
-            f"color:{muted}; font-size:13px; background:transparent;"
-        )
+        self.subtitle.setObjectName("rowSub")
         self.subtitle.setTextFormat(Qt.RichText)
         layout.addWidget(self.subtitle)
 
@@ -507,7 +495,7 @@ class MainWindow(QMainWindow):
 
         top.addStretch(1)
 
-        self.source_combo = QComboBox()
+        self.source_combo = ChevronComboBox()
         self.source_combo.addItem("全部来源", None)
         self.source_combo.addItem("QQ", "qq")
         self.source_combo.addItem("微信", "wechat")
@@ -788,9 +776,7 @@ class MainWindow(QMainWindow):
             item.setSizeHint(QSize(10, 28))
             label = QLabel(text)
             label.setContentsMargins(14, 8, 10, 4)
-            label.setStyleSheet(
-                f"color:{colors['muted']}; font-size:13px; font-weight:600; background:transparent;"
-            )
+            label.setObjectName("rowHeader")
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, label)
 
@@ -1147,9 +1133,7 @@ class MainWindow(QMainWindow):
             header.setSizeHint(QSize(10, 30))
             header_label = QLabel(label)
             header_label.setContentsMargins(14, 8, 10, 4)
-            header_label.setStyleSheet(
-            f"color:{self._html()['muted']}; font-size:13px; font-weight:600; background:transparent;"
-        )
+            header_label.setObjectName("rowHeader")
             self.conv_list.addItem(header)
             self.conv_list.setItemWidget(header, header_label)
             for row in group:
