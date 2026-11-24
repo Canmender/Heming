@@ -270,7 +270,7 @@ export function RunPanel({ model }: { model: ModelPageModel }) {
                 <button
                   key={anchor.id}
                   type="button"
-                  className="rounded-full border border-line px-2 py-0.5 text-ui-xs text-muted transition-colors hover:text-ink"
+                  className="ui-filter-chip"
                   onClick={() => jumpTo(anchor.id)}
                 >
                   {anchor.label}

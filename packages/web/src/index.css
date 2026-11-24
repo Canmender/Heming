@@ -1582,8 +1582,10 @@ samp {
     color: var(--danger-on);
     background-color: var(--danger);
   }
+  /* UPG-MODEL-BUTTON-003：危险按钮 hover 不再用 filter: brightness()——
+     滤镜会把前景文字一起压暗、暗色主题下更糊；改成向墨色混 14% 的实底。 */
   .ui-btn-danger:hover:not(:disabled) {
-    filter: brightness(0.92);
+    background-color: color-mix(in oklab, var(--danger) 86%, var(--ink));
   }
 
   /* 文字链接按钮（R16）：首页卡片右上、卡片内「进入团队 / 全部名册」等。

@@ -439,7 +439,7 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
 
               <details className="ui-disclosure mt-2">
                 <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />高级命令</summary>
-                <div className="mt-2 flex flex-wrap items-start gap-2">
+                <div className="mt-2 flex flex-wrap items-end gap-2">
                   <TextField
                     label="命令"
                     className="flex-1"
@@ -452,7 +452,8 @@ export function MorePanel({ model }: { model: ModelPageModel }) {
                   />
                   <Button
                     type="button"
-                    size="sm" variant="primary" className="mt-5"
+                    size="sm"
+                    variant="primary"
                     disabled={!cli || !termCommand.trim()}
                     onClick={() => void startTerminalRun()}
                   >

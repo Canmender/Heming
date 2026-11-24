@@ -272,16 +272,14 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                 />
                 <nav aria-label="跳到来源页的某一块" className="flex flex-wrap items-center gap-2">
                   {SOURCE_ANCHORS.map((anchor) => (
-                    <Button
+                    <button
                       key={anchor.id}
                       type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="transition-colors"
+                      className="ui-filter-chip"
                       onClick={() => jumpTo(anchor.id)}
                     >
                       {anchor.label}
-                    </Button>
+                    </button>
                   ))}
                 </nav>
               </div>
@@ -375,7 +373,7 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     </div>
                   )}
 
-                  <div className="mt-2 flex flex-wrap items-start gap-2">
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
                     <TextField
                       label="API Key"
                       type="password"
@@ -402,8 +400,8 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     />
                     <Button
                       type="button"
-                      size="md" variant="primary"
-                      className="mt-5"
+                      size="md"
+                      variant="primary"
                       disabled={!presetKey.key.trim() || Boolean(presetKeyCheck?.error)}
                       onClick={() => void addPreset()}
                     >

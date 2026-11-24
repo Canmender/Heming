@@ -569,7 +569,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
 
                               <div className="mt-3">
                                 <div className="ui-micro">连接</div>
-                                <div className="mt-2 flex flex-wrap items-start gap-2">
+                                <div className="mt-2 flex flex-wrap items-end gap-2">
                                   <TextField
                                     label="更新 Key"
                                     type="password"
@@ -588,7 +588,8 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                   />
                                   <Button
                                     type="button"
-                                    size="sm" variant="primary" className="mt-5"
+                                    size="sm"
+                                    variant="primary"
                                     disabled={
                                       !cli ||
                                       !providerForm.key.trim() ||
@@ -694,7 +695,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 {info && info.models.length === 0 && (
                                   <p className="mt-2 ui-caption">这个来源现在一个模型都没暴露。</p>
                                 )}
-                                <div className="mt-2 flex flex-wrap items-start gap-2">
+                                <div className="mt-2 flex flex-wrap items-end gap-2">
                                   <TextField
                                     label="添加模型"
                                     className="flex-1"
@@ -706,7 +707,8 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                   />
                                   <Button
                                     type="button"
-                                    size="sm" variant="ghost" className="mt-5"
+                                    size="sm"
+                                    variant="ghost"
                                     disabled={!cli || !(modelAdd[row.id] ?? "").trim()}
                                     onClick={() =>
                                       void runProviderModels(

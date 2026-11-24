@@ -201,7 +201,7 @@ export function ModelUsageView({
                       key={item.key}
                       type="button"
                       aria-pressed={metric === item.key}
-                      className="ui-segment px-2.5 py-0.5 text-ui-xs"
+                      className="ui-segment"
                       onClick={() => setMetric(item.key)}
                     >
                       {item.label}
@@ -275,7 +275,7 @@ export function ModelUsageView({
                       key={item.key}
                       type="button"
                       aria-pressed={breakdown === item.key}
-                      className="ui-segment px-2.5 py-0.5 text-ui-xs"
+                      className="ui-segment"
                       onClick={() => setBreakdown(item.key)}
                     >
                       {item.label}

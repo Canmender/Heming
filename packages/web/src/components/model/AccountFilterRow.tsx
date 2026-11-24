@@ -31,16 +31,16 @@ export function AccountFilterRow({ rows, value, onChange }: AccountFilterRowProp
         if (count === 0 && option.id !== "all") return null;
         const selected = value === option.id;
         return (
-          <Button
+          <button
             key={option.id}
-            size="sm"
-            variant={selected ? "primary" : "ghost"}
+            type="button"
+            className="ui-filter-chip"
             aria-pressed={selected}
             onClick={() => onChange(option.id)}
           >
             {option.label}
-            <span className="ui-numeric ml-1 opacity-70">{count}</span>
-          </Button>
+            <span className="ui-numeric ml-0.5 tabular-nums opacity-80">{count}</span>
+          </button>
         );
       })}
     </div>

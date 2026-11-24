@@ -3052,3 +3052,46 @@ describe("Editorial Ink 2.5：模型页按钮与链接收口不倒退（UPG-MODE
     expect(strip(read("components/model/AgentPanel.tsx"))).toContain("<RefreshIcon width={14} height={14}");
   });
 });
+
+describe("Editorial Ink 2.5：模型页按钮几何与筛选语法不倒退（UPG-MODEL-BUTTON-003/004、SELECT-003）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () => strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("危险按钮 hover 用混色不用滤镜，主/危险/幽灵三态几何一致", () => {
+    const c = css();
+    expect(c).toContain("background-color: color-mix(in oklab, var(--danger) 86%, var(--ink))");
+    // 滤镜会把文字一起压暗（暗色主题更糊），必须清零
+    const danger = c.slice(c.indexOf(".ui-btn-danger:hover"), c.indexOf(".ui-btn-danger:hover") + 200);
+    expect(danger).not.toContain("brightness(");
+    // 统一按钮几何：非对称时长 + hover 抬 1px + 按压回弹（UPG-MODEL-BUTTON-003）
+    expect(c).toContain("transition-property: color, background-color, border-color, transform;");
+    expect(c).toContain("transform: translateY(-1px);");
+    expect(c).toContain("transform: translateY(1px) scale(0.985);");
+  });
+
+  it("表单行里不再用 mt-5 对齐，字段与动作靠 items-end 对齐", () => {
+    const fields = ["components/model/MorePanel.tsx", "components/model/ProviderList.tsx", "components/model/SourceSetupPanel.tsx"];
+    for (const rel of fields) {
+      const src = strip(read(rel));
+      expect(src).not.toContain("mt-5");
+      expect(src).toContain("flex flex-wrap items-end gap-2");
+    }
+  });
+
+  it("筛选与跳转锚点统一走 .ui-filter-chip（32px / 13px 地板）", () => {
+    const account = strip(read("components/model/AccountFilterRow.tsx"));
+    expect(account).toContain('className="ui-filter-chip"');
+    expect(account).toContain("aria-pressed={selected}");
+    expect(account).not.toContain('variant={selected ? "primary" : "ghost"}');
+    expect(strip(read("components/model/RunPanel.tsx"))).toContain('className="ui-filter-chip"');
+    expect(strip(read("components/model/RunPanel.tsx"))).not.toContain("rounded-full border border-line px-2 py-0.5 text-ui-xs");
+    expect(strip(read("components/model/SourceSetupPanel.tsx"))).toContain('className="ui-filter-chip"');
+    // 用量页的分段控件不再被压成 22px/12px
+    const usage = strip(read("components/ModelUsageView.tsx"));
+    expect(usage).not.toContain("ui-segment px-2.5 py-0.5 text-ui-xs");
+    expect(usage).not.toContain("text-ui-xs");
+  });
+});
