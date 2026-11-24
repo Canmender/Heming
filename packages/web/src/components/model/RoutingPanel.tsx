@@ -20,6 +20,7 @@ import { IconButton } from "../ui/IconButton.js";
 import { SkeletonCard } from "../ui/Skeleton.js";
 import { Stat } from "../ui/Stat.js";
 import { TextAreaField, TextField } from "../ui/Field.js";
+import { TokenPickerField } from "./TokenPickerField.js";
 import { ModelUsageView } from "../ModelUsageView.js";
 import { BackupPanel } from "./BackupPanel.js";
 import { CloudSyncCard } from "./CloudSyncCard.js";
@@ -267,11 +268,17 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                   value={groupForm.name}
                   onChange={(event) => setGroupForm({ ...groupForm, name: event.target.value })}
                 />
-                <TextField
+                <TokenPickerField
                   label="分组模型列表"
                   placeholder="provider/model,provider/model2"
+                  hint="从目录里挑，或直接敲自定义 id；逗号分隔"
                   value={groupForm.models}
-                  onChange={(event) => setGroupForm({ ...groupForm, models: event.target.value })}
+                  onChange={(models) => setGroupForm({ ...groupForm, models })}
+                  suggestions={modelRows.map((row) => ({
+                    value: row.id,
+                    label: row.id,
+                    hint: row.name || row.provider,
+                  }))}
                 />
                 <label className="grid gap-1">
                   <span className="ui-caption">分组选路策略</span>
@@ -455,11 +462,17 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                     value={ruleForm.group}
                     onChange={(event) => setRuleForm({ ...ruleForm, group: event.target.value })}
                   />
-                  <TextField
+                  <TokenPickerField
                     label="规则模型"
                     placeholder="先交给：provider/model"
+                    hint="从目录里挑，或直接敲自定义 id"
                     value={ruleForm.use}
-                    onChange={(event) => setRuleForm({ ...ruleForm, use: event.target.value })}
+                    onChange={(use) => setRuleForm({ ...ruleForm, use })}
+                    suggestions={modelRows.map((row) => ({
+                      value: row.id,
+                      label: row.id,
+                      hint: row.name || row.provider,
+                    }))}
                   />
                   <TextField
                     label="规则 token 阈值"

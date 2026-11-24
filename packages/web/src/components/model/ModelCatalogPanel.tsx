@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "../ui/Button.js";
 import { TextField } from "../ui/Field.js";
+import { TokenPickerField } from "./TokenPickerField.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { ChevronIcon } from "../icons.js";
 import { Avatar } from "../Avatar.js";
@@ -146,6 +147,15 @@ export function ModelCatalogPanel({
     () => groupModelRows(filterModelRows(rows, query, provider)),
     [rows, query, provider],
   );
+  // 思考档的候选来自目录里所有模型真实支持的档位（UPG-MODEL-SELECT-004）：
+  // 原来这一格只能盲敲 `low,high`，现在点一下就能带上别人用过的档位名。
+  const effortSuggestions = useMemo(() => {
+    const values = new Set<string>();
+    for (const row of rows) {
+      for (const effort of row.efforts) values.add(effort);
+    }
+    return [...values].map((effort) => ({ value: effort }));
+  }, [rows]);
 
   const openEditor = (row: ModelRow) => {
     setEditing(row.id);
@@ -472,12 +482,13 @@ export function ModelCatalogPanel({
                             value={draft.name}
                             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                           />
-                          <TextField
+                          <TokenPickerField
                             label="思考档"
                             placeholder="low,high 或 low-high"
-                            hint="留空恢复上游的思考档"
+                            hint="留空恢复上游的思考档；从目录里挑，或直接敲"
                             value={draft.efforts}
-                            onChange={(event) => setDraft({ ...draft, efforts: event.target.value })}
+                            onChange={(efforts) => setDraft({ ...draft, efforts })}
+                            suggestions={effortSuggestions}
                           />
                           <TextField
                             label="上下文窗口"

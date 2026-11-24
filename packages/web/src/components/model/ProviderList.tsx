@@ -23,6 +23,7 @@ import { IconButton } from "../ui/IconButton.js";
 import { SkeletonCard } from "../ui/Skeleton.js";
 import { Stat } from "../ui/Stat.js";
 import { TextAreaField, TextField } from "../ui/Field.js";
+import { TokenPickerField } from "./TokenPickerField.js";
 import { ModelUsageView } from "../ModelUsageView.js";
 import { BackupPanel } from "./BackupPanel.js";
 import { CloudSyncCard } from "./CloudSyncCard.js";
@@ -348,12 +349,18 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                         }
                         onChange={(event) => setCustom({ ...custom, key: event.target.value })}
                       />
-                      <TextField
+                      <TokenPickerField
                         label="模型列表"
                         className="sm:col-span-2"
                         placeholder="模型 id，逗号分隔（可留空自动读取）"
+                        hint="从目录里挑，或直接敲自定义 id；留空则自动读取"
                         value={custom.models}
-                        onChange={(event) => setCustom({ ...custom, models: event.target.value })}
+                        onChange={(models) => setCustom({ ...custom, models })}
+                        suggestions={modelRows.map((row) => ({
+                          value: row.id,
+                          label: row.id,
+                          hint: row.name || row.provider,
+                        }))}
                       />
                       {customError && (
                         <p role="alert" className="sm:col-span-2 ui-caption text-danger">
@@ -754,11 +761,17 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                     value={providerForm.modelsUrl}
                                     onChange={(event) => setProviderForm({ ...providerForm, modelsUrl: event.target.value })}
                                   />
-                                  <TextField
+                                  <TokenPickerField
                                     label="备用模型"
                                     placeholder="额度用完/故障时改用：provider/model1,provider/model2"
+                                    hint="按顺序回退；从目录里挑，或直接敲自定义 id"
                                     value={providerForm.fallback}
-                                    onChange={(event) => setProviderForm({ ...providerForm, fallback: event.target.value })}
+                                    onChange={(fallback) => setProviderForm({ ...providerForm, fallback })}
+                                    suggestions={modelRows.map((row) => ({
+                                      value: row.id,
+                                      label: row.id,
+                                      hint: row.name || row.provider,
+                                    }))}
                                   />
                                 </div>
                                 <Button

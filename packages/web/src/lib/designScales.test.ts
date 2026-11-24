@@ -3461,3 +3461,57 @@ describe("Editorial Ink 2.5：来源页分区扁平化（UPG-MODEL-DESIGN-002）
     expect(src).toContain('const activeProviderTab = advancedTab[row.id] ?? "request";');
   });
 });
+describe("Editorial Ink 2.5：逗号串模型 id 与思考档改用自动补全选择器（UPG-MODEL-SELECT-004）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("TokenPickerField 是带 combobox/listbox 语义的芯片 + 自动补全基元", () => {
+    const src = strip(read("components/model/TokenPickerField.tsx"));
+    expect(src).toContain('role="combobox"');
+    expect(src).toContain('aria-autocomplete="list"');
+    expect(src).toContain('role="listbox"');
+    expect(src).toContain('role="option"');
+    expect(src).toContain("aria-activedescendant");
+    for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
+      expect(src).toContain('event.key === "' + key + '"');
+    }
+    // 解析 / 追加 / 移除是纯函数，能单测也能复用。
+    expect(src).toContain("export function tokenList(");
+    expect(src).toContain("export function appendToken(");
+    expect(src).toContain("export function removeToken(");
+    // 已选芯片可单独移除，且目录里没有的 id 不拦。
+    expect(src).toContain("ui-chip ui-chip--plain");
+    expect(src).toContain("移除 ");
+    expect(src).toContain("自定义 id：");
+  });
+
+  it("五处裸逗号输入全部换成选择器，不再直接挂在 TextField 上", () => {
+    const routing = strip(read("components/model/RoutingPanel.tsx"));
+    const provider = strip(read("components/model/ProviderList.tsx"));
+    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
+    for (const src of [routing, provider, catalog]) {
+      expect(src).toContain('import { TokenPickerField } from "./TokenPickerField.js";');
+    }
+    expect(routing).toMatch(/<TokenPickerField[\s\S]{0,220}label="分组模型列表"/);
+    expect(routing).toMatch(/<TokenPickerField[\s\S]{0,220}label="规则模型"/);
+    expect(provider).toMatch(/<TokenPickerField[\s\S]{0,220}label="模型列表"/);
+    expect(provider).toMatch(/<TokenPickerField[\s\S]{0,220}label="备用模型"/);
+    expect(catalog).toMatch(/<TokenPickerField[\s\S]{0,220}label="思考档"/);
+    expect(routing).not.toMatch(/<TextField[\s\S]{0,160}label="分组模型列表"/);
+    expect(routing).not.toMatch(/<TextField[\s\S]{0,160}label="规则模型"/);
+    expect(provider).not.toMatch(/<TextField[\s\S]{0,160}label="模型列表"/);
+    expect(provider).not.toMatch(/<TextField[\s\S]{0,160}label="备用模型"/);
+    expect(catalog).not.toMatch(/<TextField[\s\S]{0,160}label="思考档"/);
+  });
+
+  it("候选来自真实目录（modelRows / 每个模型支持的思考档），不是手写死表", () => {
+    const routing = strip(read("components/model/RoutingPanel.tsx"));
+    const provider = strip(read("components/model/ProviderList.tsx"));
+    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
+    expect(routing).toContain("modelRows.map((row) => ({");
+    expect(provider).toContain("modelRows.map((row) => ({");
+    expect(catalog).toContain("const effortSuggestions = useMemo(");
+    expect(catalog).toContain("for (const effort of row.efforts) values.add(effort);");
+  });
+});
