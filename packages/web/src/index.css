@@ -691,7 +691,23 @@
     @apply cursor-not-allowed bg-subtle text-muted;
     border-color: var(--line);
   }
-  .ui-select-pop {
+  /* UPG-TEAM-SELECT-001：密集行里的无边框内联触发药丸 —— 只有 hover/打开时才浮出底与描边。 */
+.ui-select-trigger--inline {
+  border-color: transparent;
+  background-color: transparent;
+  padding-inline: 0.375rem;
+}
+.ui-select-trigger--inline:hover:not(:disabled) {
+  border-color: var(--line-soft);
+  background-color: var(--subtle-2);
+  color: var(--ink);
+}
+.ui-select-trigger--inline.ui-select-trigger--open {
+  border-color: var(--line-strong);
+  background-color: var(--surface);
+  color: var(--ink);
+}
+.ui-select-pop {
     @apply absolute left-0 top-full z-50 mt-1 max-h-72 min-w-full overflow-y-auto rounded-xl border border-line-soft bg-surface p-1;
     box-shadow: var(--shadow-overlay);
     transform-origin: top left;

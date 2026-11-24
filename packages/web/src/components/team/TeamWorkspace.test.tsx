@@ -296,8 +296,10 @@ describe("团队工作台（d.92）", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "派任务" }));
     fireEvent.change(screen.getByLabelText("任务标题"), { target: { value: "整理复盘清单" } });
-    fireEvent.change(screen.getByLabelText("任务负责人"), { target: { value: bob.id } });
-    fireEvent.change(screen.getByLabelText("归属方案"), { target: { value: "p1" } });
+    fireEvent.click(screen.getByLabelText("任务负责人"));
+    fireEvent.click(screen.getByRole("option", { name: bob.displayName }));
+    fireEvent.click(screen.getByLabelText("归属方案"));
+    fireEvent.click(screen.getByRole("option", { name: "先把周报自动化" }));
     fireEvent.click(screen.getByRole("button", { name: "发布任务" }));
     await waitFor(() =>
       expect(createTeamTask).toHaveBeenCalledWith(
@@ -819,6 +821,8 @@ describe("组长才派得动别人（d.249）", () => {
     render(<TeamWorkspace />);
     fireEvent.click(await screen.findByRole("button", { name: "派任务" }));
     expect(screen.getByTestId("team-assign-hint")).toHaveTextContent("只有组长能把任务派给别人");
+    // UPG-TEAM-SELECT-001：换成自绘 Select 后选项只在展开时挂载。
+    fireEvent.click(screen.getByLabelText("任务负责人"));
     expect(screen.getAllByRole("option", { name: "鲍勃" })[0]).toBeEnabled();
     expect(screen.getAllByRole("option", { name: /阿鸣（组长）/ })[0]).toBeDisabled();
   });
@@ -827,6 +831,7 @@ describe("组长才派得动别人（d.249）", () => {
     render(<TeamWorkspace />);
     fireEvent.click(await screen.findByRole("button", { name: "派任务" }));
     expect(screen.queryByTestId("team-assign-hint")).toBeNull();
+    fireEvent.click(screen.getByLabelText("任务负责人"));
     expect(screen.getAllByRole("option", { name: /阿鸣（组长）/ })[0]).toBeEnabled();
     expect(screen.getByTestId("assignee-agent-hint")).toHaveTextContent(
       "鲍勃 的智能体会在下一轮对话里看到这条任务",
@@ -999,8 +1004,8 @@ describe("任务依赖：后置要等前置（d.255）", () => {
     fireEvent.click(await screen.findByRole("button", { name: "派任务" }));
     fireEvent.change(screen.getByLabelText("任务标题"), { target: { value: "按契约写实现" } });
     const picker = await screen.findByLabelText("前置任务");
-    await waitFor(() => expect(within(picker).getByRole("option", { name: "先定接口契约" })).toBeInTheDocument());
-    fireEvent.change(picker, { target: { value: "k-pre" } });
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole("option", { name: "先定接口契约" }));
     fireEvent.click(screen.getByRole("button", { name: "发布任务" }));
     await waitFor(() =>
       expect(createTeamTask).toHaveBeenCalledWith(
@@ -1272,9 +1277,8 @@ describe("优先级（d.268）", () => {
   it("任务卡片上能直接改优先级", async () => {
     render(<TeamWorkspace />);
     expect(await screen.findByText("产出本周周报初稿")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("任务优先级 产出本周周报初稿"), {
-      target: { value: "high" },
-    });
+    fireEvent.click(screen.getByLabelText("任务优先级 产出本周周报初稿"));
+    fireEvent.click(screen.getByRole("option", { name: "高" }));
     await waitFor(() =>
       expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", { priority: "high" }),
     );
@@ -1328,12 +1332,11 @@ describe("周报（d.269）", () => {
     const report = within(dialog).getByTestId("weekly-report");
     expect(report.textContent).toContain("（7 天）");
 
-    fireEvent.change(within(dialog).getByLabelText("周报回看天数"), {
-      target: { value: "30" },
-    });
+    fireEvent.click(within(dialog).getByLabelText("周报回看天数"));
+    fireEvent.click(screen.getByRole("option", { name: "最近 30 天" }));
     expect(report.textContent).toContain("（30 天）");
     expect(report.textContent).not.toContain("（7 天）");
-    expect(within(dialog).getByLabelText("周报回看天数")).toHaveValue("30");
+    expect(within(dialog).getByLabelText("周报回看天数")).toHaveTextContent("最近 30 天");
 
     // 复制的仍是同一份新文本（成稿只算一次、切档后重算）。
     const writeText = vi.fn().mockResolvedValue(undefined);

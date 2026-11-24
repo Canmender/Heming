@@ -8,6 +8,7 @@ import { SkeletonCard } from "../ui/Skeleton.js";
 import { Avatar } from "../Avatar.js";
 import { Dialog } from "../ui/Dialog.js";
 import { Button } from "../ui/Button.js";
+import { Select } from "../ui/Select.js";
 
 /**
  * 真·任务看板（团队协作完善 1.2）：
@@ -236,19 +237,17 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               placeholder="搜索任务…"
               className="ui-input h-8 w-[200px] py-0 ui-caption"
             />
-            <select
-              aria-label="按负责人筛选看板"
+            <Select
+              label="按负责人筛选看板"
+              size="sm"
               value={memberFilter}
-              onChange={(e) => setMemberFilter(e.target.value)}
-              className="ui-input h-8 py-0 ui-caption"
-            >
-              <option value="">全部负责人</option>
-              {members.map((m) => (
-                <option key={m.user.id} value={m.user.id}>
-                  {m.user.displayName}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => setMemberFilter(next)}
+              options={[
+                { value: "", label: "全部负责人" },
+                ...members.map((m) => ({ value: m.user.id, label: m.user.displayName })),
+              ]}
+              className="w-[132px]"
+            />
             <div className="ui-segment-group" role="group" aria-label="优先级筛选">
               {(["all", "high", "normal", "low"] as const).map((p) => (
                 <button
@@ -262,20 +261,18 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                 </button>
               ))}
             </div>
-            <select
-              aria-label="按方案筛选看板"
+            <Select
+              label="按方案筛选看板"
+              size="sm"
               value={planFilter}
-              onChange={(e) => setPlanFilter(e.target.value)}
-              className="ui-input h-8 py-0 ui-caption"
-            >
-              <option value="">全部方案</option>
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-              <option value="__none__">独立任务</option>
-            </select>
+              onChange={(next) => setPlanFilter(next)}
+              options={[
+                { value: "", label: "全部方案" },
+                ...plans.map((p) => ({ value: p.id, label: p.title })),
+                { value: "__none__", label: "独立任务" },
+              ]}
+              className="w-[140px]"
+            />
           </div>
           <div className="flex items-center gap-2 ui-caption">
             <span className="text-muted">共 {filtered.length} 项</span>

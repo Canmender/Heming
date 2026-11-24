@@ -25,6 +25,7 @@ import { ConfirmDialog } from "./ConfirmDialog.js";
 import { TeamTaskBoard } from "./team/TeamTaskBoard.js";
 import { TeamWorkspace } from "./team/TeamWorkspace.js";
 import { Button } from "../components/ui/Button.js";
+import { Select } from "./ui/Select.js";
 
 /**
  * 团队页：只有三个一级页签——团队列表 / 看板 / 动向。
@@ -459,21 +460,17 @@ export function TeamPage() {
         // 团队列表 / 看板 / 动向都只看那一个。
         // 没有团队时不渲染选择器——无处可切，页面正文会给出建队引导。
         teams.length > 0 ? (
-          <label className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <span className="ui-caption text-muted">当前团队</span>
-            <select
-              aria-label="切换团队"
-              className="ui-input h-9 min-w-[180px] max-w-[240px] py-0"
+            <Select
+              label="切换团队"
+              size="sm"
               value={activeTeamId}
-              onChange={(e) => setSelectedTeamId(e.target.value)}
-            >
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(next) => setSelectedTeamId(next)}
+              options={teams.map((team) => ({ value: team.id, label: team.name }))}
+              className="min-w-[180px] max-w-[240px]"
+            />
+          </div>
         ) : null
       }
       // 一级页签走 PageShell.tabs + PageTabs：紧贴页头、通栏，与模型页/插件页同一位置。

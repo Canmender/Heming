@@ -305,12 +305,14 @@ describe("TeamTaskBoard 真任务看板", () => {
     render(<TeamTaskBoard teamId="t1" members={members} currentUserId={me.id} ownerId={me.id} />);
     await screen.findByText("方案内的活");
 
-    fireEvent.change(screen.getByLabelText("按方案筛选看板"), { target: { value: "plan-1" } });
+    fireEvent.click(screen.getByLabelText("按方案筛选看板"));
+    fireEvent.click(screen.getByRole("option", { name: "方案甲" }));
     expect(screen.getByText("方案内的活")).toBeInTheDocument();
     expect(screen.queryByText("另一方案的活")).not.toBeInTheDocument();
     expect(screen.queryByText("没有方案的散活")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("按方案筛选看板"), { target: { value: "__none__" } });
+    fireEvent.click(screen.getByLabelText("按方案筛选看板"));
+    fireEvent.click(screen.getByRole("option", { name: "独立任务" }));
     expect(screen.getByText("没有方案的散活")).toBeInTheDocument();
     expect(screen.queryByText("方案内的活")).not.toBeInTheDocument();
   });
@@ -345,7 +347,8 @@ describe("TeamTaskBoard 真任务看板", () => {
     // 在 t1 上打开详情，并设置「只看逾期 + 按鲍勃筛选」。
     fireEvent.click(screen.getByRole("button", { name: "查看任务详情 A 队的活" }));
     expect(await screen.findByRole("dialog", { name: "任务详情" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("按负责人筛选看板"), { target: { value: bob.id } });
+    fireEvent.click(screen.getByLabelText("按负责人筛选看板"));
+    fireEvent.click(screen.getByRole("option", { name: bob.displayName }));
     fireEvent.click(screen.getByRole("button", { name: "只看逾期" }));
 
     // 切到 t2：新队的数据回来，筛选应清空、详情应关闭。
@@ -359,7 +362,7 @@ describe("TeamTaskBoard 真任务看板", () => {
     await screen.findByText("B 队的活");
 
     expect(screen.queryByRole("dialog", { name: "任务详情" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("按负责人筛选看板")).toHaveValue("");
+    expect(screen.getByLabelText("按负责人筛选看板")).toHaveTextContent("全部负责人");
     expect(screen.getByRole("button", { name: "只看逾期" })).toHaveAttribute("aria-pressed", "false");
   });
 

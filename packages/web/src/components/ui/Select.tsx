@@ -50,6 +50,11 @@ export interface SelectProps {
   groups?: SelectGroup[];
   /** `sm` = 32px（页头紧凑）/ `md` = 40px（对话框表单）。 */
   size?: "sm" | "md";
+  /**
+   * `default` = 带描边的字段（工具栏 / 表单）；
+   * `inline` = 无边框内联触发药丸，用于密集行里（悬停才浮出底与描边）。
+   */
+  variant?: "default" | "inline";
   disabled?: boolean;
   /** 外层容器类（常见 `w-full` / `w-[168px]`）。 */
   className?: string;
@@ -70,6 +75,7 @@ export function Select({
   options,
   groups,
   size = "sm",
+  variant = "default",
   disabled = false,
   className = "",
   placeholder,
@@ -216,7 +222,9 @@ export function Select({
           else openWith(selectedIndex >= 0 ? selectedIndex : 0);
         }}
         onKeyDown={onKeyDown}
-        className={`ui-select-trigger w-full ${size === "sm" ? "h-8" : "h-10"} ${
+        className={`ui-select-trigger ${
+          variant === "inline" ? "ui-select-trigger--inline w-auto" : "w-full"
+        } ${size === "sm" ? "h-8" : "h-10"} ${
           open ? "ui-select-trigger--open" : ""
         } ${FOCUS_RING}`}
       >

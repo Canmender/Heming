@@ -26,6 +26,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { fmtLocalDateTime, isOverdue } from "../../lib/format/datetime.js";
 import { matchesTaskQuery } from "../../lib/team/findTasks.js";
 import { Button } from "../../components/ui/Button.js";
+import { Select } from "../ui/Select.js";
 import {
   assigneeAgentHint,
   isTeamLeader,
@@ -768,77 +769,64 @@ export function TeamTaskPanel({
             className="ui-input w-full resize-y"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+            <span className="flex items-center gap-1 text-ui-xs text-muted">
               指给
-              <select
-                aria-label="任务负责人"
+              <Select
+                label="任务负责人"
+                size="md"
                 value={assigneeId}
-                onChange={(e) => setAssigneeId(e.target.value)}
-                className="ui-input w-auto"
-              >
-                <option value="">待认领</option>
-                {members.map((m) => (
-                  <option
-                    key={m.user.id}
-                    value={m.user.id}
-                    disabled={!canAssignTo(m.user.id)}
-                  >
-                    {memberLabel(
+                onChange={(next) => setAssigneeId(next)}
+                options={[
+                  { value: "", label: "待认领" },
+                  ...members.map((m) => ({
+                    value: m.user.id,
+                    label: memberLabel(
                       { id: m.user.id, displayName: m.user.displayName },
                       ownerId ? { ownerId } : null,
-                    )}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+                    ),
+                    disabled: !canAssignTo(m.user.id),
+                  })),
+                ]}
+              />
+            </span>
+            <span className="flex items-center gap-1 text-ui-xs text-muted">
               归属方案
-              <select
-                aria-label="归属方案"
+              <Select
+                label="归属方案"
+                size="md"
                 value={planId}
-                onChange={(e) => setPlanId(e.target.value)}
-                className="ui-input w-auto"
-              >
-                <option value="">不挂方案</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+                onChange={(next) => setPlanId(next)}
+                options={[
+                  { value: "", label: "不挂方案" },
+                  ...plans.map((p) => ({ value: p.id, label: p.title })),
+                ]}
+              />
+            </span>
+            <span className="flex items-center gap-1 text-ui-xs text-muted">
               前置
-              <select
-                aria-label="前置任务"
+              <Select
+                label="前置任务"
+                size="md"
                 value={blockedBy}
-                onChange={(e) => setBlockedBy(e.target.value)}
-                className="ui-input w-auto max-w-[180px]"
-              >
-                <option value="">无前置</option>
-                {blockerOptions.map((task) => (
-                  <option key={task.id} value={task.id}>
-                    {task.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-ui-xs text-muted">
+                onChange={(next) => setBlockedBy(next)}
+                options={[
+                  { value: "", label: "无前置" },
+                  ...blockerOptions.map((task) => ({ value: task.id, label: task.title })),
+                ]}
+                className="max-w-[180px]"
+              />
+            </span>
+            <span className="flex items-center gap-1 text-ui-xs text-muted">
               优先级
-              <select
-                aria-label="任务优先级"
-                data-testid="task-priority"
+              <Select
+                label="任务优先级"
+                size="md"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value as TeamTaskPriority)}
-                className="ui-input w-auto"
-              >
-                {PRIORITIES.map((item) => (
-                  <option key={item} value={item}>
-                    {PRIORITY_LABEL[item]}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(next) => setPriority(next as TeamTaskPriority)}
+                options={PRIORITIES.map((item) => ({ value: item, label: PRIORITY_LABEL[item] }))}
+                className="w-[104px]"
+              />
+            </span>
             <label className="flex items-center gap-1 text-ui-xs text-muted">
               截止
               <input
@@ -940,46 +928,43 @@ export function TeamTaskPanel({
                   </span>
                 ) : null}
                 <span className="min-w-0 flex-1 truncate text-ui-md font-medium">{task.title}</span>
-                <select
-                  aria-label={`任务优先级 ${task.title}`}
-                  data-testid={`task-priority-${task.id}`}
+                <Select
+                  label={`任务优先级 ${task.title}`}
+                  variant="inline"
+                  size="sm"
                   value={task.priority ?? "normal"}
                   disabled={isPending(task.id) || !canTouch(task)}
                   title={touchHint(task) ?? "调整轻重缓急"}
-                  onChange={(e) => void setTaskPriority(task, e.target.value as TeamTaskPriority)}
-                  className="ui-input w-auto shrink-0 py-0.5 text-ui-xs"
-                >
-                  {PRIORITIES.map((item) => (
-                    <option key={item} value={item}>
-                      {PRIORITY_LABEL[item]}
-                    </option>
-                  ))}
-                </select>
-                <label className="flex shrink-0 items-center gap-1 text-ui-xs text-muted">
+                  onChange={(next) => void setTaskPriority(task, next as TeamTaskPriority)}
+                  options={PRIORITIES.map((item) => ({
+                    value: item,
+                    label: PRIORITY_LABEL[item],
+                  }))}
+                  className="shrink-0"
+                />
+                <span className="flex shrink-0 items-center gap-1 text-ui-xs text-muted">
                   负责
-                  <select
-                    aria-label={`任务负责人 ${task.title}`}
+                  <Select
+                    label={`任务负责人 ${task.title}`}
+                    variant="inline"
+                    size="sm"
                     value={task.assigneeId ?? ""}
                     disabled={isPending(task.id) || !canTouch(task)}
                     title={touchHint(task)}
-                    onChange={(e) => void assign(task, e.target.value)}
-                    className="ui-input w-auto py-0.5 text-ui-xs"
-                  >
-                    <option value="">待认领</option>
-                    {members.map((m) => (
-                      <option
-                        key={m.user.id}
-                        value={m.user.id}
-                        disabled={!canAssignTo(m.user.id)}
-                      >
-                        {memberLabel(
+                    onChange={(next) => void assign(task, next)}
+                    options={[
+                      { value: "", label: "待认领" },
+                      ...members.map((m) => ({
+                        value: m.user.id,
+                        label: memberLabel(
                           { id: m.user.id, displayName: m.user.displayName },
                           ownerId ? { ownerId } : null,
-                        )}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                        ),
+                        disabled: !canAssignTo(m.user.id),
+                      })),
+                    ]}
+                  />
+                </span>
                 {task.assigneeId !== null && task.status !== "done" && canTouch(task) ? (
                   <button
                     type="button"

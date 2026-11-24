@@ -122,7 +122,13 @@ beforeEach(() => {
 async function renderPage() {
   render(<TeamPage />);
   // 页头副标题是「与你在同一团队的同事」，改用成员名作为「数据已到位」信号。
-  await screen.findAllByText(/爱丽丝|鲍勃/);
+  // UPG-TEAM-SELECT-001：选择器改成自绘 Select 后，选项只在展开时挂载，
+  // 看板视图里不再有「爱丽丝/鲍勃」的常驻文本 —— 因此额外接受页头团队选择器就绪。
+  await waitFor(() => {
+    const ready =
+      screen.queryAllByText(/爱丽丝|鲍勃/).length > 0 || screen.queryByLabelText("切换团队") !== null;
+    expect(ready).toBe(true);
+  });
 }
 
 describe("团队视图页签：只有团队列表 / 看板 / 动向", () => {
@@ -269,7 +275,7 @@ describe("团队协作口径：共享是默认行为", () => {
   it("成员详情给出最近动向条数，不再出现「用量未共享」这种旧口径", async () => {
     await renderPage();
     // 名册先于团队列表到：等 teamId 真正落定再点，否则切团队 effect 会把刚选中的成员清掉。
-    await waitFor(() => expect(screen.getByLabelText("切换团队")).toHaveValue("team-1"));
+    await waitFor(() => expect(screen.getByLabelText("切换团队")).toHaveTextContent("同事的团队"));
     fireEvent.click(screen.getByRole("button", { name: /鲍勃/ }));
     expect(await screen.findByText(/最近动向 0 条/)).toBeInTheDocument();
     expect(screen.queryByText(/用量未共享/)).toBeNull();
@@ -447,7 +453,7 @@ describe("d.109 成员详情与条目可点", () => {
     await renderPage();
     // 等 activeTeamId 落定再点成员：团队切换 effect 会清空 selectedId，
     // 在 fetchWorkspaceTeams 解析前点击会被随后的 effect 立刻撤销（测试竞态）。
-    await waitFor(() => expect(screen.getByLabelText("切换团队")).toHaveValue("team-1"));
+    await waitFor(() => expect(screen.getByLabelText("切换团队")).toHaveTextContent("同事的团队"));
     const roster = document.querySelector("aside") as HTMLElement;
     fireEvent.click(within(roster).getByRole("button", { name: /鲍勃/ }));
 

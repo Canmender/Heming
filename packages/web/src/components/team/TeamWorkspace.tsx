@@ -38,6 +38,7 @@ import { FOCUS_RING } from "../../lib/a11y/focus.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Button } from "../../components/ui/Button.js";
 import { Dialog } from "../ui/Dialog.js";
+import { Select } from "../ui/Select.js";
 import {
   REPORT_DEFAULT_DAYS,
   weeklyReportFileName,
@@ -1122,20 +1123,19 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           }
         >
           <div className="mb-3 flex items-center gap-2 ui-caption">
-            <label htmlFor="weekly-report-days">回看天数</label>
-            <select
-              id="weekly-report-days"
-              aria-label="周报回看天数"
-              value={reportDays}
-              onChange={(e) => changeReportDays(Number(e.target.value))}
-              className="ui-input h-8 w-auto py-0 ui-caption"
-            >
-              {[7, 14, 30].map((d) => (
-                <option key={d} value={d}>
-                  最近 {d} 天
-                </option>
-              ))}
-            </select>
+            <span id="weekly-report-days">回看天数</span>
+            <Select
+              label="周报回看天数"
+              size="sm"
+              value={String(reportDays)}
+              onChange={(next) => changeReportDays(Number(next))}
+              options={[
+                { value: "7", label: "最近 7 天" },
+                { value: "14", label: "最近 14 天" },
+                { value: "30", label: "最近 30 天" },
+              ]}
+              className="w-[112px]"
+            />
             <span className="text-muted">按所选时间窗生成，切档后重算（复制/导出用同一份）</span>
           </div>
           <pre

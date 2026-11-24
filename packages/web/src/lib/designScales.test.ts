@@ -4488,3 +4488,50 @@ describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", (
     }
   });
 });
+
+describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELECT-001）", () => {
+  const here = () => process.cwd();
+  const read = (rel: string) =>
+    readFileSync(join(here(), SRC, rel), "utf8").replace(/\r\n/g, "\n");
+  const css = () =>
+    readFileSync(join(here(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("四处团队界面里再没有原生 select（统一走自绘 Select）", () => {
+    const files = [
+      "components/TeamPage.tsx",
+      "components/team/TeamTaskBoard.tsx",
+      "components/team/TeamTaskPanel.tsx",
+      "components/team/TeamWorkspace.tsx",
+    ];
+    for (const file of files) {
+      expect(read(file), file).not.toContain("<select");
+    }
+  });
+
+  it("九处选择点都落到 Select 上，行内两个是无边框药丸", () => {
+    expect(read("components/TeamPage.tsx")).toContain('label="切换团队"');
+    const board = read("components/team/TeamTaskBoard.tsx");
+    expect(board).toContain('label="按负责人筛选看板"');
+    expect(board).toContain('label="按方案筛选看板"');
+    const panel = read("components/team/TeamTaskPanel.tsx");
+    expect(panel).toContain('label="任务负责人"');
+    expect(panel).toContain('label="归属方案"');
+    expect(panel).toContain('label="前置任务"');
+    expect(panel).toContain('label="任务优先级"');
+    // 行内两个用标题拼读屏名，且是 inline 变体（32px 药丸、悬停才浮出底）。
+    expect(panel).toContain("label={`任务优先级 ${task.title}`}");
+    expect(panel).toContain("label={`任务负责人 ${task.title}`}");
+    expect(panel.split('variant="inline"').length - 1).toBe(2);
+    expect(read("components/team/TeamWorkspace.tsx")).toContain('label="周报回看天数"');
+  });
+
+  it("Select 基元与 CSS 带 inline 变体", () => {
+    const prim = read("components/ui/Select.tsx");
+    expect(prim).toContain('variant?: "default" | "inline";');
+    expect(prim).toContain("ui-select-trigger--inline w-auto");
+    const sheet = css();
+    expect(sheet).toContain(".ui-select-trigger--inline {");
+    expect(sheet).toContain(".ui-select-trigger--inline:hover:not(:disabled) {");
+    expect(sheet).toContain(".ui-select-trigger--inline.ui-select-trigger--open {");
+  });
+});
