@@ -15,7 +15,7 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
   {
     "version": "d.414.4.198.14",
     "date": "2026-11-24",
-    "title": "视觉美术升级：Editorial Ink 2.5 全站落地"
+    "title": "全站视觉换新：层级更清楚，颜色更安静"
   },
   {
     "version": "d.413.4.198.14",
