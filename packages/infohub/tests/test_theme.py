@@ -1,6 +1,20 @@
-"""REQ-026：信息中枢 QSS 的编辑部配色与对比度守卫。"""
+"""REQ-026 / UPG-INFO-DESIGN-001：信息中枢 QSS 的编辑部配色、双主题与对比度守卫。"""
 
-from infohub.ui.theme import QSS
+from __future__ import annotations
+
+import re
+
+from infohub.ui.theme import (
+    HTML_TOKENS,
+    PALETTES,
+    QSS,
+    QSS_DARK,
+    _QSS_TEMPLATE,
+    build_qss,
+    html_palette,
+    palette,
+    system_prefers_dark,
+)
 
 
 def _luminance(color: str) -> float:
@@ -22,13 +36,16 @@ def test_no_generic_blue_and_editorial_tokens_present():
     # 旧 #2f6fed / 蓝软底 #eaf1ff / hover #2560d4 / disabled #a9c0f5 一处都不能留
     for blue in ("#2f6fed", "#eaf1ff", "#2560d4", "#a9c0f5"):
         assert blue not in QSS
-    for token in ("#f5f2ea", "#fbfaf7", "#2a2822", "#e3ded1", "#a63d2e", "#9a5a33"):
+        assert blue not in QSS_DARK
+    for token in ("#f5f2ea", "#fbfaf7", "#e3ded1", "#a63d2e", "#1a1a1a"):
         assert token in QSS
+    for token in ("#111214", "#16171a", "#1a1b1f", "#f2f4f7", "#e0785f"):
+        assert token in QSS_DARK
     assert "QLabel#brand" in QSS
     assert "QPushButton#primary" in QSS
 
 
-def test_small_text_contrast_is_at_least_4_5():
+def test_light_small_text_contrast_is_at_least_4_5():
     pairs = (
         ("#a63d2e", "#fbfaf7"),  # brand / topbar
         ("#a63d2e", "#f5f2ea"),  # QTabBar::tab:selected / paper
@@ -38,7 +55,61 @@ def test_small_text_contrast_is_at_least_4_5():
         ("#a63d2e", "#f2ded4"),  # checked / seal soft
         ("#ffffff", "#a63d2e"),  # primary button
         ("#ffffff", "#8d3325"),  # primary hover
+        ("#ffffff", "#76291e"),  # primary pressed
         ("#5a554c", "#e3ded1"),  # disabled primary
+        ("#1a1a1a", "#fbfaf7"),  # body ink / panel
     )
     for fg, bg in pairs:
         assert _contrast(fg, bg) >= 4.5, f"{fg} on {bg} = {_contrast(fg, bg):.2f}:1"
+
+
+def test_dark_small_text_contrast_is_at_least_4_5():
+    pairs = (
+        ("#f2f4f7", "#16171a"),  # ink / surface
+        ("#f2f4f7", "#111214"),  # ink / subtle
+        ("#9aa0a8", "#111214"),  # muted / subtle
+        ("#9aa0a8", "#16171a"),  # muted / surface
+        ("#9aa0a8", "#1a1b1f"),  # muted / panel
+        ("#e0785f", "#16171a"),  # seal / surface
+        ("#e0785f", "#111214"),  # seal / subtle
+        ("#111214", "#e0785f"),  # on_seal / primary
+        ("#111214", "#c9654d"),  # on_seal / primary hover
+        ("#6b707a", "#232529"),  # disabled ink / disabled bg（禁用态不参与 4.5 门槛，仅记录）
+    )
+    for fg, bg in pairs:
+        ratio = _contrast(fg, bg)
+        if fg == "#6b707a":
+            assert ratio >= 3.0, f"{fg} on {bg} = {ratio:.2f}:1"
+        else:
+            assert ratio >= 4.5, f"{fg} on {bg} = {ratio:.2f}:1"
+
+
+def test_qss_is_generated_from_palettes():
+    assert build_qss(False) == QSS
+    assert build_qss(True) == QSS_DARK
+    assert QSS != QSS_DARK
+    # 模板里不允许出现裸色值——所有颜色都必须走 @令牌
+    assert re.search(r"#[0-9a-fA-F]{3,8}\b", _QSS_TEMPLATE) is None
+    assert "@" not in QSS and "@" not in QSS_DARK
+    # 亮暗两套必须是同一批选择器，只是取值不同
+    light = re.findall(r"^([A-Za-z][^{]*)\{", QSS, flags=re.M)
+    dark = re.findall(r"^([A-Za-z][^{]*)\{", QSS_DARK, flags=re.M)
+    assert light == dark and len(light) >= 30
+
+
+def test_palette_and_html_tokens_are_complete():
+    for mode in ("light", "dark"):
+        colors = PALETTES[mode]
+        for key, value in colors.items():
+            assert re.fullmatch(r"#[0-9a-f]{6}", value), f"{mode}.{key} = {value}"
+        assert palette(mode == "dark") == colors
+    for dark in (False, True):
+        html = html_palette(dark)
+        assert tuple(html) == HTML_TOKENS
+        assert html["link"] == html["seal"]
+        for value in html.values():
+            assert re.fullmatch(r"#[0-9a-f]{6}", value)
+
+
+def test_system_prefers_dark_is_boolean_and_does_not_raise_without_app():
+    assert isinstance(system_prefers_dark(), bool)

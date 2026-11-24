@@ -46,7 +46,7 @@ from ..store import Store
 from ..sync import open_store, sync_all
 from .agent_dialog import AgentDialog
 from .settings import SettingsDialog
-from .theme import QSS
+from .theme import build_qss, html_palette, system_prefers_dark
 
 WEEK = "一二三四五六日"
 SOURCE_LABEL = {"qq": "QQ", "wechat": "微信", "voice": "语音"}
@@ -388,7 +388,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_TITLE)
         self.resize(1280, 820)
         self.setMinimumSize(960, 600)
-        self.setStyleSheet(QSS)
+        self._dark = system_prefers_dark()
+        self.setStyleSheet(build_qss(self._dark))
         self._build_ui()
         self._setup_timers()
         self.reload_conversations()
@@ -514,8 +515,10 @@ class MainWindow(QMainWindow):
         self.browser = QTextBrowser()
         self.browser.setOpenExternalLinks(True)
         self.browser.setContentsMargins(14, 0, 14, 0)
+        _palette = html_palette(self._dark)
         self.browser.document().setDefaultStyleSheet(
-            "body { background:#ffffff; } a { color:#2f6fed; text-decoration:none; }"
+            f"body {{ background:{_palette['body_bg']}; color:{_palette['ink']}; }}"
+            f" a {{ color:{_palette['link']}; text-decoration:none; }}"
         )
         self.browser.setHtml(self._empty_html())
         right_layout.addWidget(self.browser, 1)

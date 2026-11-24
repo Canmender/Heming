@@ -868,3 +868,64 @@ describe("Editorial Ink 2.5：开屏版面与字体令牌（UPG-SPLASH-DESIGN-00
     expect(doc).toContain("8.67 MB");
   });
 });
+
+describe("Editorial Ink 2.5：信息中枢双主题令牌（UPG-INFO-DESIGN-001 前半）", () => {
+  it("theme.py：亮暗两套调色板、QSS 全由令牌生成、旧蓝清零", () => {
+    const py = repoText("packages/infohub/infohub/ui/theme.py");
+    // 双主题同键，暗色走深灰墨而不是纯黑
+    expect(py).toContain("PALETTES: dict[str, dict[str, str]] = {");
+    expect(py).toContain('"light": {');
+    expect(py).toContain('"dark": {');
+    for (const hex of ["#f5f2ea", "#fbfaf7", "#a63d2e", "#1a1a1a", "#111214", "#16171a", "#f2f4f7", "#e0785f", "#9aa0a8"]) {
+      expect(py).toContain(hex);
+    }
+    // 通用蓝一处都不许留
+    for (const blue of ["#2f6fed", "#eaf1ff", "#2560d4", "#a9c0f5"]) {
+      expect(py).not.toContain(blue);
+    }
+    // QSS 由令牌生成，系统主题探测与两套产物都在
+    expect(py).toContain("def build_qss(dark: bool = False)");
+    expect(py).toContain("QSS = build_qss(False)");
+    expect(py).toContain("QSS_DARK = build_qss(True)");
+    expect(py).toContain("def html_palette(dark: bool = False)");
+    expect(py).toContain("def system_prefers_dark()");
+    expect(py).toContain("def _fill(template: str, colors");
+    // 模板主体里不允许出现裸色值——颜色只能走 @令牌
+    const start = py.indexOf('_QSS_TEMPLATE = """');
+    expect(start).toBeGreaterThan(0);
+    const end = py.indexOf('"""', start + 20);
+    const template = py.slice(start, end);
+    expect(template).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(template).toContain("@subtle");
+    expect(template).toContain("@seal");
+  });
+
+  it("四处接线：主窗/设置/智能体对话按系统主题生成样式，浏览器默认样式不再写死白底蓝链", () => {
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    expect(main).toContain("from .theme import build_qss, html_palette, system_prefers_dark");
+    expect(main).toContain("self._dark = system_prefers_dark()");
+    expect(main).toContain("self.setStyleSheet(build_qss(self._dark))");
+    expect(main).not.toContain("self.setStyleSheet(QSS)");
+    expect(main).toContain("_palette = html_palette(self._dark)");
+    expect(main).not.toContain('"body { background:#ffffff; } a { color:#2f6fed; text-decoration:none; }"');
+
+    const settings = repoText("packages/infohub/infohub/ui/settings.py");
+    expect(settings).toContain("from .theme import build_qss, system_prefers_dark");
+    expect(settings).toContain("self.setStyleSheet(build_qss(system_prefers_dark()))");
+
+    const dialog = repoText("packages/infohub/infohub/ui/agent_dialog.py");
+    expect(dialog).toContain("from .theme import build_qss, html_palette, system_prefers_dark");
+    expect(dialog).toContain("self.setStyleSheet(build_qss(self._dark))");
+    expect(dialog).toContain('"ok": ("完成", "success")');
+    // 对话窗旧硬编码灰底与蓝字清零
+    expect(dialog).not.toContain("#f7f8fa");
+    expect(dialog).not.toContain("#6b7280");
+
+    // 测试侧：双主题对比度与生成逻辑必须被显式锁住
+    const tests = repoText("packages/infohub/tests/test_theme.py");
+    expect(tests).toContain("def test_light_small_text_contrast_is_at_least_4_5");
+    expect(tests).toContain("def test_dark_small_text_contrast_is_at_least_4_5");
+    expect(tests).toContain("def test_qss_is_generated_from_palettes");
+    expect(tests).toContain("def test_system_prefers_dark_is_boolean_and_does_not_raise_without_app");
+  });
+});

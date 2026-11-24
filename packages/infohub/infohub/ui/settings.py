@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from .. import llm, wecom_bot
 from ..config import CONFIG_PATH, Config
 from ..push import push as send_push
-from .theme import QSS
+from .theme import build_qss, system_prefers_dark
 
 CHANNEL_ITEMS = (
     ("wecom_bot", "企业微信智能机器人（长连接，推荐）"),
@@ -79,7 +79,7 @@ class SettingsDialog(QDialog):
         self._tasks: list[QThread] = []
         self.setWindowTitle("InfoHub 设置")
         self.setMinimumWidth(680)
-        self.setStyleSheet(QSS)
+        self.setStyleSheet(build_qss(system_prefers_dark()))
         self._build()
         self._load()
         self._sync_channel()

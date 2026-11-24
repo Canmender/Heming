@@ -17,12 +17,13 @@ from PySide6.QtWidgets import (
 
 from .. import agent, kb
 from ..config import Config
+from .theme import build_qss, html_palette, system_prefers_dark
 
 _STATUS = {
-    "ok": ("完成", "#1f9d63"),
-    "warn": ("提醒", "#b7791f"),
-    "skip": ("跳过", "#8b929c"),
-    "error": ("失败", "#d64545"),
+    "ok": ("完成", "success"),
+    "warn": ("提醒", "warn"),
+    "skip": ("跳过", "muted"),
+    "error": ("失败", "danger"),
 }
 
 
@@ -37,6 +38,8 @@ class AgentDialog(QDialog):
         self.setWindowTitle("小时智能体")
         self.resize(620, 480)
         self.setModal(False)
+        self._dark = system_prefers_dark()
+        self.setStyleSheet(build_qss(self._dark))
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
@@ -51,17 +54,20 @@ class AgentDialog(QDialog):
             "更新日程/通知 → 推送。手动运行不会改动定时器。"
         )
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#6b7280;")
+        hint.setStyleSheet(f"color:{html_palette(self._dark)['muted']};")
         lay.addWidget(hint)
 
         self.state = QLabel("")
         self.state.setWordWrap(True)
-        self.state.setStyleSheet("color:#374151;")
+        self.state.setStyleSheet(f"color:{html_palette(self._dark)['ink']};")
         lay.addWidget(self.state)
 
         self.browser = QTextBrowser()
         self.browser.setOpenExternalLinks(False)
-        self.browser.setStyleSheet("background:#f7f8fa;border:1px solid #e3e6eb;padding:8px;")
+        _p = html_palette(self._dark)
+        self.browser.setStyleSheet(
+            f"background:{_p['body_bg']};border:1px solid {_p['line']};padding:8px;color:{_p['ink']};"
+        )
         lay.addWidget(self.browser, 1)
 
         row = QHBoxLayout()
@@ -89,7 +95,9 @@ class AgentDialog(QDialog):
             data = agent.latest_run(self.cfg)
         if not data:
             self.state.setText("还没有运行记录。整点会自动跑一次，也可以点「立即运行」。")
-            self.browser.setHtml("<p style='color:#8b929c'>暂无步骤</p>")
+            self.browser.setHtml(
+                f"<p style='color:{html_palette(self._dark)['muted']}'>暂无步骤</p>"
+            )
             return
         started = int(data.get("started") or 0)
         when = datetime.fromtimestamp(started).strftime("%m-%d %H:%M:%S") if started else "—"
@@ -98,18 +106,22 @@ class AgentDialog(QDialog):
             f"最近一次 {when} · {'完成' if ok else '有失败'} · {data.get('summary') or ''}"
             + (f" · {data.get('headline')}" if data.get("headline") else "")
         )
+        colors = html_palette(self._dark)
         rows = []
         for index, step in enumerate(data.get("steps") or [], 1):
             status = str(step.get("status") or "")
-            label, color = _STATUS.get(status, (status, "#374151"))
+            label, token = _STATUS.get(status, (status, "ink"))
+            color = colors.get(token, colors["ink"])
             seconds = step.get("seconds") or 0
             rows.append(
                 f"<p style='margin:4px 0'><b>{index}. {html.escape(str(step.get('label') or step.get('name') or ''))}</b>"
                 f" <span style='color:{color}'>{label}</span>"
-                f" <span style='color:#9aa1ab'>· {float(seconds):.2f}s</span><br>"
-                f"<span style='color:#4b5563'>{html.escape(str(step.get('detail') or ''))}</span></p>"
+                f" <span style='color:{colors['muted']}'>· {float(seconds):.2f}s</span><br>"
+                f"<span style='color:{colors['ink']}'>{html.escape(str(step.get('detail') or ''))}</span></p>"
             )
-        self.browser.setHtml("".join(rows) or "<p style='color:#8b929c'>暂无步骤</p>")
+        self.browser.setHtml(
+            "".join(rows) or f"<p style='color:{colors['muted']}'>暂无步骤</p>"
+        )
 
     def set_running(self, running: bool) -> None:
         self.run_btn.setEnabled(not running)
