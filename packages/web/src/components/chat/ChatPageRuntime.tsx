@@ -6505,11 +6505,11 @@ export function ChatPageRuntime({
               {mine ? (
                 <div className="flex items-center justify-end gap-2 px-chat-gutter pb-1 text-ui-sm text-muted">
                   {branchList.length > 1 ? (
-                    <span className="flex items-center gap-1" data-testid="branch-switcher">
+                    <span className="flex items-center gap-2" data-testid="branch-switcher">
                       <button
                         type="button"
                         aria-label="上一个分支"
-                        className="ui-hit inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-95 disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100"
+                        className={`ui-hit inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-[0.96] disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                         disabled={branchIndex <= 0}
                         onClick={() => {
                           const prev = branchList[branchIndex - 1];
@@ -6529,7 +6529,7 @@ export function ChatPageRuntime({
                       <button
                         type="button"
                         aria-label="下一个分支"
-                        className="ui-hit inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-95 disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100"
+                        className={`ui-hit inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink active:scale-[0.96] disabled:opacity-35 motion-reduce:transition-none motion-reduce:active:scale-100 ${FOCUS_RING_TIGHT}`}
                         disabled={branchIndex < 0 || branchIndex >= branchList.length - 1}
                         onClick={() => {
                           const next = branchList[branchIndex + 1];
@@ -6543,7 +6543,7 @@ export function ChatPageRuntime({
                   <button
                     type="button"
                     data-testid="edit-resend"
-                    className="ui-hit rounded-sm px-1 hover:text-ink"
+                    className={`ui-hit inline-flex min-h-7 items-center rounded-md px-2.5 text-ui-sm transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
                     title="把这条提问放回输入框，修改后作为新分支重发（原分支保留）"
                     onClick={() => startBranchEdit(m)}
                   >

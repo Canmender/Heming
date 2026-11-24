@@ -7,6 +7,7 @@ import { chatExamplesFor } from "../lib/onboarding.js";
 import { useChatStore } from "../store/chat.js";
 import { useUiStore } from "../store/ui.js";
 import { ChatPage } from "./ChatPage.js";
+import { ArrowUpIcon, RefreshIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 import { ChatEmptyState } from "./ux/ChatEmptyState.js";
 
@@ -111,7 +112,13 @@ export function AssistantPage() {
           className="ui-alert ui-alert-danger mx-3 mt-3 flex flex-wrap items-center gap-2"
         >
           <span className="min-w-0 flex-1">{loadFailure}</span>
-          <Button type="button" size="sm" variant="ghost" onClick={retryLoad}>
+          <Button
+            type="button"
+            size="md"
+            variant="ghost"
+            leadingIcon={<RefreshIcon width={14} height={14} />}
+            onClick={retryLoad}
+          >
             重试
           </Button>
         </div>
@@ -143,10 +150,21 @@ export function AssistantPage() {
               <div className="flex items-center justify-between gap-2 px-1 pb-0.5">
                 <span className="text-ui-sm text-muted">发出第一句即自动新建会话</span>
                 {/* UPG-CHAT-MOTION-005：异步提交必须把 busy 传给 Button，
-                    这样按钮内是转圈而不是「变灰但看不出在干嘛」，宽度也不会跳。 */}
-                <Button type="submit" size="sm" disabled={!input.trim() || sending} busy={sending}>
-                  发送
-                </Button>
+                    这样按钮内是转圈而不是「变灰但看不出在干嘛」，宽度也不会跳。
+                    UPG-CHAT-BUTTON-007：这里与会话页的圆形发送键对齐（40×40，粗指针 44），
+                    首句发出去切到会话页时 CTA 不换形。 */}
+                <button
+                  type="submit"
+                  aria-label="发送"
+                  disabled={!input.trim() || sending}
+                  className={`ui-composer-btn ui-composer-send inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40 sm:h-10 sm:w-10 ${FOCUS_RING}`}
+                >
+                  {sending ? (
+                    <span className="ui-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowUpIcon width={16} height={16} aria-hidden="true" />
+                  )}
+                </button>
               </div>
             </form>
             {sendError ? (

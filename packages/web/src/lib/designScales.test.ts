@@ -2067,11 +2067,11 @@ describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT
     expect(src).not.toContain("rounded-[2px] bg-current");
   });
 
-  it("分支切换有 24px 命中区、等宽计数与按压反馈（BADGE-004）", () => {
+  it("分支切换有 28px 命中区、等宽计数与按压反馈（BADGE-004 / BUTTON-001）", () => {
     const src = runtime();
     expect(src).toContain('aria-label="上一个分支"');
     expect(src).toContain('aria-label="下一个分支"');
-    expect(src).toMatch(/aria-label="上一个分支"\s*className="ui-hit inline-flex h-6 w-6[^"]*active:scale-95[^"]*disabled:opacity-35/);
+    expect(src).toMatch(/aria-label="上一个分支"\s*className=\{[^}]*h-7 w-7[^"]*active:scale-\[0\.96\][^"]*disabled:opacity-35/);
     expect(src).toContain('className="font-medium tabular-nums text-ink"');
   });
 });
@@ -2121,9 +2121,12 @@ describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UP
     expect(src).not.toContain("text-surface transition-opacity");
   });
 
-  it("AssistantPage 首句提交按钮有 busy 转圈，失败提示走语义条（MOTION-005）", () => {
+  it("AssistantPage 首句提交按钮有 busy 转圈，失败提示走语义条（MOTION-005 / BUTTON-007）", () => {
     const src = strip(read("components/AssistantPage.tsx"));
-    expect(src).toContain("busy={sending}");
+    // BUTTON-007 之后提交键不再用 <Button busy>，而是与会话页同款的圆形朱砂键 + ui-spin
+    expect(src).toContain("ui-composer-btn ui-composer-send");
+    expect(src).toContain('{sending ? (');
+    expect(src).toContain('<span className="ui-spin" aria-hidden="true" />');
     expect(src).toContain("ui-alert ui-alert-danger ui-enter-pop ui-drop-enter mt-2");
     expect(src).not.toContain('className="mt-2 text-ui-sm text-danger"');
   });
@@ -2561,5 +2564,38 @@ describe("Editorial Ink 2.5：对话阅读列宽统一不倒退（UPG-CHAT-DESIG
     expect((runtime.match(/className="ui-chat-col ui-chat-col--wide"/g) ?? []).length).toBe(2);
     // 1080px 手写列宽已清零
     expect(runtime).not.toContain("1080px");
+  });
+});
+
+describe("Editorial Ink 2.5：分支切换与首句 CTA 不倒退（UPG-CHAT-BUTTON-001、BUTTON-007）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("分支切换：28px 图标键 + 8px 间距 + 显式焦点环，编辑重发升 13px 药丸", () => {
+    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    // 分支条里两颗 Chevron 键是 h-7 w-7（28px），并带 FOCUS_RING_TIGHT
+    expect(runtime).toContain('data-testid="branch-switcher"');
+    expect(runtime).toContain('className="flex items-center gap-2" data-testid="branch-switcher"');
+    expect((runtime.match(/ui-hit inline-flex h-7 w-7/g) ?? []).length).toBe(2);
+    expect(runtime).toContain("active:scale-[0.96]");
+    expect(runtime).toContain("disabled:opacity-35");
+    // 编辑重发不再是 rounded-sm + px-1 的裸文字链接
+    expect(runtime).toContain("min-h-7 items-center rounded-md px-2.5 text-ui-sm");
+    expect(runtime).not.toContain("ui-hit rounded-sm px-1 hover:text-ink");
+  });
+
+  it("首句 CTA 与会话页对齐：圆形 40px 朱砂发送键 + 转圈 busy，重试升 36px 带图标", () => {
+    const assistant = read("components/AssistantPage.tsx");
+    expect(assistant).toContain('aria-label="发送"\n');
+    expect(assistant).toContain("ui-composer-btn ui-composer-send");
+    expect(assistant).toContain("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full");
+    expect(assistant).toContain("<span className=\"ui-spin\" aria-hidden=\"true\" />");
+    expect(assistant).toContain("disabled:opacity-40");
+    // 老的 28px 文本提交键与 28px 重试键都不再出现
+    expect(assistant).not.toContain("<Button type=\"submit\"");
+    expect(assistant).toContain('size="md"');
+    expect(assistant).toContain("leadingIcon={<RefreshIcon width={14} height={14} />}");
   });
 });
