@@ -539,12 +539,18 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     </li>
                   )}
                 </ul>
-                <div className="mt-3 rounded-xl border border-line bg-subtle px-3 py-2.5">
-                  <p className="text-ui-md font-semibold">借一个本机已登录的账号</p>
-                  <p className="mt-1 ui-caption">
-                    这些软件里已经登录的订阅可以直接借给和鸣用：选一个登录，额度、重置时间与余额就会出现在上面。
-                  </p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            </section>
+
+            {/* ② 借用本机登录 + 国产智能体：与上面的账号列表平级，用发丝线分隔，不再「卡里套盒」。 */}
+            <section id="source-domestic" aria-label="借用本机登录与国产智能体" className="mt-4 border-t border-line pt-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="ui-section-title">借一个本机已登录的账号</h2>
+                  <span className="ui-caption">选一个登录，额度、重置时间与余额就出现在上面</span>
+                </div>
+                <p className="mt-1 ui-caption">
+                  这些软件里已经登录的订阅可以直接借给和鸣用：选一个登录，额度、重置时间与余额就会出现在上面。
+                </p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {SUBSCRIPTIONS.map((item) => (
                       <button
                         key={item.agent}
@@ -568,12 +574,12 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     ))}
                   </div>
 
-                  <div className="mt-4">
+                  <div className="mt-4 border-t border-line-soft pt-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 id="source-domestic" className="text-ui-md font-semibold">国产智能体</h3>
+                      <h3 className="text-ui-md font-semibold">国产智能体</h3>
                       <span className="ui-caption">接上这些软件里已经登录的账号，额度就写在卡片上</span>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-subtle px-3 py-2.5">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0 flex-1">
                         <span className="block text-ui-md font-semibold">每天自动签到</span>
                         <span className="block ui-caption">
@@ -638,7 +644,10 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                       ))}
                     </p>
                   </div>
-                </div>
+            </section>
+
+            {/* ③ 已添加的来源：第三块平级分区，只隔一条发丝线。 */}
+            <section id="source-added" aria-label="已添加的来源" className="mt-4 border-t border-line pt-4">
         <ProviderList model={model} />
             </section>
 

@@ -218,6 +218,24 @@ import { TABS, SOURCE_ANCHORS, RUN_ANCHORS, jumpTo, AGENT_CUSTOM, SUBSCRIPTIONS,
 
 
 // REQ-024: extracted verbatim from ModelPage.tsx (identical DOM + handlers).
+
+/** 来源的「可选设置」不再叠三层折叠：单级页签，一次只看一块（UPG-MODEL-DESIGN-002）。 */
+type ProviderSettingsKey = "request" | "flow" | "catalog" | "profile" | "toggles";
+
+interface ProviderSettingsTab {
+  key: ProviderSettingsKey;
+  label: string;
+  hint: string;
+}
+
+const PROVIDER_SETTINGS_TABS: ProviderSettingsTab[] = [
+  { key: "request", label: "请求", hint: "请求头 / 耐心 / 错误处理" },
+  { key: "flow", label: "调流", hint: "并发 / 排队 / 休息" },
+  { key: "catalog", label: "清单", hint: "列不列 / 何时刷 / 新模型" },
+  { key: "profile", label: "画像", hint: "免费与否 / 上下文 / 原文" },
+  { key: "toggles", label: "开关", hint: "搜索 / 压缩 / User-Agent" },
+];
+
 export function ProviderList({ model }: { model: ModelPageModel }) {
   const {
     profiles, catalogModels, refreshCatalog, gatewayConfig, cli, tab,
@@ -260,11 +278,13 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
     applyBulkModel, confirmBulkModel, activePreset, activePlan, presetKeyCheck, customUrlCheck,
     customKeyCheck,
   } = model;
+  // 每一家来源各自记着自己翻到哪一块（Row 里不能用 hook）。
+  const [advancedTab, setAdvancedTab] = useState<Record<string, ProviderSettingsKey>>({});
   return (
     <>
                 <div className="mt-4 border-t border-line pt-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 id="source-added" className="ui-section-title">已添加的来源（{providers.length}）</h3>
+                    <h3 className="ui-section-title">已添加的来源（{providers.length}）</h3>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
@@ -403,6 +423,8 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                       // show 里只写着「这家跟默认不一样」的地方：收起时也要说得出来，
                       // 不然想问「这家改过什么」只能逐条展开点一遍。
                       const tunedSummary = info?.flags ? describeShowFlags(info.flags) : "";
+                      // 这一家现在翻在哪一块：没收过就默认「请求」。
+                      const activeProviderTab = advancedTab[row.id] ?? "request";
                       return (
                         <li key={row.id} className="-mx-4 ui-list-row flex-wrap gap-3">
                           <div className="flex w-full flex-wrap items-center gap-3">
@@ -773,7 +795,33 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 )}
                               </div>
 
-                              <details className="ui-disclosure mt-3 rounded-lg border border-line bg-subtle px-3 py-2">
+                              <div className="mt-3 border-t border-line-soft pt-3">
+                                <div
+                                  role="tablist"
+                                  aria-label={`${row.id} 的可选设置`}
+                                  className="ui-segment-group w-fit"
+                                >
+                                  {PROVIDER_SETTINGS_TABS.map((item) => {
+                                    const active = activeProviderTab === item.key;
+                                    return (
+                                      <button
+                                        key={item.key}
+                                        type="button"
+                                        role="tab"
+                                        id={`provider-${row.id}-${item.key}-tab`}
+                                        aria-selected={active}
+                                        aria-controls={`provider-${row.id}-${item.key}`}
+                                        className="ui-segment"
+                                        title={item.hint}
+                                        onClick={() =>
+                                          setAdvancedTab((current) => ({ ...current, [row.id]: item.key }))
+                                        }
+                                      >
+                                        {item.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                                 <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
                                   更多设置（可选）：请求、调流、清单、它是什么、端的小开关
                                 </summary>
@@ -784,10 +832,13 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                   <p className="mt-1 ui-caption">现在设着：{describeShowFlags(info.flags)}</p>
                                 )}
 
-                                <details className="ui-disclosure mt-2">
-                                <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
-                                  请求（请求头 / 耐心 / 错误处理）
-                                </summary>
+                                <div
+                                  role="tabpanel"
+                                  id={`provider-${row.id}-request`}
+                                  aria-labelledby={`provider-${row.id}-request-tab`}
+                                  hidden={activeProviderTab !== "request"}
+                                  className="mt-3"
+                                >
                                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                   <TextAreaField
                                     label="自定义请求头"
@@ -890,12 +941,15 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                     </Button>
                                   </div>
                                 </div>
-                              </details>
+                                </div>
 
-                                <details className="ui-disclosure mt-2">
-                                <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
-                                  调流（可选）：并发、排队、休息
-                                </summary>
+                                <div
+                                  role="tabpanel"
+                                  id={`provider-${row.id}-flow`}
+                                  aria-labelledby={`provider-${row.id}-flow-tab`}
+                                  hidden={activeProviderTab !== "flow"}
+                                  className="mt-3"
+                                >
                                 <p className="mt-1 ui-caption">
                                   一个来源被打爆之前先自己踩刹车：多账号轮着上、限制每分钟请求、排个队，
                                   额度用完和连续失败时歇一会儿。留空就是这次不改。
@@ -952,12 +1006,15 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 >
                                   保存调流{tuneCommands.length > 1 ? `（${tuneCommands.length} 项）` : ""}
                                 </Button>
-                              </details>
+                                </div>
 
-                                <details className="ui-disclosure mt-2">
-                                <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
-                                  模型清单（可选）：列不列、什么时候刷、新模型怎么收
-                                </summary>
+                                <div
+                                  role="tabpanel"
+                                  id={`provider-${row.id}-catalog`}
+                                  aria-labelledby={`provider-${row.id}-catalog-tab`}
+                                  hidden={activeProviderTab !== "catalog"}
+                                  className="mt-3"
+                                >
                                 <p className="mt-1 ui-caption">
                                   厂商后加的模型默认不会自己进来。这里定三件事：它的模型要不要出现在智能体的可选清单里、
                                   清单多久自己去拉一次、新模型 id 命中哪些规则就自动收。不选就是这次不改。
@@ -1009,12 +1066,15 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 >
                                   {sourceModelsSummary(modelsCommands)}
                                 </Button>
-                              </details>
+                                </div>
 
-                                <details className="ui-disclosure mt-2">
-                                <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
-                                  它是什么（可选）：算不算免费、上下文多大、原文发不发
-                                </summary>
+                                <div
+                                  role="tabpanel"
+                                  id={`provider-${row.id}-profile`}
+                                  aria-labelledby={`provider-${row.id}-profile-tab`}
+                                  hidden={activeProviderTab !== "profile"}
+                                  className="mt-3"
+                                >
                                 <p className="mt-1 ui-caption">
                                   有些来源的免费额度不走价目表，有些厂商报的窗口比自己实际能给的小，
                                   还有些地址值得原样发过去。留空就是这次不改。
@@ -1067,12 +1127,15 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 >
                                   保存这些设置
                                 </Button>
-                              </details>
+                                </div>
 
-                              <details className="ui-disclosure mt-2">
-                                <summary className="cursor-pointer ui-micro"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
-                                  端的小开关（可选）：搜索、压缩、User-Agent
-                                </summary>
+                                <div
+                                  role="tabpanel"
+                                  id={`provider-${row.id}-toggles`}
+                                  aria-labelledby={`provider-${row.id}-toggles-tab`}
+                                  hidden={activeProviderTab !== "toggles"}
+                                  className="mt-3"
+                                >
                                 <p className="mt-1 ui-caption">
                                   只在某个端或某个中转上有区别时才动：设过的话，下面写着现在是什么。
                                 </p>
@@ -1115,8 +1178,8 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 >
                                   保存这几项
                                 </Button>
-                              </details>
-                              </details>
+                                </div>
+                              </div>
 
                             </div>
                           )}

@@ -883,11 +883,24 @@ it("账号可以就地改名：回车写 accounts alias，列表立刻换名字"
       }
     }
 
-    // 订阅账号那张卡里仍串着国产端与已添加来源。
+    // UPG-MODEL-DESIGN-002：订阅账号、借用本机登录 + 国产端、已添加来源
+    // 从「一张卡里叠三层」拆成三个用发丝线分隔的平级分区，互不嵌套。
     expect(within(accounts).getByLabelText("订阅账号列表")).toBeInTheDocument();
-    expect(within(accounts).getByText("国产智能体")).toBeInTheDocument();
-    expect(within(accounts).getByText(/已添加的来源/)).toBeInTheDocument();
-    expect(within(accounts).getByText("mock")).toBeInTheDocument();
+    expect(within(accounts).queryByText("国产智能体")).toBeNull();
+    const domestic = document.getElementById("source-domestic") as HTMLElement;
+    expect(domestic).not.toBeNull();
+    expect(within(domestic).getByText("国产智能体")).toBeInTheDocument();
+    expect(within(domestic).getByText("借一个本机已登录的账号")).toBeInTheDocument();
+    const added = document.getElementById("source-added") as HTMLElement;
+    expect(added).not.toBeNull();
+    expect(within(added).getByText(/已添加的来源/)).toBeInTheDocument();
+    expect(within(added).getByText("mock")).toBeInTheDocument();
+    // 三个分区彼此不嵌套，也不套成「卡里卡」。
+    expect(accounts.contains(domestic)).toBe(false);
+    expect(accounts.contains(added)).toBe(false);
+    expect(domestic.contains(added)).toBe(false);
+    expect(domestic.closest(".ui-card")).toBeNull();
+    expect(added.closest(".ui-card")).toBeNull();
     // 额度走向是独立卡，不再内嵌在账号卡里。
     expect(within(accounts).queryByText("额度走向")).toBeNull();
     expect(within(trend).getByText("额度走向")).toBeInTheDocument();
@@ -1983,28 +1996,28 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     );
   });
 
-  it("来源高级里的可选设置收在一处：请求、调流、清单、它是什么、端的小开关", async () => {
+  it("来源高级里的可选设置收成单级页签：请求、调流、清单、画像、开关", async () => {
     installBridge();
     render(<ModelPage />);
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
 
-    const parent = screen
-      .getByText("更多设置（可选）：请求、调流、清单、它是什么、端的小开关")
-      .closest("details");
-    expect(parent).not.toBeNull();
-    // 默认是收着的：几块不再各占一屏，先看见这一行。
-    expect(parent).not.toHaveAttribute("open");
-    for (const label of [
-      "请求（请求头 / 耐心 / 错误处理）",
-      "调流（可选）：并发、排队、休息",
-      "模型清单（可选）：列不列、什么时候刷、新模型怎么收",
-      "它是什么（可选）：算不算免费、上下文多大、原文发不发",
-      "端的小开关（可选）：搜索、压缩、User-Agent",
-    ]) {
-      expect(parent).toContainElement(screen.getByText(label));
-    }
+    // 不再叠三层折叠：一排页签 + 一个可见面板，一次只看一块。
+    const tablist = screen.getByRole("tablist", { name: "mock 的可选设置" });
+    expect(tablist).not.toBeNull();
+    expect(within(tablist).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "请求",
+      "调流",
+      "清单",
+      "画像",
+      "开关",
+    ]);
+    expect(screen.getByRole("tab", { name: "请求" })).toHaveAttribute("aria-selected", "true");
+    expect(document.getElementById("provider-mock-flow")).toHaveAttribute("hidden");
+    fireEvent.click(screen.getByRole("tab", { name: "调流" }));
+    expect(document.getElementById("provider-mock-flow")).not.toHaveAttribute("hidden");
+    expect(document.getElementById("provider-mock-request")).toHaveAttribute("hidden");
   });
 
   it("调流：只发填过的项，一项一条命令，留空的不动", async () => {
@@ -2013,7 +2026,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("调流（可选）：并发、排队、休息"));
+    fireEvent.click(screen.getByRole("tab", { name: "调流" }));
 
     // 一项都没填时不给按：留空是「这次不改」，不是「改回默认」。
     expect(screen.getByRole("button", { name: "保存调流" })).toBeDisabled();
@@ -2037,7 +2050,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("调流（可选）：并发、排队、休息"));
+    fireEvent.click(screen.getByRole("tab", { name: "调流" }));
 
     fireEvent.change(screen.getByLabelText("每分钟请求"), { target: { value: "二十" } });
     fireEvent.change(screen.getByLabelText("排队"), { target: { value: "5" } });
@@ -2054,7 +2067,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("模型清单（可选）：列不列、什么时候刷、新模型怎么收"));
+    fireEvent.click(screen.getByRole("tab", { name: "清单" }));
 
     // 三项都没选时不给按：不选就是这次不改。
     expect(screen.getByRole("button", { name: "保存清单规矩" })).toBeDisabled();
@@ -2083,7 +2096,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("模型清单（可选）：列不列、什么时候刷、新模型怎么收"));
+    fireEvent.click(screen.getByRole("tab", { name: "清单" }));
 
     fireEvent.change(screen.getByLabelText("新模型自动收"), { target: { value: "none" } });
     fireEvent.click(screen.getByRole("button", { name: "保存清单规矩（1 项）" }));
@@ -2102,7 +2115,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("端的小开关（可选）：搜索、压缩、User-Agent"));
+    fireEvent.click(screen.getByRole("tab", { name: "开关" }));
 
     // 三格都是「不改」时不给按。
     expect(screen.getByRole("button", { name: "保存这几项" })).toBeDisabled();
@@ -2121,7 +2134,7 @@ describe("ModelPage · 高级表单（来源 / 分组规则 / 模型目录）", 
     fireEvent.click(screen.getByRole("tab", { name: "来源" }));
     await screen.findByText("mock");
     fireEvent.click(screen.getByRole("button", { name: "高级" }));
-    fireEvent.click(screen.getByText("它是什么（可选）：算不算免费、上下文多大、原文发不发"));
+    fireEvent.click(screen.getByRole("tab", { name: "画像" }));
 
     // 一项都没选时不给按。
     expect(screen.getByRole("button", { name: "保存这些设置" })).toBeDisabled();

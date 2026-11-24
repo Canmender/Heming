@@ -3426,3 +3426,38 @@ describe("Editorial Ink 2.5：更多设置单级页签检视器不倒退（UPG-M
     expect(test).toContain('getByRole("tablist", { name: "更多设置" })');
   });
 });
+
+describe("Editorial Ink 2.5：来源页分区扁平化（UPG-MODEL-DESIGN-002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("订阅账号 / 借用本机登录与国产端 / 已添加来源 是三个平级分区，不再卡里套卡", () => {
+    const src = strip(read("components/model/SourceSetupPanel.tsx"));
+    expect(src).toContain('<section id="source-subs"');
+    expect(src).toContain('<section id="source-domestic"');
+    expect(src).toContain('<section id="source-added"');
+    // 后两块不能再声明成 ui-card：DomesticCard 本身就是 ui-card，套起来又成三层。
+    expect(src).not.toContain('<section id="source-domestic" aria-label="借用本机登录与国产智能体" className="ui-card');
+    expect(src).not.toContain('<section id="source-added" aria-label="已添加的来源" className="ui-card');
+    // 旧的「借账号 + 国产端」大 inset 壳已撤掉，改成发丝线分隔。
+    expect(src).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
+    expect(src).toContain('<section id="source-domestic" aria-label="借用本机登录与国产智能体" className="mt-4 border-t border-line pt-4">');
+    expect(src).toContain('<section id="source-added" aria-label="已添加的来源" className="mt-4 border-t border-line pt-4">');
+    // 重复 id 已收口：只在外层 section 上挂一次。
+    expect(src.split('id="source-domestic"').length - 1).toBe(1);
+    expect(src.split('id="source-added"').length - 1).toBe(1);
+  });
+
+  it("来源的可选设置是单级页签，不再三层折叠", () => {
+    const src = strip(read("components/model/ProviderList.tsx"));
+    expect(src).not.toContain("<details");
+    expect(src).toContain('role="tablist"');
+    expect(src).toContain("const PROVIDER_SETTINGS_TABS: ProviderSettingsTab[] = [");
+    for (const key of ["request", "flow", "catalog", "profile", "toggles"]) {
+      expect(src).toContain('hidden={activeProviderTab !== "' + key + '"}');
+    }
+    // 每一家自己记着翻到哪一块，默认「请求」。
+    expect(src).toContain('const activeProviderTab = advancedTab[row.id] ?? "request";');
+  });
+});
