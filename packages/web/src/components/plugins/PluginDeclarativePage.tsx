@@ -255,7 +255,7 @@ function StatsBlock({ block }: { block: Extract<PluginPageBlockV5, { type: "stat
           key={`${item.label}:${index}`}
           className="rounded-lg border border-line-soft bg-subtle-2 px-3 py-2"
         >
-          <dt className="ui-micro text-muted">{item.label}</dt>
+          <dt className="text-ui-sm text-muted">{item.label}</dt>
           <dd className="ui-numeric mt-0.5 text-ui-base font-semibold">{item.value}</dd>
         </div>
       ))}
@@ -265,17 +265,14 @@ function StatsBlock({ block }: { block: Extract<PluginPageBlockV5, { type: "stat
 
 function TableBlock({ block }: { block: Extract<PluginPageBlockV5, { type: "table" }> }) {
   return (
-    // 窄窗里表格会溢出：横向滚动兜住（与聊天 markdown 表格同一做法）
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-ui-sm">
+    // UPG-PLG-DESIGN-004：只留横向发丝线（.ui-table），不再画四边格线；
+    // 窄窗由 .ui-table-stack 的容器查询折成两行一条，避免横向滚动。
+    <div className="ui-table-stack overflow-x-auto">
+      <table className="ui-table">
         <thead>
           <tr>
             {block.columns.map((column, index) => (
-              <th
-                key={`${column}:${index}`}
-                scope="col"
-                className="border border-line-soft bg-subtle-2 px-2 py-1 text-left font-semibold"
-              >
+              <th key={`${column}:${index}`} scope="col">
                 {column}
               </th>
             ))}
@@ -285,10 +282,7 @@ function TableBlock({ block }: { block: Extract<PluginPageBlockV5, { type: "tabl
           {block.rows.map((row, rowIndex) => (
             <tr key={`row:${rowIndex}`}>
               {row.map((cell, cellIndex) => (
-                <td
-                  key={`cell:${cellIndex}`}
-                  className="border border-line-soft px-2 py-1 align-top"
-                >
+                <td key={`cell:${cellIndex}`} className="align-top">
                   {cell}
                 </td>
               ))}

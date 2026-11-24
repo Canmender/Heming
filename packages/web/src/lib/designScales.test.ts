@@ -4108,3 +4108,39 @@ describe("Editorial Ink 2.5：提示条与加载态统一（UPG-PLG-DESIGN-005�
     );
   });
 });
+
+describe("Editorial Ink 2.5：声明式表格与 MCP 工具表（UPG-PLG-DESIGN-004）", () => {
+  const readFile = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+  it("声明式页面表格只留横向发丝线，不再画四边格线", () => {
+    const page = stripComments(readFile("components/plugins/PluginDeclarativePage.tsx"));
+    expect(page).toContain('className="ui-table"');
+    expect(page).not.toContain("border border-line-soft px-2 py-1");
+    expect(page).not.toContain("border-collapse text-ui-sm");
+    // 指标卡的术语不再用 12px 的 ui-micro
+    expect(page).toContain('className="text-ui-sm text-muted">{item.label}');
+    expect(page).not.toContain("ui-micro text-muted");
+  });
+
+  it("MCP 工具表不再用 min-w 撑横向滚动，窄容器交给容器查询", () => {
+    const ifaces = stripComments(readFile("components/InterfacesPage.tsx"));
+    expect(ifaces).toContain('className="ui-tool-table mt-3"');
+    expect(ifaces).not.toContain("min-w-[560px]");
+    for (const col of ["name", "desc", "toggle", "action"]) {
+      expect(ifaces).toContain(`data-col="${col}"`);
+    }
+
+    expect(css()).toContain(".ui-tool-table {");
+    expect(css()).toContain("container-type: inline-size;");
+    expect(css()).toContain("@container (max-width: 540px)");
+    expect(css()).toContain('"name toggle action"');
+    expect(css()).toContain('"desc desc desc"');
+    expect(css()).toContain('.ui-tool-table .ui-table td[data-col="desc"]');
+  });
+});

@@ -1399,6 +1399,64 @@ samp {
     }
   }
 
+  /* UPG-PLG-DESIGN-004：MCP 工具表在窄容器里改成「名字 + 开关 + 测试」一行、
+     描述单独一行，不再靠 min-width 撑出横向滚动条。 */
+  .ui-tool-table {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 540px) {
+    .ui-tool-table .ui-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .ui-tool-table .ui-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-areas:
+        "name toggle action"
+        "desc desc desc";
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      align-items: center;
+      padding-block: 0.5rem;
+      border-bottom: 1px solid var(--line-soft);
+    }
+
+    .ui-tool-table .ui-table tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    .ui-tool-table .ui-table td {
+      display: block;
+      padding-block: 0;
+      border-bottom: 0;
+      max-width: none;
+    }
+
+    .ui-tool-table .ui-table td[data-col="name"] {
+      grid-area: name;
+    }
+
+    .ui-tool-table .ui-table td[data-col="toggle"] {
+      grid-area: toggle;
+    }
+
+    .ui-tool-table .ui-table td[data-col="action"] {
+      grid-area: action;
+      justify-self: end;
+    }
+
+    .ui-tool-table .ui-table td[data-col="desc"] {
+      grid-area: desc;
+      white-space: normal;
+    }
+  }
+
   .ui-locate,
   .ui-dropzone {
     transition: none !important;

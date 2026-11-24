@@ -416,14 +416,16 @@ export function InterfacesView({
             点「连接」拉取工具清单。连接成功后可逐个授权给模型调用。
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="ui-table min-w-[560px]">
+          <div className="ui-tool-table mt-3">
+            <table className="ui-table">
               <thead>
                 <tr>
-                  <th>工具</th>
-                  <th>描述</th>
-                  <th>交给模型</th>
-                  <th className="text-right">操作</th>
+                  <th scope="col">工具</th>
+                  <th scope="col">描述</th>
+                  <th scope="col">交给模型</th>
+                  <th scope="col" className="text-right">
+                    操作
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -432,11 +434,13 @@ export function InterfacesView({
                   const key = `${server.id}::${tool.name}`;
                   return (
                     <tr key={tool.name}>
-                      <td className="font-mono">{tool.name}</td>
-                      <td className="max-w-[320px] truncate text-muted">
+                      <td data-col="name" className="max-w-[200px] truncate font-mono">
+                        {tool.name}
+                      </td>
+                      <td data-col="desc" className="max-w-[320px] truncate text-muted">
                         {tool.description || "—"}
                       </td>
-                      <td>
+                      <td data-col="toggle">
                         <input
                           type="checkbox"
                           aria-label={`启用工具 ${tool.name}`}
@@ -447,7 +451,7 @@ export function InterfacesView({
                           }}
                         />
                       </td>
-                      <td className="text-right">
+                      <td data-col="action" className="text-right">
                         <Button
                           type="button"
                           aria-label={`测试 ${tool.name}`}
