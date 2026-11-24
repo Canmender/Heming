@@ -415,7 +415,7 @@ export function UnitListView({
         </section>
       ) : (
         <ul className="grid gap-3">
-          {visible.map((status, index) => {
+          {visible.map((status) => {
             const custom = renderUnit?.(status) ?? null;
             const label = unitStatusLabel(status);
             const health = healthByUnitId?.[status.unit.id];
@@ -431,7 +431,6 @@ export function UnitListView({
               <li
                 key={`${status.unit.source}:${status.unit.id}`}
                 data-unit-id={status.unit.id}
-                style={{ animationDelay: `${Math.min(index, 8) * 28}ms` }}
                 className={`plugin-rise min-w-0 rounded-xl transition-shadow ${
                   highlightUnitId === status.unit.id
                     ? "outline outline-2 outline-offset-2 outline-ink"

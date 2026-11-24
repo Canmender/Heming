@@ -3708,3 +3708,44 @@ describe("Editorial Ink 2.5：卡片抬起只给可点卡片（UPG-PLG-MOTION-00
     expect(src).not.toContain("opacity-70 transition-opacity duration-fast hover:opacity-100");
   });
 });
+describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行延迟（UPG-PLG-MOTION-002）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("能力单元列表不再按行号错峰入场，筛选/切页签是即时的", () => {
+    const src = read("components/plugins/UnitListView.tsx");
+    expect(src).toContain("plugin-rise min-w-0 rounded-xl transition-shadow");
+    expect(src).not.toContain("animationDelay");
+    expect(src).not.toContain("visible.map((status, index)");
+  });
+
+  it("技能详情抽屉从右侧推入 16px，蒙版只淡入不位移", () => {
+    const src = read("components/SkillsPage.tsx");
+    expect(src).toContain('className="ui-enter-pop ui-scrim-enter absolute inset-0 bg-scrim"');
+    expect(src).toContain("ui-enter-pop ui-drawer-enter relative flex h-full w-[380px]");
+    const sheet = css();
+    expect(sheet).toContain(`.ui-drawer-enter {
+  --enter-from: translateX(16px);
+}`);
+    expect(sheet).toContain(`.ui-scrim-enter {
+  --enter-from: none;
+}`);
+    // 入场动画本身是 200ms 面板时长 + 进场缓动。
+    expect(sheet).toContain("animation: ui-enter-pop var(--m-panel) var(--m-ease-enter) both;");
+  });
+
+  it("社区 Key / 安装预览 / 批量更新三个弹窗都有 0.985 落位与蒙版淡入", () => {
+    const src = read("components/skills/SkillHubPanel.tsx");
+    const wrappers = src.split("ui-enter-pop ui-scrim-enter fixed inset-0 z-50").length - 1;
+    const panels = src.split("ui-enter-pop ui-dialog-enter").length - 1;
+    expect(wrappers).toBe(3);
+    expect(panels).toBe(3);
+    expect(src).not.toContain('<div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">');
+    const sheet = css();
+    expect(sheet).toContain(`.ui-dialog-enter {
+  --enter-from: scale(0.985);
+}`);
+    expect(sheet).toContain(".ui-enter-pop,");
+  });
+});

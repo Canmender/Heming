@@ -417,14 +417,14 @@ function SkillDetailDrawer({
         type="button"
         aria-label="关闭技能详情"
         onClick={onClose}
-        className="absolute inset-0 bg-scrim"
+        className="ui-enter-pop ui-scrim-enter absolute inset-0 bg-scrim"
       />
       <aside
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={`技能详情 ${skill.name}`}
-        className="relative flex h-full w-[380px] max-w-[92vw] flex-col border-l border-line bg-surface ui-overlay-shadow"
+        className="ui-enter-pop ui-drawer-enter relative flex h-full w-[380px] max-w-[92vw] flex-col border-l border-line bg-surface ui-overlay-shadow"
       >
         <div className="flex items-start justify-between gap-3 border-b border-line-soft px-4 py-3">
           <div className="min-w-0">

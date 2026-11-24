@@ -2460,6 +2460,16 @@ samp {
 .ui-slide-enter {
   --enter-from: translateX(12px);
 }
+/* UPG-PLG-MOTION-002：抽屉从右侧推入 16px、弹窗面板轻微放大落位、蒙版只淡入不位移。 */
+.ui-drawer-enter {
+  --enter-from: translateX(16px);
+}
+.ui-dialog-enter {
+  --enter-from: scale(0.985);
+}
+.ui-scrim-enter {
+  --enter-from: none;
+}
 /* UPG-CHAT-MOTION-013：灯箱整屏蒙版从 0.97 倍放大到原尺寸——比位移更像「推近看原图」，
  * 且只有 transform + opacity，不触发布局。 */
 .ui-lightbox-enter {

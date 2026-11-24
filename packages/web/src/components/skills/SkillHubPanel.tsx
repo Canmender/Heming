@@ -191,13 +191,13 @@ function KeyDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
+    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="社区 Key"
-        className="w-[min(520px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
+        className="ui-enter-pop ui-dialog-enter w-[min(520px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
       >
         <div className="flex items-center gap-2">
           <span className="text-ui-md font-semibold">社区 Key（{source.name}）</span>
@@ -483,13 +483,13 @@ function InstallPreviewDialog({
   useModalA11y(panelRef, onCancel, { active: true });
   const { parsed, target, download, sameName } = preview;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
+    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="安装社区技能"
-        className="w-[min(560px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
+        className="ui-enter-pop ui-dialog-enter w-[min(560px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
       >
         <div className="flex items-center gap-2">
           <span className="text-ui-md font-semibold">安装社区技能</span>
@@ -587,13 +587,13 @@ function BulkUpdateDialog({
   const skipped = results.filter((item) => item.kind === "skipped").length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
+    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label="批量更新社区技能"
-        className="flex max-h-[86vh] w-[min(620px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow"
+        className="ui-enter-pop ui-dialog-enter flex max-h-[86vh] w-[min(620px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow"
       >
         <div className="flex items-center gap-2 border-b border-line-soft px-4 py-3">
           <span className="text-ui-md font-semibold">批量更新社区技能</span>
