@@ -684,3 +684,67 @@ describe("Editorial Ink 2.5：安装器 NSIS 调色板与设计门禁收紧（UP
     expect(audit).toContain("const ONLY_PAGE = arg(\"page\");");
   });
 });
+
+// 开屏工作台是自包含的静态页（单一真源是 scripts/build_preview.py，预览产物入库供直接打开）。
+// spec 里写的是旧版 WebGL/atlas 版本，现在是 1080p 视频驱动，所以这一轮只做预览控件
+// （主题分段控件 + 减弱动态开关 + 按钮几何），生成器与产物两处都要守住。
+describe("Editorial Ink 2.5：开屏工作台预览控件（UPG-SPLASH-SELECT-001、BUTTON-001）", () => {
+  it("主题：单键循环换成 系统/浅色/深色 分段控件，令牌对齐暖纸与朱砂", () => {
+    const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
+    // 地面从纯白换成暖纸：视频是白底墨画走 multiply 混合，纸色偏冷会露出一截白边
+    expect(py).toContain("--splash-bg: #fbfaf7;");
+    expect(py).not.toContain("--splash-bg: #ffffff;");
+    expect(py).toContain("--seal: #a63d2e;");
+    expect(py).toContain("--seal: #e0785f;");
+    // 暗色墨色与其它栈对齐（旧值偏蓝的 #e8eaed）
+    expect(py).toContain("--ink: #f2f4f7;");
+    expect(py).not.toContain("--ink: #e8eaed;");
+    // 三段单选：radiogroup + 三个 radio，系统档删属性、其余写 data-theme
+    expect(py).toContain('role="radiogroup"');
+    expect(py).toContain('data-theme-mode="system"');
+    expect(py).toContain('data-theme-mode="light"');
+    expect(py).toContain('data-theme-mode="dark"');
+    expect(py).toContain("function applyThemeMode(mode) {");
+    expect(py).toContain("if (mode === 'system') document.documentElement.removeAttribute('data-theme');");
+    // 减弱动态开关：改 html 上的类，而不是改系统设置；运行期偏好变化也要跟上
+    expect(py).toContain('id="btnReduced"');
+    expect(py).toContain('role="switch"');
+    expect(py).toContain("classList.toggle('is-reduced-motion')");
+    expect(py).toContain("function syncReduced() {");
+    expect(py).toContain("prefersReduced.addEventListener('change'");
+    // 旧的单键循环控件必须清零
+    expect(py).not.toContain('id="btnTheme"');
+  });
+
+  it("按钮：预览键 36px 高 / 13px / 圆角 8 + 44 命中区与朱砂焦点环", () => {
+    const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
+    // 旧的 12px / 999px 药丸 / 28px 高控件清零
+    expect(py).not.toContain(".preview-bar button {");
+    expect(py).toContain(".pv-btn {");
+    expect(py).toMatch(/\.pv-btn \{[\s\S]{0,220}height: 36px;/);
+    expect(py).toMatch(/\.pv-btn \{[\s\S]{0,320}font-size: 13px;/);
+    expect(py).toMatch(/\.pv-btn \{[\s\S]{0,420}border-radius: 8px;/);
+    // 视觉 36 + inset -4 = 44 命中区；seg-btn 28 + inset -6 = 40，靠 ::after 补齐
+    expect(py).toContain('.pv-btn::after { content: ""; position: absolute; inset: -4px; }');
+    expect(py).toContain('.seg-btn::after { content: ""; position: absolute; inset: -6px; }');
+    expect(py).toContain(".preview-bar :is(.seg-btn, .switch, .pv-btn):focus-visible {");
+    expect(py).toContain("outline: 2px solid var(--seal);");
+    // 分段控件是三态里唯一需要「选中即抬升」的，靠 aria-checked 表达
+    expect(py).toContain('.seg-btn[aria-checked="true"] {');
+    expect(py).toContain('.switch[aria-checked="true"] .switch-knob { transform: translateX(16px); }');
+    // 生成物的脚本必须是合法的（f-string 里花括号错写成单写会直接语法错）
+    const preview = repoText("splash-pipa-workbench/preview/splash-combined.html");
+    expect(preview).toContain('class="preview-bar" role="group" aria-label="开屏预览控制"');
+    expect(preview).toContain('role="radiogroup"');
+    expect(preview).toContain(">系统</button>");
+    expect(preview).toContain(">浅色</button>");
+    expect(preview).toContain(">深色</button>");
+    expect(preview).toContain('id="btnReplay"');
+    expect(preview).toContain('class="ui-kbd"');
+    // 预览产物里不能漏出双写花括号（那说明它被当成 f-string 直接渲染了）
+    expect(preview).not.toContain("{{");
+    expect(preview).not.toContain("}}");
+    // 生成物必须已经按「系统偏好 OR 开关」判断减少动效
+    expect(preview).toContain("document.documentElement.classList.contains('is-reduced-motion')");
+  });
+});
