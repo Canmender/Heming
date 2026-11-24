@@ -40,6 +40,9 @@ const BASE = arg("base");
 const THEME = arg("theme", "light");
 const JSON_OUT = arg("json");
 const SHOTS = arg("shots");
+const REDUCED = flag("reduced");
+// --page=home / --page=settings / --page=desk-quick-ask：只跑指定页，收紧门禁时用来快速迭代
+const ONLY_PAGE = arg("page");
 const SERVER_PORT = Number(arg("server-port", "8789"));
 const WEB_PORT = Number(arg("web-port", "5177"));
 const CDP_PORT = Number(arg("cdp-port", "9334"));
@@ -56,8 +59,19 @@ const THRESHOLDS = {
   unnamedClickables: 0, // 可点元素没有可访问名（无 aria-label / 无文本 / 无 title）
   imgNoAlt: 0, // <img> 缺 alt（含 alt="" 之外的缺失；装饰图应显式 alt=""）
   emoji: 0, // 用 emoji 当图标/装饰
-  fontTiers: 7, // 单页字号档位上限（现网 5–7，收口目标 5）
+  fontTiers: 5, // 单页字号档位上限（旧口径 7 已废弃：7 档意味着页面里藏着「随手加的」字号）
   headingLevels: 2, // 至少两级标题（h1 + h2/h3，级别不限字号；字号由静态守卫管）
+};
+
+/*
+ * 观察项（只记账、不判红）。spec §4.4 要求把「<13px 的标签/状态文本」与「<44px 的主控件
+ * 命中区」纳入门禁，但现网这两项都有存量：13px 是 taste_spec §2.4 的绝对下限（刚收口），
+ * 44px 是触摸标准而非鼠标标准。先把它们量出来记进报告，等存量清完再转成硬门槛——
+ * 门禁一上来就红，只会被当成噪声关掉。
+ */
+const WARN_LIMITS = {
+  labelUnder13: 0,
+  hitUnder44: 0,
 };
 
 /*
@@ -90,6 +104,20 @@ const PAGES = [
   ["知识库", "vault"],
   ["模型", "model"],
   ["设置", "settings"],
+];
+
+/*
+ * 静态页目标：这三页不在 web 路由里，却是用户见到产品的第一屏（随手问浮窗、启动闪屏、
+ * 自绘安装器）。它们此前完全没有自动化视觉门禁——历史遗留问题正是这样长出来的：
+ * 冷白底、10px 小字、深色托盘上 1.6:1 的图标，都是「没人量」而不是「量了没修」。
+ * 用 file:// 打开，注入 浅/深 主题与 prefers-reduced-motion，跑同一套 pageAudit。
+ * fontTiers 是逐页上限：自绘安装器有 36px 标题 + 38px 度量值 + 13/14/15 正文，天然比
+ * 应用内路由多一档，写死 5 会逼着把标题压成正文。
+ */
+const STATIC_TARGETS = [
+  { id: "desk-quick-ask", label: "随手问浮窗", file: "packages/desktop/quick-ask.html", fontTiers: 5 },
+  { id: "desk-splash", label: "启动闪屏", file: "packages/desktop/splash.html", fontTiers: 5 },
+  { id: "setup-installer", label: "自绘安装器", file: "packages/setup/renderer/index.html", fontTiers: 6 },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -318,12 +346,28 @@ function pageAudit() {
   };
   const main = document.querySelector("main") || document.body;
   const textNodes = [];
+  // 只给读屏器看的文字（Tailwind 的 sr-only = 1px + clip）不参与字号/对比度统计：
+  // 它继承 body 的字号（16px）却永远不画出来，会把「字号档位」凭空算多一档、
+  // 也会把「<13px 标签」的观察项记成噪声。第 104 轮收紧门槛时 16px 档就是这么冒出来的。
+  const screenReaderOnly = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.position !== "absolute") return false;
+    const w = parseFloat(cs.width);
+    const h = parseFloat(cs.height);
+    const clipped = Boolean(cs.clipPath) && cs.clipPath !== "none";
+    return (w <= 2 && h <= 2) || (clipped && w <= 2);
+  };
+  let hiddenText = 0;
   const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
       const p = n.parentElement;
       if (!p) return NodeFilter.FILTER_REJECT;
       if (p.closest("script,style,svg")) return NodeFilter.FILTER_REJECT;
+      if (screenReaderOnly(p)) {
+        hiddenText += 1;
+        return NodeFilter.FILTER_REJECT;
+      }
       return visible(p) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
     },
   });
@@ -341,6 +385,11 @@ function pageAudit() {
       text: text.slice(0, 60),
       size,
       weight: cs.fontWeight,
+      // 收紧档位/地板时用来定位到具体元素：标签 + 头两个类名
+      where: el.tagName.toLowerCase() +
+        (typeof el.className === "string" && el.className.trim()
+          ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".")
+          : ""),
       ratio: Math.round(ratio * 100) / 100,
       fail: !large && ratio < 4.5,
     });
@@ -351,6 +400,15 @@ function pageAudit() {
   const fontTiers = [...tierCount.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([size, count]) => ({ size, count }));
+  // 每档给两个样例：收紧 fontTiers 上限时，先要知道 7 档里到底哪一档是「不该有的」。
+  const fontTierSamples = fontTiers.map((t) => ({
+    size: t.size,
+    count: t.count,
+    samples: textNodes
+      .filter((n) => n.size === t.size)
+      .slice(0, 2)
+      .map((n) => `${n.text} @ ${n.where}`),
+  }));
 
   // 可点元素：可见按钮/链接，命中区 = 自身盒子与 ::after 伪元素取大者
   const clickables = [];
@@ -401,12 +459,27 @@ function pageAudit() {
   return {
     docOverflowX: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
     fontTiers,
+    fontTiersSample: fontTierSamples,
     fontTierCount: fontTiers.length,
     contrastFail: textNodes.filter((t) => t.fail).length,
     contrastWorst: textNodes.slice().sort((a, b) => a.ratio - b.ratio)[0] || null,
     body11: textNodes.filter((t) => t.size <= 11 && t.text.length > 12).length,
     body11Sample: textNodes.filter((t) => t.size <= 11 && t.text.length > 12).slice(0, 4).map((t) => t.text),
     hitUnder32: clickables.filter((c) => c.w < 32 || c.h < 32),
+    // 44 是触摸标准，桌面鼠标场景不硬判；只把「主控件小于 44」记进观察项。
+    hitUnder44Count: clickables.filter((c) => c.w < 44 || c.h < 44).length,
+    hitUnder44Sample: clickables
+      .filter((c) => c.w < 44 || c.h < 44)
+      .slice(0, 4)
+      .map((c) => `${c.label || c.tag} ${c.w}x${c.h}`),
+    // 13px 是 taste_spec §2.4 的绝对下限：低于它的文本一律记账（标签/状态/元信息都算）。
+    labelUnder13Count: textNodes.filter((t) => t.size < 13).length,
+    labelUnder13Sample: textNodes
+      .filter((t) => t.size < 13)
+      .slice(0, 4)
+      .map((t) => `${t.size}px ${t.text}`),
+    // 减少动效时这里必须是 0：还在跑的动画说明 prefers-reduced-motion 没被尊重。
+    runningAnimations: document.getAnimations().filter((a) => a.playState === "running").length,
     iconOnlyNoLabel: clickables.filter((c) => c.iconOnly && !c.hasLabel).length,
     unnamedClickables,
     imgNoAlt,
@@ -414,6 +487,7 @@ function pageAudit() {
     headings,
     emoji,
     textNodeCount: textNodes.length,
+    hiddenTextCount: hiddenText,
   };
 }
 
@@ -644,8 +718,18 @@ async function run() {
     const applied = await setTheme(cdp, sid, THEME);
     log(`[audit] 主题=${applied}`);
   }
+  if (REDUCED) {
+    // 系统「减少动效」是运行期可切换的，审计也要能切：切完这个媒体查询，页面里的
+    // @media (prefers-reduced-motion: reduce) 才会生效，runningAnimations 才说明问题。
+    await cdp.send(
+      "Emulation.setEmulatedMedia",
+      { features: [{ name: "prefers-reduced-motion", value: "reduce" }] },
+      sid,
+    );
+    log("[audit] 媒体=prefers-reduced-motion:reduce");
+  }
 
-  const report = { base: webBase, theme: THEME, at: new Date().toISOString(), pages: {}, failures: [] };
+  const report = { base: webBase, theme: THEME, reduced: REDUCED, at: new Date().toISOString(), pages: {}, warnings: [], failures: [] };
 
   /*
    * 每一页下面还有二级页签（团队 5 个、模型 3 个、插件 3 个、设置 5 个……），
@@ -715,7 +799,7 @@ async function run() {
       await sleep(700); // 等媒体查询重排（抽屉/让位都在这一拍发生）
       log(`[audit] 视口 ${vp.w}×${vp.h}`);
     }
-    for (const [label, slug] of PAGES) {
+    for (const [label, slug] of PAGES.filter(([, s]) => !ONLY_PAGE || s === ONLY_PAGE || s.startsWith(ONLY_PAGE + "~"))) {
       await goPage(cdp, sid, label);
       await auditView(slug + suffix, label);
       if (SHOTS) await shoot(cdp, sid, path.join(SHOTS, `${slug}-${THEME}${suffix.replace("@", "-")}.png`));
@@ -735,10 +819,66 @@ async function run() {
     }
   }
 
+  // ---------- 静态页：随手问浮窗 / 启动闪屏 / 自绘安装器 ----------
+  /*
+   * 三页都是自包含 HTML（不 import web 令牌，令牌内联了一份），不能当路由跑；
+   * 用 file:// + 媒体模拟打开，浅/深 × 常规/减少动效 各量一次。
+   * 只判「版式与可读性」那几项：横向溢出、对比度、11px 正文、命中区、可访问名、
+   * 图片 alt、emoji、字号档位；标题层级不判（它们是单屏浮层，天然只有一级）。
+   */
+  const auditStatic = async (target, theme, motion) => {
+    const slug = `${target.id}-${theme}${motion === "reduce" ? "-reduce" : ""}`;
+    const url = "file:///" + path.resolve(ROOT, target.file).replace(/\\/g, "/");
+    const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId: fsid } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    await cdp.send("Page.enable", {}, fsid);
+    await cdp.send("Runtime.enable", {}, fsid);
+    // 媒体查询必须在导航前注入，否则页面已经按系统偏好算过一轮样式了。
+    await cdp.send(
+      "Emulation.setEmulatedMedia",
+      {
+        features: [
+          { name: "prefers-color-scheme", value: theme },
+          { name: "prefers-reduced-motion", value: motion },
+        ],
+      },
+      fsid,
+    );
+    const loaded = cdp.once("Page.loadEventFired", 20000, fsid);
+    await cdp.send("Page.navigate", { url }, fsid);
+    await loaded;
+    // 三页都认显式 data-theme（闪屏由 ?theme= 写，随手问继承主窗），直接设属性最稳，
+    // 不必猜 @media (prefers-color-scheme) 里哪条分支赢了。
+    await evalJs(cdp, fsid, `document.documentElement.setAttribute("data-theme", ${JSON.stringify(theme)})`);
+    await evalJs(cdp, fsid, "document.fonts.ready.then(() => true)");
+    await sleep(250);
+    const metrics = await evalJs(cdp, fsid, `(${pageAudit.toString()})()`);
+    await cdp.send("Target.closeTarget", { targetId });
+    report.pages[slug] = {
+      label: `${target.label}（${theme}${motion === "reduce" ? "·减少动效" : ""}）`,
+      metrics,
+    };
+    log(
+      `[audit] ${slug.padEnd(28)} 字号档=${String(metrics.fontTierCount).padEnd(2)} <13px=${String(metrics.labelUnder13Count).padEnd(3)} ` +
+        `对比度=${metrics.contrastFail} 命中区<32=${metrics.hitUnder32.length} 无名字可点=${metrics.unnamedClickables.length} ` +
+        `溢出=${metrics.docOverflowX} 动画=${metrics.runningAnimations}`,
+    );
+  };
+  for (const target of STATIC_TARGETS.filter((x) => !ONLY_PAGE || ONLY_PAGE.startsWith(x.id) || x.id === ONLY_PAGE)) {
+    for (const theme of ["light", "dark"]) {
+      await auditStatic(target, theme, "no-preference");
+      await auditStatic(target, theme, "reduce");
+    }
+  }
+
   // ---------- 判定 ----------
+  const staticTargetOf = (slug) => STATIC_TARGETS.find((t) => slug.startsWith(`${t.id}-`)) || null;
   const rows = [];
   for (const [slug, page] of Object.entries(report.pages)) {
     const m = page.metrics;
+    const staticTarget = staticTargetOf(slug);
+    const isReduced = slug.endsWith("-reduce");
+    const tierLimit = staticTarget ? staticTarget.fontTiers : THRESHOLDS.fontTiers;
     const checks = [
       ["横向溢出", m.docOverflowX, THRESHOLDS.docOverflowX, "="],
       ["对比度不合格", m.contrastFail, THRESHOLDS.contrastFail, "="],
@@ -747,15 +887,31 @@ async function run() {
       ["无名字可点", m.unnamedClickables.length, THRESHOLDS.unnamedClickables, "="],
       ["图片缺 alt", m.imgNoAlt, THRESHOLDS.imgNoAlt, "="],
       ["emoji", m.emoji, THRESHOLDS.emoji, "="],
-      ["字号档位", m.fontTierCount, THRESHOLDS.fontTiers, "<="],
-      // 判「有二级标题」而不是「有 16px 的标题」：h2 用 .ui-section-title（14px）也合法，
-      // 关键是屏幕阅读器能拿到 >1 级的大纲。字号本身由 designScales 的「h2 不得用 ui-micro」守卫。
-      ["标题层级", new Set(m.headings.map((h) => h.level)).size, THRESHOLDS.headingLevels, ">="],
+      ["字号档位", m.fontTierCount, tierLimit, "<="],
     ];
+    // 判「有二级标题」而不是「有 16px 的标题」：h2 用 .ui-section-title（14px）也合法，
+    // 关键是屏幕阅读器能拿到 >1 级的大纲。字号本身由 designScales 的「h2 不得用 ui-micro」守卫。
+    // 静态页是单屏浮层（浮窗/闪屏/安装器一屏一个动作），只有一级标题是设计使然，不判。
+    if (!staticTarget) {
+      checks.push(["标题层级", new Set(m.headings.map((h) => h.level)).size, THRESHOLDS.headingLevels, ">="]);
+    }
+    // 减少动效时不许有还在跑的动画：占了媒体查询却不动，是最常见的「假装支持」。
+    if (isReduced) checks.push(["运行中动画", m.runningAnimations, 0, "="]);
     for (const [name, actual, limit, op] of checks) {
       const ok = op === "=" ? actual === limit : op === "<=" ? actual <= limit : actual >= limit;
       rows.push({ slug, name, actual, limit, op, ok });
       if (!ok) report.failures.push({ slug, name, actual, limit });
+    }
+  }
+
+  // ---------- 观察项（不判红，记账） ----------
+  for (const [slug, page] of Object.entries(report.pages)) {
+    const m = page.metrics;
+    if (m.labelUnder13Count > WARN_LIMITS.labelUnder13) {
+      report.warnings.push({ slug, name: "<13px 文本", actual: m.labelUnder13Count, sample: m.labelUnder13Sample });
+    }
+    if (m.hitUnder44Count > WARN_LIMITS.hitUnder44) {
+      report.warnings.push({ slug, name: "命中区<44", actual: m.hitUnder44Count, sample: m.hitUnder44Sample });
     }
   }
 
@@ -774,6 +930,28 @@ async function run() {
           return pad((r ? r.actual : 0) + (r && r.ok ? " ✓" : " ✗"), 9);
         }).join(""),
     );
+  }
+
+  const staticSlugs = Object.keys(report.pages).filter((s) => staticTargetOf(s));
+  if (staticSlugs.length) {
+    log("\n静态页（file://，浅/深 × 常规/减少动效）");
+    for (const slug of staticSlugs) {
+      const m = report.pages[slug].metrics;
+      const bad = report.failures.filter((f) => f.slug === slug).length;
+      log(
+        `  ${pad(slug, 30)} 字号档=${m.fontTierCount} <13px=${m.labelUnder13Count} 命中区<32=${m.hitUnder32.length} ` +
+          `对比度=${m.contrastFail} 溢出=${m.docOverflowX} 动画=${m.runningAnimations} ${bad ? `✗ ${bad} 项` : "✓"}`,
+      );
+    }
+  }
+
+  if (report.warnings.length) {
+    log(`\n[audit] ⚠ ${report.warnings.length} 项观察项（不判红，见 JSON 明细）：`);
+    for (const w of report.warnings.slice(0, 10)) {
+      const sample = w.sample && w.sample.length ? `（如「${w.sample[0]}」）` : "";
+      log(`  - ${w.slug} / ${w.name}: ${w.actual}${sample}`);
+    }
+    if (report.warnings.length > 10) log(`  - 其余 ${report.warnings.length - 10} 项省略`);
   }
 
   if (JSON_OUT) log(`\n[audit] 明细写入 ${JSON_OUT}`);

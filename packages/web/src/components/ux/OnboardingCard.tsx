@@ -88,7 +88,7 @@ export function OnboardingCard({ steps, onGo, onDismiss }: OnboardingCardProps) 
           <div className="flex items-baseline gap-2">
             <h2 className="text-ui-base font-semibold">开始使用</h2>
             <span
-              className="text-ui-xs tabular-nums text-muted"
+              className="text-ui-sm tabular-nums text-muted"
               aria-label={`已完成 ${doneCount}/${steps.length} 步`}
             >
               {doneCount}/{steps.length}
@@ -125,7 +125,7 @@ export function OnboardingCard({ steps, onGo, onDismiss }: OnboardingCardProps) 
               <div className="flex items-center gap-2">
                 <span
                   aria-hidden="true"
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-ui-xs font-semibold ${
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-ui-sm font-semibold ${
                     step.done
                       ? "border-success bg-success text-success-on"
                       : "border-line-strong bg-surface text-body"
@@ -135,7 +135,7 @@ export function OnboardingCard({ steps, onGo, onDismiss }: OnboardingCardProps) 
                 </span>
                 <span className="min-w-0 truncate text-ui-sm font-semibold">{step.title}</span>
                 {step.done && (
-                  <span className="ml-auto shrink-0 text-ui-xs font-medium text-success">
+                  <span className="ml-auto shrink-0 text-ui-sm font-medium text-success">
                     已完成
                   </span>
                 )}
@@ -153,7 +153,7 @@ export function OnboardingCard({ steps, onGo, onDismiss }: OnboardingCardProps) 
                   onClick={() => toggleOpen(step.id)}
                   aria-expanded={open}
                   aria-controls={howToId}
-                  className={`-my-2 self-start rounded-sm py-2 ui-micro text-muted underline decoration-line-strong underline-offset-2 hover:text-body ${FOCUS_RING_TIGHT}`}
+                  className={`-my-2 self-start rounded-sm py-2 ui-caption text-muted underline decoration-line-strong underline-offset-2 hover:text-body ${FOCUS_RING_TIGHT}`}
                 >
                   {open ? "收起做法" : "怎么做"}
                 </button>
@@ -161,7 +161,7 @@ export function OnboardingCard({ steps, onGo, onDismiss }: OnboardingCardProps) 
               {!step.done && open && (
                 <ol
                   id={howToId}
-                  className="flex list-decimal flex-col gap-0.5 pl-4 ui-micro leading-4 text-body"
+                  className="flex list-decimal flex-col gap-0.5 pl-4 ui-caption leading-4 text-body"
                 >
                   {ONBOARDING_HOW_TO[step.id].map((line) => (
                     <li key={line}>{line}</li>

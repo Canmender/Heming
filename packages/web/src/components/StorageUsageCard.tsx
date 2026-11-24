@@ -689,7 +689,7 @@ export function StorageUsageCard({
 
       {/* 明细：按类别、按字节数降序；每行标出数据实际落点。 */}
       <div className="mt-3 border-t border-line-soft pt-2">
-        <div className="text-ui-xs font-semibold text-muted">
+        <div className="text-ui-sm font-semibold text-muted">
           按类别{snapshot.keyCount ? `（${snapshot.keyCount} 个键）` : ""}
         </div>
         {snapshot.categories.length === 0 ? (
@@ -699,16 +699,16 @@ export function StorageUsageCard({
             {snapshot.categories.map((category) => (
               <li
                 key={category.id}
-                className="flex items-baseline justify-between gap-2 border-b border-line-soft pb-1 text-ui-xs last:border-b-0"
+                className="flex items-baseline justify-between gap-2 border-b border-line-soft pb-1 text-ui-sm last:border-b-0"
               >
                 <span className="min-w-0 truncate text-body">
                   {category.name}
-                  <span className="ml-1 text-ui-xs text-muted">{category.keys} 键</span>
-                  <span className="ml-1 text-ui-xs text-muted">{locationOf(category.id)}</span>
+                  <span className="ml-1 text-ui-sm text-muted">{category.keys} 键</span>
+                  <span className="ml-1 text-ui-sm text-muted">{locationOf(category.id)}</span>
                 </span>
                 <span className="shrink-0 font-mono text-muted">
                   {formatBytes(category.bytes)}
-                  <span className="ml-1 text-ui-xs text-muted">
+                  <span className="ml-1 text-ui-sm text-muted">
                     {formatExactBytes(category.bytes)} 字节
                   </span>
                 </span>

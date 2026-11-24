@@ -215,7 +215,7 @@ export function HitlPolicyCard({
       {sessionMsg && (
         <div
           role="status"
-          className={`mt-2 rounded-lg border border-line-soft bg-subtle-2 px-3 py-2 text-ui-xs ${
+          className={`mt-2 rounded-lg border border-line-soft bg-subtle-2 px-3 py-2 text-ui-sm ${
             sessionMsg.kind === "ok" ? "text-success" : "text-muted"
           }`}
         >
@@ -224,7 +224,7 @@ export function HitlPolicyCard({
       )}
 
       <div className="mt-3 border-t border-line-soft pt-2">
-        <div className="text-ui-xs font-semibold text-muted">
+        <div className="text-ui-sm font-semibold text-muted">
           记住的规则{rules.length ? `（${rules.length} 条）` : ""}
         </div>
         {rules.length === 0 ? (
@@ -236,7 +236,7 @@ export function HitlPolicyCard({
             {rules.map((rule) => (
               <li
                 key={`${rule.tool}-${rule.resource}-${rule.at}`}
-                className="flex flex-wrap items-baseline gap-1.5 rounded-sm border border-line-soft px-2 py-1 text-ui-xs"
+                className="flex flex-wrap items-baseline gap-1.5 rounded-sm border border-line-soft px-2 py-1 text-ui-sm"
               >
                 <span
                   className={`rounded-sm px-1 ${
@@ -247,11 +247,11 @@ export function HitlPolicyCard({
                 >
                   {rule.effect === "deny" ? "拒绝" : "允许"}
                 </span>
-                <span className="font-mono text-body">{rule.tool}</span>
+                <span className="font-mono text-ui-sm">{rule.tool}</span>
                 <span className="min-w-0 flex-1 truncate text-muted" title={rule.resource}>
                   {rule.resource === "*" ? "所有调用" : rule.resource}
                 </span>
-                <span className="shrink-0 text-ui-xs text-muted">
+                <span className="shrink-0 text-ui-sm text-muted">
                   {rule.agentName || rule.agentId ? "内置智能体" : "全部会话（旧规则）"}
                 </span>
               </li>
@@ -259,14 +259,14 @@ export function HitlPolicyCard({
           </ul>
         )}
         {rules.length > 0 && (
-          <div className="mt-1 text-ui-xs text-muted">
+          <div className="mt-1 text-ui-sm text-muted">
             拒绝规则优先于允许规则；记住的允许对危险操作不生效。新规则只对内置智能体生效。
           </div>
         )}
       </div>
 
       <div className="mt-3 border-t border-line-soft pt-2">
-        <div className="text-ui-xs font-semibold text-muted">
+        <div className="text-ui-sm font-semibold text-muted">
           确认记录{audit.length ? `（最近 ${audit.length} 条）` : ""}
         </div>
         {audit.length === 0 ? (
@@ -385,14 +385,14 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
   const time = entry.at.slice(0, 16).replace("T", " ");
   const approved = entry.action !== "deny" && entry.action !== "reject";
   return (
-    <li className="flex flex-wrap items-baseline gap-1.5 rounded-sm border border-line-soft px-2 py-1 text-ui-xs">
+    <li className="flex flex-wrap items-baseline gap-1.5 rounded-sm border border-line-soft px-2 py-1 text-ui-sm">
       <span className="text-muted">{time}</span>
       <span
         className={`rounded-sm px-1 text-muted ${approved ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
       >
         {approved ? "已允许" : "已拒绝"}
       </span>
-      <span className="min-w-0 flex-1 truncate text-body">{entry.target}</span>
+      <span className="min-w-0 flex-1 truncate text-ui-sm">{entry.target}</span>
       {entry.rejected ? (
         <span className="text-warn" title={entry.rejected}>
           {entry.rejected}

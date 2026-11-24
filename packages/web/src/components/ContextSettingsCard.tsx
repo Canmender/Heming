@@ -94,11 +94,11 @@ export function ContextSettingsCard() {
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-ui-sm text-ink">{model?.model}</span>
-              <span className="text-ui-xs tabular-nums text-muted">
+              <span className="text-ui-sm tabular-nums text-muted">
                 窗口 {formatTokens(spec.contextWindow)} tokens
               </span>
             </div>
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-ui-xs tabular-nums text-muted">
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-ui-sm tabular-nums text-muted">
               <div className="flex justify-between gap-2">
                 <dt>压缩阈值</dt>
                 <dd className="text-ink">{formatTokens(effective.budgetTokens)}</dd>

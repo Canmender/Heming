@@ -74,14 +74,14 @@ export function TeamActivityCard({
           团队动向
           {/* T2-09：首页此前只拉 onlineCount、不显示（spec §8 要求露出规模）。 */}
           {teamReady && !teamError && members.length > 0 ? (
-            <span className="font-normal ui-micro">
+            <span className="font-normal ui-caption">
               {members.length} 名成员 · {onlineCount} 人在线
             </span>
           ) : null}
         </div>
         <div className="flex items-center gap-2">
           {lastTeamLoadAt ? (
-            <span className="ui-micro">{fmtTime(new Date(lastTeamLoadAt).toISOString())} 更新</span>
+            <span className="ui-caption">{fmtTime(new Date(lastTeamLoadAt).toISOString())} 更新</span>
           ) : null}
           <button
             type="button"
@@ -161,7 +161,7 @@ export function TeamActivityCard({
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-2">
-                  <span className="shrink-0 rounded-sm border border-line px-1 text-ui-xs text-muted">
+                  <span className="shrink-0 rounded-sm border border-line px-1 text-ui-sm text-muted">
                     {KIND_LABEL[a.kind]}
                   </span>
                   <span className="truncate text-ui-md font-medium">{activityTitle(a)}</span>
@@ -171,7 +171,7 @@ export function TeamActivityCard({
                   {activitySummaryLine(a) ? ` · ${activitySummaryLine(a)}` : ""}
                 </span>
               </span>
-              <span className="shrink-0 text-ui-xs text-muted">{fmtTime(a.occurredAt)}</span>
+              <span className="shrink-0 text-ui-sm text-muted">{fmtTime(a.occurredAt)}</span>
             </button>
           );
         })

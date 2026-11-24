@@ -602,3 +602,85 @@ describe("Editorial Ink 2.5：品牌位图生成器（UPG-DESK-BADGE-003）", ()
     expect(tray2x.length).toBeLessThan(4096);
   });
 });
+
+describe("Editorial Ink 2.5：安装器 NSIS 调色板与设计门禁收紧（UPG-DESK-DESIGN-004）", () => {
+  it("NSIS 页面调色板：暖纸底 + 墨色字 + 朱砂进度条，自定义控件逐项设色", () => {
+    const nsh = repoText("packages/desktop/build/installer.nsh");
+    // MUI2 默认是系统白底黑字，必须显式改成产品的暖纸/墨/朱砂
+    expect(nsh).toContain('!define MUI_BGCOLOR "F5F2EA"');
+    expect(nsh).toContain('!define MUI_TEXTCOLOR "1A1A1A"');
+    expect(nsh).toContain('!define MUI_INSTALLCOLORS "F5F2EA 1A1A1A"');
+    expect(nsh).toContain('!define MUI_PROGRESSBAR "A63D2E"');
+    // 覆盖 MUI 默认白底：旧口径里没有这组 define
+    expect(nsh).not.toContain('MUI_BGCOLOR "FFFFFF"');
+    // 必须写在 MUI2 展开之前（这里是 include 文件头部），否则页面宏读不到
+    expect(nsh.indexOf('!define MUI_BGCOLOR "F5F2EA"')).toBeLessThan(nsh.indexOf("!macro customWelcomePage"));
+    // nsDialogs 控件不吃 MUI_BGCOLOR：四个控件都要 SetCtlColors
+    const colorCalls = nsh.match(/SetCtlColors /g) ?? [];
+    expect(colorCalls.length).toBeGreaterThanOrEqual(4);
+    expect(nsh).toMatch(/SetCtlColors \$hemingKeepDataCheckbox "1A1A1A" "F5F2EA"/);
+    expect(nsh.indexOf("SetCtlColors")).toBeGreaterThan(nsh.indexOf("nsDialogs::Create"));
+    // 位图资产仍挂在 electron-builder 的 nsis 配置里（三张 BMP + include）
+    const pkg = repoText("packages/desktop/package.json");
+    expect(pkg).toContain('"installerHeader": "installerHeader.bmp"');
+    expect(pkg).toContain('"installerSidebar": "installerSidebar.bmp"');
+    expect(pkg).toContain('"uninstallerSidebar": "uninstallerSidebar.bmp"');
+    expect(pkg).toContain('"include": "installer.nsh"');
+  });
+
+  it("设计门禁：字号档位收口到 5、新增观察项、静态页纳入审计", () => {
+    const audit = repoText("scripts/design-audit.mjs");
+    // 旧口径 7 档已废弃：7 档说明页面里藏着「随手加的」字号
+    expect(audit).toContain("fontTiers: 5,");
+    expect(audit).not.toContain("fontTiers: 7,");
+    // spec §4.4 的两条观察项：<13px 文本与 <44px 命中区（先记账，不判红）
+    expect(audit).toContain("labelUnder13Count");
+    expect(audit).toContain("hitUnder44Count");
+    expect(audit).toContain("WARN_LIMITS");
+    expect(audit).toContain("report.warnings");
+    // 静态页目标：随手问浮窗 / 启动闪屏 / 自绘安装器，浅深 × 常规/减少动效
+    expect(audit).toContain("const STATIC_TARGETS = [");
+    expect(audit).toContain('"packages/desktop/quick-ask.html"');
+    expect(audit).toContain('"packages/desktop/splash.html"');
+    expect(audit).toContain('"packages/setup/renderer/index.html"');
+    expect(audit).toContain('const REDUCED = flag("reduced");');
+    expect(audit).toContain('{ name: "prefers-reduced-motion", value: motion }');
+    // 减少动效下不许有还在跑的动画（占了媒体查询却不动 = 假支持）
+    expect(audit).toContain('["运行中动画", m.runningAnimations, 0, "="]');
+    expect(audit).toContain("document.getAnimations()");
+    // 三个静态目标文件必须真实存在（file:// 打开的都是仓库内文件）
+    expect(repoText("packages/desktop/quick-ask.html")).toContain("<main>");
+    expect(repoText("packages/desktop/splash.html")).toContain("prefers-reduced-motion");
+    expect(repoText("packages/setup/renderer/index.html")).toContain('class="headline"');
+  });
+
+  it("字号地板：12px 元信息与 16px 工具名收口到 13px，读屏专享文字不计入档位", () => {
+    // 12px 违反 13px 标签地板；16px 混在 12/13px 的规则行里，让「高级」页凭空多出两档
+    for (const file of [
+      "packages/web/src/components/HitlPolicyCard.tsx",
+      "packages/web/src/components/home/UsageCard.tsx",
+      "packages/web/src/components/home/TeamActivityCard.tsx",
+      "packages/web/src/components/HomeTeamUsage.tsx",
+      "packages/web/src/components/ContextSettingsCard.tsx",
+      "packages/web/src/components/StorageUsageCard.tsx",
+      "packages/web/src/components/ux/OnboardingCard.tsx",
+    ]) {
+      expect(repoText(file), `${file} 应改用 13px 档`).not.toContain("text-ui-xs");
+    }
+    // 12px 的另一个来源是 .ui-micro：首页页脚与团队卡片的元信息曾经用它
+    // （只看 className 里的用法——注释里提到旧值不算违规）
+    expect(repoText("packages/web/src/components/HomePage.tsx")).not.toMatch(/className="[^"]*ui-micro/);
+    expect(repoText("packages/web/src/components/home/TeamActivityCard.tsx")).not.toMatch(/className="[^"]*ui-micro/);
+    const hitl = repoText("packages/web/src/components/HitlPolicyCard.tsx");
+    expect(hitl).not.toContain("font-mono text-body");
+    expect(hitl).toContain("font-mono text-ui-sm");
+    // 只给读屏器的文字（1px + clip）继承 body 16px 却永不绘制，必须从档位统计里剔除
+    const audit = repoText("scripts/design-audit.mjs");
+    expect(audit).toContain("const screenReaderOnly = (el) => {");
+    expect(audit).toContain("if (screenReaderOnly(p)) {");
+    expect(audit).toContain("hiddenTextCount: hiddenText,");
+    // 收紧档位时要知道「这一档的字在哪个元素上」，否则只能瞎猜改哪个组件
+    expect(audit).toContain("where: el.tagName.toLowerCase()");
+    expect(audit).toContain("const ONLY_PAGE = arg(\"page\");");
+  });
+});

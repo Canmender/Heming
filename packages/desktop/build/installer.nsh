@@ -26,6 +26,19 @@
 
 !define HEMING_DATA_DIR "data"
 
+; ---------- 调色板：对齐应用里的暖纸与墨色 ----------
+; MUI2 的页面默认是系统白底黑字，而产品其余部分（@heming/setup 自绘安装器、应用内、
+; 闪屏）用的是暖纸 #f5f2ea / 墨 #1a1a1a / 朱砂 #a63d2e。三者不在一个世界时，
+; 安装程序是用户接触产品的第一屏，落差最扎眼。
+;
+; 这组 !define 必须写在这里：本文件在 electron-builder 模板里早于 !include "MUI2.nsh"
+; 展开，页面宏展开时才会读取这些值；写进 customXXXPage 宏里就太晚了。
+; 数值与 packages/web/src/lib/tokens.ts 的 GROUNDS / ACCENT 同源（两处要一起改）。
+!define MUI_BGCOLOR "F5F2EA"
+!define MUI_TEXTCOLOR "1A1A1A"
+!define MUI_INSTALLCOLORS "F5F2EA 1A1A1A"
+!define MUI_PROGRESSBAR "A63D2E"
+
 # 安装器的页面文案。MUI 的欢迎页对安装器/卸载器用的是同一组 define 名（MUI_WELCOMEPAGE_*），
 # 所以两份脚本各写一遍、各在各自的分支里生效——之前写成 MUI_UNWELCOMEPAGE_* 是无效的，
 # 实测卸载器欢迎页显示的是「安装 和鸣」的文案。
@@ -90,18 +103,25 @@
         Abort
       ${EndIf}
 
+      ; nsDialogs 的控件不吃 MUI_BGCOLOR：不显式设色，页面是暖纸但标题是系统色，
+      ; 勾选框还会带一圈白底。逐控件 SetCtlColors 才是真正的对齐（NSIS 的
+      ; SetCtlColors 是内建指令，无需额外 include）。
       ${NSD_CreateLabel} 0 0 100% 26u "和鸣的登录状态、插件、知识库与记忆都保存在："
       Pop $0
+      SetCtlColors $0 "1A1A1A" "F5F2EA"
 
       ${NSD_CreateLabel} 0 26u 100% 22u "$INSTDIR\${HEMING_DATA_DIR}"
       Pop $0
+      SetCtlColors $0 "6F6F6F" "F5F2EA"
 
       ${NSD_CreateCheckbox} 0 60u 100% 22u "同时删除这个文件夹（登录状态、插件、知识库一并清空）"
       Pop $hemingKeepDataCheckbox
+      SetCtlColors $hemingKeepDataCheckbox "1A1A1A" "F5F2EA"
       ${NSD_SetState} $hemingKeepDataCheckbox ${BST_UNCHECKED}
 
       ${NSD_CreateLabel} 0 90u 100% 46u "不勾选（默认）：data 留在原处，以后重新安装到同一个目录可以接着用，换目录或重装系统前记得先备份。$\r$\n勾选：全部删除，无法恢复。"
       Pop $0
+      SetCtlColors $0 "6F6F6F" "F5F2EA"
 
       nsDialogs::Show
     FunctionEnd

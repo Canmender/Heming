@@ -402,7 +402,7 @@ export function HomePage() {
           「服务：正常文件目录：未绑定」。
           F-14：探活原本是一次性的，「失败」既是无信息量的一个词、也没有重试入口，
           服务恢复后不刷新页面就一直停在失败。现在失败态 = 原因 + 就地重试。 */}
-      <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 ui-micro">
+      <footer className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 ui-caption">
         <span>服务：{guestMode ? "本地单机模式" : cloud === "失败" ? "连接失败" : cloud}</span>
         {!guestMode && cloud === "失败" && (
           <>

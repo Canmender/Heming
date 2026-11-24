@@ -99,7 +99,7 @@ export function UsageCard() {
               <div>
                 <div className="ui-numeric text-num-sm font-semibold">
                   {(monthSummary.total / 1000).toFixed(1)}
-                  <small className="ml-1 text-ui-xs text-muted">
+                  <small className="ml-1 text-ui-sm text-muted">
                     / {(quota / 1_000_000).toFixed(1)}M
                   </small>
                 </div>
@@ -121,7 +121,7 @@ export function UsageCard() {
                   />
                 ) : (
                   modelRows.map(([model, n]) => (
-                    <div key={model} className="flex justify-between py-0.5 text-ui-xs">
+                    <div key={model} className="flex justify-between py-0.5 text-ui-sm">
                       <span>{model}</span>
                       <span>
                         <b className="font-semibold">{n}</b>{" "}
@@ -146,7 +146,7 @@ export function UsageCard() {
             </div>
           ) : (
             <div className="mt-2 max-h-[220px] overflow-y-auto">
-              <table className="w-full text-left text-ui-xs">
+              <table className="w-full text-left text-ui-sm">
                 <thead>
                   <tr className="border-b border-line-soft text-muted">
                     <th className="py-1 font-semibold">日期</th>
@@ -199,7 +199,7 @@ export function UsageCard() {
           <div className="mt-3 border-t border-line-soft pt-2">
             <div className="mb-2 flex items-center">
               <div className="text-ui-sm font-semibold text-muted">近 30 日用量</div>
-              <div className="ml-auto flex items-center gap-1 text-ui-xs text-muted">
+              <div className="ml-auto flex items-center gap-1 text-ui-sm text-muted">
                 少
                 {["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"].map((c) => (
                   <span key={c} style={{ backgroundColor: c }} className="h-2.5 w-2.5 rounded-sm" />
