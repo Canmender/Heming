@@ -668,6 +668,51 @@
     }
   }
 
+  // ---------- 明暗切换 ----------
+
+  // 跟随系统是默认行为；用户手动切过就记下来，下次开窗直接用。
+  const THEME_KEY = "heming.setup.theme";
+
+  function applyTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      document.documentElement.dataset.theme = theme;
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    const toggle = $("btn-theme");
+    if (!toggle) return;
+    const dark =
+      theme === "dark" ||
+      (theme !== "light" &&
+        Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches));
+    toggle.setAttribute("aria-pressed", dark ? "true" : "false");
+  }
+
+  function readStoredTheme() {
+    try {
+      return window.localStorage.getItem(THEME_KEY);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function toggleTheme() {
+    const current =
+      document.documentElement.dataset.theme ||
+      (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = current === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch (error) {
+      // 存不下就只影响这一次；不因为存储失败把切换也一起弄坏。
+    }
+  }
+
+  function initTheme() {
+    applyTheme(readStoredTheme());
+  }
+
   function bindEvents() {
     $("btn-minimize").addEventListener("click", () => api.minimize());
     $("btn-close").addEventListener("click", () => api.close());
@@ -675,7 +720,16 @@
     $("btn-start").addEventListener("click", beginInstall);
     $("btn-retry").addEventListener("click", retryInstall);
     $("btn-cancel").addEventListener("click", cancelInstall);
-    $("btn-choose").addEventListener("click", chooseDirectory);
+    $("btn-theme").addEventListener("click", toggleTheme);
+    // 整行都能点：内层「更改…」的点击冒泡上来只走一次，不重复弹框。
+    $("path-row").addEventListener("click", chooseDirectory);
+    $("path-row").addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      // 焦点在内层按钮上时交给按钮自己（它的 click 会冒泡到这一行）。
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      chooseDirectory();
+    });
     $("btn-open").addEventListener("click", openInstalled);
     $("btn-open-folder").addEventListener("click", openFolder);
     $("btn-pick-payload").addEventListener("click", pickPayload);
@@ -740,6 +794,7 @@
     buildWordmark();
     buildWave();
     bindEvents();
+    initTheme();
     // 先订阅再 init：更新模式在 init 返回后马上就开跑，晚一步订阅会丢掉第一批 phase 事件。
     api.onEvent(handleEvent);
     api.onCaptureState(applyCaptureState);

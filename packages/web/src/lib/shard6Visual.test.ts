@@ -285,3 +285,88 @@ describe("Editorial Ink 2.5：安装器纸面、暗色与字体（UPG-SETUP-BADG
     }
   });
 });
+
+describe("Editorial Ink 2.5：安装器按钮与选择（UPG-SETUP-BUTTON-001、SETUP-SELECT-001）", () => {
+  it("按钮：窗口键 36 视觉 / 44 命中 + 矢量图标，次级键 36 高，主键 15px 与真箭头", () => {
+    const style = setupText("renderer/styles.css");
+    const html = setupText("renderer/index.html");
+
+    // 窗口按钮：36×36 视觉 + 外扩 4px 的命中区，图标换成 1.5px 描边 SVG
+    expect(style).toMatch(/\.win-button \{\n  position: relative;\n  width: 36px;\n  height: 36px;/);
+    expect(style).toMatch(/\.win-button::after \{\n  content: "";\n  position: absolute;\n  inset: -4px;\n\}/);
+    expect(style).toMatch(/\.win-button svg path,[\s\S]{0,200}stroke-width: 1\.5;/);
+    expect(html).not.toContain("&#215;");
+    expect(html).not.toContain(">&#8212;</button>");
+    expect((html.match(/<svg viewBox="0 0 24 24"/g) ?? []).length).toBe(3);
+
+    // 次级按钮：从零内边距的下划线文字变成 36px 高的可点方块，命中区 44
+    expect(style).toMatch(/\.text-button \{\n  appearance: none;\n  position: relative;[\s\S]{0,400}min-height: 36px;/);
+    expect(style).toMatch(/\.text-button \{[\s\S]{0,700}padding: 0 14px;/);
+    expect(style).toMatch(/\.text-button \{[\s\S]{0,900}font-size: 14px;\n  font-weight: 500;/);
+    expect(style).toMatch(/\.text-button::after \{\n  content: "";\n  position: absolute;\n  inset: -4px;/);
+    expect(style).not.toContain("text-decoration: underline;");
+    // 文字动作变体：44px 命中区 + 只在悬停时画出的下划线
+    expect(style).toMatch(/\.text-button\.is-link \{\n  min-height: 44px;/);
+    expect(style).toContain("background-size: 0% 1px;");
+    expect(style).toContain("background-size: calc(100% - 0.8em) 1px;");
+    expect(html).toContain('<button class="text-button is-link" id="btn-quit" type="button">退出</button>');
+    expect(html).toContain('<button class="text-button is-link" id="btn-cancel" type="button">取消</button>');
+
+    // 主按钮：15px/500、8px 圆角、-1px 悬停、按下回弹、内联 SVG 箭头
+    expect(style).toMatch(/\.primary-button \{[\s\S]{0,600}border-radius: 8px;/);
+    expect(style).toMatch(/\.primary-button \{[\s\S]{0,800}font-size: 15px;\n  font-weight: 500;/);
+    expect(style).toContain("letter-spacing: 0.02em;");
+    expect(style).toContain("transform: translateY(-1px);");
+    expect(style).toContain("transform: translateY(1px) scale(0.985);");
+    expect(style).not.toContain('content: "\\2192"');
+    expect((html.match(/class="m-arrow"/g) ?? []).length).toBe(3);
+    expect(style).toMatch(/\.primary-button:hover \.m-arrow \.m-arrow-head \{\n  transform: translateX\(3px\);/);
+
+    // 禁用态不再用「浅底 + 纸白字」（1.32:1）：换成有对比度的成对令牌，亮暗各一份
+    expect(style.split("--btn-disabled-bg:").length - 1).toBe(3);
+    expect(style).toContain("--btn-disabled-bg: #e3ded1;");
+    expect(style).toContain("--btn-disabled-ink: #5a554c;");
+    expect(style).toContain("--btn-disabled-bg: #2f3136;");
+    expect(style).toContain("--btn-disabled-ink: #9aa0a8;");
+    expect(style).toMatch(/\.primary-button\[disabled\] \{[\s\S]{0,120}background: var\(--btn-disabled-bg\);/);
+  });
+
+  it("选择：勾选框 20×20 朱砂实底，安装位置整行可点，明暗开关可记住", () => {
+    const style = setupText("renderer/styles.css");
+    const html = setupText("renderer/index.html");
+    const js = setupText("renderer/app.js");
+
+    // 勾选框：20×20 / 6px 圆角 / 48%→64% 墨边框 / 朱砂底 + 两段式勾
+    expect(style).toMatch(/\.check \{\n  position: relative;[\s\S]{0,300}min-height: 44px;/);
+    expect(style).toMatch(/\.check-box \{\n  flex: 0 0 auto;\n  width: 20px;\n  height: 20px;\n  border: 1px solid color-mix\(in oklab, var\(--ink\) 48%, transparent\);/);
+    expect(style).toContain("border-radius: 6px;");
+    expect(style).toContain(".check:hover .check-box {");
+    expect(style).toContain("color-mix(in oklab, var(--ink) 64%, transparent)");
+    expect(style).toMatch(/\.check input:checked \+ \.check-box \{\n  background: var\(--seal\);\n  border-color: var\(--seal\);/);
+    expect(style).toMatch(/\.check input:checked \+ \.check-box::after \{\n  opacity: 1;\n  transform: rotate\(42deg\) scale\(1\);/);
+    expect(style).toContain("border-right: 2px solid var(--on-seal);");
+    expect(style).toMatch(/\.check input:focus-visible \+ \.check-box \{[\s\S]{0,120}outline: 2px solid var\(--seal\);/);
+
+    // 安装位置：整行是一个 role=button，点哪里都能换目录
+    expect(style).toMatch(/\.path-row \{[\s\S]{0,600}min-height: 48px;/);
+    expect(style).toMatch(/\.path-row \{[\s\S]{0,900}border-radius: 8px;\n  cursor: pointer;/);
+    expect(html).toContain('<div class="path-row" id="path-row" role="button" tabindex="0" aria-label="更改安装位置">');
+    expect(js).toContain('$("path-row").addEventListener("click", chooseDirectory);');
+    expect(js).toContain('if (event.key !== "Enter" && event.key !== " ") return;');
+    // 内层「更改…」的 click 冒泡到整行，只绑定一次，不重复弹框
+    expect(js).not.toContain('$("btn-choose").addEventListener("click", chooseDirectory);');
+
+    // 标题栏明暗开关：默认跟随系统，手动切过就记住
+    expect(html).toContain('id="btn-theme"');
+    expect(html).toContain('aria-pressed="false"');
+    expect(js).toContain('const THEME_KEY = "heming.setup.theme";');
+    expect(js).toContain('document.documentElement.dataset.theme = theme;');
+    expect(js).toContain('$("btn-theme").addEventListener("click", toggleTheme);');
+    expect(js).toContain("initTheme();");
+
+    // 换屏改成 180ms 纯透明度；减少动效里位移动画归零
+    expect(style).toMatch(/\.screen\.is-current \{\n  display: block;\n  animation: screen-in 180ms/);
+    expect(style).toMatch(/@keyframes screen-in \{\n  from \{ opacity: 0; \}/);
+    expect(style).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,400}\.text-button,[\s\S]{0,200}transition: none;/);
+  });
+});

@@ -17,8 +17,15 @@
       <span class="brand-kind" id="brand-kind">安装程序</span>
     </div>
     <div class="window-controls">
-      <button class="win-button" id="btn-minimize" type="button" title="最小化" aria-label="最小化">&#8212;</button>
-      <button class="win-button win-button-close" id="btn-close" type="button" title="关闭" aria-label="关闭">&#215;</button>
+      <button class="win-button win-button-theme" id="btn-theme" type="button" title="切换明暗" aria-label="切换明暗" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" /></svg>
+      </button>
+      <button class="win-button" id="btn-minimize" type="button" title="最小化" aria-label="最小化">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 12h12" /></svg>
+      </button>
+      <button class="win-button win-button-close" id="btn-close" type="button" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
   </header>
 
@@ -34,7 +41,7 @@
       <div class="screen is-current" id="screen-ready">
         <h1 class="headline">把它装在这台电脑上。</h1>
         <p class="lede">装完就能用，不需要另外配置。默认装进你的用户目录，不碰系统目录。</p>
-        <div class="path-row">
+        <div class="path-row" id="path-row" role="button" tabindex="0" aria-label="更改安装位置">
           <span class="path-value" id="install-path">&#8212;</span>
           <button class="text-button" id="btn-choose" type="button">更改&#8230;</button>
         </div>
@@ -49,8 +56,8 @@
           <span>安装完成后打开 和鸣</span>
         </label>
         <div class="actions">
-          <button class="primary-button" id="btn-start" type="button" aria-label="开始安装">开始安装</button>
-          <button class="text-button" id="btn-quit" type="button">退出</button>
+          <button class="primary-button" id="btn-start" type="button" aria-label="开始安装">开始安装<svg class="m-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="m-arrow-stem" d="M2 10h11" /><path class="m-arrow-head" d="M9 5l5 5-5 5" /></svg></button>
+          <button class="text-button is-link" id="btn-quit" type="button">退出</button>
         </div>
       </div>
 
@@ -68,7 +75,7 @@
         <p class="status" id="status" aria-live="polite">&nbsp;</p>
         <p class="status-elapsed" id="status-elapsed" hidden></p>
         <div class="actions">
-          <button class="text-button" id="btn-cancel" type="button">取消</button>
+          <button class="text-button is-link" id="btn-cancel" type="button">取消</button>
         </div>
       </div>
 
@@ -78,7 +85,7 @@
         <p class="done-line" id="done-line">&nbsp;</p>
         <p class="done-time" id="done-time" hidden></p>
         <div class="actions">
-          <button class="primary-button" id="btn-open" type="button" aria-label="打开 和鸣">打开 和鸣</button>
+          <button class="primary-button" id="btn-open" type="button" aria-label="打开 和鸣">打开 和鸣<svg class="m-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="m-arrow-stem" d="M2 10h11" /><path class="m-arrow-head" d="M9 5l5 5-5 5" /></svg></button>
           <button class="text-button" id="btn-open-folder" type="button">打开文件夹</button>
         </div>
       </div>
@@ -88,7 +95,7 @@
         <p class="lede" id="error-message">安装程序提前停下了。</p>
         <pre class="detail" id="error-detail"></pre>
         <div class="actions">
-          <button class="primary-button" id="btn-retry" type="button" aria-label="重试">重试</button>
+          <button class="primary-button" id="btn-retry" type="button" aria-label="重试">重试<svg class="m-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="m-arrow-stem" d="M2 10h11" /><path class="m-arrow-head" d="M9 5l5 5-5 5" /></svg></button>
           <button class="text-button" id="btn-pick-payload" type="button">选择安装包&#8230;</button>
           <button class="text-button" id="btn-copy-detail" type="button">复制详情</button>
           <button class="text-button" id="btn-open-log" type="button">打开日志</button>

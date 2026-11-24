@@ -27,6 +27,8 @@
 
   /* 朱砂印上的字：亮色用纸白，暗色反过来用近墨色（朱砂在暗色里更亮）。 */
   --on-seal: #fbfaf7;
+  --btn-disabled-bg: #e3ded1;
+  --btn-disabled-ink: #5a554c;
   --ink-hover: #2b2a26;
   /* 纸面印边的发丝线与窗口按钮的悬停底，暗色下必须换成反过来的白描。 */
   --rule-soft: rgba(22, 22, 22, 0.07);
@@ -84,6 +86,8 @@
   --line-strong: #6b707a;
   --seal: #e0785f;
   --on-seal: #101010;
+  --btn-disabled-bg: #2f3136;
+  --btn-disabled-ink: #9aa0a8;
   --ink-hover: #ffffff;
   --rule-soft: rgba(242, 244, 247, 0.08);
   --hover-fill: rgba(242, 244, 247, 0.08);
@@ -101,6 +105,8 @@
     --line-strong: #6b707a;
     --seal: #e0785f;
     --on-seal: #101010;
+  --btn-disabled-bg: #2f3136;
+  --btn-disabled-ink: #9aa0a8;
     --ink-hover: #ffffff;
     --rule-soft: rgba(242, 244, 247, 0.08);
     --hover-fill: rgba(242, 244, 247, 0.08);
@@ -226,23 +232,50 @@ body {
 .window-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; }
 
 .win-button {
-  width: 32px;
-  height: 32px;
+  position: relative;
+  width: 36px;
+  height: 36px;
   padding: 0;
   display: grid;
   place-items: center;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-family: var(--font-body);
-  font-size: 14px;
-  line-height: 1;
   cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), color 150ms;
+}
+/* 32px 的方块在标题栏里点着太抠手：视觉 36px，命中区外扩到 44px */
+.win-button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.win-button svg {
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+}
+
+.win-button svg path,
+.win-button svg line,
+.win-button svg circle {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .win-button:hover { background: var(--hover-fill); color: var(--ink); }
-.win-button-close:hover { background: var(--seal); color: var(--paper); }
-.win-button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.win-button-close:hover {
+  background: var(--seal);
+  color: var(--on-seal);
+}
+.win-button:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  transition-duration: 0s;
+}
 
 /* ---------- 主体：正文 + 页边注 ---------- */
 
@@ -289,11 +322,14 @@ body {
 }
 
 .screen { display: none; }
-.screen.is-current { display: block; animation: screen-in 320ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.screen.is-current {
+  display: block;
+  animation: screen-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
 
 @keyframes screen-in {
-  from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .headline {
@@ -319,12 +355,25 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: 50px;
+  min-height: 48px;
   margin-bottom: 8px;
-  padding: 0 8px 0 14px;
+  padding: 6px 6px 6px 14px;
   background: var(--paper-raised);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--ink);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 150ms;
+  -webkit-app-region: no-drag;
+}
+.path-row:hover {
+  border-color: color-mix(in oklab, var(--ink) 30%, transparent);
+}
+
+.path-row:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  transition-duration: 0s;
 }
 
 .path-value {
@@ -369,45 +418,141 @@ body {
 
 .text-button {
   appearance: none;
-  padding: 0;
-  border: 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
   background: transparent;
   font-family: var(--font-body);
-  /* 先只把字号抬到 13px 地板；点击区与描边/下划线动画留给 UPG-SETUP-BUTTON-001。 */
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-soft);
   cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+  transition: background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), color 150ms, transform 90ms;
   -webkit-app-region: no-drag;
 }
+/* 36px 的视觉高度，靠外扩 4px 的伪元素补到 44px 命中区 */
+.text-button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+}
 
-.text-button:hover { color: var(--ink); text-decoration-color: var(--ink); }
-.text-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.text-button:active {
+  transform: scale(0.985);
+}
+
+.text-button[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 「退出」「取消」是文字动作，不是可点的方块：44px 命中区 + 悬停才画出的下划线 */
+.text-button.is-link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0.4em calc(50% + 0.66em);
+  background-size: 0% 1px;
+  color: var(--muted);
+  transition: background-size 120ms cubic-bezier(0.2, 0.8, 0.2, 1), color 120ms;
+}
+
+.text-button.is-link::after {
+  inset: 0;
+}
+
+.text-button.is-link:hover {
+  background-color: transparent;
+  background-size: calc(100% - 0.8em) 1px;
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.text-button.is-link:focus-visible {
+  outline-offset: 3px;
+}
+
+.text-button:hover {
+  background: var(--hover-fill);
+  border-color: color-mix(in oklab, var(--ink) 24%, transparent);
+  color: var(--ink);
+}
+.text-button:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  transition-duration: 0s;
+}
 
 .primary-button {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 46px;
   min-width: 158px;
-  padding: 0 24px;
+  padding: 0 22px;
   border: 0;
+  border-radius: 8px;
   background: var(--ink);
   color: var(--paper);
   font-family: var(--font-body);
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 150ms ease, transform 80ms ease;
+  transition: background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 90ms;
   -webkit-app-region: no-drag;
 }
+/* 箭头是内联 SVG，不是 ::after { content: "→" }：字体的箭头会跟着字体变重变歪 */
+.primary-button .m-arrow {
+  width: 18px;
+  height: 18px;
+  margin-left: 10px;
+  flex: 0 0 auto;
+  overflow: visible;
+}
 
-.primary-button::after { content: "\2192"; margin-left: 14px; letter-spacing: 0; }
-.primary-button:hover { background: var(--ink-hover); }
-.primary-button:active { transform: translateY(1px); }
-.primary-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.primary-button[disabled] { background: var(--line-strong); color: var(--paper); cursor: default; }
+.primary-button .m-arrow path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.primary-button:hover .m-arrow .m-arrow-head {
+  transform: translateX(3px);
+}
+
+.primary-button:hover {
+  background: var(--ink-hover);
+  transform: translateY(-1px);
+}
+.primary-button:active {
+  transform: translateY(1px) scale(0.985);
+}
+.primary-button:focus-visible {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  transition-duration: 0s;
+}
+.primary-button[disabled] {
+  background: var(--btn-disabled-bg);
+  color: var(--btn-disabled-ink);
+  cursor: default;
+  transform: none;
+}
 
 .actions { display: flex; align-items: center; gap: 22px; margin-top: 16px; }
 
@@ -415,9 +560,11 @@ body {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  font-size: 13px;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 6px 0;
+  font-size: 14px;
   color: var(--ink-soft);
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -425,13 +572,20 @@ body {
 
 .check input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
+.check:hover .check-box {
+  border-color: color-mix(in oklab, var(--ink) 64%, transparent);
+}
+
 .check-box {
   flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
-  border: 1px solid var(--ink);
+  width: 20px;
+  height: 20px;
+  border: 1px solid color-mix(in oklab, var(--ink) 48%, transparent);
+  border-radius: 6px;
+  background: var(--paper-raised);
   position: relative;
-  transition: background 120ms ease;
+  transition: background-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* 勾选用「墨块 + 白勾」，比一个小黑方块更像被选中的动作；黑白对调也正好是品牌的两色。 */
@@ -439,18 +593,30 @@ body {
   content: "";
   position: absolute;
   left: 4px;
-  top: 1px;
-  width: 5px;
-  height: 8px;
-  border-right: 1.5px solid var(--paper);
-  border-bottom: 1.5px solid var(--paper);
-  transform: rotate(42deg) scale(0);
-  transition: transform 120ms ease;
+  top: 2px;
+  width: 6px;
+  height: 10px;
+  border-right: 2px solid var(--on-seal);
+  border-bottom: 2px solid var(--on-seal);
+  opacity: 0;
+  transform: rotate(42deg) scale(0.7);
+  transition: opacity 100ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.check input:checked + .check-box { background: var(--ink); }
-.check input:checked + .check-box::after { transform: rotate(42deg) scale(1); }
-.check input:focus-visible + .check-box { outline: 2px solid var(--ink); outline-offset: 2px; }
+.check input:checked + .check-box {
+  background: var(--seal);
+  border-color: var(--seal);
+}
+.check input:checked + .check-box::after {
+  opacity: 1;
+  transform: rotate(42deg) scale(1);
+}
+.check input:focus-visible + .check-box {
+  outline: 2px solid var(--seal);
+  outline-offset: 2px;
+  transition: none;
+}
 
 /* ---------- 安装中：大号真实数字 + 墨点波浪 + 2px 进度 ---------- */
 
@@ -609,7 +775,7 @@ body {
   .step-label { margin-bottom: 14px; padding-bottom: 9px; }
   .headline { font-size: 26px; margin-bottom: 8px; }
   .lede { margin-bottom: 10px; font-size: 14px; line-height: 1.6; }
-  .path-row { height: 44px; }
+  .path-row { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   .hint { margin-bottom: 14px; }
   .check { margin-bottom: 14px; }
   .actions { margin-top: 14px; }
@@ -622,7 +788,7 @@ body {
 /* 又窄又矮（720×480 这一档）：单列之后主列没有页边注分担高度，留白要再让一档，
    否则「开始安装」那一屏差 9px 出滚动条。 */
 @media (max-width: 800px) and (max-height: 600px) {
-  .path-row { height: 40px; }
+  .path-row { min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
   .hint { margin-bottom: 8px; }
   .check { margin-bottom: 8px; }
   .actions { margin-top: 8px; }
@@ -646,7 +812,18 @@ body {
 
   .progress-fill,
   .check-box::after,
-  .wordmark-dot {
+  .check-box,
+  .wordmark-dot,
+  .text-button,
+  .primary-button,
+  .primary-button .m-arrow path,
+  .path-row {
     transition: none;
+  }
+
+  .primary-button:hover,
+  .primary-button:active,
+  .text-button:active {
+    transform: none;
   }
 }
