@@ -250,7 +250,12 @@ describe("TrajectoryView · 工具栏（d.351）", () => {
       },
     });
     render(<TrajectoryView progress={progress({ hasData: false })} conversationId="c1" />);
-    expect(screen.getByRole("button", { name: /第 1 轮/ }).textContent).toContain("4.0s");
+    // UPG-CHAT-DESIGN-012 之后时间线上的轮次键也可被辅助技术读到（不再 aria-hidden），
+    // 于是「第 1 轮」会同时命中时间线键与轮次头按钮——这里要的是轮次头那颗。
+    const roundButtons = screen.getAllByRole("button", { name: /第 1 轮/ });
+    const withDuration = roundButtons.find((button) => button.textContent?.includes("4.0s"));
+    expect(withDuration).toBeDefined();
+    expect(withDuration!.textContent).toContain("4.0s");
   });
 
 
@@ -318,3 +323,33 @@ describe("TrajectoryView · 工具栏（d.351）", () => {
     expect(screen.getAllByText("内容").length).toBeGreaterThan(0);
   });
 
+
+describe("TrajectoryView · 时间线键盘可达与窄容器折叠（UPG-CHAT-DESIGN-012）", () => {
+  it("时间线是 toolbar，每个轮次键可 Tab 且带 aria-pressed", () => {
+    useChatStore.setState({ messages: { c1: oneTurn() } });
+    render(<TrajectoryView progress={progress()} conversationId="c1" />);
+    const timeline = screen.getByTestId("trajectory-timeline");
+    expect(timeline).toHaveAttribute("role", "toolbar");
+    expect(timeline).toHaveAttribute("aria-label", "轮次时间线");
+    expect(timeline).not.toHaveAttribute("aria-hidden");
+    // 一轮会话 = 时间线上一个轮次键
+    const buttons = within(timeline).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    for (const button of buttons) {
+      // 不再 tabIndex={-1}：键盘用户能按到
+      expect(button).not.toHaveAttribute("tabindex", "-1");
+      expect(button).toHaveAttribute("aria-pressed");
+    }
+  });
+
+  it("表格不再硬固定列宽，单元格到 13px 地板", () => {
+    useChatStore.setState({ messages: { c1: oneTurn() } });
+    const { container } = render(<TrajectoryView progress={progress()} conversationId="c1" />);
+    const table = container.querySelector("table")!;
+    expect(table.className).toContain("ui-traj-table");
+    expect(table.className).not.toContain("table-fixed");
+    expect(container.querySelector(".ui-traj")).not.toBeNull();
+    // 整个视图不再有 12px 文案
+    expect(document.querySelectorAll(".text-ui-xs")).toHaveLength(0);
+  });
+});

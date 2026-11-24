@@ -230,7 +230,15 @@ function Timeline({
   equal: boolean;
 }) {
   return (
-    <div className="mb-3 flex items-end gap-1.5" data-testid="trajectory-timeline" aria-hidden="true">
+    /* UPG-CHAT-DESIGN-012：旧实现给整条时间线挂了 aria-hidden="true" 且按钮 tabIndex={-1}，
+       键盘与读屏用户完全按不到轮次。改成 role="toolbar"，每个轮次是可 Tab 的
+       aria-pressed 切换键（32px 命中 + 焦点环）。 */
+    <div
+      role="toolbar"
+      aria-label="轮次时间线"
+      className="mb-3 flex items-end gap-1.5"
+      data-testid="trajectory-timeline"
+    >
       {turns.map((turn) => {
         // d.412 回归：无时间戳时 durations 全是 0，宽度会都塌到 0.5%，时间线几乎全空。
         // 文档承诺「没有时间戳就按等宽分段」，因此全部为 0 时也切成等宽。
@@ -242,10 +250,10 @@ function Timeline({
           <button
             key={turn.index}
             type="button"
-            tabIndex={-1}
+            aria-pressed={selected === turn.index}
             onClick={() => onSelect(turn.index)}
             title={`第 ${turn.index} 轮 · ${turn.steps.length} 步`}
-            className={`group flex min-w-0 flex-1 flex-col gap-1 rounded-sm p-0.5 text-left transition-colors ${
+            className={`group flex min-h-8 min-w-0 flex-1 flex-col justify-end gap-1 rounded-md p-1 text-left transition-colors duration-fast motion-reduce:transition-none ${FOCUS_RING_TIGHT} ${
               selected === turn.index ? "bg-subtle-2" : "hover:bg-subtle"
             }`}
           >
@@ -263,7 +271,7 @@ function Timeline({
                 return <span key={row.id} className={`${tone} h-full`} style={{ width: `${Math.max(width, 0.5)}%` }} />;
               })}
             </span>
-            <span className="truncate text-ui-xs leading-3 tabular-nums text-muted">第 {turn.index} 轮</span>
+            <span className="truncate text-ui-sm leading-4 tabular-nums text-muted">第 {turn.index} 轮</span>
           </button>
         );
       })}
@@ -349,7 +357,7 @@ export function TrajectoryView({
     <section aria-label="会话轨迹" data-view-panel="trail">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="ui-section-title">轨迹</h3>
-        <p className="text-ui-xs tabular-nums text-muted" data-testid="trajectory-summary">
+        <p className="text-ui-sm tabular-nums text-muted" data-testid="trajectory-summary">
           {turns.length} 轮 · {allSteps.length} 步
           {toolCalls > 0 ? ` · ${toolCalls} 次工具调用` : ""}
           {toolMs >= 500 ? ` · 工具 ${formatSeconds(toolMs)}` : ""}
@@ -428,7 +436,7 @@ export function TrajectoryView({
           </Button>
         ) : null}
         {filtering ? (
-          <span className="text-ui-xs tabular-nums text-muted" data-testid="trajectory-filter-count">
+          <span className="text-ui-sm tabular-nums text-muted" data-testid="trajectory-filter-count">
             {visibleCount} / {allSteps.length} 步
           </span>
         ) : null}
@@ -436,16 +444,16 @@ export function TrajectoryView({
 
       <Timeline turns={visibleTurns} selected={selectedTurn} onSelect={(index) => setSelectedTurn((current) => (current === index ? null : index))} equal={equal} />
 
-      <div className="overflow-hidden rounded-lg border border-line-soft">
-        <table className="w-full table-fixed border-collapse text-ui-sm">
+      <div className="ui-traj overflow-hidden rounded-lg border border-line-soft">
+        <table className="ui-traj-table w-full border-collapse text-ui-sm">
           <caption className="sr-only">按轮分组的会话轨迹：步骤、类型、内容、状态与耗时</caption>
           <thead>
-            <tr className="border-b border-line-soft bg-subtle text-left text-ui-xs text-muted">
-              <th scope="col" className="w-10 py-1.5 pl-3 font-medium">步</th>
-              <th scope="col" className="w-16 py-1.5 font-medium">类型</th>
-              <th scope="col" className="py-1.5 font-medium">内容</th>
-              <th scope="col" className="w-16 py-1.5 font-medium">状态</th>
-              <th scope="col" className="w-16 py-1.5 pr-3 font-medium">耗时</th>
+            <tr className="border-b border-line-soft bg-subtle text-left text-ui-sm text-muted">
+              <th scope="col" className="ui-traj-step whitespace-nowrap py-1.5 pl-3 font-medium">步</th>
+              <th scope="col" className="ui-traj-kind whitespace-nowrap py-1.5 font-medium">类型</th>
+              <th scope="col" className="ui-traj-content py-1.5 font-medium">内容</th>
+              <th scope="col" className="ui-traj-status whitespace-nowrap py-1.5 font-medium">状态</th>
+              <th scope="col" className="ui-traj-duration whitespace-nowrap py-1.5 pr-3 font-medium">耗时</th>
             </tr>
           </thead>
           <tbody>
@@ -473,8 +481,8 @@ export function TrajectoryView({
                         aria-hidden="true"
                         className={`shrink-0 text-muted transition-transform duration-fast ${isCollapsed ? "" : "rotate-90"}`}
                       />
-                      <span className="text-ui-xs font-medium text-ink">第 {turn.index} 轮</span>
-                      <span className="text-ui-xs tabular-nums text-muted">
+                      <span className="text-ui-sm font-medium text-ink">第 {turn.index} 轮</span>
+                      <span className="text-ui-sm tabular-nums text-muted">
                         {turn.steps.length} 步
                         {turnDuration(turn) ? ` · ${turnDuration(turn)}` : ""}
                         {turn.running ? " · 进行中" : ""}
@@ -484,7 +492,7 @@ export function TrajectoryView({
                 </tr>,
                 isCollapsed ? (
                   <tr key={`collapsed-${turn.index}`} className="border-b border-line-soft">
-                    <td colSpan={5} className="py-1.5 pl-3 pr-3 text-ui-xs text-muted">
+                    <td colSpan={5} className="py-1.5 pl-3 pr-3 text-ui-sm text-muted">
                       本轮已折叠：点上面的「展开轮次」展开 {turn.steps.length} 步。
                     </td>
                   </tr>
@@ -498,15 +506,15 @@ export function TrajectoryView({
                     return [
                       <tr
                         key={row.id}
-                        className="border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle"
+                        className="ui-traj-row border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle"
                       >
-                        <td className="py-1.5 pl-3 text-ui-xs tabular-nums text-muted">#{i + 1}</td>
-                        <td className="py-1.5">
+                        <td className="ui-traj-step py-1.5 pl-3 text-ui-sm tabular-nums text-muted">#{i + 1}</td>
+                        <td className="ui-traj-kind py-1.5">
                           <span className={kindClass(row.kind)}>
                             {KIND_LABELS[row.kind]}
                           </span>
                         </td>
-                        <td className="min-w-0 py-1.5 pr-2">
+                        <td className="ui-traj-content min-w-0 py-1.5 pr-2">
                           {expandable ? (
                             /* UPG-CHAT-BUTTON-015：展开只由这一颗按钮触发——
                                原来行上还有一层 onClick，按钮里再 stopPropagation，
@@ -533,13 +541,13 @@ export function TrajectoryView({
                             </span>
                           )}
                           {row.detail ? (
-                            <span className="mt-0.5 block truncate text-ui-xs text-muted" title={row.detail}>
+                            <span className="mt-0.5 block truncate text-ui-sm text-muted" title={row.detail}>
                               {row.detail}
                             </span>
                           ) : null}
                         </td>
-                        <td className={`whitespace-nowrap py-1.5 text-ui-xs ${tone.text}`}>{tone.label}</td>
-                        <td className="whitespace-nowrap py-1.5 pr-3 text-right text-ui-xs tabular-nums text-muted">
+                        <td className={`ui-traj-status whitespace-nowrap py-1.5 text-ui-sm ${tone.text}`}>{tone.label}</td>
+                        <td className="ui-traj-duration whitespace-nowrap py-1.5 pr-3 text-right text-ui-sm tabular-nums text-muted">
                           {duration ?? "—"}
                         </td>
                       </tr>,
@@ -548,22 +556,22 @@ export function TrajectoryView({
                           <td colSpan={5} className="px-3 py-2">
                             {row.args ? (
                               <div className="mb-1">
-                                <span className="text-ui-xs text-muted">参数</span>
-                                <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-line-soft bg-surface p-1.5 text-ui-xs leading-4 text-ink">
+                                <span className="text-ui-sm text-muted">参数</span>
+                                <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line-soft bg-surface p-2 text-ui-sm leading-5 text-ink">
                                   {row.args}
                                 </pre>
                               </div>
                             ) : null}
                             {row.result ? (
                               <div>
-                                <span className="text-ui-xs text-muted">结果</span>
-                                <pre className="mt-0.5 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded border border-line-soft bg-surface p-1.5 text-ui-xs leading-4 text-ink">
+                                <span className="text-ui-sm text-muted">结果</span>
+                                <pre className="mt-0.5 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line-soft bg-surface p-2 text-ui-sm leading-5 text-ink">
                                   {row.result}
                                 </pre>
                               </div>
                             ) : null}
                             {!row.result && (row.text || row.detail) ? (
-                              <p className="whitespace-pre-wrap break-words text-ui-xs leading-5 text-ink">
+                              <p className="whitespace-pre-wrap break-words text-ui-sm leading-5 text-ink">
                                 {row.text ?? row.detail}
                               </p>
                             ) : null}

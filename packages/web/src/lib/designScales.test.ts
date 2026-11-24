@@ -2748,3 +2748,40 @@ describe("Editorial Ink 2.5：进度侧栏步骤时间线不倒退（UPG-CHAT-DE
     expect(panel).toContain('<h3 className="mb-2 text-ui-sm font-medium text-muted">{title}</h3>');
   });
 });
+
+describe("Editorial Ink 2.5：轨迹时间线可达与窄容器折叠不倒退（UPG-CHAT-DESIGN-012）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("时间线是键盘可达的 toolbar：可 Tab、aria-pressed、32px 命中", () => {
+    const view = read("components/chat/TrajectoryView.tsx");
+    expect(view).toContain('role="toolbar"');
+    expect(view).toContain('aria-label="轮次时间线"');
+    // 旧缺陷：整条时间线 aria-hidden + 每个键 tabIndex={-1}，键盘完全按不到
+    expect(view).not.toMatch(/data-testid="trajectory-timeline"\s*\n?\s*aria-hidden/);
+    expect(view).not.toContain("tabIndex={-1}");
+    expect(view).toContain("aria-pressed={selected === turn.index}");
+    expect(view).toContain("min-h-8 min-w-0 flex-1 flex-col justify-end");
+  });
+
+  it("轨迹表不再硬固定列宽，窄容器折成两行且只剩横向发丝线", () => {
+    const view = read("components/chat/TrajectoryView.tsx");
+    expect(view).not.toContain("table-fixed");
+    expect(view).toContain("ui-traj-table");
+    expect(view).toContain('className="ui-traj overflow-hidden rounded-lg border border-line-soft"');
+    const style = css();
+    expect(style).toMatch(/\.ui-traj \{[\s\S]{0,80}container-type: inline-size/);
+    expect(style).toContain("@container (max-width: 540px)");
+    expect(style).toMatch(/\.ui-traj-table tr\.ui-traj-row \{[\s\S]{0,320}grid-template-areas:/);
+    // 表头在窄容器里让位（整宽交给内容那行），而非继续压成一条缝
+    expect(style).toMatch(/@container \(max-width: 540px\) \{[\s\S]{0,220}\.ui-traj-table thead/);
+  });
+
+  it("轨迹视图全文案到 13px 地板", () => {
+    expect(read("components/chat/TrajectoryView.tsx")).not.toContain("text-ui-xs");
+  });
+});

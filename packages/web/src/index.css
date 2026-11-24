@@ -993,6 +993,59 @@ samp {
     border-top: 1px solid var(--line-soft);
   }
 
+  /* UPG-CHAT-DESIGN-012：轨迹表原先 table-fixed 硬定列宽，窄于 500px 时内容被压成
+     一条缝、单元格还停在 12px。改成内容驱动宽度 + 容器查询：容器窄于 540px 时
+     表头隐去、每条步骤折成两行（上行 步/类型/状态/耗时，下行整宽内容），
+     只剩横向发丝线，不再有竖线。 */
+  .ui-traj {
+    container-type: inline-size;
+    overflow-x: auto;
+  }
+  .ui-traj-table {
+    min-width: 100%;
+  }
+  @container (max-width: 540px) {
+    .ui-traj-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .ui-traj-table tr.ui-traj-row {
+      display: grid;
+      grid-template-columns: auto auto auto 1fr;
+      grid-template-areas:
+        "step kind status duration"
+        "content content content content";
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      align-items: baseline;
+      padding-block: 0.375rem;
+    }
+    .ui-traj-table td.ui-traj-step {
+      grid-area: step;
+      padding-block: 0;
+    }
+    .ui-traj-table td.ui-traj-kind {
+      grid-area: kind;
+      padding-block: 0;
+    }
+    .ui-traj-table td.ui-traj-status {
+      grid-area: status;
+      padding-block: 0;
+    }
+    .ui-traj-table td.ui-traj-duration {
+      grid-area: duration;
+      justify-self: end;
+      padding-block: 0;
+    }
+    .ui-traj-table td.ui-traj-content {
+      grid-area: content;
+      padding-block: 0;
+    }
+  }
+
   .ui-composer-shell {
     border-radius: var(--r-lg);
     border: 1px solid var(--c-border);
