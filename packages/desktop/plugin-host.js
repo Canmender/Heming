@@ -797,7 +797,14 @@ function createWidgetHost(deps = {}) {
       const items = [];
       for (const item of spec.tray.items) {
         if (item === "toggle") {
-          items.push({ label: visible ? `隐藏${spec.name}` : `显示${spec.name}`, click: () => toggle() });
+          // UPG-DESK-SELECT-002：显隐用带勾选的菜单项（✓ = 当前可见），比「隐藏/显示」
+          // 二字互换更清楚——用户不必先读文案再判断自己现在处于哪种状态。
+          items.push({
+            label: `显示${spec.name}`,
+            type: "checkbox",
+            checked: Boolean(visible),
+            click: () => toggle(),
+          });
         } else if (item === "clickThrough" && spec.clickThrough === "auto") {
           items.push({
             label: "鼠标穿透（不挡桌面点击）",

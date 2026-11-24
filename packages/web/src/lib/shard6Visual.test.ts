@@ -1388,4 +1388,48 @@ describe("Editorial Ink 2.5：随手问主题同步与品牌字体（UPG-DESK-DE
     expect(quickAskHtml()).toContain('url("assets/fonts/instrument-sans-latin.woff2")');
     expect(quickAskHtml()).toContain('--font-mono: "DM Mono", ui-monospace');
   });
+﻿});
+
+describe("Editorial Ink 2.5：主窗原生菜单栏与关于页（UPG-DESK-SELECT-002）", () => {
+  it("主窗收起 Win32 菜单栏，非 macOS 不挂应用菜单但补回窗口快捷键", () => {
+    const main = desktopText("main.js").replace(/\r\n/g, "\n");
+
+    // 自绘 40px 标题栏：主窗必须 autoHideMenuBar（随手问那个窗早就有，两处一起在 main.js 里）
+    expect(main.split("autoHideMenuBar: true,").length - 1).toBe(2);
+    const winOptions = main.slice(main.indexOf("const win = new BrowserWindow({"));
+    expect(winOptions.slice(0, winOptions.indexOf("});"))).toContain("autoHideMenuBar: true,");
+
+    // 非 macOS 直接把应用菜单摘掉（旧版按 Alt 会把「文件/编辑/视图」盖到标题栏上）
+    expect(main).toContain(
+      'if (process.platform !== "darwin") {\n      Menu.setApplicationMenu(null);',
+    );
+    expect(main).toContain('if (process.platform !== "darwin") bindShellShortcuts(win);');
+    expect(main).toContain('win.webContents.on("before-input-event"');
+    expect(main).toContain("win.webContents.toggleDevTools()");
+
+    // 关于和鸣 → 应用内页面，不再弹系统对话框
+    expect(main).toContain("function openAboutInApp()");
+    expect(main).toContain(
+      'win.webContents.send("widgets:open-page", { page: "settings", settingsTab: "about" })',
+    );
+    expect(main.split('label: "关于和鸣"').length - 1).toBe(2);
+    expect(main).not.toContain('role: "about"');
+    expect(main).not.toContain('dialog.showMessageBox({ type: "info"');
+  });
+
+  it("托盘显隐项带勾选，应用内「关于」页承接跳页", () => {
+    const host = desktopText("plugin-host.js").replace(/\r\n/g, "\n");
+    expect(host).toContain("label: `显示${spec.name}`");
+    expect(host).not.toContain("visible ? `隐藏${spec.name}` : `显示${spec.name}`");
+    expect(host).toContain('type: "checkbox",\n            checked: Boolean(visible),');
+    expect(host).toContain('label: "设置…"');
+
+    // 主窗侧白名单跳页最终落到应用内「关于」（SettingsPage 的 about 页签）
+    const app = repoText("packages/web/src/App.tsx");
+    expect(app).toContain('ui.openSettings(request.settingsTab ?? "appearance")');
+    const settings = repoText("packages/web/src/components/SettingsPage.tsx");
+    expect(settings).toContain('{ id: "about", label: "关于" }');
+    expect(settings).toContain("<AboutSection highlightedId={highlightId} />");
+    expect(settings).toContain('className="ui-seal-stamp"');
+  });
 });

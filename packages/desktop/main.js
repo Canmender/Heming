@@ -898,6 +898,10 @@ if (!gotLock) {
       ...titleBarOptions(process.platform, currentTheme, systemDark),
       // 有启动动画时不显示主窗口（见上）：splash 可见后再 show()，避免 splash 之前白闪
       show: !withSplash,
+      // UPG-DESK-SELECT-002：主窗是自绘标题栏，Win32 菜单栏一露出来就盖在 40px 标题栏上。
+      // 与随手问/小组件窗保持一致（那两处本来就有），先把「按 Alt 才出现」这条路收掉；
+      // 真正不挂菜单见 setupMenu()（非 macOS 直接 setApplicationMenu(null)）。
+      autoHideMenuBar: true,
       backgroundColor: windowBackgroundColor(currentTheme, systemDark),
       title: "和鸣",
       webPreferences: {
@@ -919,6 +923,9 @@ if (!gotLock) {
     }
 
     mainWindow = win;
+    // UPG-DESK-SELECT-002：非 macOS 没有应用菜单了，窗口级快捷键（全屏/开发者工具/重新加载）
+    // 在这里补回来；macOS 走系统菜单栏，不重复绑定（否则同一次按键会被处理两遍）。
+    if (process.platform !== "darwin") bindShellShortcuts(win);
     // REQ-013：没有 splash 时生命周期不会介入关闭流程；主渲染进程 did-finish-load
     // 就是这里的 bootDone 信号——立即恢复标准后台节流，不留永久免节流窗口。
     if (!withSplash) {
@@ -1849,6 +1856,52 @@ if (!gotLock) {
     updater.scheduleCheck();
   }, 8_000);
 
+  /**
+   * UPG-DESK-SELECT-002：「关于和鸣」不再弹系统 Win32 对话框——主窗里本来就有
+   * Editorial Ink 的「关于」页（朱砂小印 + 版本号 + 更新日志）。这里复用界面插件那条
+   * 白名单跳页通道（widgets:open-page → App.tsx 的 onOpenPage），主窗自己切页。
+   */
+  function openAboutInApp() {
+    const win = mainWindow;
+    if (!win || win.isDestroyed()) return false;
+    try {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send("widgets:open-page", { page: "settings", settingsTab: "about" });
+      return true;
+    } catch {
+      // 窗口正在销毁：什么都不做，别在主进程里抛
+      return false;
+    }
+  }
+
+  /**
+   * UPG-DESK-SELECT-002：非 macOS 不再挂应用菜单（否则按 Alt 会露出 Win32 的
+   * 文件/编辑/视图/窗口/帮助），原来靠菜单加速键的窗口快捷键在这里补回来。
+   * 编辑类快捷键（Ctrl+C/V/X/A、撤销）由 Chromium 自己处理，不在此列。
+   */
+  function bindShellShortcuts(win) {
+    win.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown") return;
+      const key = (input.key || "").toLowerCase();
+      const ctrl = input.control === true;
+      if (key === "f11") {
+        event.preventDefault();
+        win.setFullScreen(!win.isFullScreen());
+        return;
+      }
+      if (app.isPackaged) return;
+      if (key === "f12" || (ctrl && input.shift === true && key === "i")) {
+        event.preventDefault();
+        win.webContents.toggleDevTools();
+      } else if (ctrl && key === "r") {
+        event.preventDefault();
+        win.webContents.reload();
+      }
+    });
+  }
+
   function setupMenu() {
     const isDev = !app.isPackaged;
     const template = [];
@@ -1858,7 +1911,7 @@ if (!gotLock) {
       template.push({
         label: "和鸣",
         submenu: [
-          { role: "about", label: "关于和鸣" },
+          { label: "关于和鸣", click: () => openAboutInApp() },
           { type: "separator" },
           { role: "quit", label: "退出和鸣" },
         ],
@@ -1922,20 +1975,21 @@ if (!gotLock) {
         submenu: [
           {
             label: "关于和鸣",
-            click: async () => {
-              await dialog.showMessageBox({
-                type: "info",
-                title: "关于和鸣",
-                message: "和鸣",
-                detail: `版本 ${pkg.version}`,
-                buttons: ["确定"],
-              });
+            click: () => {
+              openAboutInApp();
             },
           },
         ],
       }
     );
 
+    // UPG-DESK-SELECT-002：Windows/Linux 上不挂应用菜单——旧版按 Alt 会把 Win32 的
+    // 「文件/编辑/视图/窗口/帮助」盖在自绘 40px 标题栏上（macOS 的菜单栏在系统顶栏，
+    // 不存在这个问题，保留）。菜单去掉后窗口快捷键由 bindShellShortcuts 补。
+    if (process.platform !== "darwin") {
+      Menu.setApplicationMenu(null);
+      return;
+    }
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   }
 
