@@ -4576,3 +4576,34 @@ describe("Editorial Ink 2.5：团队勾选框与状态下拉（UPG-TEAM-SELECT-0
     expect(task).not.toContain("STATUS_CHIP");
   });
 });
+
+describe("Editorial Ink 2.5：动态筛选轨与看板搜索（UPG-TEAM-SELECT-004）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
+
+  it("团队动态的 5 个筛选从会折行的分段轨道改成单行筛选轨", () => {
+    const panel = src("components/team/TeamActivityPanel.tsx");
+    expect(panel).toContain('className="ui-filter-rail mb-2"');
+    expect(panel).toContain('role="group"');
+    expect(panel).toContain('aria-label="动态筛选"');
+    expect(panel).toContain('className="ui-filter-chip"');
+    expect(panel).not.toContain("ui-segment-group mb-2 flex-wrap");
+    expect(panel).not.toContain('className="ui-segment"');
+  });
+
+  it("看板搜索框走共享 SearchInput，不再手写 28px 裸输入", () => {
+    const board = src("components/TeamBoardPage.tsx");
+    expect(board).toContain('import { SearchInput } from "./ui/SearchInput.js";');
+    expect(board).toMatch(/<SearchInput\s+label="搜索看板"/);
+    expect(board).toContain("onChange={setQuery}");
+    expect(board).not.toContain("w-[200px] rounded-md border border-line-strong");
+    expect(board).not.toContain('className="w-[200px] rounded-md border');
+  });
+
+  it("任务筛选仍留在分段轨道里：三档单行、不折行也不横向滚动", () => {
+    const task = src("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain('className="ui-segment-group ml-auto"');
+    expect(task).toContain('aria-label="任务筛选"');
+    expect(task).not.toContain("ui-filter-rail");
+  });
+});

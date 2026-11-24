@@ -3,6 +3,7 @@ import type { TeamActivity, TeamActivityKind, TeamMember } from "@heming/shared"
 import { Avatar } from "./Avatar.js";
 import { CalendarIcon, TaskIcon } from "./icons.js";
 import { EmptyState } from "./ui/EmptyState.js";
+import { SearchInput } from "./ui/SearchInput.js";
 import { AsyncBoundary } from "./ui/AsyncBoundary.js";
 import { SkeletonCard } from "./ui/Skeleton.js";
 import { activitySummaryLabel, activitySummaryLine, activityTitle } from "../lib/team/labels.js";
@@ -209,12 +210,13 @@ export function TeamBoardView({
               </button>
             ))}
           </div>
-          <input
-            aria-label="搜索看板"
+          {/* UPG-TEAM-SELECT-004：手写 28px 裸输入框 → 共享 SearchInput（36px + 放大镜 + 清除键 + 朱砂焦点环）。 */}
+          <SearchInput
+            label="搜索看板"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="搜索任务或日程…"
-            className="w-[200px] rounded-md border border-line-strong px-2 py-1 ui-caption outline-hidden focus:border-ink"
+            className="w-[200px]"
           />
           <span>
             {selectedMember ? `${selectedMember.user.displayName} · ` : ""}

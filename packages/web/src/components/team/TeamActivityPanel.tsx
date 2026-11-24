@@ -170,15 +170,17 @@ export function TeamActivityPanel({
               className="ui-input mb-2 w-full py-1 text-ui-xs"
             />
           ) : null}
+          {/* UPG-TEAM-SELECT-004：5 个选项在 .ui-segment-group 里 flex-wrap 会折成两行、把胶囊轨道切碎；
+              改成单行筛选轨（窄屏横向滚动、两端渐隐），语义仍是按下态筛选而不是分段互斥。 */}
           {events.length > 0 ? (
-            <div className="ui-segment-group mb-2 flex-wrap" role="group" aria-label="动态筛选">
+            <div className="ui-filter-rail mb-2" role="group" aria-label="动态筛选">
               {(["all", "task", "plan", "member", "knowledge"] as EventScope[]).map((key) => (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={scope === key}
                   onClick={() => setScope(key)}
-                  className="ui-segment"
+                  className="ui-filter-chip"
                 >
                   {SCOPE_LABEL[key]}
                 </button>
