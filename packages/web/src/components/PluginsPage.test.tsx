@@ -677,7 +677,7 @@ describe("PluginsPage · 插件列表筛选与安装定位（d.77）", () => {
 
     expect(screen.getByRole("tab", { name: "插件" })).toHaveAttribute("aria-selected", "true");
     const card = screen.getByRole("region", { name: "插件 仓库插件" });
-    expect(card.className).toContain("ring-2");
+    expect(card.className).toContain("ui-locate--on");
     // 筛选栏出现后总数说清楚（安装前没有插件，不显示筛选栏）；d.105 起含系统/内置单元
     expect(screen.getByText(/^共 \d+ 个单元$/)).toBeInTheDocument();
   });

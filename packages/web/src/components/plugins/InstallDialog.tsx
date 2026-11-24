@@ -296,10 +296,8 @@ export function InstallDialog({
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={(event) => void onDropFile(event)}
-            className={`mt-3 rounded-xl border border-dashed p-3 transition-colors ${
-              dragging
-                ? "border-ink bg-subtle-2"
-                : "border-line-strong bg-subtle"
+            className={`mt-3 rounded-xl border border-dashed p-3 ui-dropzone ${
+              dragging ? "ui-dropzone--armed" : "border-line-strong bg-subtle"
             }`}
           >
             <div className="flex flex-wrap items-center gap-2">

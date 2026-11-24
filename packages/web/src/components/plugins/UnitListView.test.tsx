@@ -135,7 +135,7 @@ describe("UnitListView", () => {
 
       const row = document.querySelector<HTMLElement>('[data-unit-id="heming.pet"]')!;
       expect(row).not.toBeNull();
-      expect(row.className).toContain("outline-ink");
+      expect(row.className).toContain("ui-locate--on");
       expect(scrollSpy).toHaveBeenCalled();
       // 筛选被清空，目标行真实可见（不是只改了 className）
       expect(screen.getByLabelText("搜索插件")).toHaveValue("");
@@ -144,7 +144,7 @@ describe("UnitListView", () => {
       act(() => {
         vi.advanceTimersByTime(2100);
       });
-      expect(row.className).not.toContain("outline-ink");
+      expect(row.className).not.toContain("ui-locate--on");
     } finally {
       vi.useRealTimers();
       delete (Element.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView;

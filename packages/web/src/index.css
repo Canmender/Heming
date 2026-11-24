@@ -165,6 +165,13 @@
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: var(--focus-ring-offset);
   }
+
+  /* UPG-PLG-MOTION-005：焦点环是「状态确认」而不是「过渡动画」，
+     必须在 0s 出现；否则 Tailwind 的 transition-colors（180ms）会把
+     焦点环也从浅到深淡进来，键盘用户会觉得迟钝。 */
+  :where(a, button, summary, input, select, textarea):focus-visible {
+    transition-duration: 0s;
+  }
 }
 
 /*
@@ -485,6 +492,31 @@
   .ui-card-interactive:active {
     transform: translateY(1px) scale(0.985);
     transition-duration: var(--m-press);
+  }
+
+  /*
+   * UPG-PLG-MOTION-005：命令面板「定位到这里」的高亮与拖入就绪反馈。
+   * 两者都是「确认性光晕」——不是卡片抬起，所以只动 border-color 与 box-shadow，
+   * 且 150ms 进 / 300ms 淡出（进要快、退要慢，眼才跟得上）。
+   */
+  .ui-locate {
+    transition:
+      box-shadow 300ms var(--m-ease),
+      border-color 300ms var(--m-ease);
+  }
+  .ui-locate--on {
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--heming-accent) 30%, transparent);
+  }
+  .ui-dropzone {
+    transition:
+      border-color var(--m-in) var(--m-ease),
+      background-color var(--m-in) var(--m-ease),
+      box-shadow var(--m-in) var(--m-ease);
+  }
+  .ui-dropzone--armed {
+    border-color: var(--ink);
+    background-color: var(--subtle-2);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--heming-accent) 28%, transparent);
   }
 
   /* 进度/配额条：UPG-MODEL-MOTION-005 / UPG-CHAT-MOTION-009——用 transform: scaleX 动画，
@@ -1349,6 +1381,11 @@ samp {
     .ui-table-stack .ui-table td:first-child {
       grid-column: 1 / -1;
     }
+  }
+
+  .ui-locate,
+  .ui-dropzone {
+    transition: none !important;
   }
 
   .ui-float {

@@ -3715,7 +3715,7 @@ describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行�
 
   it("能力单元列表不再按行号错峰入场，筛选/切页签是即时的", () => {
     const src = read("components/plugins/UnitListView.tsx");
-    expect(src).toContain("plugin-rise min-w-0 rounded-xl transition-shadow");
+    expect(src).toContain("plugin-rise min-w-0 rounded-xl ui-locate");
     expect(src).not.toContain("animationDelay");
     expect(src).not.toContain("visible.map((status, index)");
   });
@@ -3838,5 +3838,57 @@ describe("Editorial Ink 2.5：页签滑块与折叠箭头统一（UPG-PLG-MOTION
     expect(src).toContain("查看安全报告");
     expect(src).not.toContain('<details className="mt-2">');
     expect(src).not.toContain('<summary className="cursor-pointer ui-caption">查看安全报告</summary>');
+  });
+});
+describe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("命令面板的定位高亮是一条 accent 柔光环，150ms 进 / 300ms 淡出", () => {
+    const sheet = css();
+    expect(sheet).toContain(".ui-locate {");
+    expect(sheet).toContain("box-shadow 300ms var(--m-ease),");
+    expect(sheet).toContain(".ui-locate--on {");
+    expect(sheet).toContain(
+      "box-shadow: 0 0 0 2px color-mix(in oklab, var(--heming-accent) 30%, transparent);",
+    );
+    // 旧写法：靠 transition-shadow + outline 大粗框。
+    const units = read("components/plugins/UnitListView.tsx");
+    expect(units).toContain("plugin-rise min-w-0 rounded-xl ui-locate");
+    expect(units).toContain('highlightUnitId === status.unit.id ? "ui-locate--on" : ""');
+    expect(units).not.toContain("transition-shadow");
+    expect(units).not.toContain("outline outline-2 outline-offset-2 outline-ink");
+    const card = read("components/plugins/PluginCard.tsx");
+    expect(card).toContain('ui-locate ${highlighted ? "ui-locate--on" : ""}');
+    expect(card).not.toContain("ring-2 ring-ink/25");
+  });
+
+  it("拖入插件的落点给出「可以松手」的就绪反馈，150ms 内切换", () => {
+    const sheet = css();
+    expect(sheet).toContain(".ui-dropzone {");
+    expect(sheet).toContain("border-color var(--m-in) var(--m-ease),");
+    expect(sheet).toContain(".ui-dropzone--armed {");
+    expect(sheet).toContain("border-color: var(--ink);");
+    expect(sheet).toContain(
+      "box-shadow: 0 0 0 2px color-mix(in oklab, var(--heming-accent) 28%, transparent);",
+    );
+    const dialog = read("components/plugins/InstallDialog.tsx");
+    expect(dialog).toContain("ui-dropzone ${");
+    expect(dialog).toContain('dragging ? "ui-dropzone--armed" : "border-line-strong bg-subtle"');
+    expect(dialog).not.toContain("transition-colors ${");
+  });
+
+  it("焦点环瞬时出现，不被颜色过渡拖慢；减少动效下光晕不淡出", () => {
+    const sheet = css();
+    const idx = sheet.indexOf("transition-duration: 0s;");
+    expect(idx).toBeGreaterThan(0);
+    const before = sheet.slice(Math.max(0, idx - 320), idx);
+    expect(before).toContain(":focus-visible");
+    expect(before).toContain("outline-offset: var(--focus-ring-offset);");
+    expect(sheet).toContain(`.ui-locate,
+  .ui-dropzone {
+    transition: none !important;
+  }`);
   });
 });

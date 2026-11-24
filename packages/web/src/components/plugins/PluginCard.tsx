@@ -64,7 +64,7 @@ export function PluginCard({
       data-enabled={plugin.enabled}
       role="region"
       aria-label={`插件 ${manifest.name}`}
-      className={`${PLUGIN_CARD} plugin-card p-4 ${highlighted ? "ring-2 ring-ink/25" : ""}`}
+      className={`${PLUGIN_CARD} plugin-card p-4 ui-locate ${highlighted ? "ui-locate--on" : ""}`}
     >
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="plugin-icon-tile h-10 w-10 text-ui-md">

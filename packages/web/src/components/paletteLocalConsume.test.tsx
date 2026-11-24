@@ -104,7 +104,7 @@ describe("命令面板意图消费 · 插件定位", () => {
     await waitFor(() => {
       const card = document.querySelector('[data-plugin-id="acme.weather"]');
       expect(card).toBeTruthy();
-      expect(card!.className).toContain("ring-2");
+      expect(card!.className).toContain("ui-locate--on");
     });
     expect(useUiStore.getState().paletteIntent).toBeNull();
     // 同名的技能/服务 id 也用了 pluginServerId，这里确认定位的是插件卡片而不是服务

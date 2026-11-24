@@ -431,10 +431,8 @@ export function UnitListView({
               <li
                 key={`${status.unit.source}:${status.unit.id}`}
                 data-unit-id={status.unit.id}
-                className={`plugin-rise min-w-0 rounded-xl transition-shadow ${
-                  highlightUnitId === status.unit.id
-                    ? "outline outline-2 outline-offset-2 outline-ink"
-                    : ""
+                className={`plugin-rise min-w-0 rounded-xl ui-locate ${
+                  highlightUnitId === status.unit.id ? "ui-locate--on" : ""
                 }`}
               >
                 {custom ? (
