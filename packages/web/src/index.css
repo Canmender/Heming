@@ -2274,18 +2274,30 @@ samp {
   .plugin-icon-tile--compact {
     border-radius: 9px;
   }
+  /* UPG-PLG-MOTION-001：静态卡不再整卡抬起。
+   * 这些卡（插件卡/包卡/系统卡/能力单元）本身就是一块区域，卡里还有开关与按钮；
+   * 整卡「抬起 + 悬浮阴影」会让人以为整卡可点，触屏上 hover 还会粘住。
+   * 现在只有真正整卡可点的卡（首页入口卡）挂 .plugin-card--interactive 才抬起。 */
   .plugin-card {
     position: relative;
     overflow: hidden;
     transition:
-      transform var(--transition-duration-base) var(--ease-out-soft),
-      box-shadow var(--transition-duration-base) var(--ease-out-soft),
-      border-color var(--transition-duration-base) var(--ease-out-soft);
+      border-color var(--m-out) var(--m-ease),
+      box-shadow var(--m-out) var(--m-ease),
+      transform var(--m-out) var(--m-ease);
   }
-  .plugin-card:hover {
-    transform: translateY(-1px);
-    border-color: var(--line);
-    box-shadow: var(--shadow-interactive);
+  /* 抬起只在精确指针下生效：150ms 进、120ms 出，位移 2px 且只给可点卡片。 */
+  @media (hover: hover) and (pointer: fine) {
+    .plugin-card--interactive:hover {
+      transform: translateY(-2px);
+      border-color: color-mix(in oklab, var(--ink) 16%, transparent);
+      box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.16);
+      transition-duration: var(--m-in);
+      transition-timing-function: var(--m-ease-enter);
+    }
+    [data-theme="dark"] .plugin-card--interactive:hover {
+      box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.65);
+    }
   }
   /* 启用态只用一条 2px 的左侧竖条提示，不整卡染色。 */
   .plugin-card[data-enabled="true"]::before {
@@ -2367,7 +2379,7 @@ samp {
   }
   @media (prefers-reduced-motion: reduce) {
     .plugin-card,
-    .plugin-card:hover {
+    .plugin-card--interactive:hover {
       transform: none;
       transition: none;
     }

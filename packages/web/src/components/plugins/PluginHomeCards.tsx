@@ -73,7 +73,7 @@ function PluginHomeCardTile({
   return (
     // 外层必须是 div 而不是 button：action 本身就是按钮，button 嵌 button 既非法
     // 也会让内层点击冒泡成「打开卡片」。所以拆成「卡片容器 + 主区 button + 按钮行」。
-    <div className="ui-card flex flex-col">
+    <div className="ui-card plugin-card plugin-card--interactive flex flex-col">
       <button
         type="button"
         onClick={open}

@@ -3651,3 +3651,60 @@ describe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003
     expect(src).not.toContain("rounded-full bg-subtle px-1.5 py-0.5 text-ui-xs font-semibold");
   });
 });
+describe("Editorial Ink 2.5：卡片抬起只给可点卡片（UPG-PLG-MOTION-001）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it(".plugin-card 静止态不再抬起，抬起样式只挂在 .plugin-card--interactive 上", () => {
+    const sheet = css();
+    expect(sheet).toContain(".plugin-card--interactive:hover");
+    expect(sheet).toContain("transform: translateY(-2px);");
+    expect(sheet).toContain("transition-duration: var(--m-in);");
+    expect(sheet).toContain("border-color: color-mix(in oklab, var(--ink) 16%, transparent);");
+    expect(sheet).toContain("box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.16);");
+    // 旧的整卡 -1px 抬起与悬浮阴影必须从 .plugin-card 区域消失（.ui-card-interactive 仍可用）。
+    const regionStart = sheet.indexOf(".plugin-card {");
+    const regionEnd = sheet.indexOf(".plugin-card[data-enabled");
+    expect(regionStart).toBeGreaterThan(0);
+    expect(regionEnd).toBeGreaterThan(regionStart);
+    const cardRegion = sheet.slice(regionStart, regionEnd);
+    expect(cardRegion).toContain(".plugin-card--interactive:hover");
+    expect(cardRegion).not.toContain("translateY(-1px)");
+    expect(cardRegion).not.toContain("--shadow-interactive");
+  });
+
+  it("抬起被精确指针门控，且减少动效下位移归零", () => {
+    const sheet = css();
+    const idx = sheet.indexOf(".plugin-card--interactive:hover");
+    const before = sheet.slice(Math.max(0, idx - 260), idx);
+    expect(before).toContain("@media (hover: hover) and (pointer: fine)");
+    expect(sheet).toContain(`.plugin-card--interactive:hover {
+      transform: none;
+      transition: none;`);
+  });
+
+  it("只有整卡可点的首页入口卡挂 .plugin-card--interactive，其余卡保持静态", () => {
+    expect(read("components/plugins/PluginHomeCards.tsx")).toContain(
+      "ui-card plugin-card plugin-card--interactive flex flex-col",
+    );
+    for (const rel of [
+      "components/plugins/PluginCard.tsx",
+      "components/plugins/BundlePluginCard.tsx",
+      "components/plugins/SystemPluginCard.tsx",
+      "components/plugins/UnitListView.tsx",
+    ]) {
+      const src = read(rel);
+      expect(src).toContain("plugin-card");
+      expect(src).not.toContain("plugin-card--interactive");
+    }
+  });
+
+  it("技能卡的操作行常显，不再靠悬停才从 70% 透明度变清晰", () => {
+    const src = read("components/SkillsPage.tsx");
+    expect(src).toContain(
+      '<div className="mt-3 flex items-center gap-1.5 border-t border-line-soft pt-2">',
+    );
+    expect(src).not.toContain("opacity-70 transition-opacity duration-fast hover:opacity-100");
+  });
+});

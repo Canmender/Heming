@@ -780,7 +780,7 @@ export function SkillsView({
                       <TagList items={skill.tags} empty="暂无标签" />
                     </div>
 
-                    <div className="mt-3 flex items-center gap-1.5 border-t border-line-soft pt-2 opacity-70 transition-opacity duration-fast hover:opacity-100 focus-within:opacity-100">
+                    <div className="mt-3 flex items-center gap-1.5 border-t border-line-soft pt-2">
                       <Button
                         type="button"
                         aria-label={`详情 ${skill.name}`}
