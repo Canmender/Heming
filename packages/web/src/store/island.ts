@@ -19,9 +19,14 @@ import {
   type IslandPresentation,
   type IslandRemoteAction,
   type IslandSnapshot,
+  turnUndoActivityId,
 } from "../lib/island/types.js";
 import { useHitlStore } from "./hitl.js";
+import { useChatStore } from "./chat.js";
+import { useLlmStore } from "./llm.js";
 import { useUiStore } from "./ui.js";
+import { getIslandControls } from "../lib/island/ctrlHooks.js";
+import { undoTurnPaths } from "../lib/island/undo.js";
 
 type IslandMutation = "insert" | "update";
 
@@ -217,6 +222,48 @@ export const useIslandStore = create<IslandState>((set, get) => {
     });
   };
 
+  /** 当前会话的智能体：岛内切模型时写 bindings 的目标。 */
+  const activeAgentId = (): string | null => {
+    const conversationId = useUiStore.getState().activeConversationId;
+    if (!conversationId) return null;
+    return (
+      useChatStore.getState().conversations.find((conversation) => conversation.id === conversationId)
+        ?.agent.id ?? null
+    );
+  };
+
+  /**
+   * 岛内撤回：调 `file_undo` 桥，成功项从活动里移除；全部撤回完再收口。
+   * 失败项保留在活动上，用户能继续逐项重试（失败原因由卡片呈现）。
+   */
+  const undoIslandPaths = async (
+    targetPaths: readonly string[],
+    conversationId?: string,
+  ): Promise<void> => {
+    const existing = get().activities.find(
+      (activity): activity is Extract<IslandActivity, { kind: "turn-undo" }> => activity.kind === "turn-undo",
+    );
+    const target = conversationId ?? existing?.conversationId;
+    if (!target || targetPaths.length === 0) return;
+
+    const result = await undoTurnPaths(target, targetPaths);
+    const succeeded = new Set(result.ok.map((item) => item.path));
+    if (succeeded.size === 0) return;
+
+    const current = get().activities.find(
+      (activity): activity is Extract<IslandActivity, { kind: "turn-undo" }> =>
+        activity.id === turnUndoActivityId(target),
+    );
+    if (!current || current.kind !== "turn-undo") return;
+
+    const remaining = current.paths.filter((path) => !succeeded.has(path));
+    if (remaining.length === 0) {
+      get().dismissActivity(current.id);
+      return;
+    }
+    get().upsertActivity({ ...current, paths: remaining });
+  };
+
   return {
     activities: [],
     preferences: initialPreferences,
@@ -335,14 +382,36 @@ export const useIslandStore = create<IslandState>((set, get) => {
           // 团队活动只带 taskId（看板内部再定位），先走统一入口进团队页。
           useUiStore.getState().setPage("team");
           return;
-        case "turn:undo-all":
-        case "turn:undo-one":
-        case "turn:abort":
-        case "turn:compact":
-        case "model:switch":
-          // P1 接线：撤回走 ChatPageRuntime 的 file_undo 状态机，中止/压缩走会话控制器，
-          // 切模型走 ModelSwitcher。P0 阶段这些动作在卡片上不渲染入口。
+        case "turn:abort": {
+          const conversationId = action.conversationId ?? useUiStore.getState().activeConversationId;
+          const abort = getIslandControls().abort;
+          if (conversationId && abort) abort(conversationId);
           return;
+        }
+        case "turn:compact": {
+          const conversationId = action.conversationId ?? useUiStore.getState().activeConversationId;
+          const compact = getIslandControls().compact;
+          if (conversationId && compact) compact(conversationId);
+          return;
+        }
+        case "turn:undo-all":
+          void undoIslandPaths(action.paths, action.conversationId);
+          return;
+        case "turn:undo-one":
+          void undoIslandPaths([action.path], action.conversationId);
+          return;
+        case "model:switch": {
+          const agentId = action.agentId ?? activeAgentId();
+          if (!agentId) return;
+          useLlmStore.getState().setBinding(agentId, action.profileId);
+          // 切完模型后额度/限流提醒立即收口：它的事实基础已经不存在了。
+          for (const activity of [...get().activities]) {
+            if (activity.kind === "model-alert" && (!activity.agentId || activity.agentId === agentId)) {
+              get().dismissActivity(activity.id);
+            }
+          }
+          return;
+        }
         default: {
           const never: never = action;
           void never;

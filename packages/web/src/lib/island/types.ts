@@ -72,6 +72,8 @@ export interface IslandModelAlertActivity extends IslandActivityBase {
   reason: IslandModelAlertReason;
   currentModelLabel: string;
   message: string;
+  /** 出问题的智能体；岛内快捷切换模型时用它写 bindings（缺省回退到当前会话的智能体）。 */
+  agentId?: string;
 }
 
 /** 场景一：轮次 / 工具执行 / 子代理事实播报。常驻，不自动展开。 */
@@ -173,11 +175,11 @@ export type IslandRemoteAction =
   | { type: "hitl:decide"; requestId: string; verdicts: HitlVerdictLike[] }
   | { type: "nav:open-conversation"; conversationId: string }
   | { type: "nav:open-team"; taskId?: string }
-  | { type: "turn:abort" }
-  | { type: "turn:compact" }
-  | { type: "turn:undo-all"; paths: readonly string[] }
-  | { type: "turn:undo-one"; path: string }
-  | { type: "model:switch"; profileId: string }
+  | { type: "turn:abort"; conversationId?: string }
+  | { type: "turn:compact"; conversationId?: string }
+  | { type: "turn:undo-all"; paths: readonly string[]; conversationId?: string }
+  | { type: "turn:undo-one"; path: string; conversationId?: string }
+  | { type: "model:switch"; profileId: string; agentId?: string }
   | { type: "island:dismiss"; activityId: string };
 
 /** 裁决载荷的结构同 `HitlVerdict`；单独声明避免 store 反向依赖 HITL 组件层。 */
@@ -199,4 +201,20 @@ export function hitlActivityId(requestId: string): string {
 
 export function turnProgressActivityId(conversationId: string): string {
   return `turn-progress:${conversationId}`;
+}
+
+export function turnUndoActivityId(conversationId: string): string {
+  return `turn-undo:${conversationId}`;
+}
+
+export function contextWarnActivityId(conversationId: string): string {
+  return `context-warn:${conversationId}`;
+}
+
+export function jobReadyActivityId(conversationId: string): string {
+  return `job-ready:${conversationId}`;
+}
+
+export function modelAlertActivityId(reason: IslandModelAlertReason, agentId?: string): string {
+  return `model-alert:${reason}:${agentId ?? "default"}`;
 }

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Tailwind v4 入口写法：
  * - v3 的三条 @tailwind 指令（base/components/utilities）合并成一条 @import；
  * - @config 把现有 tailwind.config.js 接回来，本仓自定义色板（line / line-soft / ink /
@@ -3598,6 +3598,91 @@ button.island {
   list-style: none;
   color: var(--island-ink);
   font-size: 12px;
+}
+
+/* P1：HITL 逐项勾选与裁决按钮组（默认焦点在「全部拒绝」）。 */
+.island-call-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--island-seal);
+}
+
+.island-decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.island-note--warn {
+  color: var(--island-warn);
+}
+
+/* P1：团队卡 / 撤回卡 / 切模型卡的小结构。 */
+.island-card-title {
+  margin: 0 0 4px;
+  color: var(--island-ink);
+  font-weight: 500;
+}
+
+.island-path-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.island-path-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--island-ink);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.island-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.island-model-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--island-ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.island-model-option:hover {
+  background: var(--island-surface-sub);
+}
+
+.island-model-option.is-checked {
+  border-left: 2px solid var(--island-seal);
+  background: var(--island-surface-sub);
+}
+
+.island-model-name {
+  font-weight: 500;
+}
+
+.island-model-hint {
+  color: var(--island-muted);
 }
 
 /* 窄屏：静息仍收成 28×28 的 Minimal（由 store 判 presentation），

@@ -104,6 +104,8 @@ export function DynamicIslandHost() {
     const frame = window.requestAnimationFrame(() => {
       const panel = panelRef.current;
       if (panel === null) return;
+      // 卡片自己已经把焦点落在安全键上（HITL 的「全部拒绝」）时不再抢回来。
+      if (panel.contains(document.activeElement)) return;
       const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? panel;
       first.focus();
     });

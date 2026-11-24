@@ -2,47 +2,65 @@
  * Expanded 浮层：岛点开后的完整卡片（§6.3）。
  *
  * 结构固定为 header / body / footer，三处口径都来自 labels.ts；
- * body 按活动类型分派到卡片，footer 只放「离开岛」的安全动作（P0 不渲染裁决类按钮）。
+ * body 按活动类型分派到卡片（HITL 裁决 / 执行脉搏 / 团队 / 撤回 / 切模型…），
+ * footer 只放「离开岛」的安全动作；真正的业务动作由卡片内的按钮经 `onAction` 派发。
  */
-import type { ReactNode, RefObject } from "react";
-import { describeIslandActivity, islandActivityConversationId, islandKindLabel } from "../../lib/island/labels.js";
-import type { IslandActivity, IslandRemoteAction, IslandSnapshot } from "../../lib/island/types.js";
+import type { ReactNode, RefObject } from "react";import { describeIslandActivity, islandActivityConversationId, islandKindLabel } from "../../lib/island/labels.js";
+import { useIslandControls } from "../../lib/island/ctrlHooks.js";
+import type {
+  IslandActivity,
+  IslandRemoteAction,
+  IslandSnapshot,
+} from "../../lib/island/types.js";
 import { HitlIslandCard } from "./cards/HitlIslandCard.js";
 import { ProgressIslandCard } from "./cards/ProgressIslandCard.js";
+import { QuickModelCard } from "./cards/QuickModelCard.js";
+import { TeamIslandCard } from "./cards/TeamIslandCard.js";
+import { UndoContextCard } from "./cards/UndoContextCard.js";
 
-function GenericBody({ activity }: { activity: IslandActivity }) {
+function GenericBody({
+  activity,
+  onAction,
+  onOpenSettings,
+}: {
+  activity: IslandActivity;
+  onAction: (action: IslandRemoteAction) => void;
+  onOpenSettings?: () => void;
+}) {
+  const controls = useIslandControls();
   switch (activity.kind) {
     case "team":
       return (
-        <div className="island-card">
-          <p className="island-meta">{activity.actorName ? `${activity.actorName} · ${activity.title}` : activity.title}</p>
-          {activity.summary ? <p className="island-note">{activity.summary}</p> : null}
-          <p className="island-note">团队高优动态只提醒一次，详情请到团队看板查看。</p>
-        </div>
+        <TeamIslandCard
+          activity={activity}
+          onOpenTeam={() => onAction({ type: "nav:open-team", taskId: activity.taskId })}
+          onDismiss={() => onAction({ type: "island:dismiss", activityId: activity.id })}
+        />
       );
     case "model-alert":
       return (
-        <div className="island-card">
-          <p className="island-note">{activity.message}</p>
-          <p className="island-meta">当前模型：{activity.currentModelLabel} · 可在模型页切换后重试。</p>
-        </div>
+        <QuickModelCard
+          activity={activity}
+          agentId={activity.agentId}
+          onPick={(profileId) => onAction({ type: "model:switch", profileId, agentId: activity.agentId })}
+          onOpenSettings={onOpenSettings}
+        />
       );
     case "turn-undo":
       return (
-        <div className="island-card">
-          <p className="island-meta">本轮改动 · {activity.paths.length} 个文件</p>
-          <ul className="island-path-list">
-            {activity.paths.slice(0, 6).map((path) => (
-              <li key={path} className="island-mono">
-                {path}
-              </li>
-            ))}
-          </ul>
-          {activity.paths.length > 6 ? (
-            <p className="island-meta">还有 {activity.paths.length - 6} 个文件</p>
-          ) : null}
-          <p className="island-note">撤回入口在会话输入框上方的提示条里，岛内将在下一阶段接线。</p>
-        </div>
+        <UndoContextCard
+          activity={activity}
+          onUndoAll={() =>
+            onAction({
+              type: "turn:undo-all",
+              paths: activity.paths,
+              conversationId: activity.conversationId,
+            })
+          }
+          onUndoOne={(path) =>
+            onAction({ type: "turn:undo-one", path, conversationId: activity.conversationId })
+          }
+        />
       );
     case "context-warn":
       return (
@@ -53,6 +71,19 @@ function GenericBody({ activity }: { activity: IslandActivity }) {
           <p className="island-note">
             {activity.level === "full" ? "上下文已接近上限，建议立即压缩。" : "上下文超过 80%，建议压缩后再继续。"}
           </p>
+          {controls.compact ? (
+            <div className="island-decide">
+              <button
+                type="button"
+                className="island-btn island-btn--primary"
+                onClick={() =>
+                  onAction({ type: "turn:compact", conversationId: activity.conversationId })
+                }
+              >
+                立即压缩
+              </button>
+            </div>
+          ) : null}
         </div>
       );
     case "job-ready":
@@ -81,6 +112,7 @@ export function IslandExpandedView({
   onClose: () => void;
   onAction: (action: IslandRemoteAction) => void;
 }) {
+  const controls = useIslandControls();
   const activity = snapshot.primary;
   if (activity === null) return null;
 
@@ -89,12 +121,31 @@ export function IslandExpandedView({
 
   let body: ReactNode;
   if (activity.kind === "hitl") {
-    body = <HitlIslandCard activity={activity} />;
+    const hitl = activity;
+    body = (
+      <HitlIslandCard
+        activity={hitl}
+        mainModalBlocking={snapshot.mainModalBlocking}
+        onDecide={(verdicts) =>
+          onAction({ type: "hitl:decide", requestId: hitl.requestId, verdicts })
+        }
+      />
+    );
   } else if (activity.kind === "turn-progress") {
     body = <ProgressIslandCard activity={activity} now={now} />;
   } else {
-    body = <GenericBody activity={activity} />;
+    body = (
+      <GenericBody
+        activity={activity}
+        onAction={onAction}
+        onOpenSettings={() => {
+          onAction({ type: "island:dismiss", activityId: activity.id });
+        }}
+      />
+    );
   }
+
+  const showAbort = activity.kind === "turn-progress" && !!controls.abort;
 
   return (
     <div
@@ -127,13 +178,13 @@ export function IslandExpandedView({
             打开会话
           </button>
         ) : null}
-        {activity.kind === "team" ? (
+        {showAbort ? (
           <button
             type="button"
-            className="island-btn island-btn--primary"
-            onClick={() => onAction({ type: "nav:open-team", taskId: activity.taskId })}
+            className="island-btn island-btn--ghost"
+            onClick={() => onAction({ type: "turn:abort", conversationId: activity.conversationId })}
           >
-            去团队看板
+            中止本轮
           </button>
         ) : null}
         <button type="button" className="island-btn island-btn--ghost" onClick={onClose}>

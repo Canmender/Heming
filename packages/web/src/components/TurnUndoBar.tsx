@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "./ui/Button.js";
 import { ComposerBanner } from "./chat/ComposerBanner.js";
+import { useIslandStore } from "../store/island.js";
+import { useUiStore } from "../store/ui.js";
+import { turnUndoActivityId } from "../lib/island/types.js";
 
 /** 行级「撤回」：tonal warn（有底色但不抢主按钮视线）。 */
 const ROW_UNDO_CLASS =
@@ -67,6 +70,29 @@ export function TurnUndoBar({
   onDismiss: () => void;
 }) {
   const [open, setOpen] = useState(false);
+
+  // 让顶栏灵动岛也能看到「本轮改动可撤回」（文档 §4.4 场景五）。
+  // 数据源仍是这一条撤回条：岛只镜像它的存活期，不自己判断有没有可撤的改动。
+  useEffect(() => {
+    if (paths.length === 0) return;
+    const conversationId = useUiStore.getState().activeConversationId;
+    if (!conversationId) return;
+    const id = turnUndoActivityId(conversationId);
+    useIslandStore.getState().upsertActivity({
+      kind: "turn-undo",
+      id,
+      priority: 3,
+      ttlMs: 12000,
+      createdAt: Date.now(),
+      conversationId,
+      paths: [...paths],
+    });
+    return () => {
+      const store = useIslandStore.getState();
+      if (store.activities.some((activity) => activity.id === id)) store.dismissActivity(id);
+    };
+  }, [paths]);
+
   if (paths.length === 0) return null;
   const names = paths.map((path) => path.split("/").pop() ?? path);
   const preview = names.slice(0, 3).join("、");

@@ -10,15 +10,37 @@ import { hasOpenModal, subscribeModalState } from "../../components/useModalA11y
 import { useChatStore } from "../../store/chat.js";
 import { useHitlStore } from "../../store/hitl.js";
 import { useIslandStore } from "../../store/island.js";
+import { useLlmStore } from "../../store/llm.js";
 import { useUiStore } from "../../store/ui.js";
 import { listTurnProgress, subscribeTurnProgress } from "../agentRuntime/turnProgress.js";
 import { activeSubagentRuns, subscribeSubagentRuns } from "../agentRuntime/subagentRuns.js";
 import {
+  listSubagentJobs,
   queuedSubagentJobCount,
   subscribeSubagentJobs,
 } from "../agentRuntime/subagentJobs.js";
 import { buildChangePreview, type ChangePreview } from "../hitl/preview.js";
-import { hitlActivityId, turnProgressActivityId } from "./types.js";
+import { subscribeTeamSignals, toTeamIslandSignal } from "../team/teamSignals.js";
+import { toIslandActivity } from "../team/teamIslandAdapter.js";
+import { classifyModelAlertReason } from "./modelAlert.js";
+import {
+  hitlActivityId,
+  jobReadyActivityId,
+  modelAlertActivityId,
+  turnProgressActivityId,
+} from "./types.js";
+
+/**
+ * 团队事件白名单（文档 §4.4 场景四）：只有「指派 / 待验收 / 被打回 / 逾期」够格进岛，
+ * 讨论、阻塞解除、加入申请等属于通知中心的日常噪音，不占顶栏主槽。
+ */
+const ISLAND_TEAM_KINDS = new Set([
+  "task_assigned",
+  "task_assigned_urgent",
+  "task_rejected",
+  "task_nudged",
+  "review_pending_digest",
+]);
 
 function conversationLabel(conversationId: string, fallback = "当前会话"): string {
   const conversations = useChatStore.getState().conversations;
@@ -27,6 +49,19 @@ function conversationLabel(conversationId: string, fallback = "当前会话"): s
   if (title) return title;
   const agentName = conversation?.agent?.name?.trim();
   return agentName || fallback;
+}
+
+/** 当前绑定模型的展示名（模型中断卡用）；拿不到就退回「当前模型」，不编造模型名。 */
+function modelLabelOf(agentId: string): string {
+  try {
+    const llm = useLlmStore.getState();
+    const profileId = llm.bindings[agentId];
+    if (!profileId) return "当前模型";
+    const profile = llm.profiles.find((item) => item.id === profileId);
+    return profile?.label ?? "当前模型";
+  } catch {
+    return "当前模型";
+  }
 }
 
 function safePreview(toolName: string, argsJson: string): ChangePreview | null {
@@ -170,9 +205,85 @@ export function startIslandAdapters(): () => void {
   cleanups.push(subscribeSubagentRuns(syncTurnProgress));
   cleanups.push(subscribeSubagentJobs(syncTurnProgress));
 
+  // ---- P1：团队高优动态（白名单 + 6s 沉降由活动的 ttlMs 决定）----
+  cleanups.push(
+    subscribeTeamSignals((signal) => {
+      if (signal.tier === "p2_silent") return;
+      if (!ISLAND_TEAM_KINDS.has(signal.kind)) return;
+      const mapped = toIslandActivity(toTeamIslandSignal(signal));
+      if (mapped === null || mapped.kind !== "team") return;
+      store().upsertActivity({
+        ...mapped,
+        // 契约 id：同一任务同一事件重复到达只保留一条（mapper 的 dedupeKey 可能带时间粒度）。
+        id: `team:${mapped.taskId}:${mapped.eventType}`,
+      });
+    }),
+  );
+
+  // ---- P1：子代理结论就绪（未投递的 done job 按会话聚合）----
+  const syncJobReady = (): void => {
+    const byConversation = new Map<string, number>();
+    for (const job of listSubagentJobs()) {
+      if (job.status !== "done" || job.delivered) continue;
+      byConversation.set(job.conversationId, (byConversation.get(job.conversationId) ?? 0) + 1);
+    }
+    for (const [conversationId, readyCount] of byConversation) {
+      store().upsertActivity({
+        kind: "job-ready",
+        id: jobReadyActivityId(conversationId),
+        priority: 3,
+        ttlMs: 8000,
+        createdAt: Date.now(),
+        conversationId,
+        conversationLabel: conversationLabel(conversationId),
+        readyCount,
+      });
+    }
+    for (const activity of store().activities) {
+      if (activity.kind === "job-ready" && !byConversation.has(activity.conversationId)) {
+        store().dismissActivity(activity.id);
+      }
+    }
+  };
+  cleanups.push(subscribeSubagentJobs(syncJobReady));
+
+  // ---- P1：模型侧中断（限流 / 额度 / 路由）从流式错误里被动识别 ----
+  // 为什么不在发送路径里上报：那条链在 ChatPageRuntime（热文件、并行改动多），
+  // 而「错误原文」本来就已经落了 store.streaming ——岛只需要读这份事实，
+  // 不新增任何写入点，也不和错误气泡抢真源。
+  const syncModelAlerts = (): void => {
+    const aliveAgents = new Set<string>();
+    for (const stream of Object.values(useChatStore.getState().streaming)) {
+      if (stream.status !== "error" || !stream.errorMessage) continue;
+      const reason = classifyModelAlertReason(stream.errorMessage);
+      if (reason === null) continue;
+      const agentId = stream.agentId || "default";
+      aliveAgents.add(agentId);
+      store().upsertActivity({
+        kind: "model-alert",
+        id: modelAlertActivityId(reason, agentId === "default" ? undefined : agentId),
+        priority: 1,
+        ttlMs: null,
+        createdAt: Date.now(),
+        reason,
+        currentModelLabel: modelLabelOf(agentId),
+        message: stream.errorMessage.slice(0, 160),
+        agentId: agentId === "default" ? undefined : agentId,
+      });
+    }
+    // 重试成功 / 切了模型后错误行消失，岛上的提醒也必须跟着走。
+    for (const activity of store().activities) {
+      if (activity.kind !== "model-alert") continue;
+      if (!aliveAgents.has(activity.agentId ?? "default")) {
+        store().dismissActivity(activity.id);
+      }
+    }
+  };
+
   // ---- 会话改名 / 标题加载后，岛上的「来自会话」要跟着更新 ----
   cleanups.push(
     useChatStore.subscribe(() => {
+      syncModelAlerts();
       for (const activity of store().activities) {
         if (activity.kind !== "hitl" && activity.kind !== "turn-progress") continue;
         const next = conversationLabel(
@@ -207,6 +318,8 @@ export function startIslandAdapters(): () => void {
 
   syncHitl();
   syncTurnProgress();
+  syncJobReady();
+  syncModelAlerts();
 
   return () => {
     for (const cleanup of cleanups.splice(0)) cleanup();

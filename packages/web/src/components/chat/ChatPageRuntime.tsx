@@ -307,6 +307,7 @@ import {
   type SafetyScope,
 } from "../../lib/hitl/safetyScope.js";
 import { useHitlStore, type PendingConfirm } from "../../store/hitl.js";
+import { registerIslandControls } from "../../lib/island/ctrlHooks.js";
 import { ToolApprovalModal } from "../ToolApprovalModal.js";
 import { appendToolAudit } from "../../lib/hitl/audit.js";
 import { toolNameLabel } from "../../lib/toolName.js";
@@ -3904,6 +3905,28 @@ export function ChatPageRuntime({
       );
     }
   };
+  /**
+   * 灵动岛远程动作（P1）：岛上的「中止本轮」「立即压缩」复用本页已有的运行句柄，
+   * 不再为岛单独造一条停止链路——两处真源会在「谁先收口」上打架。
+   */
+  useEffect(() => {
+    return registerIslandControls({
+      abort: (targetConversationId: string) => {
+        for (const handle of runsRef.current[targetConversationId] ?? []) handle.abortAll();
+        useHitlStore.getState().cancelAll("用户中断");
+      },
+      compact: (targetConversationId: string) => {
+        if (targetConversationId !== convId) return;
+        void runCompactCommand([]).then((result) => {
+          if (result.ok) {
+            if (result.notice) setSendNotice(result.notice, "info");
+            return;
+          }
+          setSendNotice(result.error, "error");
+        });
+      },
+    });
+  }, [convId]);
   /**
    * 导出这段对话（d.356）：整成一份 Markdown 文件。
    *
