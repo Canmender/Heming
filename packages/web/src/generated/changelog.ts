@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.414.4.198.14",
+    "date": "2026-11-24",
+    "title": "视觉美术升级：Editorial Ink 2.5 全站落地",
+    "bullets": [
+      "**基础令牌层**：三档地面（`--ground-base/surface/elevated`）、发丝线（`--line` / `--line-strong` / `--c-border`）、圆角阶梯（8/12/20）、动效令牌（150/120/90/200/240ms + 三条贝塞尔）、按钮高度（44/36）；去掉卡片静止态的模糊阴影，改由 1px 发丝线 + 内高光表达层次；品牌色锁朱砂 `#a63d2e`，并在 `theme.ts` 加 OKLCH 紫禁卫（h 270–330 且 C>0.05 直接拒绝），设置页区分「格式错误」与「紫色被禁」两种提示。",
+      "**共享基元**：`.ui-chip` 语义徽标族（plain/accent/note/ok/warn/danger/live）、`.ui-segment` 分段控件、`.ui-select`（含 `variant=\"inline\"` 密集行药丸）、`.ui-diff`、`.ui-terminal` 与 `.ui-terminal-drawer`、`.ui-pipe` 步骤时间线、`.ui-tab` / `.ui-tab-scroll`、`.ui-filter-rail` + `.ui-filter-chip`、`SearchInput`、`.ui-toggle-pill`、`.ui-locate`、`.ui-dropzone`、`.ui-drawer-enter` / `.ui-dialog-enter` / `.ui-scrim-enter`、`.ui-reveal` 悬停显隐、`.ui-live-dot`、`.ui-caret` 流式光标、`.m-arrow`、`.ui-float`、`.ui-composer-shell` + `.ui-composer-send`、`TabIndicator`（FLIP 滑块）、`ProviderBrandMark`（厂商品牌瓷片）。",
+      "**分片落地**：S2 聊天 79/79、S4 知识库 43/43、S5 插件 Part A 24/24 全部完成；S3 模型 27/28（剩 DESIGN-003 god-hook 重构）、S5 团队 Part B 15/18。覆盖消息气泡与工具卡片、图表暗色适配、Markdown 阅读面与图片灯箱、代码块高亮切换、上下文页签、知识库编辑器与图谱、插件与技能页、厂商品牌、团队看板与任务面板。",
+      "**可读性与可点性**：正文 14–16px、标签 13px 地板；密集列表行 32px、图标键 32–36px 命中区、`ui-hit` 撑到 32px；`focus-visible` 统一朱砂 2px 且 0s 出现；`prefers-reduced-motion` 全量降级（位移/缩放/循环动效全关）。",
+      "**暗色修正**：遮罩改 `--scrim`（原先 `bg-ink/30` 在暗色下变成白雾）、图表双主题调色板、额度条三档墨/琥珀/朱砂、`inset 0 1px 0` 顶部内高光。",
+      "每轮固定门禁：`pnpm --filter @heming/web exec tsc -p tsconfig.json --noEmit`、全量 `pnpm --filter @heming/web test`、`node scripts/design-audit.mjs`（浅色）与 `--theme dark`（8 页 × 3 视口，溢出/对比度/11px 正文/命中区<32 全 0）。",
+      "测试从 7219 → **7608**（九十三轮新增 390 项），`designScales.test.ts` 静态守卫从 72 → **340** 条，防止旧写法回流。",
+      "完整逐轮记录见 `docs/visual-upgrade-prototype/IMPLEMENTATION-REPORT.md`（含每轮条目、守卫与「如实说明」边界）。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "按 `docs/VISUAL-DESIGN-UPGRADE-SPEC.md`（312 条细分条目）与 `docs/visual-upgrade-prototype/`（可运行的参考实现）重做和鸣的视觉语言。原有界面是「功能先长出来」的产物：字号地板压到 12px、卡片靠模糊阴影撑层次、同一类控件在不同页面有四五种写法（药丸、分段、裸 select、手写边框按钮）、暗色模式多处直接用亮色令牌（遮罩变成白雾、图表配色发灰）。目标不是换配色，而是把**地面、发丝线、字号、命中区、动效节奏**收敛成一套可被守卫住的语言。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.413.4.198.14",
     "date": "2026-11-22",
     "title": "本体功能、性能与安全修复累积",

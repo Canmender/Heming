@@ -8,10 +8,15 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.413.4.198.14";
+export const CURRENT_CHANGELOG_VERSION: string = "d.414.4.198.14";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.414.4.198.14",
+    "date": "2026-11-24",
+    "title": "视觉美术升级：Editorial Ink 2.5 全站落地"
+  },
   {
     "version": "d.413.4.198.14",
     "date": "2026-11-22",
@@ -106,10 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.412.4.181.14",
     "date": "2026-11-21",
     "title": "记忆不写串，并行两队不再互相串台"
-  },
-  {
-    "version": "d.412.4.180.14",
-    "date": "2026-11-21",
-    "title": "失败不再被算成完成，子代理不会被悄悄裁掉"
   }
 ];
