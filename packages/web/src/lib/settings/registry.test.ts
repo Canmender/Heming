@@ -18,8 +18,8 @@ import {
 const SETTINGS_TAB_IDS = new Set(["profile", "model", "appearance", "about"]);
 
 describe("registry 完整性", () => {
-  it("14 张卡（d.136 撤「桌面小组件」、d.147 撤三张导航卡、d.156 加「智能体人设」、d.238 加「网络访问」、REQ-026 加「启动动画与提示音」）、id 唯一、分区合法、标题与关键词非空", () => {
-    expect(SETTINGS_CARDS).toHaveLength(14);
+  it("15 张卡（d.136 撤「桌面小组件」、d.147 撤三张导航卡、d.156 加「智能体人设」、d.238 加「网络访问」、REQ-026 加「启动动画与提示音」、灵动岛加「灵动岛」）、id 唯一、分区合法、标题与关键词非空", () => {
+    expect(SETTINGS_CARDS).toHaveLength(15);
     const ids = SETTINGS_CARDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const card of SETTINGS_CARDS) {
@@ -74,7 +74,7 @@ describe("matchSettingsCards（跨分区匹配）", () => {
 
   it("分区名也参与匹配：搜「外观」命中该分区全部卡片（渲染顺序）", () => {
     const ids = matchSettingsCards("外观").map((c) => c.id);
-    expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound"]);
+    expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound", "island"]);
   });
 
   it("大小写不敏感、空格分词为 AND：搜「key 存储」→ 密钥存储", () => {

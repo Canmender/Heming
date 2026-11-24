@@ -110,9 +110,11 @@ describe("App 认证门禁", () => {
     expect(topbar).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "打开页面菜单" })).not.toBeInTheDocument();
-    // 顶栏左侧换成手写「Heming」标志，不再有文字品牌 span
+    // 顶栏左侧换成手写「Heming」标志，不再有文字品牌 span；灵动岛芯片里
+    // 合法地写着「和鸣」，所以断言只针对品牌按钮本身，不扫整条顶栏。
     expect(within(topbar).getByRole("img", { name: "Heming" })).toBeInTheDocument();
-    expect(topbar.textContent).not.toContain("和鸣");
+    const brandButton = within(topbar).getByRole("button", { name: "返回主页" });
+    expect(brandButton.textContent ?? "").not.toContain("和鸣");
     expect(screen.queryByText("登录你的账号")).not.toBeInTheDocument();
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];

@@ -134,7 +134,17 @@ describe("startAgentRun", () => {
     const marker = path.join(dir, "marker.txt");
 
     // 只有真的执行了才会创建 marker；断言它不存在，就是「没有真跑」的可观测证据。
-    const command = `node -e "require('node:fs').writeFileSync('marker.txt','ran')"`;
+    //
+    // 命令写成简单形式（`node marker.js`）而不是 `node -e "…"`：后者是复合命令，
+    // 会先被 execpolicy 判成 ask（无人可确认 → 按拒绝处理），走的是「策略需要
+    // 人工确认」那条文案。这条用例要钉的是**危险工具的 --allow-danger 闸门**，
+    // 所以用一条不会被 execpolicy 提前拦下的命令。
+    await writeFile(
+      path.join(dir, "marker.js"),
+      "require('node:fs').writeFileSync('marker.txt','ran')\n",
+      "utf8",
+    );
+    const command = "node marker.js";
     const chat = createScriptedChat([
       { tool_calls: [{ name: "run_command", arguments: { command } }] },
       { text: "命令未获授权，我没有执行。" },
