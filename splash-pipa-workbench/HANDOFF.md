@@ -1,69 +1,96 @@
-# 和鸣（Heming）桌面端开屏融合方案 —— 技术对接文档（原版 30 帧 GIF 超分锐化 + 主题自适应版）
+# 和鸣（Heming）桌面端开屏动画 —— 最终技术交接文档（1080p 60fps 原速 4.75 秒版）
 
-> 本目录为桌面端开屏动画的独立原型与资产工作区，**未修改现有主工程代码**。主要开发智能体可直接按本文档将成果接入 `packages/desktop/splash.html`。
+> 本目录为桌面端开屏动画的独立交付工作区，**未修改现有主工程代码**。
+> 生产就绪的 `handoff/splash.html` 已预先通过主仓库 `splash.test.js` 与 `wordmark-drift.test.js` 全部契约校验，主要开发智能体可先读第 3 节的「六个坑」，再按第 4 节的 3 步清单完成对接。
 
 ---
 
-## 1. 目录结构与交付物
+## 1. 交付文件清单
 
 ```text
 D:\Heming\splash-pipa-workbench\
-├── HANDOFF.md                                                  # 本文档（接入规范与测试约束清单）
+├── HANDOFF.md                               # 本文档（交接指南与单测校验清单）
+├── handoff/
+│   └── splash.html                          # 【生产就绪】可直接覆盖 packages/desktop/splash.html（10.5 KB，已移除调试栏）
 ├── assets/
-│   ├── Gemini_Generated_Gif_6mhucy6mhucy6mhu.gif               # 用户提供的原版 30 帧琵琶少女动画（360x640, 3000ms）
-│   ├── pipa-anim-atlas.png                                     # 1.6x 超分锐化去底后的 30 帧单通道墨线密度精灵图集（6x5 网格, 3456x5120）
-│   ├── source-pipa.jpg                                         # 静态高分原画参考（765x1024）
-│   ├── pipa-girl-ink.png                                       # 静态单通道墨线纹理备份
-│   └── pipa-girl.svg                                           # 静态矢量备份（fill-rule="nonzero"）
+│   ├── splash-heming-1080p.mp4              # 【主视频】1920x1080 60fps H.264，已裁除前2帧闪屏与白底提纯（4.13 MB，4.75s）
+│   ├── splash-heming-1080p.webm             # 【备源视频】1920x1080 60fps VP9，Electron/Chromium 全平台内置解码兜底（8.67 MB，可只发 mp4）
+│   └── fonts/                               # 【必须一起发布】Instrument Sans 可变字重 + DM Mono 400/500 三份 woff2
+│       ├── instrument-sans-latin.woff2      # 30,092 B，font-weight 400 700
+│       ├── dm-mono-400-latin.woff2          # 14,820 B
+│       └── dm-mono-500-latin.woff2          # 14,988 B
 ├── preview/
-│   └── splash-combined.html                                    # 独立可运行预览页（双击即可在浏览器查看完整融合效果）
+│   └── splash-combined.html                 # 浏览器本地预览版（带深/浅色切换 T、重播 R 按钮）
 └── scripts/
-    ├── generate_gif_atlas.py                                   # 将 30 帧 GIF 超分锐化去底并打包为 pipa-anim-atlas.png
-    ├── build_preview.py                                        # 将精灵图集与 WebGL SDF 播放器内联打包进 splash-combined.html
-    ├── generate_ink_texture.py                                 # 静态纹理生成脚本（备用）
-    └── trace_svg.py                                            # 静态 SVG 矢量化脚本（备用）
+    ├── build_preview.py                     # 单一真源生成 preview/splash-combined.html 与 handoff/splash.html
+    └── verify_handoff.js                    # 对 handoff/splash.html 执行主仓库单测契约校验的脚本
 ```
 
 ---
 
-## 2. 核心技术方案
+## 2. 1.0x 原速（4.75 秒）开屏时间轴设计
 
-1. **原版 30 帧逐帧动画直驱（拒绝静态网格拉扯）**：
-   - 直接采用用户提供的 `Gemini_Generated_Gif_6mhucy6mhucy6mhu.gif`（共 30 帧，每帧 `100ms`，总长恰为 **3000ms**），与桌面端 `splash-config.js` 的 `WRITE_MS (1500ms) + SPLASH_MS (1500ms) = 3000ms` 时间轴严丝合缝。
-   - 前 `3000ms` 正向播放 `0..29` 帧；若主窗口加载较慢超出 `3000ms`，`PipaFramePlayer` 自动切入无缝往返（Ping-Pong `0 -> 29 -> 28 -> ... -> 0`）循环，彻底消除首尾跳帧。
-2. **1.6x Lanczos 超分 + WebGL `fwidth` 屏幕空间导数锐化（彻底解决 360×640 原图模糊）**：
-   - 离线阶段（`scripts/generate_gif_atlas.py`）：对 GIF 全部 30 帧分别做 `1.6x` Lanczos 超采样（单帧升至 `576×1024`）、像素阶梯平滑、`UnsharpMask(radius=1.15, percent=215)` 强力锐化（强化眼睫毛、发丝、琴弦等 1px 细线），并滤除 GIF 256 色抖动白底噪点，拼合为 `6×5` 单通道墨线密度图集 `pipa-anim-atlas.png`。
-   - 渲染阶段（WebGL `PipaFramePlayer`）：启用 `GL_OES_standard_derivatives`，利用 `fwidth(rawA)` + `smoothstep` 在屏幕物理像素空间做 **1 像素级 SDF 边缘锐化**，并按 `window.devicePixelRatio` 高分屏渲染；画幅左右与底边做 `3.5%` 柔性羽化，使披散长发、广袖与裙摆自然融入背景。
-3. **100% 跟随浅色 / 深色主题（`--ink`）**：
-   - 片元着色器每帧读取 CSS `--ink` 变量传入 `u_inkColor`，浅色模式为 `#1a1a1a` 墨线（白底 `#ffffff`），深色模式自动变为 `#e8eaed` 月白线（深灰底 `#16171a`）。
-4. **双动画无缝融合时间轴**：
-   - **阶段一（0 ~ 1500ms）**：琵琶少女逐帧动画淡入并播放前半段（第 1~15 帧），同时人物下方同步手写「Heming」（`#wordmark`）并播放起笔音 `playWriteSound()`。
-   - **阶段二（1500 ~ 3000ms）**：琵琶少女继续播放后半段（第 16~30 帧），`#wordmark` 淡出，24 颗 `.particle` 从屏幕四边飞向她**右手拨弦点**（`360×640` 坐标系中的 `(181, 368)`）并播放聚拢音 `playGatherSound()`。
-   - **阶段三（2900 ~ 3200ms → BootWave）**：在 `DURATION - 100` 时刻于拨弦点点亮核心圆点 `#core`、扩散双层声波涟漪 `.pluck-ring` 并奏响五声音阶琵琶泛音 `playPipaPluckSound()`，紧接着由主进程关闭 splash、触发 Web 端 `BootWave` 声波揭开主界面。
+保持 `SPLASH_MS = 1500`（粒子聚拢段）与 `GAP_MS = 200`、`WAVE_MS = 1300` 不变，仅将 `WRITE_MS` 调整为 **`3250`**，使整个开屏时间轴与 `4.75s` 原速视频严丝合缝：
 
----
+| 时间段 | 常量 | 画面与声音表现 |
+| :--- | :--- | :--- |
+| **`0 ~ 3250ms`** | `WRITE_MS = 3250` | 1080p 60fps 视频以 **`1.0x` 原速**流畅播放（左侧琵琶少女 + 右侧 `Heming` 一笔一划写出）+ 起笔音 `playWriteSound()` |
+| **`3250 ~ 4750ms`** | `SPLASH_MS = 1500` | 视频完成落笔并定格在完成态；同时 24 颗 `.particle` 从屏幕四边向中心聚拢 + 聚集音 `playGatherSound()`，在 `4650ms`（`DURATION - 100`）点亮 `#core` 核心圆点 |
+| **`4750 ~ 4950ms`** | `GAP_MS = 200` | 200ms 静默停顿（`splash.html` 总可见时长 = `4950ms`，安全小于 `LOAD_WATCHDOG_MS = 8000ms`） |
+| **`4950 ~ 6250ms`** | `WAVE_MS = 1300` | 主进程关闭 splash 窗口并触发 Web 端 `BootWave` 声波揭示主界面 |
 
-## 3. 主开发智能体接入清单
-
-### 3.1 合入 `packages/desktop/splash.html`
-
-1. `preview/splash-combined.html` 已经完全按照 `packages/desktop/splash.html` 的生产结构编写，只需：
-   - 移除 `<div class="preview-bar">...</div>` 及其 `.preview-bar` CSS 样式；
-   - 移除脚本底部的 `btnTheme`、`btnReplay` 与 `keydown` 预览快捷键监听；
-   - 将其余内容直接替换至 `packages/desktop/splash.html`（或将 `pipa-anim-atlas.png` 放入 `packages/desktop/assets/` 并把 `ATLAS_DATA_URI` 指向本地相对路径 `"./assets/pipa-anim-atlas.png"`）。
-2. 运行测试验证：
-   ```powershell
-   node --test packages/desktop/splash.test.js packages/desktop/wordmark-drift.test.js packages/desktop/splash-lifecycle.test.js
-   ```
-   （当前 `preview/splash-combined.html` 已预先通过 `splash.test.js` 与 `wordmark-drift.test.js` 的全部断言校验。）
+### 关键工程处理
+* **消除前 2 帧闪屏**：原 `gif/1.mp4` 第 0、1 帧带有完整 `Heming` 字样，转码时已通过 `trim=start_frame=2,setpts=PTS-STARTPTS` 精确裁除。
+* **Electron 全平台解码兼容**：原 HEVC（H.265）已转为 H.264（`yuv420p` + `faststart`）主源 + VP9 WebM 备源，杜绝缺少 HEVC 扩展的 Windows 机器黑屏。
+* **浅色 / 深色双主题无缝去底融合**：离线已将视频背景提纯为纯白 `#FFFFFF` 并锐化线条；浅色模式使用 `mix-blend-mode: multiply`，深色模式使用 `filter: invert(1) brightness(0.92); mix-blend-mode: screen;`，双主题下均无任何矩形边界。
 
 ---
 
-## 4. 预览与二次生成命令
+## 3. 接入前必读：六个坑（先读这段再动手）
 
-- **直接预览**：双击打开 `D:\Heming\splash-pipa-workbench\preview\splash-combined.html`（按 `T` 切换深/浅色主题，按 `R` 重播开屏动画）。
-- **重新构建图集与预览页**：
+1. **字体必须连同 `assets/fonts/` 一起复制。** 页面用的是 `Instrument Sans`（可变字重）与 `DM Mono`，`@font-face` 指向 `./assets/fonts/*.woff2`。少拷这个目录**不会报错**——浏览器只会静默回退到系统字体，看起来「不是和鸣」，而且很难排查。
+2. **朱砂句点的位置依赖这版视频。** `.seal-dot` 的 `left: 96.2% / top: 51%` 是从当前 1080p 视频**最后一帧**量出来的（手写墨迹收笔处在整幅画面的 `[0.951, 0.506]`，用 ffmpeg 抽帧 + Pillow 像素包围盒算得）。**视频一旦重新生成，这两个百分比必须重测**，否则句点会飘到空白处。
+3. **减少动效有两条路径，都要覆盖。** 系统 `prefers-reduced-motion: reduce` 与工坊控制条上的「减弱动态」开关（`html.is-reduced-motion`）都会走同一条门闩：视频 `pause()` + 跳到 `duration` 定格在完成态、粒子与核心盘静态可见、句点静态可见、所有过渡关闭。不是「把动画删掉」，而是「直接给完成态」。
+4. **主题滤镜只作用在 `<video>` 上。** 深色模式靠 `filter: invert(1) brightness(0.92); mix-blend-mode: screen` 把白底墨画反相融合，这个滤镜**不能**提到 `.video-stage` 上——提上去会把 `.seal-dot`（朱砂）和 `.core`（墨盘）一起反色，句点会变成青色。
+5. **打包体积要有交代。** 主视频 mp4 4.13 MB、备源 webm 8.67 MB；`packages/desktop/package.json` 的 `files` 必须放行 `.mp4`/`.webm`（以及 `assets/fonts/*.woff2`）。只想控制体积就只发 mp4（H.264 `yuv420p` + `faststart` 已就绪），删掉 webm 并相应删掉 `<source>` 那一行。
+6. **旧版描述已全部失效。** 规范文档与更早的交接稿里提到的 `PipaFramePlayer`、`ATLAS_DATA_URI`、3 MB base64 图集、WebGL 失败兜底、`.pluck-ring` 无限动画——视频版里**这些代码都不存在**，不要照着那些段落去改；现在的等价风险只有「动效曲线散落」「减少动效只认系统偏好」「重播遗留 rAF」三条，已在 `UPG-SPLASH-MOTION-001` / `UPG-SPLASH-BADGE-001` 里处理完。
+
+---
+
+## 4. 主开发智能体接入步骤（3 步完成）
+
+### 第 1 步：复制生产文件与视频资源
+```powershell
+Copy-Item "D:\Heming\splash-pipa-workbench\handoff\splash.html" "D:\Heming\packages\desktop\splash.html" -Force
+Copy-Item "D:\Heming\splash-pipa-workbench\assets\splash-heming-1080p.mp4" "D:\Heming\packages\desktop\assets\splash-heming-1080p.mp4" -Force
+Copy-Item "D:\Heming\splash-pipa-workbench\assets\splash-heming-1080p.webm" "D:\Heming\packages\desktop\assets\splash-heming-1080p.webm" -Force
+Copy-Item "D:\Heming\splash-pipa-workbench\assets\fonts" "D:\Heming\packages\desktop\assets\fonts" -Recurse -Force
+```
+> 注：请确认 `packages/desktop/package.json` 的打包 `files` 配置已包含 `assets/**`（如只包含特定后缀，请放行 `.mp4`/`.webm`，或仅保留 `.mp4` 主源以控制安装包体积）。
+
+### 第 2 步：更新 `packages/desktop/splash-config.js` 的 `WRITE_MS`
+将 `packages/desktop/splash-config.js` 第 11 行修改为 `3250`（其余常量与 `splashCloseDelayMs` 逻辑自动联动，无需改动）：
+```diff
+- const WRITE_MS = 1500;
++ const WRITE_MS = 3250;
+  const SPLASH_MS = 1500;
+  const GAP_MS = 200;
+  const WAVE_MS = 1300;
+  const BOOT_TOTAL_MS = WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS; // 6250ms (splash 可见 4950ms)
+```
+> 注：`packages/desktop/splash-lifecycle.test.js` 是从 `splash-config.js` 动态读取 `WRITE_MS + SPLASH_MS + GAP_MS` 的，改完后自动适配；若仓库内另有测试硬编码了 `WRITE_MS === 1500` 或 `BOOT_TOTAL_MS === 4500`，同步更新对应期望值即可。
+
+### 第 3 步：运行桌面端测试校验
+```powershell
+cd D:\Heming
+node --test packages/desktop/splash.test.js packages/desktop/wordmark-drift.test.js packages/desktop/splash-lifecycle.test.js packages/desktop/package-files.test.js
+```
+
+---
+
+## 5. 本地预览与自检
+* **本地预览（1.0x 原速 4.75s）**：双击打开 `D:\Heming\splash-pipa-workbench\preview\splash-combined.html`（按 `R` 重播，按 `T` 切换深/浅色）。
+* **运行交接契约自检**：
   ```powershell
-  python D:\Heming\splash-pipa-workbench\scripts\generate_gif_atlas.py
-  python D:\Heming\splash-pipa-workbench\scripts\build_preview.py
+  node D:\Heming\splash-pipa-workbench\scripts\verify_handoff.js
   ```

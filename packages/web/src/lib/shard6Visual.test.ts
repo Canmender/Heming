@@ -823,3 +823,48 @@ describe("Editorial Ink 2.5：开屏品牌印记（UPG-SPLASH-BADGE-001）", () 
     expect(preview).not.toContain("{{");
   });
 });
+
+describe("Editorial Ink 2.5：开屏版面与字体令牌（UPG-SPLASH-DESIGN-001）", () => {
+  const generator = () => repoText("splash-pipa-workbench/scripts/build_preview.py");
+  const preview = () => repoText("splash-pipa-workbench/preview/splash-combined.html");
+  const handoff = () => repoText("splash-pipa-workbench/handoff/splash.html");
+
+  it("字体：三份 woff2 随 assets/fonts 走，正文与键帽各走一条令牌", () => {
+    for (const src of [generator(), preview(), handoff()]) {
+      // 两条字体令牌与三个 @font-face（"Instrument Sans" 可变字重 + DM Mono 400/500）
+      expect(src).toContain("--font-body:");
+      expect(src).toContain("--font-mono:");
+      expect(src.match(/@font-face/g)?.length).toBe(3);
+      expect(src).toMatch(/@font-face \{\{?\s*font-family: "Instrument Sans"/);
+      expect(src.match(/font-family: "DM Mono"/g)?.length).toBe(2);
+      // 正文走令牌，且不再把系统栈写成首选
+      expect(src).toContain("font-family: var(--font-body);");
+      expect(src).not.toContain('font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;');
+    }
+    // 生成器用 video_prefix 拼路径；预览取 ../assets，生产版取 ./assets
+    expect(generator()).toContain('src: url("{video_prefix}/fonts/instrument-sans-latin.woff2")');
+    expect(preview()).toContain('url("../assets/fonts/instrument-sans-latin.woff2")');
+    expect(handoff()).toContain('url("./assets/fonts/instrument-sans-latin.woff2")');
+    for (const file of ["instrument-sans-latin.woff2", "dm-mono-400-latin.woff2", "dm-mono-500-latin.woff2"]) {
+      expect(preview()).toContain(file);
+      expect(handoff()).toContain(file);
+      expect(repoBytes(`splash-pipa-workbench/assets/fonts/${file}`).length).toBeGreaterThan(10240);
+    }
+    // 键帽只在预览版出现，走等宽令牌
+    expect(preview()).toContain("font-family: var(--font-mono);");
+  });
+
+  it("HANDOFF.md 补上接入必读：字体/句点重测/滤镜范围/旧描述失效", () => {
+    const doc = repoText("splash-pipa-workbench/HANDOFF.md");
+    expect(doc).toContain("## 3. 接入前必读：六个坑");
+    expect(doc).toContain("assets/fonts/` 一起复制");
+    expect(doc).toContain("视频一旦重新生成，这两个百分比必须重测");
+    expect(doc).toContain("不能**提到 `.video-stage` 上");
+    expect(doc).toContain("旧版描述已全部失效");
+    expect(doc).toContain('"D:\\Heming\\splash-pipa-workbench\\assets\\fonts"');
+    expect(doc).toContain("## 4. 主开发智能体接入步骤");
+    expect(doc).toContain("## 5. 本地预览与自检");
+    expect(doc).toContain("4.13 MB");
+    expect(doc).toContain("8.67 MB");
+  });
+});
