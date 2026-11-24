@@ -1606,6 +1606,30 @@ samp {
     background-color: var(--subtle-2);
     color: var(--ink);
   }
+  /* Editorial Ink 2.5（UPG-MODEL-BUTTON-005）：文字链接补 1px 下划线绘制。
+     只用 background-size 过渡（从 0 铺到 100%），不碰 border-bottom，避免行高抖动；
+     进 150ms / 出 120ms，减少动效时直接落到位。 */
+  .ui-link {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0% 1px;
+    transition:
+      background-size var(--m-in) var(--m-ease),
+      background-color var(--m-out) var(--m-ease),
+      color var(--m-out) var(--m-ease);
+  }
+  .ui-link:hover {
+    background-size: 100% 1px;
+  }
+  /* 破坏性文字链接（「移除」「删除」这类不可逆操作）必须带颜色语义，不能和「改名」同款。 */
+  .ui-link-danger {
+    color: var(--danger);
+  }
+  .ui-link-danger:hover {
+    background-color: var(--danger-soft);
+    color: var(--danger);
+  }
 
   /* 提示条（R21）：错误/提醒/普通提示统一骨架。
      d.140 R2：此处曾第二遍定义 .ui-alert(gap-3)/.ui-alert-danger/.ui-alert-muted，
@@ -2530,6 +2554,11 @@ samp {
   .ui-link-underline {
     background-size: 100% 1px;
     transition: none;
+  }
+  /* UPG-MODEL-BUTTON-005：文字链接的 1px 下划线绘制在减少动效下不做动画，直接常显。 */
+  .ui-link {
+    background-size: 100% 1px;
+    transition: none !important;
   }
   .ui-card-interactive,
   .plugin-card,

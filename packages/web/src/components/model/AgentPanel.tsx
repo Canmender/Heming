@@ -525,6 +525,7 @@ export function AgentPanel({ model }: { model: ModelPageModel }) {
                             disabled={!cli}
                             onClick={() => void loadAgents()}
                           >
+                            <RefreshIcon width={14} height={14} aria-hidden="true" />
                             重新检测
                           </button>
                         </span>

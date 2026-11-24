@@ -314,14 +314,15 @@ export function ModelCatalogPanel({
             </p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
-            <button
+            <Button
               type="button"
-              className="ui-btn ui-btn-ghost"
+              size="md"
+              variant="ghost"
               disabled={!cliReady || bulkRunning}
               onClick={() => setBulkAsking(true)}
             >
               测试全部模型
-            </button>
+            </Button>
             <TextField
               label="搜索模型"
               className="w-48"
@@ -363,7 +364,7 @@ export function ModelCatalogPanel({
             没有匹配的模型。
             <button
               type="button"
-              className="ml-1 underline underline-offset-2"
+              className="ui-link ml-1"
               onClick={() => {
                 setQuery("");
                 setProvider("");

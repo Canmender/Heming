@@ -3001,3 +3001,54 @@ describe("Editorial Ink 2.5：对话框差异槽线与输入高度不倒退（UP
     expect(picker).not.toContain("rounded-md border border-line bg-surface px-2 py-1.5 text-ui-sm text-ink");
   });
 });
+
+describe("Editorial Ink 2.5：模型页按钮与链接收口不倒退（UPG-MODEL-BUTTON-001/002/005）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(
+      readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"),
+    );
+
+  it(".ui-link 有 1px 下划线绘制，破坏性链接有独立语义色", () => {
+    const c = css();
+    expect(c).toContain("background-image: linear-gradient(currentColor, currentColor)");
+    expect(c).toContain("background-size: 0% 1px");
+    expect(c).toContain("background-size: 100% 1px");
+    // 绘制时长走 --m-in / --m-out 两档令牌（进 150 出 120），不是手写毫秒
+    expect(c).toContain("background-size var(--m-in) var(--m-ease)");
+    expect(c).toContain(".ui-link-danger {");
+    expect(c).toContain(".ui-link-danger:hover {");
+    expect(c).toContain("background-color: var(--danger-soft);");
+    // 减少动效下直接常显、不做绘制动画
+    const reduced = c.slice(c.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduced).toContain(".ui-link {");
+  });
+
+  it("模型药丸的移除键是 22px 图标按钮，不再是一枚 × 字符", () => {
+    const src = strip(read("components/model/ProviderList.tsx"));
+    expect(src).toContain("<XIcon width={12} height={12} aria-hidden=\"true\" />");
+    expect(src).toContain("h-[22px] w-[22px]");
+    expect(src).toContain("hover:bg-danger-soft hover:text-danger");
+    expect(src).toContain("active:scale-95");
+    // 药丸本体抬到 13px 地板、右侧留给 22px 圆钮
+    expect(src).toContain("pl-2 pr-0.5 text-ui-sm");
+    expect(src).not.toContain("\u00d7");
+    expect(src).not.toContain("text-ui-xs");
+  });
+
+  it("模型目录按钮与链接走基元，破坏性操作与刷新链接有独立记号", () => {
+    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
+    expect(catalog).not.toContain("ui-btn ui-btn-ghost");
+    expect(catalog).toContain('className="ui-link ml-1"');
+    expect(catalog).not.toContain("underline underline-offset-2");
+    const sub = strip(read("components/model/SubscriptionRow.tsx"));
+    expect(sub).toContain("ui-link ui-link-danger");
+    // 重新读一次 / 重新检测 都配了 14px 刷新图标，不再是无记号的纯文字
+    const source = strip(read("components/model/SourceSetupPanel.tsx"));
+    expect((source.match(/<RefreshIcon width=\{14\} height=\{14\}/g) ?? []).length).toBe(2);
+    expect(strip(read("components/model/AgentPanel.tsx"))).toContain("<RefreshIcon width={14} height={14}");
+  });
+});

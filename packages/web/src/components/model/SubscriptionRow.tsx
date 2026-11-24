@@ -223,7 +223,12 @@ export function SubscriptionRow({
                     <button type="button" className="ui-link" disabled={busy} onClick={beginRename}>
                       改名
                     </button>
-                    <button type="button" className="ui-link" disabled={busy} onClick={() => onForget(row)}>
+                    <button
+                      type="button"
+                      className="ui-link ui-link-danger"
+                      disabled={busy}
+                      onClick={() => onForget(row)}
+                    >
                       移除
                     </button>
                   </>

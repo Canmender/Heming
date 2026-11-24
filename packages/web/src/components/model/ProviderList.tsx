@@ -12,6 +12,7 @@ import {
   PlugIcon,
   RefreshIcon,
   TrashIcon,
+  XIcon,
   WorkflowIcon,
 } from "../icons.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
@@ -558,7 +559,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 <div className="text-ui-sm font-semibold">{row.id} 的高级设置</div>
                                 {showCache[row.id]?.chat && (
                                   <span
-                                    className="max-w-full truncate font-mono text-ui-xs text-muted"
+                                    className="max-w-full truncate font-mono text-ui-sm text-muted"
                                     title={showCache[row.id]?.chat}
                                   >
                                     {showCache[row.id]?.chat}
@@ -666,14 +667,14 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                     {info.models.map((model) => (
                                       <li
                                         key={model.id}
-                                        className="flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-ui-xs"
+                                        className="flex items-center gap-1 rounded-full border border-line bg-surface py-0.5 pl-2 pr-0.5 text-ui-sm"
                                       >
                                         <span className="font-mono" title={model.id}>
                                           {providerModelLabel(model)}
                                         </span>
                                         <button
                                           type="button"
-                                          className="text-muted hover:text-danger disabled:opacity-40"
+                                          className="ui-hit inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-fast hover:bg-danger-soft hover:text-danger active:scale-95 disabled:opacity-40 motion-reduce:transition-none motion-reduce:active:scale-100"
                                           aria-label={`移除模型 ${model.id}`}
                                           disabled={!cli}
                                           onClick={() =>
@@ -684,7 +685,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                             )
                                           }
                                         >
-                                          ×
+                                          <XIcon width={12} height={12} aria-hidden="true" />
                                         </button>
                                       </li>
                                     ))}

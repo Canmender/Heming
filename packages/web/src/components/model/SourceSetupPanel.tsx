@@ -514,6 +514,7 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                             disabled={!cli}
                             onClick={() => void loadAccounts()}
                           >
+                            <RefreshIcon width={14} height={14} aria-hidden="true" />
                             重新读一次
                           </button>
                         </span>
@@ -663,6 +664,7 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                         disabled={!cli}
                         onClick={() => void loadQuotas()}
                       >
+                        <RefreshIcon width={14} height={14} aria-hidden="true" />
                         重新读一次
                       </button>
                     </div>
