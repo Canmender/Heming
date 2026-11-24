@@ -370,3 +370,53 @@ describe("Editorial Ink 2.5：安装器按钮与选择（UPG-SETUP-BUTTON-001、
     expect(style).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,400}\.text-button,[\s\S]{0,200}transition: none;/);
   });
 });
+
+describe("Editorial Ink 2.5：安装器动效（UPG-SETUP-MOTION-001）", () => {
+  it("落章：过冲曲线（y2 = 1.2）换成项目入场曲线，起手幅度也收小", () => {
+    const style = setupText("renderer/styles.css");
+
+    // 基准 §3.2 禁止带过冲的弹性曲线；落章改成 280ms 的 ease-out 收笔
+    expect(style).toContain("animation: seal-stamp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;");
+    expect(style).not.toContain("0.3, 1.2");
+    expect(style).not.toMatch(/cubic-bezier\(\s*0?\.2,\s*0?\.8,\s*0?\.3,\s*1\.2\s*\)/);
+    // 起手不再是 1.35 倍 + 12°，改成 1.16 倍 + 10°，落定仍是 -6°
+    expect(style).toMatch(/@keyframes seal-stamp \{\n  from \{ opacity: 0; transform: rotate\(-10deg\) scale\(1\.16\); \}/);
+    expect(style).toContain("to { opacity: 1; transform: rotate(-6deg) scale(1); }");
+  });
+
+  it("进度与预取走合成层；波浪能暂停，系统偏好运行期生效", () => {
+    const style = setupText("renderer/styles.css");
+    const html = setupText("renderer/index.html");
+    const js = setupText("renderer/app.js");
+
+    // 进度：width 动画（触发布局）改成 transform: scaleX(var(--p))
+    expect(style).toMatch(/\.progress-fill \{\n  display: block;\n  width: 100%;\n  height: 100%;\n  background: var\(--ink\);\n  transform: scaleX\(var\(--p, 0\)\);\n  transform-origin: left center;/);
+    expect(style).toMatch(/\.prefetch-fill \{\n  display: block;\n  width: 100%;[\s\S]{0,200}transform: scaleX\(var\(--p, 0\)\);/);
+    expect(style).not.toContain("transition: width 240ms");
+    // 不确定态自己带动画：减少动效时停在一条短段上，不能被 scaleX(0) 藏掉
+    expect(style).toMatch(/\.progress\.indeterminate \.progress-fill \{[\s\S]{0,300}transform: none;/);
+
+    // JS 侧只写自定义属性，不再碰 width
+    expect(js).not.toContain("style.width =");
+    expect(js).toContain('fill.style.setProperty("--p", String(clamped / 100));');
+    expect(js).toContain('fill.style.removeProperty("--p");');
+    expect(js).toContain('fill.style.setProperty("--p", "1");');
+
+    // 波浪：1.5s 位移漂移换成 2.8s 只改透明度的呼吸，并给一个能停的开关
+    expect(style).toContain("animation: dot-pulse 2.8s ease-in-out infinite;");
+    expect(style).not.toContain("dot-drift");
+    expect(style).toContain(".wave.is-paused .dot {\n  animation-play-state: paused;\n}");
+    expect(style).toMatch(/\.wave-pause \{\n  position: relative;[\s\S]{0,400}min-height: 32px;/);
+    expect(style).toMatch(/\.wave-pause::after \{\n  content: "";\n  position: absolute;\n  inset: -6px;/);
+    expect(html).toContain('id="btn-wave-pause"');
+    expect(js).toContain("function setWavePaused(paused) {");
+    expect(js).toContain('$("btn-wave-pause").addEventListener("click", () => setWavePaused(!wavesPaused));');
+
+    // 减少动效不再只在启动读一次：系统在安装途中改变也要跟着停/恢复
+    expect(js).toContain('const query = window.matchMedia("(prefers-reduced-motion: reduce)");');
+    expect(js).toContain('query.addEventListener("change"');
+    expect(js).toContain("watchMotionPreference();");
+    // 只恢复「因为系统偏好被停下」的那一次，不动用户自己按的暂停
+    expect(js).toContain("} else if (pausedByPreference) {");
+  });
+});

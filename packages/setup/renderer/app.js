@@ -25,7 +25,11 @@
   const api = window.setup;
   const $ = (id) => document.getElementById(id);
   const WORDMARK = window.HEMING_WORDMARK;
-  const REDUCED_MOTION = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // 系统设置可以在安装过程中改变：启动时读一次不够，下面 watchMotionPreference 会跟着改。
+  let prefersReducedMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  let pausedByPreference = false;
 
   /** 手写段参数，与 packages/desktop/splash.html 的时序同源（那边是 1500/1250/55）。 */
   const DRAW_MS = 1250;
@@ -129,6 +133,41 @@
     }
   }
 
+  let wavesPaused = false;
+
+  function setWavePaused(paused) {
+    wavesPaused = paused;
+    const wave = $("wave");
+    const toggle = $("btn-wave-pause");
+    if (wave) wave.classList.toggle("is-paused", paused);
+    if (!toggle) return;
+    toggle.setAttribute("aria-pressed", paused ? "true" : "false");
+    toggle.textContent = paused ? "继续" : "暂停";
+  }
+
+  function watchMotionPreference() {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = (matches) => {
+      prefersReducedMotion = matches;
+      document.documentElement.classList.toggle("is-reduced-motion", matches);
+      if (matches) {
+        setWavePaused(true);
+        pausedByPreference = true;
+      } else if (pausedByPreference) {
+        // 只恢复「因为系统偏好被停下」的那一次，不动用户自己按的暂停
+        setWavePaused(false);
+        pausedByPreference = false;
+      }
+    };
+    if (query.matches) document.documentElement.classList.add("is-reduced-motion");
+    if (typeof query.addEventListener === "function") {
+      query.addEventListener("change", (event) => sync(event.matches));
+    } else if (typeof query.addListener === "function") {
+      query.addListener((event) => sync(event.matches));
+    }
+  }
+
   function buildWave() {
     const wave = $("wave");
     wave.textContent = "";
@@ -163,7 +202,7 @@
       return { path, length };
     });
 
-    if (REDUCED_MOTION || typeof items[0]?.path.getTotalLength !== "function") {
+    if (prefersReducedMotion || typeof items[0]?.path.getTotalLength !== "function") {
       for (const item of items) item.path.style.strokeDashoffset = "0";
       dot.style.opacity = "1";
       return;
@@ -315,12 +354,13 @@
     if (percent === null || !Number.isFinite(percent)) {
       bar.classList.add("indeterminate");
       bar.removeAttribute("aria-valuenow");
-      fill.style.width = "";
+      fill.style.removeProperty("--p");
       return;
     }
     bar.classList.remove("indeterminate");
     const clamped = Math.min(100, Math.max(0, percent));
-    fill.style.width = `${clamped}%`;
+    // width 动画会触发布局；写 --p 交给 transform: scaleX() 走合成层
+    fill.style.setProperty("--p", String(clamped / 100));
     bar.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
 
@@ -410,14 +450,14 @@
       note.hidden = false;
       note.classList.add("is-ready");
       text.textContent = event.version ? `安装包已就绪 · ${event.version}` : "安装包已就绪";
-      fill.style.width = "100%";
+      fill.style.setProperty("--p", "1");
       return;
     }
     note.hidden = false;
     note.classList.remove("is-ready");
     const percent = typeof event.percent === "number" ? Math.round(event.percent) : null;
     text.textContent = percent === null ? "正在准备安装包" : `正在准备安装包 · ${percent}%`;
-    if (percent !== null) fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+    if (percent !== null) fill.style.setProperty("--p", String(Math.min(100, Math.max(0, percent)) / 100));
   }
 
   /**
@@ -721,6 +761,7 @@
     $("btn-retry").addEventListener("click", retryInstall);
     $("btn-cancel").addEventListener("click", cancelInstall);
     $("btn-theme").addEventListener("click", toggleTheme);
+    $("btn-wave-pause").addEventListener("click", () => setWavePaused(!wavesPaused));
     // 整行都能点：内层「更改…」的点击冒泡上来只走一次，不重复弹框。
     $("path-row").addEventListener("click", chooseDirectory);
     $("path-row").addEventListener("keydown", (event) => {
@@ -794,6 +835,7 @@
     buildWordmark();
     buildWave();
     bindEvents();
+    watchMotionPreference();
     initTheme();
     // 先订阅再 init：更新模式在 init 返回后马上就开跑，晚一步订阅会丢掉第一批 phase 事件。
     api.onEvent(handleEvent);
