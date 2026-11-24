@@ -25,14 +25,12 @@ import {
   type SkillHubSort,
 } from "../../lib/skills/hubClient.js";
 import { MarkdownMessage } from "../MarkdownMessage.js";
-import { useModalA11y } from "../useModalA11y.js";
+import { Dialog } from "../ui/Dialog.js";
 import { ChevronIcon, XIcon } from "../icons.js";
-import { IconButton } from "../ui/IconButton.js";
 import { SearchInput } from "../ui/SearchInput.js";
 import { Select } from "../ui/Select.js";
 import { CHIP, ERROR_TEXT, HINT } from "../plugins/shared.js";
 import { EmptyState } from "../ui/EmptyState.js";
-import { Dialog } from "../ui/Dialog.js";
 import { useUiStore } from "../../store/ui.js";
 import { Button } from "../../components/ui/Button.js";
 
@@ -131,8 +129,6 @@ function KeyDialog({
   onClose: () => void;
   onSaved: (info: { encrypted: boolean }) => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  useModalA11y(panelRef, onClose, { active: true });
   const [draft, setDraft] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -194,23 +190,25 @@ function KeyDialog({
   };
 
   return (
-    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="社区 Key"
-        className="ui-enter-pop ui-dialog-enter w-[min(520px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-ui-md font-semibold">社区 Key（{source.name}）</span>
-          <IconButton
-            label="关闭社区 Key"
-            icon={<XIcon width={16} height={16} />}
-            className="ml-auto"
-            onClick={onClose}
-          />
-        </div>
+    <Dialog
+      ariaLabel="社区 Key"
+      title={`社区 Key（${source.name}）`}
+      size="sm"
+      closeLabel="关闭社区 Key"
+      onClose={onClose}
+      footer={
+        <>
+          {hasKey && (
+            <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={clear}>
+              清除 Key
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+            关闭
+          </Button>
+        </>
+      }
+    >
         <p className={`mt-1 ${HINT}`}>
           下载需要你自己的社区 API Key；和鸣不代扣、不共享，Key 只保存在本机。
         </p>
@@ -294,21 +292,10 @@ function KeyDialog({
           </p>
         )}
 
-        <div className="mt-3 flex items-center gap-2">
-          {hasKey && (
-            <Button type="button" size="sm" variant="ghost" className="text-danger" onClick={clear}>
-              清除 Key
-            </Button>
-          )}
-          <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={onClose}>
-            关闭
-          </Button>
-        </div>
         {savedEncrypted === false && (
           <p className={`mt-1 ${HINT}`}>提示：本机没有系统安全存储，Key 以明文保存；可在桌面端重新保存以获得加密。</p>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -487,27 +474,25 @@ function InstallPreviewDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  useModalA11y(panelRef, onCancel, { active: true });
   const { parsed, target, download, sameName } = preview;
   return (
-    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="安装社区技能"
-        className="ui-enter-pop ui-dialog-enter w-[min(560px,94vw)] rounded-xl border border-line bg-surface p-4 ui-overlay-shadow"
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-ui-md font-semibold">安装社区技能</span>
-          <IconButton
-            label="关闭安装预览"
-            icon={<XIcon width={16} height={16} />}
-            className="ml-auto"
-            onClick={onCancel}
-          />
-        </div>
+    <Dialog
+      ariaLabel="安装社区技能"
+      title="安装社区技能"
+      size="md"
+      closeLabel="关闭安装预览"
+      onClose={onCancel}
+      footer={
+        <>
+          <Button type="button" size="md" variant="ghost" onClick={onCancel}>
+            取消
+          </Button>
+          <Button type="button" size="md" variant="primary" onClick={onConfirm}>
+            确认安装
+          </Button>
+        </>
+      }
+    >
         <dl className="mt-2 grid gap-1 ui-body-sm">
           <div>
             <dt className="inline text-muted">技能名：</dt>
@@ -550,16 +535,7 @@ function InstallPreviewDialog({
         <p className={`mt-2 ${HINT}`}>
           以上内容来自第三方社区；安装后写入技能池并标记为「已装」，默认启用、对话时按需匹配。
         </p>
-        <div className="mt-3 flex items-center justify-end gap-2">
-          <Button type="button" size="md" variant="ghost" onClick={onCancel}>
-            取消
-          </Button>
-          <Button type="button" size="md" variant="primary" onClick={onConfirm}>
-            确认安装
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -586,32 +562,49 @@ function BulkUpdateDialog({
   onStop: () => void;
   onGoSkills: () => void;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  useModalA11y(panelRef, onClose, { active: !running });
   const ok = results.filter((item) => item.kind === "ok").length;
   const failed = results.filter((item) => item.kind === "failed").length;
   const skipped = results.filter((item) => item.kind === "skipped").length;
 
   return (
-    <div className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="批量更新社区技能"
-        className="ui-enter-pop ui-dialog-enter flex max-h-[86vh] w-[min(620px,94vw)] flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow"
-      >
-        <div className="flex items-center gap-2 border-b border-line-soft px-4 py-3">
-          <span className="text-ui-md font-semibold">批量更新社区技能</span>
-          <IconButton
-            label="关闭批量更新"
-            icon={<XIcon width={16} height={16} />}
-            className="ml-auto"
-            disabled={running}
-            onClick={onClose}
-          />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <Dialog
+      ariaLabel="批量更新社区技能"
+      title="批量更新社区技能"
+      size="md"
+      closeLabel="关闭批量更新"
+      closeDisabled={running}
+      closeOnEscape={!running}
+      maxHeightVh={86}
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" size="md" variant="ghost" onClick={onClose} disabled={running}>
+            {done ? "完成" : "取消"}
+          </Button>
+          {running && (
+            <Button type="button" size="md" variant="ghost" onClick={onStop}>
+              停止
+            </Button>
+          )}
+          {!done && (
+            <Button
+              type="button"
+              size="md" variant="primary"
+              disabled={running || rows.length === 0}
+              busy={running}
+              onClick={onConfirm}
+            >
+              {running ? "更新中…" : "确认更新"}
+            </Button>
+          )}
+          {done && ok > 0 && (
+            <Button type="button" size="md" variant="primary" onClick={onGoSkills}>
+              查看已装技能
+            </Button>
+          )}
+        </>
+      }
+    >
           <p className="ui-body-sm">
             将按顺序更新 {rows.length} 个社区技能；同名手工技能会跳过、不会被覆盖。
           </p>
@@ -657,35 +650,7 @@ function BulkUpdateDialog({
               </ul>
             </div>
           )}
-        </div>
-        <div className="flex items-center justify-end gap-2 border-t border-line-soft px-4 py-2.5">
-          <Button type="button" size="md" variant="ghost" onClick={onClose} disabled={running}>
-            {done ? "完成" : "取消"}
-          </Button>
-          {running && (
-            <Button type="button" size="md" variant="ghost" onClick={onStop}>
-              停止
-            </Button>
-          )}
-          {!done && (
-            <Button
-              type="button"
-              size="md" variant="primary"
-              disabled={running || rows.length === 0}
-              busy={running}
-              onClick={onConfirm}
-            >
-              {running ? "更新中…" : "确认更新"}
-            </Button>
-          )}
-          {done && ok > 0 && (
-            <Button type="button" size="md" variant="primary" onClick={onGoSkills}>
-              查看已装技能
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

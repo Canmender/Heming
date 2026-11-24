@@ -50,6 +50,8 @@ export interface DialogProps {
   closeOnEscape?: boolean;
   /** 关闭按钮的无障碍名称，默认「关闭」。 */
   closeLabel?: string;
+  /** 关闭按钮是否禁用（如「批量更新进行中」不允许中途关闭）。 */
+  closeDisabled?: boolean;
   /** 面板追加类（一般不要用；需要贴内容的变体请走 bodyClassName）。 */
   className?: string;
   /** 内容区追加类；默认 `p-4`。 */
@@ -74,6 +76,7 @@ export function Dialog({
   initialFocusRef,
   closeOnEscape = true,
   closeLabel = "关闭",
+  closeDisabled = false,
   className = "",
   bodyClassName = "p-4",
   footerClassName = "flex flex-wrap items-center justify-end gap-2 border-t border-line-soft px-4 py-2.5",
@@ -84,7 +87,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
+      className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
       // 点遮罩 = 关闭：与 Esc 同一口径。
       onClick={onClose}
     >
@@ -96,7 +99,7 @@ export function Dialog({
         // 点面板内部不冒泡到遮罩（否则点内容就等于关闭）。
         onClick={(event) => event.stopPropagation()}
         style={{ maxHeight: `${maxHeightVh}vh` }}
-        className={`flex flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow ${SIZE_CLASS[size]} ${className}`.trim()}
+        className={`ui-enter-pop ui-dialog-enter flex flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow ${SIZE_CLASS[size]} ${className}`.trim()}
       >
         {title ? (
           <div className="flex items-start gap-2.5 border-b border-line-soft px-4 py-3">
@@ -112,8 +115,9 @@ export function Dialog({
             <button
               type="button"
               aria-label={closeLabel}
+              disabled={closeDisabled}
               onClick={onClose}
-              className="ui-hit shrink-0 rounded-sm p-2 text-muted hover:bg-subtle-3 hover:text-ink"
+              className="ui-hit shrink-0 rounded-sm p-2 text-muted hover:bg-subtle-3 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
               <XIcon width={16} height={16} aria-hidden="true" />
             </button>

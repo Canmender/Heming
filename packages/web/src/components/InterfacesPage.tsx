@@ -514,11 +514,12 @@ export function InterfacesView({
   };
 
   if (discover) {
-    // 发现页是接口区的二级面板：嵌入后没有「整页可换」，改用覆盖层承载。
-    // 这样既保住「返回接口区」这条退路，也不会在 Tab 内叠出第二个页面页头。
+    // 发现页是「MCP 服务」Tab 里的二级视图：走流内渲染，保留外层页头与页签，
+    // 不再用 fixed 覆盖层顶掉整个后台框架（UPG-PLG-DESIGN-002）。
     return (
-      <div className="fixed inset-0 z-40 overflow-y-auto bg-surface">
+      <div className={className}>
         <RegistryPage
+          embedded
           onBack={() => {
             setDiscover(false);
             // 安装/删除都可能改过服务列表，回列表时重新读一次。

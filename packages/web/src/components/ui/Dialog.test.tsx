@@ -86,4 +86,17 @@ describe("Dialog 统一弹窗壳", () => {
     expect(dialog.querySelector(".ui-section-title")).toBeNull();
     expect(screen.getByLabelText("搜索命令")).toBeInTheDocument();
   });
+
+  it("closeDisabled：进行中的批量操作不许中途关闭（UPG-PLG-DESIGN-002）", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog ariaLabel="批量更新" title="批量更新" closeDisabled onClose={onClose}>
+        <p>正在更新…</p>
+      </Dialog>,
+    );
+    const close = screen.getByRole("button", { name: "关闭" });
+    expect(close).toBeDisabled();
+    fireEvent.click(close);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

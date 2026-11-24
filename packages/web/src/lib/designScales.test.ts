@@ -3723,7 +3723,7 @@ describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行�
   it("技能详情抽屉从右侧推入 16px，蒙版只淡入不位移", () => {
     const src = read("components/SkillsPage.tsx");
     expect(src).toContain('className="ui-enter-pop ui-scrim-enter absolute inset-0 bg-scrim"');
-    expect(src).toContain("ui-enter-pop ui-drawer-enter relative flex h-full w-[380px]");
+    expect(src).toContain("ui-enter-pop ui-drawer-enter relative flex h-full w-[min(520px,94vw)]");
     const sheet = css();
     expect(sheet).toContain(`.ui-drawer-enter {
   --enter-from: translateX(16px);
@@ -3736,12 +3736,14 @@ describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行�
   });
 
   it("社区 Key / 安装预览 / 批量更新三个弹窗都有 0.985 落位与蒙版淡入", () => {
+    // 第八十一轮起三个弹窗都走 Dialog 基元：入场动画由基元承载，
+    // 这里只验证「没有残留手搓壳」+ 基元确实带 0.985 落位与蒙版淡入。
     const src = read("components/skills/SkillHubPanel.tsx");
-    const wrappers = src.split("ui-enter-pop ui-scrim-enter fixed inset-0 z-50").length - 1;
-    const panels = src.split("ui-enter-pop ui-dialog-enter").length - 1;
-    expect(wrappers).toBe(3);
-    expect(panels).toBe(3);
-    expect(src).not.toContain('<div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4" role="presentation">');
+    expect(src).not.toContain("fixed inset-0 z-50");
+    expect(src).not.toContain("ui-scrim-enter fixed inset-0");
+    const dialog = read("components/ui/Dialog.tsx");
+    expect(dialog.split("ui-enter-pop ui-dialog-enter").length - 1).toBe(1);
+    expect(dialog.split("ui-enter-pop ui-scrim-enter").length - 1).toBe(1);
     const sheet = css();
     expect(sheet).toContain(`.ui-dialog-enter {
   --enter-from: scale(0.985);
@@ -3907,12 +3909,18 @@ describe("Editorial Ink 2.5：插件页按钮层级与几何一致（UPG-PLG-BUT
   });
 
   it("三处手搓关闭键改走 IconButton（36px 视觉 / 44px 命中，BUTTON-003）", () => {
+    // 第八十一轮：三个弹窗迁到 Dialog 基元后，关闭键由基元统一渲染，
+    // 这里改断「三个 closeLabel 都传进去了」+ 基元的关闭键仍是带命中区扩大的图标键。
     const src = strip(read("components/skills/SkillHubPanel.tsx"));
-    expect(src).toContain('import { IconButton } from "../ui/IconButton.js";');
+    const closeLabels = src.split("closeLabel=").length - 1;
+    expect(closeLabels).toBeGreaterThanOrEqual(3);
     for (const label of ["关闭社区 Key", "关闭安装预览", "关闭批量更新"]) {
-      expect(src).toMatch(new RegExp('label="' + label + '"'));
+      expect(src).toContain('closeLabel="' + label + '"');
     }
-    expect((src.match(/<IconButton\b/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    const dialog = strip(read("components/ui/Dialog.tsx"));
+    expect(dialog).toContain("aria-label={closeLabel}");
+    expect(dialog).toContain("ui-hit shrink-0 rounded-sm p-2");
+    expect(dialog).toContain("disabled:cursor-not-allowed disabled:opacity-40");
     // 旧的 22px 手搓关闭键不再出现
     expect(src).not.toContain("rounded-sm p-1 text-muted hover:bg-subtle-3");
   });
@@ -4228,5 +4236,56 @@ describe("Editorial Ink 2.5：插件与技能页嵌套盒扁平化（UPG-PLG-DES
     expect(catalog).toContain('className="mt-3 border-t border-line-soft pt-3"');
     expect(catalog).not.toContain("rounded-lg border border-line bg-subtle p-3");
     expect(catalog).toContain('className="rounded-lg border border-line bg-surface p-2.5"');
+  });
+});
+
+
+describe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-DESIGN-002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const here = (rel: string) => {
+    const source = read(rel);
+    return source.replace(/\r\n/g, "\n");
+  };
+
+  it("技能社区的三个弹窗都走 Dialog，不再手搓 fixed 覆盖层", () => {
+    const hub = here("components/skills/SkillHubPanel.tsx");
+    for (const legacy of [
+      "fixed inset-0 z-50",
+      "fixed inset-0 z-40",
+      "bg-scrim",
+      "w-[min(520px",
+      "w-[min(560px",
+      "w-[min(620px",
+    ]) {
+      expect(hub).not.toContain(legacy);
+    }
+    for (const label of ["社区 Key", "安装社区技能", "批量更新社区技能"]) {
+      expect(hub).toContain('<Dialog');
+      expect(hub).toContain('ariaLabel="' + label + '"');
+    }
+    expect(hub).toContain('size="sm"');
+    expect(hub).toContain("closeDisabled={running}");
+    expect(hub).toContain("closeOnEscape={!running}");
+  });
+
+  it("技能详情抽屉：14px 正文、62ch 量尺，宽度跟着正文走", () => {
+    const page = here("components/SkillsPage.tsx");
+    expect(page).toContain("w-[min(520px,94vw)]");
+    expect(page).not.toContain("w-[380px]");
+    expect(page).toContain("text-ui-md leading-relaxed");
+    expect(page).toContain("max-w-[62ch]");
+    expect(page).not.toMatch(/whitespace-pre-wrap[^\n]*text-ui-xs/);
+  });
+
+  it("发现 MCP 服务是流内二级视图，不再整屏顶掉框架", () => {
+    const page = here("components/InterfacesPage.tsx");
+    expect(page).not.toContain("fixed inset-0 z-40");
+    expect(page).toContain("<RegistryPage");
+    expect(page).toContain("embedded");
+    const registry = here("components/RegistryPage.tsx");
+    expect(registry).toContain("embedded?: boolean;");
+    expect(registry).toContain('aria-label="发现 MCP 服务"');
+    const dialog = here("components/ui/Dialog.tsx");
+    expect(dialog).toContain("closeDisabled?: boolean;");
   });
 });

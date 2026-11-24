@@ -428,7 +428,7 @@ function SkillDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={`技能详情 ${skill.name}`}
-        className="ui-enter-pop ui-drawer-enter relative flex h-full w-[380px] max-w-[92vw] flex-col border-l border-line bg-surface ui-overlay-shadow"
+        className="ui-enter-pop ui-drawer-enter relative flex h-full w-[min(520px,94vw)] flex-col border-l border-line bg-surface ui-overlay-shadow"
       >
         <div className="flex items-start justify-between gap-3 border-b border-line-soft px-4 py-3">
           <div className="min-w-0">
@@ -468,7 +468,7 @@ function SkillDetailDrawer({
           </div>
 
           <div className="mt-3 ui-section-title">指令</div>
-          <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-line bg-subtle-2 p-2 font-sans text-ui-xs leading-5 text-body">
+          <pre className="mt-1 max-w-[62ch] whitespace-pre-wrap break-words rounded-lg border border-line bg-subtle-2 p-3 font-sans text-ui-md leading-relaxed text-body">
             {skill.instructions || "暂无指令"}
           </pre>
         </div>

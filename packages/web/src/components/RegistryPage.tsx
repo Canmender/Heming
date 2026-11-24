@@ -62,6 +62,8 @@ function matchesFilter(entry: RegistryEntry, filter: Filter): boolean {
 
 export interface RegistryPageProps {
   store?: RegistryStore;
+  /** 作为「MCP 服务」Tab 里的二级视图内嵌渲染：不自带 PageShell，只画一条工具栏。 */
+  embedded?: boolean;
   /** 返回接口区（发现页是接口区的二级面板，不是独立导航项）。 */
   onBack?: () => void;
   /** 安装成功后通知外层刷新接口区列表。 */
@@ -75,7 +77,7 @@ export interface RegistryPageProps {
  * 运行时，所以这类条目在探测之前只是「待确认」，探测缺了就直接标出来而不是让用户白装一次。
  * 不可装的条目**不隐藏**：用户至少知道 Registry 里有它、以及为什么装不了。
  */
-export function RegistryPage({ store, onBack, onInstalled }: RegistryPageProps) {
+export function RegistryPage({ store, onBack, onInstalled, embedded = false }: RegistryPageProps) {
   const useStore = store ?? useRegistryStore;
   const entries = useStore((s) => s.entries);
   const loading = useStore((s) => s.loading);
@@ -148,33 +150,8 @@ export function RegistryPage({ store, onBack, onInstalled }: RegistryPageProps) 
     }
   };
 
-  return (
-    <PageShell
-      title="发现 MCP 服务"
-      subtitle="远程服务不落代码，本地包在本机运行；装好后工具默认关闭。"
-      width="wide"
-      actions={
-        <>
-          <Button
-            type="button"
-            onClick={() => void load(undefined, { force: true })}
-            disabled={loading}
-            size="md" variant="ghost"
-          >
-            {loading ? "刷新中…" : "刷新"}
-          </Button>
-          {onBack && (
-            <Button
-              type="button"
-              onClick={onBack}
-              size="md" variant="ghost"
-            >
-              返回 MCP 服务
-            </Button>
-          )}
-        </>
-      }
-    >
+  const content = (
+    <>
       {runtimeProbed && runtime && (
         <p className="ui-caption mb-4" title={runtime.note}>
           {`本机运行时：Node.js ${runtime.npm ? "可用" : "未检测到"} · uv ${runtime.pypi ? "可用" : "未检测到"}`}
@@ -297,6 +274,50 @@ export function RegistryPage({ store, onBack, onInstalled }: RegistryPageProps) 
       <p className="mt-4 ui-caption">
         Registry 是开放注册中心，任何条目都不代表已通过安全审核。安装前请自行核对来源与仓库。
       </p>
+    </>
+  );
+
+  const shellActions = (
+    <>
+      <Button
+        type="button"
+        onClick={() => void load(undefined, { force: true })}
+        disabled={loading}
+        size="md"
+        variant="ghost"
+      >
+        {loading ? "刷新中…" : "刷新"}
+      </Button>
+      {onBack && (
+        <Button type="button" onClick={onBack} size="md" variant="ghost">
+          返回 MCP 服务
+        </Button>
+      )}
+    </>
+  );
+
+  // 内嵌模式：作为「MCP 服务」Tab 里的二级视图，保留外层页头与页签，
+  // 自己只画一条工具栏（标题 + 刷新 + 返回），不再顶出一整层 fixed 覆盖。
+  if (embedded) {
+    return (
+      <section aria-label="发现 MCP 服务" className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <h2 className="ui-section-title mr-auto">发现 MCP 服务</h2>
+          {shellActions}
+        </div>
+        {content}
+      </section>
+    );
+  }
+
+  return (
+    <PageShell
+      title="发现 MCP 服务"
+      subtitle="远程服务不落代码，本地包在本机运行；装好后工具默认关闭。"
+      width="wide"
+      actions={shellActions}
+    >
+      {content}
     </PageShell>
   );
 }
