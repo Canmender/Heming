@@ -27,6 +27,8 @@ import {
 import { MarkdownMessage } from "../MarkdownMessage.js";
 import { useModalA11y } from "../useModalA11y.js";
 import { ChevronIcon, XIcon } from "../icons.js";
+import { SearchInput } from "../ui/SearchInput.js";
+import { Select } from "../ui/Select.js";
 import { CHIP, ERROR_TEXT, HINT } from "../plugins/shared.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { Dialog } from "../ui/Dialog.js";
@@ -1180,51 +1182,56 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
       </div>
 
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <input
-          aria-label="搜索社区技能"
+        <SearchInput
+          label="搜索社区技能"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           placeholder="搜名称 / 描述 / 标签…"
-          className="ui-input min-w-[200px] max-w-[320px] flex-1"
+          className="min-w-[200px] max-w-[320px] flex-1"
         />
-        <label className={`flex items-center gap-1 ${HINT}`}>
+        <span className={`flex items-center gap-1 ${HINT}`}>
           排序
-          <select
-            aria-label="社区排序"
+          {/* UPG-PLG-SELECT-003：社区排序同样换成自绘下拉，触发器 32px、菜单带浮层阴影。 */}
+          <Select
+            label="社区排序"
+            size="sm"
             value={sort}
-            onChange={(event) => setSort(event.target.value as SortKey)}
-            className="ui-input h-7 text-ui-sm"
-          >
-            <option value="downloads">下载量</option>
-            <option value="stars">收藏</option>
-            <option value="updated">最近更新</option>
-          </select>
-        </label>
+            onChange={(next) => setSort(next as SortKey)}
+            options={[
+              { value: "downloads", label: "下载量" },
+              { value: "stars", label: "收藏" },
+              { value: "updated", label: "最近更新" },
+            ]}
+            className="w-[104px]"
+          />
+        </span>
         <span className="ui-caption">
           {filterActive ? `匹配 ${list.items.length} / 共 ${list.total} 个` : `共 ${list.total} 个技能`}
         </span>
       </div>
 
+      {/* UPG-PLG-SELECT-004：分类是筛选而不是动作，改用 .ui-filter-chip 的筛选轨，
+          不再拿 primary/ghost 两级按钮冒充筛选态。 */}
       {categories.length > 0 && (
-        <div role="group" aria-label="社区分类" className="mb-2 flex flex-wrap gap-1">
-          <Button
+        <div role="group" aria-label="社区分类" className="ui-filter-rail mb-2">
+          <button
             type="button"
+            className="ui-filter-chip"
             aria-pressed={category === ""}
             onClick={() => setCategory("")}
-            size="sm" variant={category === "" ? "primary" : "ghost"} className={category === "" ? undefined : "text-muted"}
           >
             全部分类
-          </Button>
+          </button>
           {categories.map((item) => (
-            <Button
+            <button
               key={item}
               type="button"
+              className="ui-filter-chip"
               aria-pressed={category === item}
               onClick={() => setCategory(category === item ? "" : item)}
-              size="sm" variant={category === item ? "primary" : "ghost"} className={category === item ? undefined : "text-muted"}
             >
               {item}
-            </Button>
+            </button>
           ))}
         </div>
       )}

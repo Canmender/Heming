@@ -19,6 +19,7 @@ import { PageShell } from "./layout/PageShell.js";
 import { pluginStore, type PluginStore } from "../lib/plugins/index.js";
 import { useUiStore } from "../store/ui.js";
 import { Button } from "../components/ui/Button.js";
+import { Select } from "./ui/Select.js";
 import { EmptyState } from "./ui/EmptyState.js";
 
 /**
@@ -580,18 +581,21 @@ export function InterfacesView({
                 className="mt-1 block w-full ui-input"
               />
             </label>
-            <label className="ui-caption">
-              传输方式
-              <select
-                aria-label="传输方式"
+            <div className="ui-caption">
+              <span className="ui-field-label">传输方式</span>
+              {/* UPG-PLG-SELECT-003：原生下拉的系统弹出层跟全站面/描边对不上，换成自绘 combobox。 */}
+              <Select
+                label="传输方式"
+                size="md"
                 value={transport}
-                onChange={(e) => setTransport(e.target.value as "http" | "stdio")}
-                className="mt-1 block w-full ui-input"
-              >
-                <option value="http">HTTP（浏览器/桌面通用）</option>
-                <option value="stdio">stdio（桌面端，本机进程）</option>
-              </select>
-            </label>
+                onChange={(next) => setTransport(next as "http" | "stdio")}
+                options={[
+                  { value: "http", label: "HTTP（浏览器/桌面通用）" },
+                  { value: "stdio", label: "stdio（桌面端，本机进程）" },
+                ]}
+                className="mt-1 w-full"
+              />
+            </div>
             {transport === "http" ? (
               <label className="ui-caption md:col-span-2">
                 服务地址

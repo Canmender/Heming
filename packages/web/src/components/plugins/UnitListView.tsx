@@ -14,6 +14,7 @@ import {
   type PluginHealthLevel,
 } from "../../lib/plugins/index.js";
 import { SearchIcon } from "../icons.js";
+import { SearchInput } from "../ui/SearchInput.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { CHIP, HINT } from "./shared.js";
 
@@ -339,21 +340,13 @@ export function UnitListView({
   return (
     <div aria-label="已安装能力单元">
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line-soft bg-surface p-2.5">
-        <div className="relative min-w-[200px] max-w-[320px] flex-1">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted"
-          >
-            <SearchIcon width={14} height={14} />
-          </span>
-          <input
-            aria-label="搜索插件"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="按名称、id、描述或贡献搜索"
-            className="ui-input pl-7"
-          />
-        </div>
+        <SearchInput
+          label="搜索插件"
+          value={query}
+          onChange={setQuery}
+          placeholder="按名称、id、描述或贡献搜索"
+          className="min-w-[200px] max-w-[320px] flex-1"
+        />
         {showFilterGroups ? (
           <>
             <div

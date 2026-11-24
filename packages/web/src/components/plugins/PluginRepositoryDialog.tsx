@@ -7,6 +7,7 @@ import {
 } from "../../lib/plugins/catalogClient.js";
 import { Dialog } from "../ui/Dialog.js";
 import { PackageIcon, SearchIcon } from "../icons.js";
+import { SearchInput } from "../ui/SearchInput.js";
 import { CHIP, ERROR_TEXT, HINT } from "./shared.js";
 import { EmptyState } from "../ui/EmptyState.js";
 
@@ -125,12 +126,11 @@ export function PluginRepositoryDialog({
             >
               <SearchIcon width={14} height={14} />
             </span>
-            <input
-              aria-label="搜索插件仓库"
+            <SearchInput
+              label="搜索插件仓库"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
               placeholder="搜索插件名称 / id / 描述…"
-              className="ui-input h-8 pl-7 text-ui-sm"
             />
           </div>
           <span className="ui-caption">

@@ -3892,3 +3892,86 @@ describe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005�
   }`);
   });
 });
+describe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT-003/004/005）", () => {
+  const readFile = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const sheet = () => {
+    const raw = readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+    return raw.replace(/\/\*[\s\S]*?\*\//g, "");
+  };
+
+  it("搜索框收敛到同一基元：放大镜、原生 input、清除键三件套", () => {
+    const base = readFile("components/ui/SearchInput.tsx");
+    expect(base).toContain("ui-search");
+    expect(base).toContain("ui-search-icon");
+    expect(base).toContain("ui-search-clear");
+    expect(base).toContain('type="search"');
+    expect(base).toContain("aria-label={label}");
+    expect(base).toContain("aria-label={clearLabel ?? `清空${label}`}");
+
+    const consumers: Array<[string, string]> = [
+      ["components/plugins/UnitListView.tsx", "../ui/SearchInput.js"],
+      ["components/plugins/PluginToolPanel.tsx", "../ui/SearchInput.js"],
+      ["components/plugins/PluginRepositoryDialog.tsx", "../ui/SearchInput.js"],
+      ["components/SkillsPage.tsx", "./ui/SearchInput.js"],
+      ["components/skills/SkillHubPanel.tsx", "../ui/SearchInput.js"],
+    ];
+    for (const [file, specifier] of consumers) {
+      const src = stripComments(readFile(file));
+      expect(src, file).toContain(`from "${specifier}"`);
+      expect(src, file).toContain("<SearchInput");
+    }
+    expect(readFile("components/plugins/PluginToolPanel.tsx")).toContain(
+      'clearLabel="清空工具搜索"',
+    );
+    // 五处都不再手写放大镜容器
+    for (const [file] of consumers) {
+      expect(stripComments(readFile(file)), file).not.toContain('relative min-w-');
+    }
+  });
+
+  it("搜索框两档高度与聚焦光环走令牌，不写死像素", () => {
+    const css = sheet();
+    expect(css).toContain(".ui-search--compact > .ui-input {");
+    expect(css).toContain("height: var(--btn-h-sm);");
+    expect(css).toContain(".ui-search--primary > .ui-input {");
+    expect(css).toContain("height: var(--btn-h);");
+    expect(css).toContain("font-size: var(--text-ui-body);");
+    expect(css).toContain(".ui-search:focus-within > .ui-input {");
+    expect(css).toContain("border-color: var(--heming-accent);");
+    expect(css).toContain(
+      "box-shadow: 0 0 0 3px color-mix(in oklab, var(--heming-accent) 18%, transparent);",
+    );
+    // 窄屏把紧凑档抬到 44px
+    const media = css.slice(css.indexOf(".ui-search--compact > .ui-input {"));
+    expect(media).toContain("max-width: 639px");
+  });
+
+  it("原生 select 全部换成自绘选择器（传输方式、社区排序）", () => {
+    const iface = stripComments(readFile("components/InterfacesPage.tsx"));
+    expect(iface).toContain('import { Select } from "./ui/Select.js";');
+    expect(iface).toMatch(/<Select\s+label="传输方式"\s+size="md"/);
+    expect(iface).not.toContain("<select");
+
+    const hub = stripComments(readFile("components/skills/SkillHubPanel.tsx"));
+    expect(hub).toMatch(/<Select\s+label="社区排序"\s+size="sm"/);
+    expect(hub).not.toContain("<select");
+  });
+
+  it("分类筛选走 .ui-filter-chip 筛选轨，模板选择走分段控件", () => {
+    const css = sheet();
+    expect(css).toContain(".ui-filter-rail {");
+    expect(css).toContain("@apply flex flex-wrap items-center gap-1;");
+
+    const hub = stripComments(readFile("components/skills/SkillHubPanel.tsx"));
+    expect(hub).toContain('aria-label="社区分类" className="ui-filter-rail mb-2"');
+    expect(hub).toMatch(/className="ui-filter-chip"/);
+    expect(hub).not.toContain('variant={category === "" ? "primary" : "ghost"}');
+
+    const skills = stripComments(readFile("components/SkillsPage.tsx"));
+    expect(skills).toContain('aria-label="技能模板"');
+    expect(skills).toContain("ui-segment-group mt-1.5 flex-wrap");
+    expect(skills).toMatch(/className="ui-segment"/);
+  });
+});

@@ -661,6 +661,21 @@
     font-weight: 600;
   }
 
+  /* UPG-PLG-SELECT-004：筛选轨——分类/来源这类「选一个筛子」的横向容器。
+   * 单行可横向滚动（chip 本体已 32px，不靠伪元素，纵向不会被裁），换行时分多行排。 */
+  .ui-filter-rail {
+    @apply flex flex-wrap items-center gap-1;
+  }
+  @media (max-width: 639px) {
+    .ui-filter-rail {
+      @apply flex-nowrap overflow-x-auto pb-0.5;
+      scrollbar-width: none;
+    }
+    .ui-filter-rail::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
   /* 折叠区：去掉原生三角，统一 Chevron（图标来自 icons.tsx，与全站同一套描边） */
   .ui-disclosure > summary {
     @apply flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 text-ui-sm font-semibold;
@@ -1533,6 +1548,26 @@ samp {
   .ui-search > .ui-input {
     padding-left: 32px;
     padding-right: 36px;
+  }
+
+  /* UPG-PLG-SELECT-005：插件主机/仓库/工具/技能/社区五处搜索框统一到同一形态。
+   * 两档高度——36px 页内工具条、44px 页面主搜索（窄屏一律 44px 保触摸目标）；
+   * 聚焦时描边转 accent 并叠 3px 18% 光环，焦点环本身仍 0s 出现。 */
+  .ui-search--compact > .ui-input {
+    height: var(--btn-h-sm);
+  }
+  .ui-search--primary > .ui-input {
+    height: var(--btn-h);
+    font-size: var(--text-ui-body);
+  }
+  @media (max-width: 639px) {
+    .ui-search--compact > .ui-input {
+      height: var(--btn-h);
+    }
+  }
+  .ui-search:focus-within > .ui-input {
+    border-color: var(--heming-accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--heming-accent) 18%, transparent);
   }
   .ui-search-clear {
     /* UPG-KNOW-BUTTON-007：24px 方形清除键偏小且直角，改成 28px 圆角 + ::after 撑到 32px 命中区。 */

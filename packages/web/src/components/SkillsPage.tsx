@@ -17,6 +17,7 @@ import { Switch } from "./ui/Switch.js";
 import { Button } from "../components/ui/Button.js";
 import { useRovingTabs } from "../lib/ui/tabs.js";
 import { TabIndicator, useTabIndicator } from "./ui/TabIndicator.js";
+import { SearchInput } from "./ui/SearchInput.js";
 
 /** 技能视图的两个页签（顺序即键盘 ←/→ 顺序）。 */
 type SkillTab = "local" | "hub";
@@ -235,18 +236,19 @@ function SkillCreateDialog({
       <form id="skill-create-form" onSubmit={submit}>
         <div className="mb-3 rounded-lg border border-line-soft bg-subtle-2 p-2.5">
           <div className={hintCls}>从模板开始（可选）</div>
-          <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="技能模板">
+          {/* UPG-PLG-SELECT-004：模板是「一组互斥选择」，用分段控件表达，而不是一排 ghost 按钮。 */}
+          <div className="ui-segment-group mt-1.5 flex-wrap" role="group" aria-label="技能模板">
             {SKILL_TEMPLATES.map((template) => (
-              <Button
+              <button
                 key={template.key}
                 type="button"
+                className="ui-segment"
                 aria-label={`使用模板 ${template.label}`}
                 aria-pressed={applied === template.key}
                 onClick={() => applyTemplate(template)}
-                size="sm" variant="ghost"
               >
                 {template.label}
-              </Button>
+              </button>
             ))}
           </div>
           <p className={`mt-1.5 ${hintCls}`}>
@@ -916,12 +918,12 @@ export function SkillsView({
       {/* 搜索只作用于本机技能列表；社区 Tab 有自己的服务端检索框。 */}
       {tab === "local" && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input
-            aria-label="搜索技能"
+          <SearchInput
+            label="搜索技能"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="按名称、描述或标签搜索"
-            className={`${inputSmCls} min-w-[180px] max-w-[320px] flex-1`}
+            className="min-w-[180px] max-w-[320px] flex-1"
           />
           <span className={hintCls}>
             {keyword ? `匹配 ${filtered.length} 个` : "搜索同时作用于名称、描述与标签"}

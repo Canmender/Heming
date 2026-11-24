@@ -4,6 +4,7 @@ import type { CapabilityToolGroup, BlockedToolRow, ToolPackGroup } from "./viewM
 import { toolRiskLabel } from "./viewModel.js";
 import { CHIP, HINT, Switch } from "./shared.js";
 import { ChevronIcon } from "../icons.js";
+import { SearchInput } from "../ui/SearchInput.js";
 
 /**
  * 工具描述是**写给模型看的**（含 `**加粗**`、行内代码、甚至「不要改写」这类指令），
@@ -101,28 +102,18 @@ export function PluginToolPanel({
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
+        <SearchInput
+          label="搜索工具"
+          clearLabel="清空工具搜索"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label="搜索工具"
+          onChange={setQuery}
           placeholder="搜索工具名、描述或服务"
-          className="ui-input h-8 w-full max-w-[260px] text-ui-sm"
+          className="w-full max-w-[260px]"
         />
         {searching && (
-          <>
-            <span className={HINT}>
-              匹配 {visibleTotal} 个
-            </span>
-            <button
-              type="button"
-              className={LINK_BUTTON}
-              aria-label="清空工具搜索"
-              onClick={() => setQuery("")}
-            >
-              清空
-            </button>
-          </>
+          <span className={HINT}>
+            匹配 {visibleTotal} 个
+          </span>
         )}
       </div>
 
