@@ -166,8 +166,15 @@ export function ToolApprovalModal({
       <div className="flex w-full flex-wrap items-center justify-end gap-2">
         {/* d.138 危险语义归位：此前「拒绝」是 md 红字（全页最显眼的按钮），
             「仅本次允许」反而是 sm 次级——安全动作看起来比放行更危险，主次是反的。
-            现在两者同尺寸：放行是 primary，拒绝是 ghost（不再染红——拒绝不是破坏性操作）。 */}
-        <Button ref={denyRef} variant="ghost" onClick={denyAll}>
+            UPG-CHAT-BUTTON-014：拒绝不再和放行并排等重——推到最左（mr-auto）并降为
+            灰底次级（tonal secondary），右半边只留「本会话允许」ghost 与「允许选中」primary，
+            三个动作的层级一眼能分。 */}
+        <Button
+          ref={denyRef}
+          variant="ghost"
+          className="mr-auto border-line-strong bg-subtle-2 text-ink hover:bg-subtle-3 hover:text-ink"
+          onClick={denyAll}
+        >
           全部拒绝
         </Button>
         {!hasPathWrite && (

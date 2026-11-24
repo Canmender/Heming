@@ -1383,11 +1383,10 @@ samp {
     transform: translateY(1px) scale(0.985);
     transition-duration: var(--m-press);
   }
-  /* sm 的视觉高度仍是 28px（密集工具条用），但把可点高度撑到 32px：
-     只上下外扩、不横向扩，避免相邻按钮的热区互相吃掉（D1 收尾，d.142）。
-     28px 本身已过 WCAG 2.5.8 AA 的 24px 底线，这里只是补到自家 32px 口径。 */
+  /* UPG-CHAT-BUTTON-014：sm 视觉高度 28 → 32px（29→32 的可点口径变成视觉口径），
+     命中区再上撑到 36px；md 32 → 36px。只上下外扩，不横向扩，避免相邻按钮热区互吃。 */
   .ui-btn-sm {
-    @apply relative h-7 px-2.5 text-ui-sm;
+    @apply relative h-8 px-2.5 text-ui-sm;
   }
   .ui-btn-sm::after {
     content: "";
@@ -1395,11 +1394,11 @@ samp {
     left: 0;
     right: 0;
     top: 50%;
-    height: max(100%, 2rem);
+    height: max(100%, 2.25rem);
     transform: translateY(-50%);
   }
   .ui-btn-md {
-    @apply h-8 px-3;
+    @apply h-9 px-3;
   }
   .ui-btn-primary {
     background-color: var(--heming-accent);

@@ -2599,3 +2599,37 @@ describe("Editorial Ink 2.5：分支切换与首句 CTA 不倒退（UPG-CHAT-BUT
     expect(assistant).toContain("leadingIcon={<RefreshIcon width={14} height={14} />}");
   });
 });
+
+describe("Editorial Ink 2.5：按钮基础反馈与审批层级不倒退（UPG-CHAT-BUTTON-014）", () => {
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("全局按钮高度升档：sm 32px（命中 36px）/ md 36px，且保留 -1px 抬升与 90ms 按压", () => {
+    const source = css();
+    expect(source).toContain("@apply relative h-8 px-2.5 text-ui-sm;");
+    expect(source).toContain("height: max(100%, 2.25rem);");
+    expect(source).toContain("@apply h-9 px-3;");
+    expect(source).toContain("transform: translateY(-1px);");
+    expect(source).toContain("transform: translateY(1px) scale(0.985);");
+    expect(source).toContain("transition-duration: var(--m-press);");
+    // primary hover 走 color-mix，不再是 opacity 洗淡
+    expect(source).toContain("color-mix(in oklab, var(--heming-accent) 86%, var(--ink))");
+    expect(source).not.toContain("opacity: 0.88");
+  });
+
+  it("审批弹窗：拒绝推到最左且是灰底次级，放行才是 primary", () => {
+    const modal = read("components/ToolApprovalModal.tsx");
+    // 拒绝键：mr-auto 推左 + tonal secondary
+    expect(modal).toContain("mr-auto border-line-strong bg-subtle-2 text-ink");
+    // 三个动作各有各的层级：拒绝 ghost+tonal、本会话允许 ghost、允许选中 primary
+    expect(modal).toContain('variant="primary"');
+    expect(modal).toContain("本会话内允许所选");
+    expect(modal).toContain("全部拒绝");
+    // 拒绝键不再用默认 ghost 无差别外观
+    expect(modal).not.toContain('<Button ref={denyRef} variant="ghost" onClick={denyAll}>');
+  });
+});
