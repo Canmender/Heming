@@ -746,7 +746,7 @@ export function TeamTaskPanel({
 
       {adding && (
         <form
-          className="mt-2 flex flex-col gap-1.5 rounded-lg border border-line-soft p-2.5"
+          className="ui-panel-enter mt-2 flex flex-col gap-1.5 rounded-lg border border-line-soft p-2.5"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
@@ -1049,7 +1049,7 @@ export function TeamTaskPanel({
                 </button>
               </div>
               {returningId === task.id ? (
-                <div data-testid="task-return-form" className="mt-1 flex flex-wrap items-start gap-1.5">
+                <div data-testid="task-return-form" className="ui-panel-enter mt-1 flex flex-wrap items-start gap-1.5">
                   <textarea
                     aria-label={`退回原因 ${task.title}`}
                     value={returnNoteDraft}
@@ -1068,7 +1068,7 @@ export function TeamTaskPanel({
                 </div>
               ) : null}
               {progressTaskId === task.id ? (
-                <div data-testid="task-progress-form" className="mt-1 flex flex-wrap items-start gap-1.5">
+                <div data-testid="task-progress-form" className="ui-panel-enter mt-1 flex flex-wrap items-start gap-1.5">
                   <textarea
                     aria-label={`进展内容 ${task.title}`}
                     value={progressDraft}
@@ -1187,7 +1187,7 @@ export function TeamTaskPanel({
                 </p>
               )}
               {historyTaskId === task.id ? (
-                <div data-testid="task-history" className="mt-1 rounded-sm border border-line-soft bg-subtle px-2 py-1">
+                <div data-testid="task-history" className="ui-panel-enter mt-1 rounded-sm border border-line-soft bg-subtle px-2 py-1">
                   {historyError !== "" ? (
                     <p data-testid="task-history-error" className="text-ui-xs text-danger">
                       {historyError}
@@ -1216,7 +1216,7 @@ export function TeamTaskPanel({
               {commentTaskId === task.id ? (
                 <div
                   data-testid="task-comments"
-                  className="mt-1 rounded-md border border-line-soft bg-subtle-2 px-2 py-1.5"
+                  className="ui-panel-enter mt-1 rounded-md border border-line-soft bg-subtle-2 px-2 py-1.5"
                 >
                   {commentError !== "" ? (
                     <p data-testid="task-comments-error" className="text-ui-xs text-danger">
@@ -1270,7 +1270,7 @@ export function TeamTaskPanel({
                 </div>
               ) : null}
               {leader && task.status === "done" && (task.reviewState ?? "pending") !== "approved" ? (
-                <div data-testid="task-review-box" className="mt-1 flex flex-wrap items-center gap-1.5">
+                <div data-testid="task-review-box" className="ui-panel-enter mt-1 flex flex-wrap items-center gap-1.5">
                   <input
                     aria-label={`验收意见 ${task.title}`}
                     data-testid="task-review-note"

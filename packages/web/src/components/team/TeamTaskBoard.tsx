@@ -296,7 +296,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
           拖动卡片即可改状态 · 交活拖到「待验收」，验收由组长完成
         </p>
         {notice ? (
-          <p role="status" className="mt-1 ui-caption text-warn">
+          <p role="status" className="ui-panel-enter mt-1 ui-caption text-warn">
             {notice}
           </p>
         ) : null}

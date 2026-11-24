@@ -671,7 +671,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           </p>
         )}
         {notice && !error && (
-          <p role="status" className="mb-3 rounded-lg border border-line-soft bg-subtle px-3 py-2 text-ui-sm">
+          <p role="status" className="ui-panel-enter mb-3 rounded-lg border border-line-soft bg-subtle px-3 py-2 text-ui-sm">
             {notice}
           </p>
         )}
@@ -1178,7 +1178,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           </form>
 
           {discoverNotice && (
-            <p role="status" className="mt-2 rounded-lg bg-subtle px-2 py-1.5 ui-caption">
+            <p role="status" className="ui-panel-enter mt-2 rounded-lg bg-subtle px-2 py-1.5 ui-caption">
               {discoverNotice}
             </p>
           )}

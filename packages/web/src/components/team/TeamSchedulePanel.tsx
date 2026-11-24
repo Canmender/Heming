@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
 import { describeSchedule, dueText, scheduleBuckets, type ScheduleBucketKey } from "../../lib/team/schedule.js";
 import { Button } from "../ui/Button.js";
+import { ChevronIcon } from "../icons.js";
 
 /** 每一档最多列几件：够了就收口，免得一屏全是标题。 */
 const SCHEDULE_ROW_MAX = 6;
@@ -69,11 +70,17 @@ export function TeamSchedulePanel({
           aria-label={open ? "收起近期要交的活" : "展开近期要交的活"}
           onClick={() => setOpen(!open)}
         >
+          <ChevronIcon
+            width={14}
+            height={14}
+            aria-hidden="true"
+            className={`ui-disclosure-chevron transition-transform duration-fast motion-reduce:transition-none${open ? " rotate-90" : ""}`}
+          />
           {open ? "收起" : "展开"}
         </Button>
       </div>
       {open ? (
-      <div className="mt-2 space-y-2">
+      <div className="ui-panel-enter mt-2 space-y-2">
         {buckets.map((bucket) => {
           const listed = bucket.tasks.slice(0, SCHEDULE_ROW_MAX);
           const rest = bucket.tasks.length - listed.length;

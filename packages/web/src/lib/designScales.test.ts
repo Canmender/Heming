@@ -4403,3 +4403,46 @@ describe("Editorial Ink 2.5：看板拖拽反馈（UPG-TEAM-MOTION-001）", () =
     expect(sheet).toContain('box-shadow: var(--shadow-interactive);');
   });
 });
+
+describe("Editorial Ink 2.5：团队页入场与进度条（UPG-TEAM-MOTION-002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+
+  it("方案进度条只动 transform，逾期走危险色", () => {
+    const src = read("components/team/TeamPlanPanel.tsx");
+    expect(src).toContain('className="ui-plan-bar mt-0.5"');
+    expect(src).toContain("ui-plan-bar__fill--overdue");
+    expect(src).toContain('"--ratio": p.done / p.total');
+    expect(src).not.toContain("style={{ width:");
+    const sheet = css();
+    expect(sheet).toContain('.ui-plan-bar {');
+    expect(sheet).toContain('transform: scaleX(var(--ratio, 0));');
+    expect(sheet).toContain('transition: transform 300ms var(--m-ease-enter);');
+    expect(sheet).toContain('.ui-plan-bar__fill--overdue {');
+  });
+
+  it("内联表单、抽屉、折叠面板与提示条都挂 200ms 入场", () => {
+    const mounts: Array<[string, string]> = [
+      ["components/team/TeamTaskPanel.tsx", "ui-panel-enter"],
+      ["components/team/TeamSchedulePanel.tsx", "ui-panel-enter"],
+      ["components/team/TeamActivityPanel.tsx", "ui-panel-enter"],
+      ["components/team/TeamWorkspace.tsx", "ui-panel-enter"],
+      ["components/team/TeamTaskBoard.tsx", "ui-panel-enter"],
+    ];
+    for (const [file, needle] of mounts) {
+      const src = read(file);
+      expect(src, file).toContain(needle);
+    }
+    const task = read("components/team/TeamTaskPanel.tsx");
+    expect(task.split("ui-panel-enter").length - 1).toBeGreaterThanOrEqual(6);
+  });
+
+  it("两个折叠面板的展开键带 120ms 旋转箭头", () => {
+    for (const file of ["components/team/TeamSchedulePanel.tsx", "components/team/TeamActivityPanel.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain('import { ChevronIcon } from "../icons.js";');
+      expect(src, file).toContain("ui-disclosure-chevron transition-transform duration-fast");
+      expect(src, file).toContain('open ? " rotate-90" : ""');
+    }
+  });
+});

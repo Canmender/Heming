@@ -3,6 +3,7 @@ import type { TeamEvent, TeamWorkspaceSnapshot } from "@heming/shared";
 import { fetchTeamEvents } from "../../lib/api.js";
 import { fmtLocalDateTime } from "../../lib/format/datetime.js";
 import { Button } from "../ui/Button.js";
+import { ChevronIcon } from "../icons.js";
 
 /** 一次拉多少条：和工具默认一致，够看清「刚刚发生了什么」。 */
 const ACTIVITY_LIMIT = 20;
@@ -128,12 +129,18 @@ export function TeamActivityPanel({
             if (next && loadedFor !== teamId) void load(teamId, ACTIVITY_LIMIT);
           }}
         >
+          <ChevronIcon
+            width={14}
+            height={14}
+            aria-hidden="true"
+            className={`ui-disclosure-chevron transition-transform duration-fast motion-reduce:transition-none${open ? " rotate-90" : ""}`}
+          />
           {open ? "收起动态" : "看动态"}
         </Button>
       </div>
 
       {open ? (
-        <div id={eventsPanelId} className="mt-2" data-testid="team-events">
+        <div id={eventsPanelId} className="ui-panel-enter mt-2" data-testid="team-events">
           {loading ? <p className="ui-caption">正在拉动态…</p> : null}
           {error ? (
             <div className="flex items-center gap-2">

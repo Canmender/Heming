@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { TeamItemStatus, TeamPlanItem, TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
 import {
   createTeamPlan,
@@ -276,7 +276,6 @@ export function TeamPlanPanel({
                 {(() => {
                   const p = planProgress(plan.id);
                   if (p.total === 0) return null;
-                  const pct = Math.round((p.done / p.total) * 100);
                   return (
                     <div className="mt-1" aria-label={`方案进度 ${plan.title}`}>
                       <div className="flex items-center gap-2 text-ui-xs text-muted">
@@ -285,8 +284,11 @@ export function TeamPlanPanel({
                         </span>
                         {p.overdue > 0 ? <span className="text-danger">{p.overdue} 个逾期</span> : null}
                       </div>
-                      <div className="mt-0.5 h-1 w-full rounded-full bg-subtle-2">
-                        <div className="h-1 rounded-full bg-success" style={{ width: `${pct}%` }} />
+                      <div className="ui-plan-bar mt-0.5">
+                        <div
+                          className={`ui-plan-bar__fill${p.overdue > 0 ? " ui-plan-bar__fill--overdue" : ""}`}
+                          style={{ "--ratio": p.done / p.total } as CSSProperties}
+                        />
                       </div>
                     </div>
                   );
