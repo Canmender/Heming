@@ -36,12 +36,13 @@ const STATE_TEXT: Record<McpConnState, string> = {
   error: "连接失败",
 };
 
-const STATE_CLASS: Record<McpConnState, string> = {
-  idle: "bg-subtle-2 text-muted",
-  connecting: "bg-warn-soft text-warn",
-  ready: "bg-success-soft text-success",
-  stale: "bg-warn-soft text-warn",
-  error: "bg-danger-soft text-danger",
+/* UPG-PLG-BADGE-003：状态一律走 22px/6px 的 .ui-chip，连接中带 1.6s 呼吸点。 */
+const STATE_CHIP: Record<McpConnState, string> = {
+  idle: "ui-chip--plain",
+  connecting: "ui-chip--warn ui-chip--live",
+  ready: "ui-chip--ok",
+  stale: "ui-chip--warn",
+  error: "ui-chip--danger",
 };
 
 export function SystemCapabilityStatus({
@@ -133,7 +134,7 @@ export function SystemCapabilityStatus({
             <span key={server.id} className="flex flex-wrap items-center gap-1.5">
               <span className="text-ui-sm">{server.name}</span>
               <span
-                className={`rounded-full px-2 py-0.5 text-ui-xs ${STATE_CLASS[state]}`}
+                className={`ui-chip ${STATE_CHIP[state]}`}
                 title={
                   state === "stale"
                     ? registry.status(server.id)?.error ?? "最近一次连接失败"
@@ -142,7 +143,7 @@ export function SystemCapabilityStatus({
               >
                 {STATE_TEXT[state]}
               </span>
-              <span className="ui-caption">
+              <span className="text-ui-sm text-muted">
                 {count > 0 ? `${count} 个工具` : "未获取工具"}
               </span>
               <Button

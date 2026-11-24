@@ -36,6 +36,23 @@ function pluginIdFromServerId(serverId: string): string | null {
   return id || null;
 }
 
+/* UPG-PLG-BADGE-003：服务卡的状态语汇与 SystemCapabilityStatus 共用同一套。 */
+const SERVER_STATE_CHIP: Record<McpConnState, string> = {
+  idle: "ui-chip--plain",
+  connecting: "ui-chip--warn ui-chip--live",
+  ready: "ui-chip--ok",
+  stale: "ui-chip--warn",
+  error: "ui-chip--danger",
+};
+
+const SERVER_STATE_TEXT: Record<McpConnState, string> = {
+  idle: "未连接",
+  connecting: "连接中…",
+  ready: "已连接",
+  stale: "已断开（清单过期）",
+  error: "连接失败",
+};
+
 /**
  * 接口区：MCP 服务与工具调用。
  *
@@ -333,30 +350,12 @@ export function InterfacesView({
             );
           })()}
           <span
-            className={`rounded-full px-2 py-0.5 text-ui-xs ${
-              state === "ready"
-                ? "bg-success-soft text-success"
-                : state === "error"
-                  ? "bg-danger-soft text-danger"
-                  : state === "stale"
-                    ? "bg-warn-soft text-warn"
-                    : state === "connecting"
-                      ? "bg-warn-soft text-warn"
-                      : "bg-subtle-2 text-muted"
-            }`}
+            className={`ui-chip ${SERVER_STATE_CHIP[state]}`}
             title={state === "stale" ? registry.status(server.id)?.error ?? "最近一次连接失败" : undefined}
           >
-            {state === "ready"
-              ? "已连接"
-              : state === "error"
-                ? "连接失败"
-                : state === "stale"
-                  ? "已断开（清单过期）"
-                  : state === "connecting"
-                    ? "连接中…"
-                    : "未连接"}
+            {SERVER_STATE_TEXT[state]}
           </span>
-          <span className="text-ui-xs text-muted">
+          <span className="text-ui-sm text-muted">
             {tools.length ? `${tools.length} 个工具` : "未获取工具"}
           </span>
           <div className="ml-auto flex items-center gap-2">

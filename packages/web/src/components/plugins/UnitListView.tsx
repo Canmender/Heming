@@ -72,24 +72,25 @@ export function unitStatusLabel(status: UnitStatus): string {
   }
 }
 
-const STATUS_TONE: Record<string, string> = {
-  生效: "plugin-tone-ok",
-  未安装: "plugin-tone-neutral",
-  已停用: "plugin-tone-neutral",
-  待依赖: "plugin-tone-warn",
-  不兼容: "plugin-tone-danger",
-  部分停用: "plugin-tone-warn",
-  签名异常: "plugin-tone-danger",
-  降级: "plugin-tone-warn",
-  未生效: "plugin-tone-neutral",
+/* UPG-PLG-BADGE-003：生效状态统一走 .ui-chip 语义变体（22px/6px/13px·500 + 6px 点）。 */
+const STATUS_CHIP: Record<string, string> = {
+  生效: "ui-chip--ok",
+  未安装: "ui-chip--plain",
+  已停用: "ui-chip--plain",
+  待依赖: "ui-chip--warn",
+  不兼容: "ui-chip--danger",
+  部分停用: "ui-chip--warn",
+  签名异常: "ui-chip--danger",
+  降级: "ui-chip--warn",
+  未生效: "ui-chip--plain",
 };
 
 /* ───────────────────── 健康度徽标与修复入口（d.113） ───────────────────── */
 
-const HEALTH_TONE: Record<PluginHealthLevel, string> = {
-  ok: "plugin-tone-ok",
-  degraded: "plugin-tone-warn",
-  broken: "plugin-tone-danger",
+const HEALTH_CHIP: Record<PluginHealthLevel, string> = {
+  ok: "ui-chip--ok",
+  degraded: "ui-chip--warn",
+  broken: "ui-chip--danger",
 };
 
 /** 健康度徽标：正常/降级/损坏；悬停展示全部 issue（诊断区另有明细）。 */
@@ -103,7 +104,7 @@ export function HealthBadge({ health }: { health: PluginHealth }) {
     <span
       aria-label={`健康度 ${label}`}
       title={title}
-      className={`rounded-sm border px-1.5 py-0.5 text-ui-xs ${HEALTH_TONE[health.level]}`}
+      className={`ui-chip ${HEALTH_CHIP[health.level]}`}
     >
       {label}
     </span>
@@ -194,7 +195,7 @@ function UnitRow({
             <span className="truncate text-ui-md font-semibold">{unit.name}</span>
             <span className={CHIP}>v{unit.version}</span>
             <span
-              className={`rounded-sm border px-1.5 py-0.5 text-ui-xs ${STATUS_TONE[label] ?? ""}`}
+              className={`ui-chip ${STATUS_CHIP[label] ?? "ui-chip--plain"}`}
               title={reason || label}
             >
               {label}
@@ -444,7 +445,7 @@ export function UnitListView({
                     <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-1">
                       <span className={CHIP}>{UNIT_SOURCE_LABELS[status.unit.source]}</span>
                       <span
-                        className={`rounded-sm border px-1.5 py-0.5 text-ui-xs ${STATUS_TONE[label] ?? ""}`}
+                        className={`ui-chip ${STATUS_CHIP[label] ?? "ui-chip--plain"}`}
                         title={status.reason ? blockReasonText(status.reason) : label}
                       >
                         {label}

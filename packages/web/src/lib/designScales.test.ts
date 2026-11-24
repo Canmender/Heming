@@ -3584,3 +3584,70 @@ describe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-
     expect(strip(read("components/plugins/PluginBundlePage.tsx"))).toContain("text-ui-sm tabular-nums");
   });
 });
+describe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("MCP 服务卡、能力单元、诊断区都不再自己画 chip，统一走 .ui-chip 语义变体", () => {
+    const cap = strip(read("components/mcp/SystemCapabilityStatus.tsx"));
+    expect(cap).toContain("ui-chip ${STATE_CHIP[state]}");
+    expect(cap).toContain('connecting: "ui-chip--warn ui-chip--live"');
+    expect(cap).not.toContain("rounded-full px-2 py-0.5 text-ui-xs");
+
+    const iface = strip(read("components/InterfacesPage.tsx"));
+    expect(iface).toContain("SERVER_STATE_CHIP");
+    expect(iface).toContain("ui-chip ${SERVER_STATE_CHIP[state]}");
+    expect(iface).not.toContain("rounded-full px-2 py-0.5 text-ui-xs");
+
+    const units = strip(read("components/plugins/UnitListView.tsx"));
+    expect(units).toContain("const STATUS_CHIP: Record<string, string> = {");
+    expect(units).toContain("const HEALTH_CHIP: Record<PluginHealthLevel, string> = {");
+    expect(units).toContain("ui-chip ${HEALTH_CHIP[health.level]}");
+    expect(units).toContain('ui-chip ${STATUS_CHIP[label] ?? "ui-chip--plain"}');
+    expect(units).not.toContain("plugin-tone-");
+    expect(units).not.toContain("rounded-sm border px-1.5 py-0.5 text-ui-xs");
+
+    const diag = strip(read("components/plugins/UnitDiagnostics.tsx"));
+    expect(diag).toContain('<span className="ui-chip ui-chip--plain">');
+    expect(diag).not.toContain("rounded-sm border border-line px-1.5 py-0.5 text-ui-xs");
+  });
+
+  it("五个语义变体都有出处，状态点靠 .ui-chip--live 而不是裸圆点", () => {
+    const all = [
+      "components/mcp/SystemCapabilityStatus.tsx",
+      "components/InterfacesPage.tsx",
+      "components/plugins/UnitListView.tsx",
+    ]
+      .map((rel) => strip(read(rel)))
+      .join("\n");
+    for (const variant of ["ui-chip--plain", "ui-chip--ok", "ui-chip--warn", "ui-chip--danger"]) {
+      expect(all).toContain(variant);
+    }
+    expect(all).toContain("ui-chip--live");
+    const sheet = readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(sheet).toContain(".ui-chip--live::before");
+    expect(sheet).toContain("animation: ui-chip-pulse 1.6s ease-in-out infinite;");
+  });
+
+  it("社区技能卡：版本/分类/下载/收藏/自备 Key 降级成 13px 元信息，卡头只剩状态 chip", () => {
+    const src = strip(read("components/skills/SkillHubPanel.tsx"));
+    expect(src).toContain('<span className="text-ui-sm tabular-nums text-muted">v{item.version || "—"}</span>');
+    expect(src).toContain("item.categories.join(\" · \")");
+    expect(src).toContain("<span>下载 {formatCount(item.downloads)}</span>");
+    expect(src).toContain("<span>收藏 {formatCount(item.stars)}</span>");
+    expect(src).toContain("{item.requiresApiKey ? <span>需自备 Key</span> : null}");
+    expect(src).toContain('<span className="ui-chip ui-chip--accent">官方</span>');
+    expect(src).toContain('<span className="ui-chip ui-chip--ok">已安装</span>');
+    expect(src).toContain('<span className="ui-chip ui-chip--warn ui-chip--live">有新版本</span>');
+    // 批量更新结果也走语义 chip，不再手画方框。
+    expect(src).toContain("? \"ui-chip--ok\"");
+    expect(src).not.toContain("rounded-sm border border-line px-1.5 py-0.5 text-ui-xs");
+  });
+
+  it("插件首页入口卡的角标也是 .ui-chip，不再是手画圆角小药丸", () => {
+    const src = strip(read("components/plugins/PluginHomeCards.tsx"));
+    expect(src).toContain("ui-chip ui-chip--plain ml-auto shrink-0 tabular-nums");
+    expect(src).not.toContain("rounded-full bg-subtle px-1.5 py-0.5 text-ui-xs font-semibold");
+  });
+});

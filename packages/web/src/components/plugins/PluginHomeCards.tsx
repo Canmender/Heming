@@ -86,7 +86,7 @@ function PluginHomeCardTile({
           <PluginPageIcon icon={card.icon} size={14} />
           <span className="truncate">{card.title}</span>
           {card.badge ? (
-            <span className="ml-auto shrink-0 rounded-full bg-subtle px-1.5 py-0.5 text-ui-xs font-semibold">
+            <span className="ui-chip ui-chip--plain ml-auto shrink-0 tabular-nums">
               {card.badge}
             </span>
           ) : null}

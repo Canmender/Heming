@@ -635,7 +635,15 @@ function BulkUpdateDialog({
               <ul className="mt-1 grid gap-1 ui-caption">
                 {results.map((item, index) => (
                   <li key={`${item.name}:${index}`} className="flex flex-wrap items-baseline gap-1.5">
-                    <span className="rounded-sm border border-line px-1.5 py-0.5 text-ui-xs">
+                    <span
+                      className={`ui-chip ${
+                        item.kind === "ok"
+                          ? "ui-chip--ok"
+                          : item.kind === "skipped"
+                            ? "ui-chip--warn"
+                            : "ui-chip--danger"
+                      }`}
+                    >
                       {item.kind === "ok" ? "成功" : item.kind === "skipped" ? "跳过" : "失败"}
                     </span>
                     <span>{item.name}</span>
@@ -1257,12 +1265,12 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
                 <li key={item.id} className="ui-card flex min-w-0 flex-col gap-2 p-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-ui-md font-semibold">{item.name}</span>
-                    <span className={CHIP}>v{item.version || "—"}</span>
-                    {item.status === "official" && <span className={CHIP}>官方</span>}
-                    {item.status === "trial" && <span className={CHIP}>试用</span>}
-                    {installed && <span className={CHIP}>已安装</span>}
-                    {hasUpdate && <span className={CHIP}>有新版本</span>}
-                    {item.requiresApiKey && <span className={CHIP}>需自备 Key</span>}
+                    {/* UPG-PLG-BADGE-003：版本号降级成元信息，卡头只留状态 chip。 */}
+                    <span className="text-ui-sm tabular-nums text-muted">v{item.version || "—"}</span>
+                    {item.status === "official" && <span className="ui-chip ui-chip--accent">官方</span>}
+                    {item.status === "trial" && <span className="ui-chip ui-chip--plain">试用</span>}
+                    {installed && <span className="ui-chip ui-chip--ok">已安装</span>}
+                    {hasUpdate && <span className="ui-chip ui-chip--warn ui-chip--live">有新版本</span>}
                   </div>
                   <div className={`${HINT}`}>
                     {item.ownerName || "未知作者"} · 更新于 {formatDate(item.updatedAt)}
@@ -1270,12 +1278,12 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
                   <p className="line-clamp-2 text-ui-sm leading-5 text-muted">
                     {item.description || "暂无描述"}
                   </p>
-                  <div className="flex flex-wrap items-center gap-1 ui-micro">
-                    {item.categories.map((cat) => (
-                      <span key={`cat:${cat}`} className={CHIP}>{cat}</span>
-                    ))}
-                    <span className={CHIP}>下载 {formatCount(item.downloads)}</span>
-                    <span className={CHIP}>收藏 {formatCount(item.stars)}</span>
+                  {/* UPG-PLG-BADGE-003：分类/下载/收藏/自备 Key 是元信息，压成一行 13px muted 文本。 */}
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-ui-sm tabular-nums text-muted">
+                    {item.categories.length > 0 ? <span>{item.categories.join(" · ")}</span> : null}
+                    <span>下载 {formatCount(item.downloads)}</span>
+                    <span>收藏 {formatCount(item.stars)}</span>
+                    {item.requiresApiKey ? <span>需自备 Key</span> : null}
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
