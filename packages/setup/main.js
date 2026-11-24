@@ -23,7 +23,7 @@ const fs = require("node:fs");
  */
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || "16";
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, screen, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, screen, shell } = require("electron");
 
 const pathTools = require("./lib/paths");
 const { createLog } = require("./lib/log");
@@ -231,7 +231,9 @@ function createWindow() {
     fullscreenable: false,
     frame: false,
     show: false,
-    backgroundColor: "#f5f2ea",
+    /* 首帧底色必须与渲染进程的纸面一致，否则暗色系统上会闪一下白。
+     * 渲染层跟随 prefers-color-scheme，主进程这边用 nativeTheme 取同一个判断。 */
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#111214" : "#f5f2ea",
     title: updateRequest ? "更新 和鸣" : "安装 和鸣",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

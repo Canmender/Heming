@@ -174,3 +174,114 @@ describe("Editorial Ink 2.5：随手问按钮几何与结果选择（UPG-DESK-BU
     expect(html).toContain("if (activeIndex >= 0 && optionEls[activeIndex]) { transferHit(activeIndex); return; }");
   });
 });
+
+// 安装器（packages/setup）也是自包含页面：样式与主进程底色都在仓库里，直接读文件断言。
+function setupText(rel: string): string {
+  const candidates = [
+    join(process.cwd(), "..", "..", "packages", "setup", rel),
+    join(process.cwd(), "..", "setup", rel),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error(`找不到 packages/setup/${rel}`);
+}
+
+function setupBytes(rel: string): number {
+  const candidates = [
+    join(process.cwd(), "..", "..", "packages", "setup", rel),
+    join(process.cwd(), "..", "setup", rel),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path).length;
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error(`找不到 packages/setup/${rel}`);
+}
+
+describe("Editorial Ink 2.5：安装器纸面、暗色与字体（UPG-SETUP-BADGE-001、SETUP-DESIGN-001）", () => {
+  const css = () => setupText("renderer/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("品牌：朱砂方印 26×26，标签全部抬到 13px 地板，印章改实描边", () => {
+    const style = css();
+    // .brand-mark 从实心墨块变成 26×26 的朱砂描边方印（对齐 .ui-seal-stamp）
+    expect(style).toMatch(/\.brand-mark \{[\s\S]{0,360}width: 26px;\s*height: 26px;/);
+    expect(style).toMatch(/\.brand-mark \{[\s\S]{0,460}border: 1px solid var\(--seal\);/);
+    expect(style).toMatch(/\.brand-mark \{[\s\S]{0,560}border-radius: 2px;/);
+    expect(style).toMatch(/\.brand-mark \{[\s\S]{0,620}color: var\(--seal\);/);
+    expect(style).not.toMatch(/\.brand-mark \{[\s\S]{0,200}background: var\(--ink\);/);
+    // 10–10.5px 的「大字距全大写标签」全部消失
+    expect(style).not.toContain("letter-spacing: 0.3em");
+    expect(style).not.toContain("letter-spacing: 0.26em");
+    expect(style).not.toContain("letter-spacing: 0.34em");
+    expect(style).not.toContain("letter-spacing: 0.24em");
+    // 标签地板：brand-kind / step-label / fact dt / note-sig / footline 都是 13px
+    for (const rule of [".brand-kind {", ".step-label {", ".fact dt {", ".note-sig {", ".footline {"]) {
+      expect(style).toMatch(new RegExp(`${rule.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s\\S]{0,320}font-size: 13px;`));
+    }
+    // 整份样式表没有低于 13px 的字号
+    const sizes = [...style.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
+    // 印章：box-shadow 描边换成 1px 实描边，印面文字用 --on-seal（暗色下反成近墨色）
+    expect(style).not.toContain("box-shadow: 0 0 0 1px rgba(166, 61, 46, 0.15)");
+    expect(style).toContain("border: 1px solid color-mix(in oklab, var(--seal) 25%, transparent);");
+    expect(style).toMatch(/\.seal \{[\s\S]{0,320}color: var\(--on-seal\);/);
+  });
+
+  it("暗色：跟随系统 + data-theme 出口，首帧窗口底色同步", () => {
+    const style = css();
+    expect(style).toContain(':root[data-theme="dark"] {');
+    expect(style).toContain("@media (prefers-color-scheme: dark) {");
+    expect(style).toContain(':root:not([data-theme="light"]) {');
+    // 两份暗色变量必须一模一样：亮/暗底座、朱砂、印面字、窗口悬停底
+    for (const token of [
+      "--paper: #111214;",
+      "--paper-raised: #1a1b1f;",
+      "--ink: #f2f4f7;",
+      "--muted: #9aa0a8;",
+      "--seal: #e0785f;",
+      "--on-seal: #101010;",
+    ]) {
+      expect(style.split(token).length - 1).toBe(2);
+    }
+    // 硬编码的亮色 rgba 只允许存在于亮色令牌定义里，别处一律走令牌（暗色下要翻成白描）
+    expect(style.split("rgba(22, 22, 22").length - 1).toBe(2);
+    expect(style).toContain("border: 1px solid var(--rule-soft);");
+    expect(style).toContain("background: var(--hover-fill);");
+    // 主进程首帧底色：跟随 nativeTheme，不会在暗色系统上闪一下纸白
+    const main = setupText("main.js");
+    expect(main).toMatch(/const \{[^}]*nativeTheme[^}]*\} = require\("electron"\);/);
+    expect(main).toContain('backgroundColor: nativeTheme.shouldUseDarkColors ? "#111214" : "#f5f2ea",');
+    expect(main).not.toContain('backgroundColor: "#f5f2ea",');
+  });
+
+  it("排版与字体：lede 15px、headline 36px、数字收到 38px，woff2 随安装器打包", () => {
+    const style = css();
+    expect(style).toMatch(/body \{[\s\S]{0,200}font-size: 14px;/);
+    expect(style).toMatch(/\.lede \{[\s\S]{0,240}font-size: 15px;/);
+    expect(style).toMatch(/\.lede \{[\s\S]{0,300}line-height: 1\.65;/);
+    expect(style).toMatch(/\.headline \{[\s\S]{0,320}font-size: 36px;/);
+    expect(style).toMatch(/\.headline \{[\s\S]{0,400}font-weight: 500;/);
+    expect(style).toContain("letter-spacing: -0.025em;");
+    // 72px 的数字比标题还大：收到 38px，让 headline 当主角
+    expect(style).not.toContain("font-size: 72px");
+    expect(style).toMatch(/\.metric-value \{ font-size: 38px;/);
+    // 字体：与主 Web 同一份 woff2，三处 @font-face + 两个字族前置
+    expect(style.split("@font-face {").length - 1).toBe(3);
+    expect(style).toContain('src: url("./fonts/instrument-sans-latin.woff2") format("woff2");');
+    expect(style).toContain('src: url("./fonts/dm-mono-400-latin.woff2") format("woff2");');
+    expect(style).toContain('src: url("./fonts/dm-mono-500-latin.woff2") format("woff2");');
+    expect(style).toContain('--font-body: "Instrument Sans",');
+    expect(style).toContain('--font-mono: "DM Mono",');
+    for (const file of ["instrument-sans-latin.woff2", "dm-mono-400-latin.woff2", "dm-mono-500-latin.woff2"]) {
+      expect(setupBytes(`renderer/fonts/${file}`)).toBeGreaterThan(10000);
+    }
+  });
+});

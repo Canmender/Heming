@@ -11,7 +11,7 @@
 
 :root {
   --paper: #f5f2ea;
-  --paper-raised: #fbf9f3;
+  --paper-raised: #fbfaf7;
   --ink: #161616;
   --ink-soft: #2a2822;
   --muted: #6e695e;
@@ -22,8 +22,89 @@
   --seal: #a63d2e;
 
   --font-display: "Songti SC", "SimSun", "Source Han Serif SC", "Noto Serif SC", serif;
-  --font-body: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+  --font-body: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+
+  /* 朱砂印上的字：亮色用纸白，暗色反过来用近墨色（朱砂在暗色里更亮）。 */
+  --on-seal: #fbfaf7;
+  --ink-hover: #2b2a26;
+  /* 纸面印边的发丝线与窗口按钮的悬停底，暗色下必须换成反过来的白描。 */
+  --rule-soft: rgba(22, 22, 22, 0.07);
+  --hover-fill: rgba(22, 22, 22, 0.06);
+}
+
+/* ---------- 字体：与主 Web 同一份 woff2（Instrument Sans / DM Mono），随安装器一起打包 ----------
+ * 安装器是自包含页面（CSP font-src 'self'），拷一份放在 renderer/fonts/，不引用 web 构建产物。
+ * 中文仍走系统字体栈：这两个文件只有 Latin 子集，汉字会自动落到 --font-body 后面的中文字体。 */
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/dm-mono-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./fonts/dm-mono-500-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+/* ---------- 暗色 ----------
+ * 安装器没有主题开关（那是 UPG-SETUP-SELECT-001 的活），这里跟随系统；
+ * 同时留一个 :root[data-theme="dark"] 出口，给截图脚本和未来的显式切换用。
+ * 值与 packages/web/src/index.css 的暗色三地面一致——两处要一起改。 */
+:root[data-theme="dark"] {
+  --paper: #111214;
+  --paper-raised: #1a1b1f;
+  --ink: #f2f4f7;
+  --ink-soft: #c7ccd3;
+  --muted: #9aa0a8;
+  --faint: #8b9199;
+  --line: #2f3136;
+  --line-strong: #6b707a;
+  --seal: #e0785f;
+  --on-seal: #101010;
+  --ink-hover: #ffffff;
+  --rule-soft: rgba(242, 244, 247, 0.08);
+  --hover-fill: rgba(242, 244, 247, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #111214;
+    --paper-raised: #1a1b1f;
+    --ink: #f2f4f7;
+    --ink-soft: #c7ccd3;
+    --muted: #9aa0a8;
+    --faint: #8b9199;
+    --line: #2f3136;
+    --line-strong: #6b707a;
+    --seal: #e0785f;
+    --on-seal: #101010;
+    --ink-hover: #ffffff;
+    --rule-soft: rgba(242, 244, 247, 0.08);
+    --hover-fill: rgba(242, 244, 247, 0.08);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -35,7 +116,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-body);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
   overflow: hidden;
   user-select: none;
@@ -102,7 +183,7 @@ body {
   content: "";
   position: absolute;
   inset: 12px;
-  border: 1px solid rgba(22, 22, 22, 0.07);
+  border: 1px solid var(--rule-soft);
   pointer-events: none;
 }
 
@@ -120,15 +201,19 @@ body {
 
 .brand { display: flex; align-items: center; gap: 10px; }
 
+/* 与主 Web 的 .ui-seal-stamp 同构：朱砂描边的方印，而不是实心墨块。
+ * 22px 的实心方块在标题栏里太重，描边版本才像「盖上去的一枚小印」。 */
 .brand-mark {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  background: var(--ink);
-  color: var(--paper);
+  border: 1px solid var(--seal);
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--seal) 8%, transparent);
+  color: var(--seal);
   font-family: var(--font-display);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1;
 }
 
@@ -136,7 +221,7 @@ body {
 
 .brand-sep { width: 1px; height: 12px; background: var(--line-strong); }
 
-.brand-kind { font-size: 10.5px; letter-spacing: 0.3em; color: var(--faint); }
+.brand-kind { font-size: 13px; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); }
 
 .window-controls { display: flex; gap: 2px; -webkit-app-region: no-drag; }
 
@@ -155,7 +240,7 @@ body {
   cursor: pointer;
 }
 
-.win-button:hover { background: rgba(22, 22, 22, 0.06); color: var(--ink); }
+.win-button:hover { background: var(--hover-fill); color: var(--ink); }
 .win-button-close:hover { background: var(--seal); color: var(--paper); }
 .win-button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 
@@ -177,7 +262,7 @@ body {
   width: 200px;
   height: auto;
   display: block;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   overflow: visible;
 }
 
@@ -191,13 +276,16 @@ body {
 
 .wordmark-dot { fill: var(--seal); opacity: 0; transition: opacity 260ms ease; }
 
+/* 10.5px + 0.24em 的大字距是「全大写标签」的旧审美：中文字距一拉就散。
+ * 抬到 13px 标签地板、字距收回 0.02em，用 --muted 保证 4.8:1 以上对比。 */
 .step-label {
-  margin: 0 0 20px;
-  padding-bottom: 12px;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
-  font-size: 10.5px;
-  letter-spacing: 0.24em;
-  color: var(--faint);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
 }
 
 .screen { display: none; }
@@ -211,17 +299,17 @@ body {
 .headline {
   margin: 0 0 12px;
   font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 600;
+  font-size: 36px;
+  font-weight: 500;
   line-height: 1.32;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.025em;
 }
 
 .lede {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   max-width: 44ch;
-  font-size: 13px;
-  line-height: 1.8;
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--muted);
 }
 
@@ -242,14 +330,14 @@ body {
 .path-value {
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.hint { margin: 0 0 22px; font-size: 11.5px; line-height: 1.6; color: var(--faint); }
+.hint { margin: 0 0 16px; font-size: 13px; line-height: 1.6; color: var(--faint); }
 .hint.is-warning { color: var(--seal); }
 
 /* 预取那一行：文字 + 一根 96px 的发丝进度线，安静地待在安装位置下面 */
@@ -285,7 +373,8 @@ body {
   border: 0;
   background: transparent;
   font-family: var(--font-body);
-  font-size: 12px;
+  /* 先只把字号抬到 13px 地板；点击区与描边/下划线动画留给 UPG-SETUP-BUTTON-001。 */
+  font-size: 13px;
   color: var(--muted);
   cursor: pointer;
   text-decoration: underline;
@@ -315,20 +404,20 @@ body {
 }
 
 .primary-button::after { content: "\2192"; margin-left: 14px; letter-spacing: 0; }
-.primary-button:hover { background: #2b2a26; }
+.primary-button:hover { background: var(--ink-hover); }
 .primary-button:active { transform: translateY(1px); }
 .primary-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .primary-button[disabled] { background: var(--line-strong); color: var(--paper); cursor: default; }
 
-.actions { display: flex; align-items: center; gap: 22px; margin-top: 22px; }
+.actions { display: flex; align-items: center; gap: 22px; margin-top: 16px; }
 
 .check {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 22px;
-  font-size: 12.5px;
+  margin-bottom: 16px;
+  font-size: 13px;
   color: var(--ink-soft);
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -373,9 +462,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.metric-value { font-size: 72px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; }
+/* 72px 的数字比 h1（36px）大一倍，页面上「数字」压过了「结论」。
+ * 收到 38px：仍然醒目，但让标题当主角。 */
+.metric-value { font-size: 38px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; }
 .metric-unit { font-size: 18px; letter-spacing: 0.04em; color: var(--faint); }
-.metric-sub { margin: 6px 0 0; min-height: 17px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.metric-sub { margin: 6px 0 0; min-height: 17px; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; }
 
 .wave { display: flex; align-items: center; gap: 7px; height: 26px; margin: 20px 0 22px; }
 
@@ -416,10 +507,10 @@ body {
   100% { transform: translateX(420%); }
 }
 
-.status { margin: 12px 0 0; min-height: 18px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status { margin: 12px 0 0; min-height: 18px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* 秒表：安装期没有可信百分比，但「还在走」本身是有效信息。 */
-.status-elapsed { margin: 4px 0 0; min-height: 16px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.status-elapsed { margin: 4px 0 0; min-height: 16px; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 
 /* ---------- 完成：一枚朱砂印 ---------- */
 
@@ -430,12 +521,13 @@ body {
   display: grid;
   place-items: center;
   background: var(--seal);
-  color: var(--paper);
+  color: var(--on-seal);
   font-family: var(--font-display);
   font-size: 33px;
   border-radius: 2px;
   transform: rotate(-6deg);
-  box-shadow: 0 0 0 1px rgba(166, 61, 46, 0.15);
+  /* 原来用 box-shadow 描边：暗色下那圈 15% 朱砂会发灰。改成一条实描边。 */
+  border: 1px solid color-mix(in oklab, var(--seal) 25%, transparent);
 }
 
 .seal.stamped { animation: seal-stamp 300ms cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
@@ -445,9 +537,9 @@ body {
   to { opacity: 1; transform: rotate(-6deg) scale(1); }
 }
 
-.done-line { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--muted); word-break: break-all; }
+.done-line { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); word-break: break-all; }
 
-.done-time { margin: 6px 0 0; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.done-time { margin: 6px 0 0; font-size: 13px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 
 /* ---------- 失败：等宽详情 ---------- */
 
@@ -461,7 +553,7 @@ body {
   background: var(--paper-raised);
   border-left: 2px solid var(--line-strong);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--muted);
   white-space: pre-wrap;
@@ -476,19 +568,19 @@ body {
   min-width: 0;
   padding-left: 24px;
   border-left: 1px solid var(--line);
-  font-size: 11.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .facts { margin: 2px 0 0; }
 .fact { margin-bottom: 16px; }
 
-.fact dt { margin-bottom: 4px; font-size: 10px; letter-spacing: 0.26em; color: var(--faint); }
-.fact dd { margin: 0; font-size: 12.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; word-break: break-all; }
+.fact dt { margin-bottom: 4px; font-size: 13px; font-weight: 500; letter-spacing: 0.03em; color: var(--muted); }
+.fact dd { margin: 0; font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; word-break: break-all; }
 
-.note { margin: 14px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.9; }
+.note { margin: 14px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.8; }
 
-.note-sig { margin: auto 0 0; padding-top: 18px; font-size: 10px; letter-spacing: 0.26em; color: var(--faint); }
+.note-sig { margin: auto 0 0; padding-top: 18px; font-size: 13px; font-weight: 500; letter-spacing: 0.03em; color: var(--muted); }
 
 /* ---------- 版心脚注 ---------- */
 
@@ -499,12 +591,12 @@ body {
   justify-content: space-between;
   padding: 0 34px 0 46px;
   border-top: 1px solid var(--line);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  color: var(--faint);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
 }
 
-.foot-mark { letter-spacing: 0.34em; }
+.foot-mark { letter-spacing: 0.08em; }
 
 /* ---------- 小屏与高 DPI 降级 ----------
  * 窗口尺寸由 main.js 按工作区算（最小 720×480）。900×620 是 100% 缩放下画的版心，
@@ -515,13 +607,13 @@ body {
   .body { gap: 24px; padding: 18px 26px 12px 32px; }
   .wordmark { width: 154px; margin-bottom: 8px; }
   .step-label { margin-bottom: 14px; padding-bottom: 9px; }
-  .headline { font-size: 27px; margin-bottom: 8px; }
-  .lede { margin-bottom: 12px; line-height: 1.65; }
+  .headline { font-size: 26px; margin-bottom: 8px; }
+  .lede { margin-bottom: 10px; font-size: 14px; line-height: 1.6; }
   .path-row { height: 44px; }
   .hint { margin-bottom: 14px; }
   .check { margin-bottom: 14px; }
   .actions { margin-top: 14px; }
-  .metric-value { font-size: 54px; }
+  .metric-value { font-size: 32px; }
   .wave { height: 20px; margin: 12px 0 14px; }
   .seal { width: 50px; height: 50px; margin: 14px 0 12px; font-size: 27px; }
   .footline { flex-basis: 32px; }
@@ -531,9 +623,9 @@ body {
    否则「开始安装」那一屏差 9px 出滚动条。 */
 @media (max-width: 800px) and (max-height: 600px) {
   .path-row { height: 40px; }
-  .hint { margin-bottom: 10px; }
-  .check { margin-bottom: 10px; }
-  .actions { margin-top: 10px; }
+  .hint { margin-bottom: 8px; }
+  .check { margin-bottom: 8px; }
+  .actions { margin-top: 8px; }
 }
 
 @media (max-width: 800px) {
