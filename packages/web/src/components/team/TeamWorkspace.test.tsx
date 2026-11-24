@@ -321,14 +321,16 @@ describe("团队工作台（d.92）", () => {
     // 删除任务：同样先出确认框，不弹原生 confirm。
     const confirmSpy = vi.spyOn(window, "confirm");
     vi.mocked(deleteTeamTask).mockResolvedValue(undefined);
-    fireEvent.click(screen.getByRole("button", { name: "删除任务 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除任务 产出本周周报初稿" }));
     let taskDialog = await screen.findByRole("dialog", { name: "删除任务？" });
     expect(deleteTeamTask).not.toHaveBeenCalled();
     fireEvent.click(within(taskDialog).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "删除任务？" })).toBeNull());
     expect(deleteTeamTask).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "删除任务 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "删除任务 产出本周周报初稿" }));
     taskDialog = await screen.findByRole("dialog", { name: "删除任务？" });
     fireEvent.click(within(taskDialog).getByRole("button", { name: "删除" }));
     await waitFor(() => expect(deleteTeamTask).toHaveBeenCalledTimes(1));
@@ -945,10 +947,13 @@ describe("任务级权限：别人名下的活改不动（d.254）", () => {
 
     expect(within(mineRow).getByLabelText("任务状态 我自己的活")).toBeEnabled();
     expect(within(bossRow).getByLabelText("任务状态 组长的活")).toBeDisabled();
-    const deleteBoss = within(bossRow).getByRole("button", { name: "删除任务 组长的活" });
+    fireEvent.click(within(bossRow).getByRole("button", { name: "更多操作 组长的活" }));
+    const deleteBoss = within(bossRow).getByRole("menuitem", { name: "删除任务 组长的活" });
     expect(deleteBoss).toBeDisabled();
     expect(deleteBoss.getAttribute("title")).toContain("别人名下的任务");
-    expect(within(mineRow).getByRole("button", { name: "删除任务 我自己的活" })).toBeEnabled();
+    fireEvent.click(within(bossRow).getByRole("button", { name: "更多操作 组长的活" }));
+    fireEvent.click(within(mineRow).getByRole("button", { name: "更多操作 我自己的活" }));
+    expect(within(mineRow).getByRole("menuitem", { name: "删除任务 我自己的活" })).toBeEnabled();
   });
 });
 
@@ -1104,7 +1109,8 @@ describe("退回任务：填一句原因就放回待认领（d.261）", () => {
     render(<TeamWorkspace />);
     await screen.findByText("产出本周周报初稿");
 
-    fireEvent.click(screen.getByRole("button", { name: "退回任务 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "退回任务 产出本周周报初稿" }));
     const form = await screen.findByTestId("task-return-form");
     fireEvent.change(within(form).getByLabelText("退回原因 产出本周周报初稿"), {
       target: { value: "这周排满了，下周再接" },
@@ -1205,7 +1211,8 @@ describe("催一下 / 写进展：在任务行里直接推进（1.5）", () => {
     vi.mocked(updateTeamTask).mockResolvedValue(snapshot().tasks[0]);
     render(<TeamWorkspace />);
     await screen.findByText("产出本周周报初稿");
-    fireEvent.click(screen.getByRole("button", { name: "催一下 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "催一下 产出本周周报初稿" }));
     await waitFor(() =>
       expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", { nudge: true }),
     );
@@ -1216,14 +1223,16 @@ describe("催一下 / 写进展：在任务行里直接推进（1.5）", () => {
     vi.mocked(fetchWorkspaceTeam).mockResolvedValue(snapshot({ team: team({ ownerId: bob.id }) }));
     render(<TeamWorkspace />);
     await screen.findByText("产出本周周报初稿");
-    expect(screen.queryByRole("button", { name: "催一下 产出本周周报初稿" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    expect(screen.queryByRole("menuitem", { name: "催一下 产出本周周报初稿" })).toBeNull();
   });
 
   it("点「写进展」→ 填内容 → 保存，发 progress（覆盖式一条）", async () => {
     vi.mocked(updateTeamTask).mockResolvedValue(snapshot().tasks[0]);
     render(<TeamWorkspace />);
     await screen.findByText("产出本周周报初稿");
-    fireEvent.click(screen.getByRole("button", { name: "写进展 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "写进展 产出本周周报初稿" }));
     const form = await screen.findByTestId("task-progress-form");
     fireEvent.change(within(form).getByLabelText("进展内容 产出本周周报初稿"), {
       target: { value: "接口已对齐，正在写 handler" },
@@ -1237,7 +1246,8 @@ describe("催一下 / 写进展：在任务行里直接推进（1.5）", () => {
   it("进展内容为空时不发请求，提示先写一句", async () => {
     render(<TeamWorkspace />);
     await screen.findByText("产出本周周报初稿");
-    fireEvent.click(screen.getByRole("button", { name: "写进展 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 产出本周周报初稿" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "写进展 产出本周周报初稿" }));
     const form = await screen.findByTestId("task-progress-form");
     fireEvent.click(within(form).getByRole("button", { name: "保存进展" }));
     expect(updateTeamTask).not.toHaveBeenCalled();
@@ -1704,7 +1714,8 @@ describe("单件任务的历史（d.276）", () => {
 
     render(<TeamWorkspace />);
     const panel = await screen.findByRole("region", { name: "团队任务" });
-    fireEvent.click(within(panel).getByRole("button", { name: /任务历史/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: /更多操作/ }));
+    fireEvent.click(within(panel).getByRole("menuitem", { name: /任务历史/ }));
 
     const box = await within(panel).findByTestId("task-history");
     expect(within(box).getByText(/从进行中改成已完成/)).toBeInTheDocument();
@@ -1712,7 +1723,8 @@ describe("单件任务的历史（d.276）", () => {
     expect(vi.mocked(fetchTeamEvents)).toHaveBeenCalledWith("t1", undefined, 20, "k1");
 
     // 再点一次收起，不重复请求。
-    fireEvent.click(within(panel).getByRole("button", { name: /任务历史/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: /更多操作/ }));
+    fireEvent.click(within(panel).getByRole("menuitem", { name: /任务历史/ }));
     expect(within(panel).queryByTestId("task-history")).toBeNull();
     expect(vi.mocked(fetchTeamEvents)).toHaveBeenCalledTimes(1);
   });

@@ -4607,3 +4607,48 @@ describe("Editorial Ink 2.5：动态筛选轨与看板搜索（UPG-TEAM-SELECT-0
     expect(task).not.toContain("ui-filter-rail");
   });
 });
+describe("Editorial Ink 2.5：团队任务行动作收口（UPG-TEAM-BUTTON-001）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
+
+  it("任务行最多两颗触发键，「传说/历史」等动作收进更多操作浮层", () => {
+    const panel = src("components/team/TeamTaskPanel.tsx");
+    expect(panel).toContain('aria-label={`任务讨论 ${task.title}`}');
+    expect(panel).toContain('aria-label={`更多操作 ${task.title}`}');
+    expect(panel).toContain('aria-haspopup="menu"');
+    expect(panel).toContain("<MenuPopover");
+    expect(panel).toContain("<MenuItem");
+    expect(panel).toContain('className="ui-hit inline-flex min-h-8 items-center rounded-md px-2 text-ui-sm font-medium');
+    expect(panel).not.toContain('className="shrink-0 text-ui-xs text-muted hover:text-warn');
+    expect(panel).not.toContain('className="shrink-0 text-ui-xs text-muted hover:text-ink"');
+    expect(panel).not.toContain('className="shrink-0 text-ui-xs text-muted hover:text-danger');
+  });
+
+  it("验收通过/要求修改是真按钮而不是裸下划线链接", () => {
+    const panel = src("components/team/TeamTaskPanel.tsx");
+    expect(panel).toMatch(/<Button[\s\S]{0,240}aria-label={`验收通过 \$\{task\.title\}`}/);
+    expect(panel).toContain('variant="primary"');
+    expect(panel).toMatch(/<Button[\s\S]{0,320}className="text-warn hover:bg-warn-soft hover:text-warn"/);
+    expect(panel).not.toContain('text-ui-xs text-success hover:underline');
+    expect(panel).not.toContain('text-ui-xs text-warn hover:underline');
+  });
+
+  it("方案的删除是 32×32 图标键，错误条关闭键有 32px 命中区", () => {
+    const plan = src("components/team/TeamPlanPanel.tsx");
+    expect(plan).toContain("<IconButton");
+    expect(plan).toContain("label={`删除方案 ${plan.title}`}");
+    expect(plan).toContain("<TrashIcon width={16} height={16} />");
+    expect(plan).not.toContain('className="shrink-0 text-ui-xs text-muted hover:text-danger');
+    expect(plan).toContain('className="ui-hit shrink-0 rounded-md px-2 py-1 text-ui-sm');
+    expect(plan).not.toContain('className="shrink-0 text-ui-xs underline"');
+  });
+
+  it("菜单基元支持读屏名与原因提示，且能向下展开", () => {
+    const menu = src("components/ui/MenuPopover.tsx");
+    expect(menu).toContain("label?: string;");
+    expect(menu).toContain("title?: string;");
+    expect(menu).toContain("placement?: \"up\" | \"down\";");
+    expect(menu).toContain('placement === "down" ? "top-full mt-1" : "bottom-full mb-1"');
+    expect(menu).toContain("aria-label={label}");
+  });
+});

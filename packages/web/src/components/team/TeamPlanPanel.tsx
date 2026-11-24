@@ -10,6 +10,8 @@ import { FOCUS_RING } from "../../lib/a11y/focus.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Button } from "../../components/ui/Button.js";
 import { Select } from "../ui/Select.js";
+import { IconButton } from "../ui/IconButton.js";
+import { TrashIcon } from "../icons.js";
 
 /** 方案项状态的中文与流转顺序（点一下切下一档，与任务一致）。 */
 export const PLAN_STATUS_LABEL: Record<TeamItemStatus, string> = {
@@ -185,9 +187,10 @@ export function TeamPlanPanel({
           className="mt-2 flex items-start gap-2 rounded-lg border border-danger-line bg-danger-soft px-2.5 py-2 text-ui-sm text-danger"
         >
           <span className="min-w-0 flex-1 break-words">{panelError}</span>
+          {/* UPG-TEAM-BUTTON-001：错误条里的关闭键从裸下划线（约 16px 高）改成 32px 命中区的文字键。 */}
           <button
             type="button"
-            className="shrink-0 text-ui-xs underline"
+            className="ui-hit shrink-0 rounded-md px-2 py-1 text-ui-sm text-muted transition-colors duration-fast hover:bg-danger-soft hover:text-danger motion-reduce:transition-none"
             onClick={() => setPanelError("")}
           >
             关闭
@@ -286,15 +289,15 @@ export function TeamPlanPanel({
                   );
                 })()}
               </div>
-              <button
-                type="button"
-                aria-label={`删除方案 ${plan.title}`}
-                className="shrink-0 text-ui-xs text-muted hover:text-danger disabled:opacity-60"
+              {/* UPG-TEAM-BUTTON-001：裸 12px 文字「删除」→ 32×32 图标键（命中区靠 .ui-hit 再撑到 44px）。 */}
+              <IconButton
+                label={`删除方案 ${plan.title}`}
+                icon={<TrashIcon width={16} height={16} />}
+                tone="danger"
                 disabled={isPending(plan.id)}
+                className="shrink-0"
                 onClick={() => setPendingDelete(plan)}
-              >
-                删除
-              </button>
+              />
             </li>
           ))}
         </ol>

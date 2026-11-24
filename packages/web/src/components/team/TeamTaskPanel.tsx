@@ -22,12 +22,13 @@ import {
   uploadFile,
 } from "../../lib/api.js";
 import { TEAM_STATUS_ORDER } from "./TeamPlanPanel.js";
-import { CalendarIcon } from "../icons.js";
+import { CalendarIcon, MoreIcon } from "../icons.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { fmtLocalDateTime, isOverdue } from "../../lib/format/datetime.js";
 import { matchesTaskQuery } from "../../lib/team/findTasks.js";
 import { Button } from "../../components/ui/Button.js";
 import { Select } from "../ui/Select.js";
+import { MenuItem, MenuPopover } from "../ui/MenuPopover.js";
 import {
   assigneeAgentHint,
   isTeamLeader,
@@ -157,6 +158,8 @@ export function TeamTaskPanel({
   const [commentDraft, setCommentDraft] = useState("");
   const [commentBusy, setCommentBusy] = useState(false);
   const [commentError, setCommentError] = useState("");
+  /** 行内「更多操作」菜单当前展开在哪一件活上（UPG-TEAM-BUTTON-001）。 */
+  const [menuTaskId, setMenuTaskId] = useState<string | null>(null);
   /** 单件任务的历史（d.276）：团队动态是全队流水，这里只看这一条活。 */
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
   const [history, setHistory] = useState<Record<string, TeamEvent[]>>({});
@@ -961,78 +964,101 @@ export function TeamTaskPanel({
                     ]}
                   />
                 </span>
-                {task.assigneeId !== null && task.status !== "done" && canTouch(task) ? (
+                {/* UPG-TEAM-BUTTON-001：一行最多两颗触发键——「讨论」直达 + 「更多操作」浮层收拢其余动作。
+                    此前是 6 个 12px 裸文字按钮（约 16px 高、零内边距、无命中区扩展），远低于 24px 底线。 */}
+                <div className="relative flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    aria-label={`退回任务 ${task.title}`}
-                    className="shrink-0 text-ui-xs text-muted hover:text-warn disabled:opacity-60"
-                    disabled={isPending(task.id)}
-                    title="做不了就把这条退回待认领，并说明原因"
-                    onClick={() => {
-                      setReturningId((prev) => (prev === task.id ? null : task.id));
-                      setReturnNoteDraft("");
-                    }}
+                    aria-label={`任务讨论 ${task.title}`}
+                    aria-expanded={commentTaskId === task.id}
+                    className="ui-hit inline-flex min-h-8 items-center rounded-md px-2 text-ui-sm font-medium text-muted transition-colors duration-fast hover:bg-subtle-2 hover:text-ink motion-reduce:transition-none"
+                    title="在这里问口径、补约束；留言只追加，谁也不能改别人写的话"
+                    onClick={() => void toggleComments(task)}
                   >
-                    退回
+                    讨论
                   </button>
-                ) : null}
-                {leader && task.assigneeId !== null && task.assigneeId !== viewerId && task.status !== "done" ? (
                   <button
                     type="button"
-                    aria-label={`催一下 ${task.title}`}
-                    className="shrink-0 text-ui-xs text-muted hover:text-warn disabled:opacity-60"
-                    disabled={isPending(task.id)}
-                    title="催负责人推进一下（只记一次催办，不改任务状态）"
-                    onClick={() => void nudge(task)}
+                    aria-label={`更多操作 ${task.title}`}
+                    aria-haspopup="menu"
+                    aria-expanded={menuTaskId === task.id}
+                    className="ui-hit inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors duration-fast hover:bg-subtle-2 hover:text-ink motion-reduce:transition-none"
+                    title="退回、催办、写进展、历史、删除"
+                    onClick={() => setMenuTaskId((prev) => (prev === task.id ? null : task.id))}
                   >
-                    催一下
+                    <MoreIcon width={16} height={16} aria-hidden="true" />
                   </button>
-                ) : null}
-                {canTouch(task) && task.status !== "done" ? (
-                  <button
-                    type="button"
-                    aria-label={`写进展 ${task.title}`}
-                    aria-expanded={progressTaskId === task.id}
-                    className="shrink-0 text-ui-xs text-muted hover:text-ink"
-                    title="留一句做到哪、卡在哪（会替换上一条进展）"
-                    onClick={() => {
-                      setProgressTaskId((prev) => (prev === task.id ? null : task.id));
-                      setProgressDraft("");
-                    }}
-                  >
-                    写进展
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  aria-label={`任务讨论 ${task.title}`}
-                  aria-expanded={commentTaskId === task.id}
-                  className="shrink-0 text-ui-xs text-muted hover:text-ink"
-                  title="在这里问口径、补约束；留言只追加，谁也不能改别人写的话"
-                  onClick={() => void toggleComments(task)}
-                >
-                  讨论
-                </button>
-                <button
-                  type="button"
-                  aria-label={`任务历史 ${task.title}`}
-                  aria-expanded={historyTaskId === task.id}
-                  className="shrink-0 text-ui-xs text-muted hover:text-ink"
-                  title="看这件活自己的流水：谁改过状态、谁催的、谁打回的、谁验收的"
-                  onClick={() => void toggleHistory(task)}
-                >
-                  历史
-                </button>
-                <button
-                  type="button"
-                  aria-label={`删除任务 ${task.title}`}
-                  className="shrink-0 text-ui-xs text-muted hover:text-danger disabled:opacity-60"
-                  disabled={isPending(task.id) || !canTouch(task)}
-                  title={touchHint(task)}
-                  onClick={() => setPendingDelete(task)}
-                >
-                  删除
-                </button>
+                  {menuTaskId === task.id ? (
+                    <MenuPopover
+                      label={`更多操作 ${task.title}`}
+                      placement="down"
+                      align="end"
+                      onClose={() => setMenuTaskId(null)}
+                      className="w-[184px]"
+                    >
+                      <MenuItem
+                        label={`任务历史 ${task.title}`}
+                        onClick={() => {
+                          setMenuTaskId(null);
+                          void toggleHistory(task);
+                        }}
+                      >
+                        历史
+                      </MenuItem>
+                      {canTouch(task) && task.status !== "done" ? (
+                        <MenuItem
+                          label={`写进展 ${task.title}`}
+                          onClick={() => {
+                            setMenuTaskId(null);
+                            setProgressTaskId((prev) => (prev === task.id ? null : task.id));
+                            setProgressDraft("");
+                          }}
+                        >
+                          写进展
+                        </MenuItem>
+                      ) : null}
+                      {leader && task.assigneeId !== null && task.assigneeId !== viewerId && task.status !== "done" ? (
+                        <MenuItem
+                          label={`催一下 ${task.title}`}
+                          title="催负责人推进一下（只记一次催办，不改任务状态）"
+                          disabled={isPending(task.id)}
+                          onClick={() => {
+                            setMenuTaskId(null);
+                            void nudge(task);
+                          }}
+                        >
+                          催一下
+                        </MenuItem>
+                      ) : null}
+                      {task.assigneeId !== null && task.status !== "done" && canTouch(task) ? (
+                        <MenuItem
+                          label={`退回任务 ${task.title}`}
+                          title="做不了就把这条退回待认领，并说明原因"
+                          disabled={isPending(task.id)}
+                          onClick={() => {
+                            setMenuTaskId(null);
+                            setReturningId((prev) => (prev === task.id ? null : task.id));
+                            setReturnNoteDraft("");
+                          }}
+                        >
+                          退回
+                        </MenuItem>
+                      ) : null}
+                      <MenuItem
+                        label={`删除任务 ${task.title}`}
+                        title={touchHint(task)}
+                        danger
+                        disabled={isPending(task.id) || !canTouch(task)}
+                        onClick={() => {
+                          setMenuTaskId(null);
+                          setPendingDelete(task);
+                        }}
+                      >
+                        删除
+                      </MenuItem>
+                    </MenuPopover>
+                  ) : null}
+                </div>
               </div>
               {returningId === task.id ? (
                 <div data-testid="task-return-form" className="ui-panel-enter mt-1 flex flex-wrap items-start gap-1.5">
@@ -1269,28 +1295,32 @@ export function TeamTaskPanel({
                     placeholder="打回时写清要改什么（通过可不填）"
                     className="ui-input min-w-0 flex-1 py-1 text-ui-xs"
                   />
-                  <button
+                  {/* UPG-TEAM-BUTTON-001：验收动作升级成真按钮，主次分明（通过=primary，打回=ghost+警示色）。 */}
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="primary"
                     aria-label={`验收通过 ${task.title}`}
                     data-testid={`task-review-approve-${task.id}`}
-                    className="shrink-0 text-ui-xs text-success hover:underline disabled:opacity-60"
                     disabled={isPending(task.id)}
                     title="看过，可以"
                     onClick={() => void review(task, "approve")}
                   >
                     验收通过
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-warn hover:bg-warn-soft hover:text-warn"
                     aria-label={`要求修改 ${task.title}`}
                     data-testid={`task-review-changes-${task.id}`}
-                    className="shrink-0 text-ui-xs text-warn hover:underline disabled:opacity-60"
                     disabled={isPending(task.id)}
                     title="打回重做：任务会回到进行中，要写一句原因"
                     onClick={() => void review(task, "changes")}
                   >
                     要求修改
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </li>

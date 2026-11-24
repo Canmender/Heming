@@ -31,6 +31,8 @@ export interface MenuPopoverProps {
   returnFocusTo?: RefObject<HTMLElement | null>;
   /** 贴左还是贴右展开。 */
   align?: "start" | "end";
+  /** 向上（默认，适合输入区）还是向下展开（适合列表行）。 */
+  placement?: "up" | "down";
   /** 额外定位/宽度类（父级容器需 `relative`）。 */
   className?: string;
   /** 测试锚点。 */
@@ -46,6 +48,7 @@ export function MenuPopover({
   onClose,
   returnFocusTo,
   align = "start",
+  placement = "up",
   className = "",
   testId,
   children,
@@ -126,9 +129,9 @@ export function MenuPopover({
       aria-label={label}
       aria-orientation="vertical"
       data-testid={testId}
-      className={`ui-menu-pop absolute bottom-full z-40 mb-1 rounded-xl border border-line-soft bg-panel p-1 ui-overlay-shadow ${
-        align === "end" ? "right-0" : "left-0"
-      } ${className}`.trim()}
+      className={`ui-menu-pop absolute z-40 rounded-xl border border-line-soft bg-panel p-1 ui-overlay-shadow ${
+        placement === "down" ? "top-full mt-1" : "bottom-full mb-1"
+      } ${align === "end" ? "right-0" : "left-0"} ${className}`.trim()}
     >
       {children}
     </div>
@@ -143,6 +146,8 @@ export function MenuItem({
   danger = false,
   checked,
   testId,
+  label,
+  title,
   children,
 }: {
   onClick: () => void;
@@ -152,6 +157,10 @@ export function MenuItem({
   /** 传入布尔值即为单选菜单项（`role="menuitemradio"`）。 */
   checked?: boolean;
   testId?: string;
+  /** 读屏名：同一份菜单在多行里出现时，用它区分「哪一件活」。 */
+  label?: string;
+  /** 悬停提示（禁用态说明为什么不能点）。 */
+  title?: string;
   children: ReactNode;
 }) {
   const radio = typeof checked === "boolean";
@@ -159,6 +168,8 @@ export function MenuItem({
     <button
       type="button"
       role={radio ? "menuitemradio" : "menuitem"}
+      aria-label={label}
+      title={title}
       aria-checked={radio ? checked : undefined}
       disabled={disabled}
       data-testid={testId}
