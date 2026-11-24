@@ -283,7 +283,9 @@ describe("MarkdownMessage", () => {
 
     const copyBtn = screen.getByLabelText("复制代码");
     expect(copyBtn.className).toContain("min-w-[3.25rem]");
-    expect(copyBtn.className).toContain("h-6");
+    // UPG-CHAT-BUTTON-008：复制键从 24px 抬到 28px 视觉 + .ui-hit（≥32px 命中），文案仍是 13px/500
+    expect(copyBtn.className).toContain("h-7");
+    expect(copyBtn.className).toContain("ui-hit");
   });
 
   it("复制成功后按钮内就地换成勾选图标，文案仍留在同一宽度里", async () => {

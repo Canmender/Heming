@@ -123,8 +123,10 @@ function CodeBlock({
 
   // UPG-CHAT-MOTION-014：两个按钮都给固定高度与最小宽度，文案从「复制」换成「已复制」
   // （或检测到语言后多出「在右侧预览」）时不会把标题栏挤得跳一下。
+  /* UPG-CHAT-BUTTON-008：代码块右上角的预览/复制也是可点控件，
+     从前 24px 高、无命中区外扩；现在 28px 视觉 + .ui-hit（≥32px 命中）+ 13px/500。 */
   const barButton =
-    "inline-flex h-6 min-w-[3.25rem] items-center justify-center gap-1 rounded-md px-2 text-ui-sm text-muted transition-colors duration-fast hover:bg-subtle-3 hover:text-body motion-reduce:transition-none";
+    "ui-hit inline-flex h-7 min-w-[3.25rem] items-center justify-center gap-1 rounded-md px-2 text-ui-sm font-medium text-muted transition-colors duration-fast hover:bg-subtle-3 hover:text-body motion-reduce:transition-none";
 
   return (
     <div className="my-1.5 overflow-hidden rounded-xl border border-line bg-subtle-2">

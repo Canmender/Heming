@@ -189,8 +189,10 @@ function MessageRowImpl({
         {regenPlan || (m.payload.text?.length ?? 0) > 0 ? (
           <div className="flex shrink-0 flex-col items-end gap-1 self-end">
             {regenPlan ? (
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="ghost"
                 aria-label="重新回答这一轮"
                 title={
                   regenPlan.later > 0
@@ -198,21 +200,26 @@ function MessageRowImpl({
                     : "撤掉这个回答，用同一句提问重新答一次"
                 }
                 disabled={regenBusy || !canRegenerate}
-                className="ui-hit ui-reveal shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-ui-sm text-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-100"
+                /* UPG-CHAT-BUTTON-008：不再是手写小药丸；busy 态走 Button 的转圈，
+                   不再把文案在「重答 / 重答中…」之间换字（换字会抖宽度）。 */
+                busy={regenBusy}
+                className="ui-hit ui-reveal shrink-0"
                 onClick={() => onAskRegenerate(m.id, regenPlan)}
               >
-                {regenBusy ? "重答中…" : "重答"}
-              </button>
+                重答
+              </Button>
             ) : null}
             {(m.payload.text?.length ?? 0) > 0 ? (
-              <button
+              <Button
                 type="button"
+                size="sm"
+                variant="ghost"
                 aria-label="复制消息"
-                className="ui-hit ui-reveal shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-ui-sm text-muted hover:text-ink"
+                className="ui-hit ui-reveal shrink-0"
                 onClick={() => onCopyMessage(m)}
               >
                 {copied ? "已复制" : "复制"}
-              </button>
+              </Button>
             ) : null}
           </div>
         ) : null}

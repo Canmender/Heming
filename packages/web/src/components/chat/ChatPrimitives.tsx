@@ -11,6 +11,7 @@ import { downloadEncryptedFile, fetchFileBlobUrl } from "../../lib/api.js";
 import { isLocalGuestActive } from "../../lib/localGuest.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
 import { FileIcon, PauseIcon, PlayIcon } from "../icons.js";
+import { Button } from "../ui/Button.js";
 import { AgentStreamBubble } from "../AgentStreamBubble.js";
 import { ImageLightbox } from "./ImageLightbox.js";
 /**
@@ -159,14 +160,11 @@ export function AttachmentPreview({
       >
         <FileIcon width={16} height={16} />
         <span className="min-w-0 truncate">{file.name}</span>
-        <span className="shrink-0 text-ui-xs text-muted">加载失败</span>
-        <button
-          type="button"
-          onClick={() => setReloadKey((k) => k + 1)}
-          className={`shrink-0 rounded-sm border border-line px-1.5 py-0.5 text-ui-xs text-body hover:bg-subtle-2 ${FOCUS_RING_TIGHT}`}
-        >
+        <span className="shrink-0 text-ui-sm text-muted">加载失败</span>
+        {/* UPG-CHAT-BUTTON-008：重试从 24px 手写小药丸升成 <Button size="sm">（32px / 36px 命中）。 */}
+        <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => setReloadKey((k) => k + 1)}>
           重试
-        </button>
+        </Button>
       </div>
     );
   }

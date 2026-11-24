@@ -211,13 +211,11 @@ export function ToolApprovalModal({
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line-soft bg-subtle-2 px-2.5 py-1.5 ui-caption">
             <span className="min-w-0 flex-1">请求来自会话「{conversationLabel}」</span>
             {onOpenConversation && (
-              <button
-                type="button"
-                onClick={onOpenConversation}
-                className="rounded-sm border border-line bg-surface px-2 py-0.5 text-ui-xs text-body hover:bg-subtle-2"
-              >
+              /* UPG-CHAT-BUTTON-008：从前是 24px 手写小药丸（12px 字），现在走 <Button>，
+                 和其它次级动作同一套高度/命中区/按压反馈。 */
+              <Button type="button" size="sm" variant="ghost" onClick={onOpenConversation}>
                 回到该会话
-              </button>
+              </Button>
             )}
           </div>
         )}

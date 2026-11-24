@@ -2670,3 +2670,37 @@ describe("Editorial Ink 2.5：文件卡与轨迹行按钮收口不倒退（UPG-C
     expect(panel).toContain('aria-label="下载产物单文件"');
   });
 });
+
+describe("Editorial Ink 2.5：聊天内联碎片按钮收口不倒退（UPG-CHAT-BUTTON-008）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("消息行重答/复制：走 <Button>，busy 用转圈而不是换字", () => {
+    const row = read("components/chat/MessageRow.tsx");
+    expect(row).toContain("busy={regenBusy}");
+    expect(row).not.toContain("重答中…");
+    // 手写小药丸的旧类串清零
+    expect(row).not.toContain("rounded-md border border-line bg-surface px-1.5 py-0.5 text-ui-sm");
+    // 两颗按钮仍保留 hover 显隐（ui-reveal）与 32px 虚命中区
+    expect((row.match(/ui-hit ui-reveal shrink-0/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("审批弹窗「回到该会话」与附件「重试」不再是 24px 手写小药丸", () => {
+    const modal = read("components/ToolApprovalModal.tsx");
+    expect(modal).not.toContain("rounded-sm border border-line bg-surface px-2 py-0.5 text-ui-xs");
+    expect(modal).toContain("回到该会话\n");
+
+    const prim = read("components/chat/ChatPrimitives.tsx");
+    expect(prim).not.toContain("rounded-sm border border-line px-1.5 py-0.5 text-ui-xs");
+    expect(prim).toContain('<Button type="button" size="sm" variant="ghost" className="shrink-0"');
+    expect(prim).toContain("重试");
+  });
+
+  it("代码块预览/复制键 28px 视觉 + 32px 命中区，文案仍是 13px", () => {
+    const md = read("components/MarkdownMessage.tsx");
+    expect(md).toContain("ui-hit inline-flex h-7 min-w-[3.25rem]");
+    expect(md).toContain("text-ui-sm font-medium");
+  });
+});
