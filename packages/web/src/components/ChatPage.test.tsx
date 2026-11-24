@@ -135,6 +135,35 @@ vi.mock("../lib/hitl/gate.js", async (importOriginal) => {
 const decodePlain = (cipher: string): Record<string, unknown> =>
   JSON.parse(decodeURIComponent(escape(atob(cipher))));
 
+/**
+ * P0-A Cache-Safe 分层：system 只留静态人设 + 项目约定（跨轮逐字节稳定），
+ * 运行环境/工具清单/计划/任务清单/记忆/技能等动态段以 `<heming-context-update>`
+ * 尾插到最新 user 消息。旧断言把「提示词内容」等同于 system[0]，这里把两段合起来看；
+ * 真正要验 system 前缀稳定性的用例仍直接看 rows[0]。
+ */
+const promptText = (rows: readonly { role: string; content: unknown }[]): string =>
+  rows.map((r) => String(r.content ?? "")).join("\n");
+/** 取最新 user 行正文，剥掉尾插的动态段（供旧式 toEqual/toContain 精确断言用）。 */
+const userBody = (rows: readonly { role: string; content: unknown }[]): string => {
+  const last = [...rows].reverse().find((r) => r.role === "user");
+  return String(last?.content ?? "")
+    .replace(/<heming-context-update>[\s\S]*?<\/heming-context-update>/g, "")
+    .trim();
+};
+/** 取「去掉动态段」的最新 user 消息整行（含 contentParts 的第一个 text 片）。 */
+const strictUser = (rows: readonly { role: string; content: unknown }[]): Record<string, unknown> => {
+  const last = [...rows].reverse().find((r) => r.role === "user")!;
+  const body = userBody(rows);
+  const out: Record<string, unknown> = { ...last, content: body };
+  const parts = (last as { contentParts?: unknown }).contentParts;
+  if (Array.isArray(parts)) {
+    out.contentParts = parts.map((p, i) =>
+      i === 0 && (p as { type?: string })?.type === "text" ? { ...(p as object), text: body } : p,
+    );
+  }
+  return out;
+};
+
 /** 桩封条：明文 JSON 直接 base64（不含任何真实密码学）。 */
 let sealN = 0;
 const stubSeal = async (conv: { id: string }, plain: unknown, _deps?: unknown) => ({
@@ -1240,27 +1269,28 @@ describe("ChatPage", () => {
     // 窗口是 120 条 → 35 条全在；末条不等于发送文本故不被剔除
     // （bindAssistant 的系统提示词 unshift 在最前 + 本条 user 轮追加在尾 → 37 条）
     expect(seen).toHaveLength(37);
-    // d.154 起系统提示词 = 原提示词 + 运行环境段（桌面/时间/工具清单），原提示词仍必须在最前。
+    // d.154 起提示词 = 静态人设（system，跨轮稳定）+ 运行环境段（最新 user 尾插的动态段）；
+    // 原提示词仍必须在 system 最前，动态段用 promptText 合并整轮一起看。
     expect(seen![0].role).toBe("system");
     expect(seen![0].content.startsWith("你是和小鸣")).toBe(true);
-    expect(seen![0].content).toContain("## 运行环境（本机）");
+    expect(promptText(seen!)).toContain("## 运行环境（本机）");
     // 运行环境段里的工具清单来自**这一轮真正的 capability 桥**（不是理论目录），
     // 至少要有「共 N 个」这一行——这是「它知道自己现在能调什么」的证据。
-    expect(seen![0].content).toMatch(/## 本轮可用工具（共 \d+ 个）/);
+    expect(promptText(seen!)).toMatch(/## 本轮可用工具（共 \d+ 个）/);
     // d.154 起注入任务清单工具：它在清单里，长任务协议也会点名它（否则模型不会用）
-    expect(seen![0].content).toContain("todo_write");
-    expect(seen![0].content).toContain("多步任务");
+    expect(promptText(seen!)).toContain("todo_write");
+    expect(promptText(seen!)).toContain("多步任务");
     // d.162 起再挂一件只读子代理：它必须真的出现在这一轮的工具清单里，
     // 提示词也要说明「翻很多文件时用它、别把原文拉进主对话」。
-    expect(seen![0].content).toContain("agent_task");
-    expect(seen![0].content).toContain("只读子代理");
+    expect(promptText(seen!)).toContain("agent_task");
+    expect(promptText(seen!)).toContain("只读子代理");
     // d.347 起挂上「派团队」：复杂长任务可以拆成有角色、有依赖的成员一起干，
     // 它同样必须出现在这一轮真实可调的工具清单里。
-    expect(seen![0].content).toContain("agent_team");
-    expect(seen![0].content).toContain("派一支小队");
+    expect(promptText(seen!)).toContain("agent_team");
+    expect(promptText(seen!)).toContain("派一支小队");
     expect(seen![1]).toEqual({ role: "user", content: "历史1" }); // 第 31 条以前的原话不再被丢
     expect(seen![35]).toEqual({ role: "user", content: "历史35" });
-    expect(seen![36]).toEqual({ role: "user", content: "@和小鸣 查下上下文" });
+    expect(userBody(seen!)).toBe("@和小鸣 查下上下文");
   });
 
   it("I3e 用户没写过提示词时用内置人设兜底，而不是空串（d.156）", async () => {
@@ -1278,11 +1308,11 @@ describe("ChatPage", () => {
     await pickAndSend("@和小鸣 帮我看看这个目录里有什么");
     await waitFor(() => expect(seen).toBeDefined());
 
-    // 底座不是空串：内置人设的第一句必须在最前，运行环境段与清单要求跟在后面
+    // 底座不是空串：内置人设的第一句必须在 system 最前，运行环境段在动态段里跟在后面
     expect(seen![0].role).toBe("system");
     expect(seen![0].content.startsWith("你是和小鸣，和鸣（Heming）的桌面智能体")).toBe(true);
-    expect(seen![0].content).toContain("## 运行环境（本机）");
-    expect(seen![0].content).toContain("todo_write");
+    expect(promptText(seen!)).toContain("## 运行环境（本机）");
+    expect(promptText(seen!)).toContain("todo_write");
   });
 
   it("I3f 长任务不再有轮次上限：跑 15 轮工具也不会被收口，更不出「已用满 36 轮」（d.350）", async () => {
@@ -1721,7 +1751,7 @@ describe("ChatPage", () => {
 
     // ② 模型这一轮就读到图：当前 user 行自带内容片
     await waitFor(() => expect(seen).toBeDefined());
-    expect(seen!.at(-1)).toEqual({
+    expect(strictUser(seen!)).toEqual({
       role: "user",
       content: "@和小鸣 这张图里有什么",
       contentParts: [
@@ -3557,7 +3587,7 @@ describe("ChatPage", () => {
     expect(seen[1]).toHaveLength(6);
     expect(seen[1].filter((row) => row.role === "system")).toHaveLength(1);
     expect(seen[1][0].content).toContain("你是和小鸣");
-    expect(seen[1].at(-1)).toEqual({ role: "user", content: "@和小鸣 查下上下文" });
+    expect(strictUser(seen[1])).toEqual({ role: "user", content: "@和小鸣 查下上下文" });
     // 重试期间不重复上行 chunk；finish 只发一次且是重试成功的全文（无首次尝试的「半」）。
     // E2E 合入后 chunk/finish 帧是信封（帧上 text 置空、正文进 cipher），故帧数查形状、
     // 正文按「被封的明文」断言意图（sealMessage 桩的入参即明文）。
@@ -3679,7 +3709,7 @@ describe("ChatPage", () => {
     await pickAndSend("@和小鸣 看历史");
     await waitFor(() => expect(vi.mocked(streamChat)).toHaveBeenCalled());
     const rows = vi.mocked(streamChat).mock.calls.at(-1)![1];
-    const contents = rows.map((r) => r.content);
+    const contents = rows.map((r) => String(r.content).replace(/<heming-context-update>[\s\S]*?<\/heming-context-update>/g, "").trim());
     expect(contents).toContain("明文历史");
     expect(contents).toContain("@和小鸣 看历史");
     expect(contents).not.toContain(""); // 占位行（空 content）被过滤，不外发模型供应商
@@ -6081,8 +6111,8 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "@和小鸣 那就先出方案" } });
     fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
     await waitFor(() => expect(seen.length).toBe(1));
-    expect(seen[0][0].content).toContain("## 计划模式（本轮只读，不改东西）");
-    expect(seen[0][0].content).toContain("不是权限坏了，是用户选的");
+    expect(promptText(seen[0])).toContain("## 计划模式（本轮只读，不改东西）");
+    expect(promptText(seen[0])).toContain("不是权限坏了，是用户选的");
 
     // 关掉：存储清掉、aria 复位（提示词形态由 runtimePrompt 的单测覆盖）
     fireEvent.click(toggle);
@@ -6114,17 +6144,17 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     // 这一轮只给方案 → 输入区上方出现「计划模式：这一轮只给了方案」
     const bar = await screen.findByText(/这一轮只给了方案/, undefined, { timeout: 5000 });
     expect(bar).toBeInTheDocument();
-    expect(seen[0][0].content).toContain("## 计划模式");
+    expect(promptText(seen[0])).toContain("## 计划模式");
 
     // 点执行：计划模式关掉、存储清掉，并作为一条新用户消息发出执行口令
     fireEvent.click(screen.getByRole("button", { name: "接受计划，开始执行" }));
     await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
     expect(loadPlanMode("c1")).toBe(false);
     await waitFor(() => expect(seen.length).toBe(2));
-    const lastUser = seen[1].filter((row) => row.role === "user").at(-1);
-    expect(lastUser?.content).toBe(PLAN_EXECUTE_PROMPT);
+    // d.173：执行口令是 user 行正文；动态段尾插其后，按剥掉动态段的正文比对。
+    expect(userBody(seen[1])).toBe(PLAN_EXECUTE_PROMPT);
     // 执行口令的这一轮不再是只读：提示词里没有计划模式那一段
-    expect(seen[1][0].content).not.toContain("## 计划模式");
+    expect(promptText(seen[1])).not.toContain("## 计划模式");
     await waitFor(() => expect(screen.queryByText(/这一轮只给了方案/)).toBeNull());
 
     localStorage.removeItem(PLAN_MODE_KEY);
@@ -6282,6 +6312,17 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     vi.mocked(streamChat).mockImplementation(async (_profile, _messages, opts) => {
       round += 1;
       if (round === 1) {
+        // P0-B CAS：写文件前必须先读过同一路径，否则写会被闸门拦下（真实桌面端也是这样）。
+        opts?.onToolCalls?.([
+          {
+            id: "r0",
+            type: "function",
+            function: { name: "file_read", arguments: JSON.stringify({ path: "notes/新.md" }) },
+          },
+        ]);
+        return "";
+      }
+      if (round === 2) {
         opts?.onToolCalls?.([
           {
             id: "w1",
@@ -6495,7 +6536,8 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
 
     await waitFor(() => expect(streamChat).toHaveBeenCalled());
     const firstCall = vi.mocked(streamChat).mock.calls[0];
-    const systemPrompt = String((firstCall[1] as Array<{ role: string; content: string }>)[0]?.content ?? "");
+    // d.192：清单随动态段尾插到本轮 user 消息，不再写在 system 里；整轮合起来看。
+    const systemPrompt = promptText(firstCall[1]);
     expect(systemPrompt).toContain("## 当前任务清单（1/3 已完成，1 项进行中）");
     expect(systemPrompt).toContain("- [x] 读三份文档");
     expect(systemPrompt).toContain("- [>] 改 config.md");
@@ -7275,6 +7317,17 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
     vi.mocked(streamChat).mockImplementation(async (_profile, _messages, opts) => {
       round += 1;
       if (round === 1) {
+        // P0-B CAS：先读再写，否则 file_write 会被拦，台账里只会留下更早用例的文件。
+        opts?.onToolCalls?.([
+          {
+            id: "r0",
+            type: "function",
+            function: { name: "file_read", arguments: JSON.stringify({ path: "notes/台账.md" }) },
+          },
+        ]);
+        return "";
+      }
+      if (round === 2) {
         opts?.onToolCalls?.([
           {
             id: "w1",
@@ -7485,7 +7538,8 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
 
     await waitFor(() => expect(streamChat).toHaveBeenCalled());
     const rows = vi.mocked(streamChat).mock.calls.at(-1)![1] as Array<{ role: string; content: string }>;
-    const systemPrompt = String(rows[0]?.content ?? "");
+    // d.241：新装插件的通知跟动态段一起进本轮 user 消息，不再写进 system 提示词。
+    const systemPrompt = promptText(rows);
     expect(systemPrompt).toContain("## 能力与配合");
     expect(systemPrompt).toContain("「图表增强」v1.2.0（新装）");
     expect(systemPrompt).toContain("tool_search 搜「图表增强」");
@@ -7654,12 +7708,54 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
       ],
     });
 
+    const wsCallsBefore = vi.mocked(connectWs).mock.calls.length;
+    // d.259：点任务现在会新建专属会话；fetch 桩没有建会话/全量刷新接口，
+    // 把这两步换成 store 桩，让投递落到一条可观察的新会话上。
+    const taskConvId = "c-task";
+    useChatStore.setState({
+      loadWorkspace: vi.fn(async () => undefined),
+      openAgent: vi.fn(async () => {
+        useChatStore.setState((s) => ({
+          conversations: [
+            ...s.conversations,
+            {
+              id: taskConvId,
+              type: "agent",
+              agent: {
+                id: "system-assistant",
+                owner_id: null,
+                name: "和小鸣",
+                avatar: null,
+                description: "",
+              },
+              title: "团队任务",
+              unreadCount: 0,
+            },
+          ],
+        }));
+        return taskConvId;
+      }),
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "我的任务" }));
     fireEvent.click(await screen.findByTestId("my-task-k1"));
 
+    // d.259：任务先建/切到专属会话，再由 taskDraft 自动发送；那一段要等新会话
+    // 的 WS onOpen 才发，不能像旧版那样点完就断言 streamChat 已被调用。
+    await waitFor(() => expect(useUiStore.getState().activeConversationId).toBe(taskConvId));
+    await waitFor(() =>
+      expect(vi.mocked(connectWs).mock.calls.length).toBeGreaterThan(wsCallsBefore),
+    );
+    act(() => {
+      lastHandlers().onOpen?.();
+    });
     await waitFor(() => expect(vi.mocked(streamChat)).toHaveBeenCalled());
-    const rows = vi.mocked(streamChat).mock.calls.at(-1)![1];
-    const text = rows.map((r) => String(r.content ?? "")).join("\n");
+    // d.259：收尾自检会再发一轮，把「我的任务」口令从本次所有调用的整段文本里找，
+    // 不能只看最后一次（那是自检轮，user 行为空）。
+    const text = vi
+      .mocked(streamChat)
+      .mock.calls.flatMap((c) => c[1].map((r) => String(r.content ?? "")))
+      .join("\n");
     expect(text).toContain("请接着做这条团队任务");
     expect(text).toContain("整理接口文档");
     expect(text).toContain("k1");

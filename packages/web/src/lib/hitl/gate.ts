@@ -27,6 +27,7 @@ import {
   matchWorkspaceRules,
   type WorkspaceRulesLoad,
 } from "./workspaceRules.js";
+import { assessExecPolicy, commandOfArgs } from "./execPolicy.js";
 
 /** 闸门的依赖（全部可注入，便于测试）。 */
 export interface HitlGateDeps {
@@ -177,6 +178,33 @@ export function createHitlGate(deps: HitlGateDeps): HitlGate {
           };
           denied.add(fp);
           return;
+        }
+        /*
+         * 2.5 复合命令 ExecPolicy（P0-C）：工作区规则的 glob 匹配看不到 `&&` 后的段落，
+         *     所以 `echo ok*` 这类 allow 不能替 `echo ok && rm -rf /` 做主。
+         *     deny 直接拒绝；ask 强制询问（即便工作区 allow / 策略免问也不放行）。
+         *     工作区已经要求 ask 时走下面的统一分支，不重复入队。
+         */
+        if (call.name === "run_command" && ws?.verdict !== "ask") {
+          const assessment = assessExecPolicy(commandOfArgs(call.argsJson), roots);
+          if (assessment.verdict === "deny") {
+            outcomes[index] = {
+              kind: "deny",
+              call,
+              reason: `复合命令安全策略拒绝：${assessment.reasons.join("；") || "命中禁止模式"}`,
+              cause: "rule",
+            };
+            denied.add(fp);
+            return;
+          }
+          if (assessment.verdict === "ask") {
+            if (denied.has(fp)) {
+              outcomes[index] = { kind: "deny", call, reason: "本轮已拒绝过相同调用", cause: "user" };
+              return;
+            }
+            pending.push({ index, call });
+            return;
+          }
         }
         /*
          * 3. 工作区 ask：**强制询问**，放在「记忆允许 / 策略免问」之前。

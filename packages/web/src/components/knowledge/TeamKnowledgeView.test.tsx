@@ -30,8 +30,19 @@ const DOC: TeamKnowledgeDoc = {
   sourceVault: null,
   tags: ["预算"],
   pinned: true,
+  docType: "doc",
+  version: 1,
   createdAt: "2026-11-20T08:00:00.000Z",
   updatedAt: "2026-11-20T09:00:00.000Z",
+};
+
+const RULE: TeamKnowledgeDoc = {
+  ...DOC,
+  id: "rule-1",
+  title: "代码审查红线",
+  docType: "rule",
+  version: 3,
+  tags: ["规范"],
 };
 
 describe("团队知识库视图（Phase B）", () => {
@@ -106,5 +117,29 @@ describe("团队知识库视图（Phase B）", () => {
     expect(text).toContain("团队共享的结论");
     // 提示含完整路径；按钮此时也变成「已收藏到个人库」，故用更长的路径串精确定位提示
     expect(await screen.findByText(/已收藏到个人库：_team\//)).toBeTruthy();
+  });
+
+  it("规范/技能可按类型筛选，并显式订阅为带来源标注的本机只读副本", async () => {
+    vi.mocked(fetchTeamKnowledge).mockResolvedValue({ docs: [DOC, RULE] });
+    vi.mocked(fetchTeamKnowledgeDoc).mockResolvedValue(RULE);
+    const createFile = vi.fn().mockResolvedValue(true);
+    const refreshTree = vi.fn().mockResolvedValue(undefined);
+    useVaultStore.setState({ activeVaultId: "v1", createFile, refreshTree } as never);
+
+    render(<TeamKnowledgeView teamId="t1" teamName="产品组" />);
+    await screen.findAllByTestId("team-knowledge-doc");
+    fireEvent.click(screen.getByRole("button", { name: "规范" }));
+    const rules = screen.getAllByTestId("team-knowledge-doc");
+    expect(rules).toHaveLength(1);
+    fireEvent.click(rules[0]);
+    await screen.findByText(/团队共享副本/);
+    fireEvent.click(screen.getByRole("button", { name: "订阅到本机（只读副本）" }));
+    await waitFor(() => expect(createFile).toHaveBeenCalledTimes(1));
+    const [rel, text] = createFile.mock.calls[0];
+    expect(rel).toBe("_team/产品组/rule-代码审查红线.md");
+    expect(text).toContain('来源：团队「产品组」');
+    expect(text).toContain("v3");
+    expect(text).toContain("只读副本");
+    expect(await screen.findByText(/已订阅到本机只读副本：_team\//)).toBeTruthy();
   });
 });

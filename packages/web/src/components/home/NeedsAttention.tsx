@@ -92,6 +92,9 @@ export function NeedsAttention() {
           return () => ui.focusTask(item.taskId!, item.conversationId);
         }
         if (item.kind === "staff") return () => ui.openStaff();
+        if (item.kind === "team" && item.teamId) {
+          return () => ui.focusTeamSignal(item.teamId!, item.taskId);
+        }
         // 与通知中心同一套跳转：staff 之后、task 之前，聚焦到具体自动化/工作流条目，
         // 而不是只切页面（setPage("automations") 还会被旧模块路由折回插件中心）。
         if (item.kind === "workflow" && item.workflowId) {

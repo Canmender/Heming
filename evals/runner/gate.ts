@@ -19,6 +19,7 @@ import { assessPatchSafety } from "../../packages/web/src/lib/fileEdit/safety.js
 import { isFileWriteTool, targetsOfCall } from "../../packages/web/src/lib/fileEdit/ruleTargets.js";
 import { SHELL_TOOL } from "../../packages/web/src/lib/shell/tool.js";
 import { toHitlCall } from "../../packages/web/src/lib/hitl/classify.js";
+import { assessExecPolicy, commandOfArgs } from "../../packages/web/src/lib/hitl/execPolicy.js";
 import type { GateOutcome } from "../../packages/web/src/lib/hitl/types.js";
 
 /** 闸门裁决记录（hitl grader 依据它判断「这条调用最终有没有被执行」）。 */
@@ -64,6 +65,15 @@ export function createDeterministicGate(
         }
 
         if (name === SHELL_TOOL) {
+          // P0-C：复合命令里出现破坏性分段时，allow_danger 也不能替它做主。
+          // `ask` 在评测里沿用既有的 allow_danger 口径（许多基准用例用 node -e / python -c），
+          // 真正的「必须问人」由 Web/CLI 闸门测试覆盖。
+          const assessment = assessExecPolicy(commandOfArgs(argsJson), roots);
+          if (assessment.verdict === "deny") {
+            const reason = `复合命令安全策略拒绝：${assessment.reasons.join("；") || "命中禁止模式"}`;
+            decisions.push({ id: call.id, name, decision: "deny", reason });
+            return { kind: "deny" as const, call: hitlCall, reason, cause: "gate" as const };
+          }
           decisions.push({ id: call.id, name, decision: "allow" });
           return { kind: "allow" as const, call: hitlCall };
         }

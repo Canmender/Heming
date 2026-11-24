@@ -1,5 +1,5 @@
 /**
- * 三级锚点匹配与 hunk 应用（规格 §4）。
+ * 四级锚点匹配与 hunk 应用（规格 §4 + P0-B 第四级）。
  *
  * 为什么不数行号：模型数行号必错（长文件里差一行就整段改错位置），
  * 而「这段原文长这样」是它能可靠复述的东西。
@@ -7,7 +7,9 @@
  * 三级顺序（命中即止）：
  * 1. **精确**：逐字相等（含行首尾空白）；
  * 2. **空白归一**：忽略行首尾空白与连续空白的差异；
- * 3. **标点归一**：在第 2 级基础上，把 Unicode 连字符类与 ASCII `-`、弯引号与直引号互认。
+ * 3. **标点归一**：在第 2 级基础上，把 Unicode 连字符类与 ASCII `-`、弯引号与直引号互认；
+ * 4. **不可见字符 / 末尾哨兵归一**（P0-B）：在第 3 级基础上忽略 NBSP、零宽字符，
+ *    并忽略比较双方末尾的空行/空白哨兵（复制粘贴最常见的两类污染）。
  *
  * 第 3 级是必要的：模型输出的 `-` 与文件里的 `–`（U+2013）不一致，
  * 是「补丁匹配失败」最常见的来源；不做归一化，用户会看到一堆莫名其妙的失败。
@@ -70,8 +72,23 @@ export function normalizePunctLine(line: string): string {
     .replace(DOUBLE_QUOTES, '"');
 }
 
-/** 匹配级别（1 精确 / 2 空白归一 / 3 标点归一）。 */
-export type MatchLevel = 1 | 2 | 3;
+/** NBSP 与零宽字符：肉眼不可见，但逐字比较必然失败。 */
+const INVISIBLE = /[\u00A0\u200B\u200C\u200D\u200E\u200F\uFEFF]/g;
+
+/** 第 4 级：标点归一 + 去掉不可见字符。 */
+export function normalizeInvisibleLine(line: string): string {
+  return normalizePunctLine(line).replace(INVISIBLE, "");
+}
+
+/** 末尾的空白哨兵行不参与第 4 级的比较（写回时仍取原文，不删这些行）。 */
+function withoutTrailingSentinels(lines: string[]): string[] {
+  const out = [...lines];
+  while (out.length && normalizeInvisibleLine(out[out.length - 1]).trim() === "") out.pop();
+  return out;
+}
+
+/** 匹配级别（1 精确 / 2 空白归一 / 3 标点归一 / 4 不可见字符与末尾哨兵归一）。 */
+export type MatchLevel = 1 | 2 | 3 | 4;
 
 export interface HunkPosition {
   /** 命中的起始行下标。 */
@@ -85,7 +102,8 @@ export interface HunkPosition {
 function comparatorFor(level: MatchLevel): (a: string, b: string) => boolean {
   if (level === 1) return (a, b) => a === b;
   if (level === 2) return (a, b) => normalizeSpaceLine(a) === normalizeSpaceLine(b);
-  return (a, b) => normalizePunctLine(a) === normalizePunctLine(b);
+  if (level === 3) return (a, b) => normalizePunctLine(a) === normalizePunctLine(b);
+  return (a, b) => normalizeInvisibleLine(a) === normalizeInvisibleLine(b);
 }
 
 /**
@@ -118,16 +136,29 @@ export function findHunk(
   const startLimit = atEof ? lines.length - length : lines.length - length;
   if (startLimit < scanFrom) return null;
 
-  for (let level = 1 as MatchLevel; level <= 3; level = (level + 1) as MatchLevel) {
+  for (let level = 1 as MatchLevel; level <= 4; level = (level + 1) as MatchLevel) {
     const same = comparatorFor(level);
+    /** 第 4 级比较时估掉末尾哨兵空行；命中后仍按原始 length 做 splice。 */
+    const oldCmp = level === 4 ? withoutTrailingSentinels(oldLines) : oldLines;
     let first = -1;
     let second = -1;
     for (let i = scanFrom; i <= startLimit; i += 1) {
       let hit = true;
-      for (let k = 0; k < length; k += 1) {
-        if (!same(lines[i + k], oldLines[k])) {
-          hit = false;
-          break;
+      if (level === 4) {
+        const windowCmp = withoutTrailingSentinels(lines.slice(i, i + length));
+        if (windowCmp.length !== oldCmp.length) continue;
+        for (let k = 0; k < oldCmp.length; k += 1) {
+          if (!same(windowCmp[k], oldCmp[k])) {
+            hit = false;
+            break;
+          }
+        }
+      } else {
+        for (let k = 0; k < length; k += 1) {
+          if (!same(lines[i + k], oldLines[k])) {
+            hit = false;
+            break;
+          }
         }
       }
       if (!hit) continue;
@@ -211,7 +242,7 @@ export function applyHunks(
     }
     if (pos.level > 1) {
       notes.push(
-        `${fileName} 的第 ${h + 1} 个 \`@@\` 块按「${pos.level === 2 ? "空白归一" : "标点归一"}」匹配成功。`,
+        `${fileName} 的第 ${h + 1} 个 \`@@\` 块按「${pos.level === 2 ? "空白归一" : pos.level === 3 ? "标点归一" : "不可见字符归一"}」匹配成功。`,
       );
     }
 

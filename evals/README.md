@@ -10,9 +10,30 @@ evals/
   baselines/<model>-<date>.json  冻结基线（入库，只许人工改）
   reports/             跑分产物（.gitignore，不入库）
   runner/              评测执行器（TypeScript，由 scripts/eval-agent.mjs 通过 tsx 载入）
+  runner/pinCheck.ts   Prompt/Schema 防漂移锁（--check-pins 的实现）
+  runner/snapshotCompare.ts  快照比较器（规范化 Session 事件 + 工作区文件树）
+  bench/               长历史 / 会话检索 / 子代理槽位性能基准（pnpm eval:bench）
+  pins/                system-prompt.pin / tool-schemas.pin（人工重冻，评测只读）
 ```
 
-一条命令复现：`pnpm eval:agent`（`--json <path>` 写报告，`--compare <baseline>` 对比基线）。
+## P2 评测硬化：Pin 与 Bench
+
+- `pnpm eval:agent -- --check-pins`：独立门禁，只校验 `evals/pins/system-prompt.pin`
+  （默认 system 段**逐字节**指纹）与 `evals/pins/tool-schemas.pin`（核心文件工具 Schema，
+  忽略键顺序）。漂移或文件缺失均以退出码 1 失败；**绝不自动改写 pin**。
+  合法变更后由人执行 `node --import tsx evals/runner/generatePins.ts --write` 重冻。
+- 快照比较器：`evals/runner/snapshotCompare.ts` 导出 `compareSnapshots(actual, expected)`，
+  逐条比较规范化事件序列（忽略 streamId 等噪声，顺序敏感）与文件树（路径 + 内容哈希，
+  可读 diff）；`eventsFromRollout` 可从 CaseObservation 的 rollout 直接派生事件。
+- `pnpm eval:bench [-- --quick] [-- --json evals/reports/bench.json]`：合成内存数据的
+  500 轮 `prepareHistory` + 上下文投影 p95/峰值 RSS、3000 会话列表/全文检索延迟、
+  10 并发子代理 5 槽切换（断言不超额）。无网络、不写用户数据。
+- 单测：`node --import tsx --test evals/runner/pinCheck.test.ts`、
+  `node --import tsx --test evals/runner/snapshotCompare.test.ts`、
+  `node --import tsx --test evals/bench/longHistoryBench.test.ts`。
+
+一条命令复现：`pnpm eval:agent`（`--json <path>` 写报告，`--compare <baseline>` 对比基线，
+`--check-pins` 只做 Prompt/Schema 漂移门禁）。
 
 当前 50 条用例（40 条可回放 + 10 条 `real_only` 真实任务），覆盖七个文件工具与「长输出再读」的**真实实现**（`file_read` / `file_patch` / `file_write` /
 `file_edit` / `file_glob` / `file_grep`）与 HITL、越界、证据、并行上限等口径；d.159 起补齐了

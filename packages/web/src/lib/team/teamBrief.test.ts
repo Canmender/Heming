@@ -5,6 +5,7 @@ import {
   TEAM_BRIEF_MEMBERS_MAX,
   TEAM_BRIEF_TEAMS_MAX,
   describeTeamBriefLines,
+  describeTeamRuleIndex,
 } from "./teamBrief.js";
 
 function brief(overrides: Partial<TeamBrief> = {}): TeamBrief {
@@ -14,7 +15,15 @@ function brief(overrides: Partial<TeamBrief> = {}): TeamBrief {
     goal: "",
     ownerId: "u-1",
     role: "owner",
-    counts: { open: 0, done: 0, overdue: 0, unassigned: 0, blocked: 0 },
+    counts: {
+      open: 0,
+      done: 0,
+      overdue: 0,
+      unassigned: 0,
+      blocked: 0,
+      actionable: 0,
+      pendingReview: 0,
+    },
     members: [
       { id: "u-1", displayName: "阿鸣", role: "owner", open: 0 },
       { id: "u-2", displayName: "小李", role: "member", open: 0 },
@@ -66,13 +75,13 @@ describe("团队简报进提示词（d.253）", () => {
 
   it("概览：未完成/逾期/待认领/被前置卡都写出来（d.256）", () => {
     const text = describeTeamBriefLines([
-      brief({ counts: { open: 4, done: 2, overdue: 1, unassigned: 1, blocked: 1 } }),
+      brief({ counts: { open: 4, done: 2, overdue: 1, unassigned: 1, blocked: 1, actionable: 3, pendingReview: 2 } }),
     ]).join("\n");
     expect(text).toContain("任务：4 项未完成（逾期 1、待认领 1、被前置卡住 1）");
   });
 
   it("概览：全清时明说没有未完成", () => {
-    const text = describeTeamBriefLines([brief({ counts: { open: 0, done: 3, overdue: 0, unassigned: 0, blocked: 0 } })]).join("\n");
+    const text = describeTeamBriefLines([brief({ counts: { open: 0, done: 3, overdue: 0, unassigned: 0, blocked: 0, actionable: 0, pendingReview: 1 } })]).join("\n");
     expect(text).toContain("任务：没有未完成（已完成 3 项）");
   });
 
@@ -103,5 +112,16 @@ describe("团队简报进提示词（d.253）", () => {
     expect(text).toContain("只能是同队成员");
     expect(text).toContain("不要往别人名下派");
     expect(text).toContain("不要凭印象编一个 id");
+  });
+
+  it("团队规范只注入索引和工具名，不把正文塞进系统提示词", () => {
+    expect(describeTeamRuleIndex([])).toEqual([]);
+    const text = describeTeamRuleIndex([
+      { id: "r1", title: "代码审查红线", version: 3, teamName: "产品组" },
+    ]).join("\n");
+    expect(text).toContain("团队规范（只读索引）");
+    expect(text).toContain("代码审查红线 v3");
+    expect(text).toContain("team_knowledge_read 读 r1");
+    expect(text).not.toContain("正文");
   });
 });

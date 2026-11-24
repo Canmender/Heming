@@ -1190,11 +1190,19 @@ describe("组长语义：创建者即组长，只有组长能把任务派给别�
     const ownerMine = await request(app).get("/api/team/my-tasks").set(auth(owner.token));
     expect(ownerMine.body.tasks).toHaveLength(0);
 
+    // 文档02：标完成必须同时写交付结论，否则 400。
+    const blocked = await request(app)
+      .patch(`/api/teams/${teamId}/tasks/${created.body.id}`)
+      .set(auth(mate.token))
+      .send({ status: "done" });
+    expect(blocked.status).toBe(400);
+    expect(String(blocked.body.error)).toContain("交付结论");
+
     // 完成后不再出现在「派给我的」里：队员的智能体不该重复看到做完的活儿。
     const done = await request(app)
       .patch(`/api/teams/${teamId}/tasks/${created.body.id}`)
       .set(auth(mate.token))
-      .send({ status: "done" });
+      .send({ status: "done", result: "接口文档已整理并发布" });
     expect(done.status).toBe(200);
     const after = await request(app).get("/api/team/my-tasks").set(auth(mate.token));
     expect(after.body.tasks).toHaveLength(0);
@@ -1583,7 +1591,16 @@ describe("团队概览：组长一眼看到全队进度（d.256）", () => {
     const res = await request(app).get("/api/team/my-teams").set(auth(boss.token));
     expect(res.status).toBe(200);
     const team = res.body.teams.find((item: { id: string }) => item.id === teamId);
-    expect(team.counts).toEqual({ open: 4, done: 1, overdue: 1, unassigned: 1, blocked: 1 });
+    // 文档02：actionable = 可执行（未完成且未被前置卡住），pendingReview = 做完待验收。
+    expect(team.counts).toEqual({
+      open: 4,
+      done: 1,
+      overdue: 1,
+      unassigned: 1,
+      blocked: 1,
+      actionable: 3,
+      pendingReview: 1,
+    });
     const byId = new Map(
       (team.members as { id: string; open: number }[]).map((member) => [member.id, member.open]),
     );
@@ -1596,7 +1613,15 @@ describe("团队概览：组长一眼看到全队进度（d.256）", () => {
     const teamId = await makeTeam(app, boss.token, "空组");
     const res = await request(app).get("/api/team/my-teams").set(auth(boss.token));
     const team = res.body.teams.find((item: { id: string }) => item.id === teamId);
-    expect(team.counts).toEqual({ open: 0, done: 0, overdue: 0, unassigned: 0, blocked: 0 });
+    expect(team.counts).toEqual({
+      open: 0,
+      done: 0,
+      overdue: 0,
+      unassigned: 0,
+      blocked: 0,
+      actionable: 0,
+      pendingReview: 0,
+    });
   });
 });
 

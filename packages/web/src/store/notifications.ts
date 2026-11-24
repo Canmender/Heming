@@ -32,9 +32,18 @@ export const NOTIFICATIONS_BYTE_LIMIT = Math.floor(64 * 1024);
  * - `staff`：常驻幕僚的主动简报（d.48），点开去幕僚页。
  * - `automation`：自动化任务执行失败（d.47），点开去自动化页并选中那条任务。
  * - `memory`：记忆写回知识库失败（d.114）——记忆条目已保存，只是没写进 vault，
- *   点开去记忆页看同步/写回状态。
+ *   点开去记忆页看同步/写回状态；
+ * - `team`：团队高价值信号（文档02 §5.2）——标题和摘要在服务端已脱敏并截到 60 字，
+ *   点开进团队页，可在详情里做验收等后续动作。
  */
-export type NotificationKind = "task" | "approval" | "staff" | "automation" | "memory" | "workflow";
+export type NotificationKind =
+  | "task"
+  | "approval"
+  | "staff"
+  | "automation"
+  | "memory"
+  | "workflow"
+  | "team";
 
 export interface AppNotification {
   id: string;
@@ -55,6 +64,8 @@ export interface AppNotification {
   automationId?: string;
   /** 工作流失败通知要跳到的**工作流** id（点开直达工作流页并选中它）。 */
   workflowId?: string;
+  /** 团队信号所属团队（点开进团队页；不含任务标题以外的正文）。 */
+  teamId?: string;
 }
 
 let seq = 0;
@@ -86,7 +97,8 @@ export function normalizeNotification(raw: unknown): AppNotification | null {
     raw.kind !== "staff" &&
     raw.kind !== "automation" &&
     raw.kind !== "memory" &&
-    raw.kind !== "workflow"
+    raw.kind !== "workflow" &&
+    raw.kind !== "team"
   ) {
     return null;
   }
@@ -104,6 +116,7 @@ export function normalizeNotification(raw: unknown): AppNotification | null {
     ...(typeof raw.taskId === "string" ? { taskId: raw.taskId } : {}),
     ...(typeof raw.automationId === "string" ? { automationId: raw.automationId } : {}),
     ...(typeof raw.workflowId === "string" ? { workflowId: raw.workflowId } : {}),
+    ...(typeof raw.teamId === "string" ? { teamId: raw.teamId } : {}),
   };
 }
 
@@ -151,6 +164,7 @@ export interface PushInput {
   taskId?: string;
   automationId?: string;
   workflowId?: string;
+  teamId?: string;
   now?: number;
 }
 
@@ -195,7 +209,7 @@ function persist(items: AppNotification[]): AppNotification[] {
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   items: readNotifications(),
 
-  push: ({ kind, key, title, body = "", conversationId, taskId, automationId, workflowId, now = Date.now() }) => {
+  push: ({ kind, key, title, body = "", conversationId, taskId, automationId, workflowId, teamId, now = Date.now() }) => {
     const cleanTitle = oneLine(title);
     if (!key || !cleanTitle) return null;
     if (get().items.some((n) => n.key === key)) return null;
@@ -211,6 +225,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       ...(taskId ? { taskId } : {}),
       ...(automationId ? { automationId } : {}),
       ...(workflowId ? { workflowId } : {}),
+      ...(teamId ? { teamId } : {}),
     };
     set({ items: persist([item, ...get().items]) });
     return item.id;

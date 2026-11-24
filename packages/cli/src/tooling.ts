@@ -21,6 +21,7 @@ import { isFileWriteTool, targetsOfCall } from "../../../packages/web/src/lib/fi
 import { argDiff, formatArgDiffStat, type ArgDiff } from "../../../packages/web/src/lib/fileEdit/argDiff.js";
 import { toHitlCall } from "../../../packages/web/src/lib/hitl/classify.js";
 import { matchWorkspaceRules } from "../../../packages/web/src/lib/hitl/workspaceRules.js";
+import { assessExecPolicy, commandOfArgs } from "../../../packages/web/src/lib/hitl/execPolicy.js";
 import type { GateOutcome } from "../../../packages/web/src/lib/hitl/types.js";
 import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
 import { SHELL_TOOL } from "../../../packages/web/src/lib/shell/tool.js";
@@ -142,6 +143,51 @@ export function createCliGate(input: {
             call: hitlCall,
             reason: `CLI 以只读模式运行（--read-only）：${name} 会改动文件或执行命令，这次没有执行`,
             cause: "gate",
+          });
+          continue;
+        }
+      }
+
+      /*
+       * -0.5 复合命令 ExecPolicy（P0-C）：在任何 allow 之前先拆段判定。
+       *      `echo ok*` 这类工作区 allow 不得替 `echo ok && rm -rf /` 放行；
+       *      `ask` 在无人可问的 CLI 里继续走确定性拒绝，有人可问时才弹终端确认。
+       */
+      if (name === SHELL_TOOL) {
+        const assessment = assessExecPolicy(commandOfArgs(call.function.arguments), input.roots());
+        if (assessment.verdict === "deny") {
+          outcomes.push({
+            kind: "deny",
+            call: hitlCall,
+            reason: `复合命令安全策略拒绝：${assessment.reasons.join("；") || "命中禁止模式"}`,
+            cause: "rule",
+          });
+          continue;
+        }
+        if (assessment.verdict === "ask") {
+          const choice = input.ask
+            ? await input.ask({
+                tool: name,
+                kind: "rule",
+                ruleKey: `execpolicy:${name}`,
+                ...(input.metaOf(name)?.displayName
+                  ? { displayName: input.metaOf(name)!.displayName }
+                  : {}),
+                reason: `复合命令需要人工确认：${assessment.reasons.join("；") || "命令形式无法可靠拆分"}`,
+              })
+            : null;
+          if (choice) input.onApproval?.(choice);
+          if (choice === "allow-once" || choice === "allow-session") {
+            outcomes.push({ kind: "allow", call: hitlCall });
+            continue;
+          }
+          outcomes.push({
+            kind: "deny",
+            call: hitlCall,
+            reason: choice
+              ? "你在终端里拒绝了这次复合命令"
+              : "复合命令需要人工确认，CLI 没有人可以确认，按拒绝处理",
+            cause: choice ? "user" : "rule",
           });
           continue;
         }
@@ -320,7 +366,7 @@ export function createCliGate(input: {
             ...(preview.preview.length > 0 ? { preview: preview.preview } : {}),
             reason: "这次运行开了 --ask-writes：写文件之前先让你看一眼改了什么。",
           });
-          input.onApproval?.(choice);
+          if (choice) input.onApproval?.(choice);
           if (choice === "allow-once" || choice === "allow-session") {
             outcomes.push({ kind: "allow", call: hitlCall });
             continue;

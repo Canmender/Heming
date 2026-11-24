@@ -1,8 +1,16 @@
 import type { ToolBridge, ToolSource } from "../agentStream.js";
 import type { RiskLevel } from "../hitl/types.js";
-import type { TeamEvent, TeamPlanItem, TeamTask, TeamTaskComment, TeamWorkspaceSnapshot } from "@heming/shared";
+import type {
+  TeamEvent,
+  TeamKnowledgeDoc,
+  TeamPlanItem,
+  TeamTask,
+  TeamTaskComment,
+  TeamWorkspaceSnapshot,
+} from "@heming/shared";
 import {
   addWorkspaceMember,
+  api,
   createTeamPlan,
   createTeamTask,
   createTeamTaskComment,
@@ -10,10 +18,13 @@ import {
   fetchWorkspaceTeam,
   fetchWorkspaceTeams,
   fetchTeamEvents,
+  fetchTeamKnowledge,
+  fetchTeamKnowledgeDoc,
   fetchTeamTaskComments,
   isApiAbort,
   isApiTimeout,
   removeWorkspaceMember,
+  searchTeamKnowledge,
   transferWorkspaceTeamOwner,
   updateTeamPlan,
   updateTeamTask,
@@ -29,6 +40,7 @@ import {
   findTeamTasks,
 } from "../team/findTasks.js";
 import { DIGEST_DEFAULT_DAYS, DIGEST_MAX_DAYS, buildTeamDigest } from "../team/digest.js";
+import { describeTriageSuggestions, triageSuggest } from "../team/triageSuggest.js";
 import type { CapabilityProvider } from "./types.js";
 
 /**
@@ -70,6 +82,43 @@ const objs = (description: string, itemProperties: Record<string, unknown>) => (
   description,
   items: { type: "object" as const, properties: itemProperties, required: ["title"] },
 });
+
+/**
+ * 批量建任务的字段（文档02 §5.1）：tempId / dependsOn 让一批里互相有前置依赖的
+ * 任务能一次建完（服务端事务内解析 tempId、拓扑写入 blockedBy）。
+ * 单条与批量的公共字段另外单独列，便于 schema 描述精确。
+ * Zod: `CreateTeamTaskBatchItemSchema`（packages/shared/src/schemas.ts:1296）。
+ */
+const BATCH_TASK_FIELDS: Record<string, unknown> = {
+  title: str("任务标题（必填，最多 120 字）。"),
+  detail: str("任务说明（可选，最多 2000 字）。"),
+  assigneeId: str("指给谁做（可选）：成员 userId；不传 = 待认领。"),
+  planId: str("归属哪条方案（可选；不传 = 独立任务）。"),
+  dueAt: str("截止时间（可选）：ISO/UTC。"),
+  priority: str("优先级（可选）：low / normal / high。"),
+  attachmentFileId: str("交付物文件 id（可选，来自共享文件库）。"),
+  acceptanceCriteria: str("验收标准（可选，≤1000 字）：做成什么样算过，供预审与自证使用。"),
+  constraints: str("禁止触碰的边界（可选，≤1000 字）：防止智能体越界改公共模块。"),
+  knowledgeDocIds: {
+    type: "array" as const,
+    description: "关联的团队知识文档 id（可选，最多 3 篇；先用 team_knowledge_list 查 doc_id）。",
+    items: { type: "string" as const },
+  },
+  tempId: str(
+    "批次内临时 id（可选，≤64 字）：同批唯一；本批其他任务的 dependsOn 可引用它，服务端会自动换成真实任务 id。",
+  ),
+  dependsOn: {
+    type: "array" as const,
+    description:
+      "前置依赖（可选，最多 8 个）：可指向同批其他任务的 tempId，或团队里已有的 taskId；服务端按拓扑写成 blockedBy。",
+    items: { type: "string" as const },
+  },
+  blockedBy: {
+    type: "array" as const,
+    description: "已有前置任务 id（可选，最多 5 个；与 dependsOn 可并用）。",
+    items: { type: "string" as const },
+  },
+};
 const STATUS_ENUM = {
   type: "string" as const,
   enum: ["todo", "doing", "done", "blocked"],
@@ -206,6 +255,79 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
         days: str(`回看天数（1–${DIGEST_MAX_DAYS}，默认 ${DIGEST_DEFAULT_DAYS}）；用户说「上周」就给 7、「这个月」给 30。`),
       },
       required: [],
+    },
+  },
+  {
+    name: "team_triage_suggest",
+    riskHint: "read",
+    description:
+      `${SHARED_HEAD}只读分诊建议：针对团队里的待认领与被退回任务，结合成员当前加权负载、` +
+      "同方案交付经验与截止紧迫度，给出推荐人选、理由和建议优先级。" +
+      "**只给建议，不改派也不建任务**；组长确认后请再用 team_task_update 正式派人（那一步会走 HITL）。",
+    parameters: {
+      type: "object",
+      properties: {
+        team_id: str("团队 id（team_id 或 teamId 均可；不知道就先 team_list）。"),
+        limit: str("最多给几条任务出建议（1–20，默认 8）。"),
+      },
+      required: ["team_id"],
+    },
+  },
+  {
+    name: "team_knowledge_list",
+    riskHint: "read",
+    description:
+      `${SHARED_HEAD}列出团队知识库里的文档/规范/技能清单（只读）：只给 doc_id、标题、类型、标签、置顶与更新时间，` +
+      "不读正文，避免整库内容挤进上下文。可用 docType 筛选（doc=普通文档 / rule=团队规范 / skill=技能模板）。" +
+      "要按关键词找用 team_knowledge_search，要看某篇正文用 team_knowledge_read（传 doc_id）。",
+    parameters: {
+      type: "object",
+      properties: {
+        team_id: str("团队 id（team_id 或 teamId 均可；不知道就先 team_list）。"),
+        docType: enumStr(
+          ["doc", "rule", "skill"],
+          "只看某一类（可选）：doc / rule / skill；不传 = 全部。",
+        ),
+        limit: str("最多列几篇（1–20，默认 10）。"),
+      },
+      required: ["team_id"],
+    },
+  },
+  {
+    name: "team_knowledge_search",
+    riskHint: "read",
+    description:
+      `${SHARED_HEAD}按关键词检索团队知识库（只读）：返回匹配的标题、类型与摘要片段，不返回整篇正文。` +
+      "找到想看的文档后用 team_knowledge_read（传 doc_id）读全文；也可用 docType 缩小范围。",
+    parameters: {
+      type: "object",
+      properties: {
+        team_id: str("团队 id（team_id 或 teamId 均可；不知道就先 team_list）。"),
+        query: str("检索关键词（必填，中文子串即可：如「发布流程」「接口规范」）。"),
+        docType: enumStr(
+          ["doc", "rule", "skill"],
+          "只看某一类（可选）：doc / rule / skill；不传 = 全部。",
+        ),
+        limit: str("最多列几篇（1–20，默认 10）。"),
+      },
+      required: ["team_id", "query"],
+    },
+  },
+  {
+    name: "team_knowledge_read",
+    riskHint: "read",
+    description:
+      `${SHARED_HEAD}读取团队知识库里的一篇文档正文（只读，最多 6000 字，超长截断）：` +
+      "doc_id 从 team_knowledge_list 或 team_knowledge_search 的返回里拿。" +
+      "结果附带结构化来源 sources（doc_id / 标题 / 类型 / 版本），引用时请标明来自团队知识库。" +
+      "这是只读工具，不改文档、不发布内容。",
+    parameters: {
+      type: "object",
+      properties: {
+        team_id: str("团队 id（team_id 或 teamId 均可；不知道就先 team_list）。"),
+        doc_id: str("团队知识文档 id（从 team_knowledge_list / team_knowledge_search 的结果里拿）。"),
+      },
+      required: ["team_id", "doc_id"],
     },
   },
   {
@@ -384,7 +506,9 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
       "（assigneeId 必须是团队成员，可先用 team_get 查 members）、设置截止时间（dueAt，ISO 时间）。" +
       "只有组长能把任务派给别人（成员只能给自己派活或留空等认领）；派给谁，谁的智能体下一轮就会在「团队任务」里看到。" +
       "轻重缓急用 priority 标（low / normal / high，不填 = normal）：真正要插队的活标 high，别把什么都标高。" +
-      "一个方案要拆成几步（2–8 件）时，用 tasks 一次派完，别一件一件调 team_task_add：每件都要有 title，可选 detail / assigneeId / dueAt / priority。" +
+      "一个方案要拆成几步（2–8 件）时，用 items 一次派完，别一件一件调 team_task_add：每件都要有 title，" +
+      "可选 detail / assigneeId / planId / dueAt / priority / attachmentFileId / acceptanceCriteria / constraints / knowledgeDocIds。" +
+      "同一批里有先后依赖时给每件一个 tempId（同批唯一），后面的任务用 dependsOn 引用前面的 tempId（或已有 taskId），服务端会解析成前置任务，避免拆成多次调用。" +
       "写操作，执行前会请用户确认。",
     parameters: {
       type: "object",
@@ -403,15 +527,26 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
           "交付物文件 id（attachmentFileId 或 attachment_file_id 均可；来自共享文件库，可选）。",
         ),
         priority: str("优先级（可选）：low / normal / high；不填 = normal。真要抢时间的活才标 high。"),
+        acceptanceCriteria: str("验收标准（可选，≤1000 字）：做成什么样算过，供预审与自证使用。"),
+        constraints: str("禁止触碰的边界（可选，≤1000 字）：防止智能体越界改公共模块。"),
+        knowledgeDocIds: {
+          type: "array" as const,
+          description: "关联的团队知识文档 id（可选，最多 3 篇；先用 team_knowledge_list 查 doc_id）。",
+          items: { type: "string" as const },
+        },
+        blockedBy: {
+          type: "array" as const,
+          description: "已有前置任务 id（可选，最多 5 个；单件模式用；批量模式请在每项用 dependsOn）。",
+          items: { type: "string" as const },
+        },
+        items: objs(
+          "一次派多件时用（可选，1–8 条）：每项 { title 必填, detail?, assigneeId?, planId?, dueAt?, priority?, attachmentFileId?, acceptanceCriteria?, constraints?, knowledgeDocIds?, tempId?, dependsOn? }。" +
+            "给了 items 就不要再给 title。要建前后依赖就给 tempId 并在后续项 dependsOn 引用。",
+          BATCH_TASK_FIELDS,
+        ),
         tasks: objs(
-          "一次派多件时用（可选，最多 8 条）：每项 { title 必填, detail?, assigneeId?, dueAt?, priority? }。给了 tasks 就不要再给 title。",
-          {
-            title: str("这一件要做什么（必填，最多 120 字）。"),
-            detail: str("任务说明（可选，最多 2000 字）。"),
-            assigneeId: str("指给谁做（可选）：成员 userId；不传 = 待认领。"),
-            dueAt: str("截止时间（可选）：ISO/UTC。"),
-            priority: str("优先级（可选）：low / normal / high。"),
-          },
+          "items 的旧别名（可选，1–8 条），字段完全相同；与 items 二选一，不要同时给。给了 tasks 就不要再给 title。",
+          BATCH_TASK_FIELDS,
         ),
       },
       required: ["team_id"],
@@ -697,6 +832,18 @@ const PRIORITY_LABEL: Record<string, string> = { low: "低", normal: "普通", h
 /** 一次最多派几件（d.270）：再多就该拆成两次，否则参数一长模型容易漏字段。 */
 const TEAM_TASK_BATCH_MAX = 8;
 
+/** 团队知识工具：一次最多列几篇 / 单篇正文最多多少字（文档02 §5.4：≤6000 字）。 */
+const KNOWLEDGE_LIST_DEFAULT = 10;
+const KNOWLEDGE_LIST_MAX = 20;
+const KNOWLEDGE_DOC_CLIP = 6000;
+const KNOWLEDGE_SNIPPET_CLIP = 160;
+const KNOWLEDGE_TYPE_SET = new Set(["doc", "rule", "skill"]);
+const KNOWLEDGE_TYPE_LABEL: Record<string, string> = {
+  doc: "文档",
+  rule: "规范",
+  skill: "技能",
+};
+
 /** 讨论一次最多展开几条 / 单条最多展开多少字（d.271）：留言是补充信息，不该挤掉任务本身。 */
 const COMMENT_TEXT_MAX = 10;
 const COMMENT_CLIP = 200;
@@ -730,6 +877,21 @@ function clipText(text: string, max: number): string {
 function clipDetail(text: string): string {
   const flat = text.trim().replace(/\s*\r?\n\s*/g, " ");
   return clipText(flat, SNAPSHOT_DETAIL_MAX);
+}
+
+/**
+ * 团队知识工具的行格式（文档02 §5.4）：只给 id/标题/类型/标签/更新时间，
+ * **绝不把 content 拼进来**——整库正文进模型上下文是提示词预算的头号杀手。
+ */
+function knowledgeLine(doc: TeamKnowledgeDoc, snippet?: string): string {
+  const type = KNOWLEDGE_TYPE_LABEL[doc.docType] ?? doc.docType;
+  const tags = doc.tags.length > 0 ? ` · 标签：${doc.tags.map((t) => clipText(t, 40)).join("、")}` : "";
+  const pinned = doc.pinned ? " · 置顶" : "";
+  const updated = fmtLocalDateTime(doc.updatedAt);
+  const bits = [`[doc_id：${doc.id}] ${doc.title} · ${type}（v${doc.version}）${tags}${pinned}`];
+  if (updated) bits.push(`更新：${updated}`);
+  if (snippet !== undefined) bits.push(`摘要：${clipDetail(snippet).slice(0, KNOWLEDGE_SNIPPET_CLIP)}`);
+  return `- ${bits.join(" · ")}`;
 }
 
 /** 讨论时间：本地「MM-DD HH:mm」，面板与工具结果同一套写法。 */
@@ -919,6 +1081,67 @@ function formatTask(task: TeamTask, members: TeamWorkspaceSnapshot["members"]): 
       STATUS_LABEL[task.status] ?? task.status
     }，优先级：${PRIORITY_LABEL[task.priority ?? "normal"] ?? "普通"}，负责人：${assignee}${reviewSuffix(task)}）。`
   );
+}
+
+/**
+ * 把一条工具参数映射成批量接口的一条 item（文档02 §5.1）。
+ * 公共字段（planId / attachmentFileId）单件写在顶层，批量写在每项里；两者都认，
+ * 每项写的优先。返回 error 表示这条不能发（在发请求前就拦下，避免整批回滚）。
+ */
+function batchItemFrom(
+  item: Record<string, unknown>,
+  shared: { planId?: string; attachmentFileId?: string },
+  index: number,
+): Record<string, unknown> | { error: string } {
+  const title = typeof item.title === "string" ? item.title.trim() : "";
+  if (!title) return { error: `第 ${index + 1} 件：没有 title` };
+  const priority = typeof item.priority === "string" ? item.priority.trim() : "";
+  if (priority && !PRIORITY_SET.has(priority)) {
+    return { error: `第 ${index + 1} 件「${title}」：priority 不合法（只能是 low / normal / high）` };
+  }
+  const strList = (key: string): string[] =>
+    Array.isArray(item[key])
+      ? item[key].filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim())
+      : [];
+  const knowledgeDocIds = strList("knowledgeDocIds");
+  if (knowledgeDocIds.length > 3) {
+    return { error: `第 ${index + 1} 件「${title}」：knowledgeDocIds 最多 3 篇` };
+  }
+  const dependsOn = strList("dependsOn");
+  if (dependsOn.length > 8) {
+    return { error: `第 ${index + 1} 件「${title}」：dependsOn 最多 8 个` };
+  }
+  const blockedBy = strList("blockedBy");
+  if (blockedBy.length > 5) {
+    return { error: `第 ${index + 1} 件「${title}」：blockedBy 最多 5 个` };
+  }
+  const tempId = typeof item.tempId === "string" ? item.tempId.trim() : "";
+  if (tempId.length > 64) {
+    return { error: `第 ${index + 1} 件「${title}」：tempId 最多 64 字` };
+  }
+  const detail = typeof item.detail === "string" ? item.detail.trim() : "";
+  const assigneeId = typeof item.assigneeId === "string" ? item.assigneeId.trim() : "";
+  const planId = typeof item.planId === "string" ? item.planId.trim() : (shared.planId ?? "");
+  const dueAt = typeof item.dueAt === "string" ? item.dueAt.trim() : "";
+  const attachmentFileId =
+    typeof item.attachmentFileId === "string" ? item.attachmentFileId.trim() : (shared.attachmentFileId ?? "");
+  const acceptanceCriteria = typeof item.acceptanceCriteria === "string" ? item.acceptanceCriteria.trim() : "";
+  const constraints = typeof item.constraints === "string" ? item.constraints.trim() : "";
+  return {
+    title,
+    ...(detail ? { detail } : {}),
+    ...(assigneeId ? { assigneeId } : {}),
+    ...(planId ? { planId } : {}),
+    ...(dueAt ? { dueAt } : {}),
+    ...(attachmentFileId ? { attachmentFileId } : {}),
+    ...(priority ? { priority: priority as "low" | "normal" | "high" } : {}),
+    ...(acceptanceCriteria ? { acceptanceCriteria } : {}),
+    ...(constraints ? { constraints } : {}),
+    ...(knowledgeDocIds.length > 0 ? { knowledgeDocIds } : {}),
+    ...(tempId ? { tempId } : {}),
+    ...(dependsOn.length > 0 ? { dependsOn } : {}),
+    ...(blockedBy.length > 0 ? { blockedBy } : {}),
+  };
 }
 
 /** 失败统一文案：服务端中文错误原样透出，不吞成 "http 500"。 */
@@ -1187,6 +1410,110 @@ export function buildTeamToolBridge(): ToolBridge {
               sources: [{ id: snap.team.id, title: `团队：${snap.team.name}` }],
             };
           }
+          case "team_triage_suggest": {
+            const resolved = await resolveTeamId(args, request);
+            if ("error" in resolved) return { text: resolved.error, ok: false };
+            const limitText = argStr(args, "limit");
+            const limit = limitText === "" ? 8 : Number(limitText);
+            if (!Number.isFinite(limit) || limit < 1 || limit > 20) {
+              return { text: "limit 要给 1–20 之间的数字。", ok: false };
+            }
+            const snap = await fetchWorkspaceTeam(resolved.id, request);
+            const items = triageSuggest(snap, { limit: Math.trunc(limit) });
+            return {
+              text: describeTriageSuggestions(items),
+              ok: true,
+              sources: [
+                { id: snap.team.id, title: `团队：${snap.team.name}` },
+                ...items.map((item) => ({ id: item.taskId, title: item.title })),
+              ],
+            };
+          }
+          case "team_knowledge_list": {
+            const teamId = argStr(args, "teamId");
+            if (!teamId) return { text: "team_id 不能为空；不知道就先调用 team_list。", ok: false };
+            const docType = argStr(args, "docType");
+            if (docType && !KNOWLEDGE_TYPE_SET.has(docType)) {
+              return { text: "docType 只能是 doc / rule / skill。", ok: false };
+            }
+            const limitText = argStr(args, "limit");
+            const limit = limitText === "" ? KNOWLEDGE_LIST_DEFAULT : Number(limitText);
+            if (!Number.isFinite(limit) || limit < 1 || limit > KNOWLEDGE_LIST_MAX) {
+              return { text: `limit 要给 1–${KNOWLEDGE_LIST_MAX} 之间的数字。`, ok: false };
+            }
+            const { docs } = await fetchTeamKnowledge(teamId, request);
+            const filtered = docType ? docs.filter((d) => d.docType === docType) : docs;
+            const shown = filtered.slice(0, Math.trunc(limit));
+            const more = filtered.length > shown.length ? `\n（还有 ${filtered.length - shown.length} 篇未列，调大 limit 或按 docType 筛选。）` : "";
+            return {
+              text:
+                `团队知识库文档（${filtered.length} 篇${docType ? `，类型：${docType}` : ""}，只列清单不含正文）：\n` +
+                (shown.length > 0
+                  ? shown.map((d) => knowledgeLine(d)).join("\n")
+                  : "- （还没有文档）") +
+                more +
+                "\n要看某篇正文用 team_knowledge_read（传 doc_id）；按关键词找用 team_knowledge_search。",
+              ok: true,
+              sources: shown.map((d) => ({ id: d.id, title: d.title })),
+            };
+          }
+          case "team_knowledge_search": {
+            const teamId = argStr(args, "teamId");
+            if (!teamId) return { text: "team_id 不能为空；不知道就先调用 team_list。", ok: false };
+            const query = argStr(args, "query");
+            if (!query) return { text: "query 不能为空：请给出要检索的关键词。", ok: false };
+            const docType = argStr(args, "docType");
+            if (docType && !KNOWLEDGE_TYPE_SET.has(docType)) {
+              return { text: "docType 只能是 doc / rule / skill。", ok: false };
+            }
+            const limitText = argStr(args, "limit");
+            const limit = limitText === "" ? KNOWLEDGE_LIST_DEFAULT : Number(limitText);
+            if (!Number.isFinite(limit) || limit < 1 || limit > KNOWLEDGE_LIST_MAX) {
+              return { text: `limit 要给 1–${KNOWLEDGE_LIST_MAX} 之间的数字。`, ok: false };
+            }
+            const { docs } = await searchTeamKnowledge(teamId, query, request);
+            const filtered = docType ? docs.filter((d) => d.docType === docType) : docs;
+            const shown = filtered.slice(0, Math.trunc(limit));
+            const more = filtered.length > shown.length ? `\n（还有 ${filtered.length - shown.length} 篇匹配未列。）` : "";
+            return {
+              text:
+                `团队知识库检索「${query}」（${filtered.length} 篇匹配，只给摘要片段不含正文）：\n` +
+                (shown.length > 0
+                  ? shown
+                      .map((d) => {
+                        const content = d.content.trim();
+                        // 片段取标题之后的上下文，不重复标题党；超长正文只留一小截。
+                        const afterTitle = content.includes(d.title) ? content.slice(content.indexOf(d.title) + d.title.length).trim() : content;
+                        return knowledgeLine(d, clipText(afterTitle, KNOWLEDGE_SNIPPET_CLIP));
+                      })
+                      .join("\n")
+                  : "- （没有匹配的文档）") +
+                more +
+                "\n要看某篇正文用 team_knowledge_read（传 doc_id）。",
+              ok: true,
+              sources: shown.map((d) => ({ id: d.id, title: d.title })),
+            };
+          }
+          case "team_knowledge_read": {
+            const teamId = argStr(args, "teamId");
+            if (!teamId) return { text: "team_id 不能为空；不知道就先调用 team_list。", ok: false };
+            const docId = argStr(args, "docId");
+            if (!docId) return { text: "doc_id 不能为空：先用 team_knowledge_list 或 team_knowledge_search 查。", ok: false };
+            const doc = await fetchTeamKnowledgeDoc(teamId, docId, request);
+            const full = doc.content.trim();
+            const body = clipText(full, KNOWLEDGE_DOC_CLIP);
+            const cutoff = full.length > KNOWLEDGE_DOC_CLIP
+              ? `\n\n（正文超过 ${KNOWLEDGE_DOC_CLIP} 字，已截断；完整内容请到团队知识库查看。）`
+              : "";
+            const docType = KNOWLEDGE_TYPE_LABEL[doc.docType] ?? doc.docType;
+            const tags = doc.tags.length > 0 ? `\n标签：${doc.tags.map((t) => clipText(t, 40)).join("、")}` : "";
+            return {
+              text:
+                `团队知识文档「${doc.title}」（doc_id：${doc.id}，类型：${docType}，版本：v${doc.version}${doc.pinned ? "，置顶" : ""}）${tags}\n\n${body}${cutoff}`,
+              ok: true,
+              sources: [{ id: doc.id, title: doc.title, detail: `${docType} · v${doc.version}` }],
+            };
+          }
           case "team_create": {
             const name = argStr(args, "name");
             if (!name) return { text: "name 不能为空：请给团队起个名字（最多 40 字）。", ok: false };
@@ -1401,12 +1728,21 @@ export function buildTeamToolBridge(): ToolBridge {
             const teamId = argStr(args, "teamId");
             if (!teamId) return { text: "team_id 不能为空；不知道就先调用 team_list。", ok: false };
             const title = argStr(args, "title");
-            const batch = argObjArray(args, "tasks");
+            // items 是正式写法，tasks 是旧别名（文档02 §5.4 升级后保留兼容）。
+            const itemsArg = argObjArray(args, "items");
+            const tasksArg = argObjArray(args, "tasks");
+            if (itemsArg.length > 0 && tasksArg.length > 0) {
+              return {
+                text: "items 和 tasks 是同一个批量参数的两种写法，只能给一个；请改用 items。",
+                ok: false,
+              };
+            }
+            const batch = itemsArg.length > 0 ? itemsArg : tasksArg;
             const planId = argOptStr(args, "planId");
             const sharedAttachment = argOptStr(args, "attachmentFileId");
             if (batch.length > 0 && title) {
               return {
-                text: "title 和 tasks 只能二选一：派一件就给 title，派多件就给 tasks（每件里写 title）。",
+                text: "title 和 items 只能二选一：派一件就给 title，派多件就给 items（每件里写 title）。",
                 ok: false,
               };
             }
@@ -1418,7 +1754,7 @@ export function buildTeamToolBridge(): ToolBridge {
             }
             if (batch.length === 0 && !title) {
               return {
-                text: "title 不能为空：请写清要做什么（最多 120 字）；要一次派多件就改用 tasks。",
+                text: "title 不能为空：请写清要做什么（最多 120 字）；要一次派多件就改用 items。",
                 ok: false,
               };
             }
@@ -1430,66 +1766,62 @@ export function buildTeamToolBridge(): ToolBridge {
             if (priority && !PRIORITY_SET.has(priority)) {
               return { text: "priority 不合法：只能是 low / normal / high。", ok: false };
             }
-            // 多件模式（d.270）：逐件建，但一次调用、一份回执；失败的件如实点名，
-            // 不因为中间一件失败就把前面已经建好的藏着不说。
+            const acceptanceCriteria = argOptStr(args, "acceptanceCriteria");
+            const constraints = argOptStr(args, "constraints");
+            const stringList = (key: string): string[] =>
+              Array.isArray(args[key])
+                ? args[key].filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim())
+                : [];
+            const knowledgeDocIds = stringList("knowledgeDocIds");
+            if (knowledgeDocIds.length > 3) {
+              return { text: "knowledgeDocIds 最多 3 篇。", ok: false };
+            }
+            const blockedBy = stringList("blockedBy");
+            if (blockedBy.length > 5) {
+              return { text: "blockedBy 最多 5 个前置任务。", ok: false };
+            }
+            // 多件模式（d.270 + 文档02 §5.1）：一次请求建完整批，服务端在事务内
+            // 解析 tempId → 真实 id、拓扑写入 blockedBy；任一条校验失败整批回滚。
             if (batch.length > 0) {
-              const seen: string[] = [];
-              const created: string[] = [];
-              let failed = 0;
+              const invalid: string[] = [];
+              const batchItems: Record<string, unknown>[] = [];
+              batch.forEach((item, index) => {
+                const mapped = batchItemFrom(
+                  item,
+                  {
+                    ...(planId ? { planId } : {}),
+                    ...(attachmentFileId ? { attachmentFileId } : {}),
+                  },
+                  index,
+                );
+                if ("error" in mapped) invalid.push(`- ${mapped.error}`);
+                else batchItems.push(mapped);
+              });
+              if (invalid.length > 0) {
+                return {
+                  text: `批量任务里有 ${invalid.length} 件不合法，一件都没派（服务端会整批回滚）：\n${invalid.join("\n")}`,
+                  ok: false,
+                };
+              }
+              const hasDeps = batchItems.some((item) => "tempId" in item || "dependsOn" in item);
               return write(async () => {
-                for (let index = 0; index < batch.length; index += 1) {
-                  const item = batch[index]!;
-                  const itemTitle = typeof item.title === "string" ? item.title.trim() : "";
-                  if (itemTitle === "") {
-                    failed += 1;
-                    seen.push(`- 第 ${index + 1} 件：没有 title，跳过了`);
-                    continue;
-                  }
-                  const itemPriority = typeof item.priority === "string" ? item.priority.trim() : "";
-                  if (itemPriority !== "" && !PRIORITY_SET.has(itemPriority)) {
-                    failed += 1;
-                    seen.push(`- 第 ${index + 1} 件「${itemTitle}」：priority 不合法（只能是 low / normal / high）`);
-                    continue;
-                  }
-                  try {
-                    const task = await createTeamTask(
-                      teamId,
-                      {
-                        title: itemTitle,
-                        ...(typeof item.detail === "string" && item.detail.trim() !== ""
-                          ? { detail: item.detail.trim() }
-                          : {}),
-                        ...(typeof item.assigneeId === "string" && item.assigneeId.trim() !== ""
-                          ? { assigneeId: item.assigneeId.trim() }
-                          : {}),
-                        ...(planId ? { planId } : {}),
-                        ...(typeof item.dueAt === "string" && item.dueAt.trim() !== ""
-                          ? { dueAt: item.dueAt.trim() }
-                          : {}),
-                        ...(attachmentFileId ? { attachmentFileId } : {}),
-                        ...(itemPriority
-                          ? { priority: itemPriority as "low" | "normal" | "high" }
-                          : {}),
-                      },
-                      request,
-                    );
-                    created.push(`- #${index + 1} ${task.title}（${task.id}）`);
-                  } catch (error) {
-                    failed += 1;
-                    const reason = error instanceof Error ? error.message : "未知原因";
-                    seen.push(`- 第 ${index + 1} 件「${itemTitle}」没建成：${reason}`);
-                  }
+                const result = await api<{ tasks: TeamTask[] }>(
+                  `/api/teams/${teamId}/tasks/batch`,
+                  { method: "POST", body: JSON.stringify({ items: batchItems }) },
+                  request,
+                );
+                const created = result.tasks.map(
+                  (task, index) => `- #${index + 1} ${task.title}（taskId：${task.id}）`,
+                );
+                const lines = [`已派 ${created.length} 件任务：`, ...created];
+                if (hasDeps) {
+                  lines.push("任务依赖已由服务端解析：dependsOn 中的同批 tempId 已换成真实 taskId 并写入前置关系。");
                 }
-                if (created.length === 0) {
-                  return `一件都没建成：\n${seen.join("\n")}`;
-                }
-                const head = failed === 0 ? `已派 ${created.length} 件任务：` : `派了 ${created.length} 件，另有 ${failed} 件没成：`;
-                const lines = [head, ...created, ...seen];
                 const snap = await fetchWorkspaceTeam(teamId, request).catch(() => null);
                 if (snap !== null) {
                   const names = [
                     ...new Set(
-                      batch
+                      batchItems
                         .map((item) => (typeof item.assigneeId === "string" ? item.assigneeId.trim() : ""))
                         .filter((value) => value !== ""),
                     ),
@@ -1510,6 +1842,10 @@ export function buildTeamToolBridge(): ToolBridge {
                   ...(dueAt ? { dueAt } : {}),
                   ...(attachmentFileId ? { attachmentFileId } : {}),
                   ...(priority ? { priority: priority as "low" | "normal" | "high" } : {}),
+                  ...(acceptanceCriteria ? { acceptanceCriteria } : {}),
+                  ...(constraints ? { constraints } : {}),
+                  ...(knowledgeDocIds.length > 0 ? { knowledgeDocIds } : {}),
+                  ...(blockedBy.length > 0 ? { blockedBy } : {}),
                 },
                 request,
               );

@@ -126,6 +126,16 @@ export interface TeamTaskCreateInput {
   priority?: TeamTaskPriority;
   /** 前置任务 id（d.255）：同团队任务，最多 5 个，不能成环。 */
   blockedBy?: string[];
+  /** 文档02 P1：验收标准 / 边界 / 关联知识文档。 */
+  acceptanceCriteria?: string;
+  constraints?: string;
+  knowledgeDocIds?: string[];
+}
+
+/** 批量建任务的一条（文档02 §5.1）；dependsOn 指向同批 tempId 或已存在的任务 id。 */
+export interface TeamTaskBatchItem extends TeamTaskCreateInput {
+  tempId?: string;
+  dependsOn?: string[];
 }
 
 export interface TeamTaskUpdateInput {
@@ -152,6 +162,11 @@ export interface TeamTaskUpdateInput {
   review?: "approve" | "changes";
   /** 验收意见（d.272）：打回时说明要改什么；通过时可留一句认可。 */
   reviewNote?: string;
+  /** 文档02 P1：交付自证摘要 / 验收标准 / 边界 / 知识文档引用。 */
+  verificationSummary?: string;
+  acceptanceCriteria?: string;
+  constraints?: string;
+  knowledgeDocIds?: string[];
 }
 
 /**
@@ -498,6 +513,26 @@ export interface Store {
     | "blocker_not_found"
     | "blocker_cycle"
     | null;
+  /**
+   * 批量建任务（文档02 §5.1）：事务内解析 tempId → 真实 id、拓扑校验无环，任一失败整批回滚。
+   * 错误返回值与 createTeamTask 同语义，另加 "duplicate_temp_id" / "unknown_dependency"。
+   */
+  createTeamTasksBatch(
+    teamId: string,
+    actorId: string,
+    items: readonly TeamTaskBatchItem[],
+  ):
+    | { tasks: TeamTask[] }
+    | "forbidden"
+    | "not_found"
+    | "not_leader"
+    | "assignee_not_member"
+    | "plan_not_found"
+    | "blocker_not_found"
+    | "blocker_cycle"
+    | "duplicate_temp_id"
+    | "unknown_dependency"
+    | null;
   /** 改任务（成员可写）；任务不存在 "not_found"；引用校验同 createTeamTask。 */
   updateTeamTask(
     teamId: string,
@@ -568,7 +603,13 @@ export interface Store {
   createTeamKnowledge(
     teamId: string,
     actorId: string,
-    body: { title: string; content: string; sourceVault?: string | null; tags?: string[] },
+    body: {
+      title: string;
+      content: string;
+      sourceVault?: string | null;
+      tags?: string[];
+      docType?: TeamKnowledgeDoc["docType"];
+    },
   ): TeamKnowledgeDoc | null;
   /** 取单篇：非成员 null（404）。 */
   getTeamKnowledge(teamId: string, actorId: string, docId: string): TeamKnowledgeDoc | null;
@@ -579,7 +620,12 @@ export interface Store {
     teamId: string,
     actorId: string,
     docId: string,
-    body: { title?: string; content?: string; tags?: string[] },
+    body: {
+      title?: string;
+      content?: string;
+      tags?: string[];
+      docType?: TeamKnowledgeDoc["docType"];
+    },
   ): TeamKnowledgeDoc | "forbidden" | null;
   /** 删除：权限口径同 update；成功返回 true。 */
   deleteTeamKnowledge(teamId: string, actorId: string, docId: string): true | "forbidden" | null;
@@ -765,6 +811,9 @@ interface TeamKnowledgeRow {
   source_vault: string | null;
   tags: string;
   pinned: number;
+  /** 文档02 P2：老库迁移后按 "doc" / 1 读。 */
+  doc_type?: string | null;
+  version?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -808,6 +857,8 @@ function rowToKnowledge(r: TeamKnowledgeRow): TeamKnowledgeDoc {
     sourceVault: r.source_vault,
     tags,
     pinned: r.pinned === 1,
+    docType: (r.doc_type as TeamKnowledgeDoc["docType"]) ?? "doc",
+    version: r.version ?? 1,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -1181,6 +1232,12 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
   review_note?: string | null;
   reviewed_at?: string | null;
   reviewed_by?: string | null;
+  /** 文档02 P1：老库迁移后分别是 "" / "" / '[]' / "" / 0。 */
+  acceptance_criteria?: string | null;
+  constraints_text?: string | null;
+  knowledge_doc_ids?: string | null;
+  verification_summary?: string | null;
+  rework_count?: number | null;
     returned_at?: string | null;
     returned_by?: string | null;
   };
@@ -1229,6 +1286,11 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     reviewNote: r.review_note ?? "",
     reviewedAt: r.reviewed_at ?? null,
     reviewedBy: r.reviewed_by ?? null,
+    acceptanceCriteria: r.acceptance_criteria ?? "",
+    constraints: r.constraints_text ?? "",
+    knowledgeDocIds: parseBlockedBy(r.knowledge_doc_ids).slice(0, 3),
+    verificationSummary: r.verification_summary ?? "",
+    reworkCount: r.rework_count ?? 0,
     returnedAt: r.returned_at ?? null,
     returnedBy: r.returned_by ?? null,
   });
@@ -1380,6 +1442,78 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
   migrateFtsWhitespace();
   // 存量消息回填 FTS（幂等；FTS 不可用时内部直接跳过）。
   backfillFts();
+
+  /** 单条与批量建任务共用的插入语句，保证两条路径落库字段完全一致。 */
+  const insertTaskRow = (args: {
+    id: string;
+    teamId: string;
+    at: string;
+    actorId: string;
+    body: TeamTaskCreateInput;
+    blockedBy: string[];
+  }): void => {
+    const { id, teamId, at, actorId, body, blockedBy } = args;
+    db.prepare(
+      `INSERT INTO team_tasks
+       (id, team_id, plan_id, title, detail, assignee_id, status, priority, created_by, created_at, updated_at, due_at, attachment_file_id, result, completed_at, completed_by, blocked_by, return_note, returned_at, returned_by, progress, progress_at, progress_by, nudged_at, nudged_by, nudge_count, review_state, review_note, reviewed_at, reviewed_by, acceptance_criteria, constraints_text, knowledge_doc_ids, verification_summary, rework_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      teamId,
+      body.planId ?? null,
+      body.title,
+      body.detail ?? "",
+      body.assigneeId ?? null,
+      "todo",
+      body.priority ?? "normal",
+      actorId,
+      at,
+      at,
+      body.dueAt ?? null,
+      body.attachmentFileId ?? null,
+      "",
+      null,
+      null,
+      JSON.stringify(blockedBy),
+      "",
+      null,
+      null,
+      "",
+      null,
+      null,
+      null,
+      null,
+      0,
+      "pending",
+      "",
+      null,
+      null,
+      body.acceptanceCriteria ?? "",
+      body.constraints ?? "",
+      JSON.stringify((body.knowledgeDocIds ?? []).slice(0, 3)),
+      "",
+      0,
+    );
+  };
+
+  /** 建任务前的引用/权限校验，单条与批量共用；错误返回值直接映射 HTTP 状态码。 */
+  const checkTaskCreateRefs = (
+    teamId: string,
+    actorId: string,
+    body: TeamTaskCreateInput,
+  ): "plan_not_found" | "assignee_not_member" | "not_leader" | null => {
+    if (body.planId) {
+      const plan = db.prepare("SELECT team_id FROM team_plans WHERE id = ?").get(body.planId) as
+        | { team_id: string }
+        | undefined;
+      if (!plan || plan.team_id !== teamId) return "plan_not_found";
+    }
+    if (body.assigneeId && !teamMemberRole(teamId, body.assigneeId)) return "assignee_not_member";
+    if (body.assigneeId && body.assigneeId !== actorId && !isTeamOwner(teamId, actorId)) {
+      return "not_leader";
+    }
+    return null;
+  };
 
   return {
     close() {
@@ -2288,7 +2422,15 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
             ownerId: row.owner_id,
             role: row.owner_id === userId ? "owner" : "member",
             members: [],
-            counts: { open: 0, done: 0, overdue: 0, unassigned: 0, blocked: 0 },
+            counts: {
+              open: 0,
+              done: 0,
+              overdue: 0,
+              unassigned: 0,
+              blocked: 0,
+              actionable: 0,
+              pendingReview: 0,
+            },
           };
           briefs.set(row.team_id, brief);
         }
@@ -2581,16 +2723,8 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     },
     createTeamTask(teamId, actorId, body) {
       if (!visibleTeam(teamId, actorId)) return null;
-      if (body.planId) {
-        const plan = db.prepare("SELECT team_id FROM team_plans WHERE id = ?").get(body.planId) as
-          | { team_id: string }
-          | undefined;
-        if (!plan || plan.team_id !== teamId) return "plan_not_found";
-      }
-      if (body.assigneeId && !teamMemberRole(teamId, body.assigneeId)) return "assignee_not_member";
-      if (body.assigneeId && body.assigneeId !== actorId && !isTeamOwner(teamId, actorId)) {
-        return "not_leader";
-      }
+      const refError = checkTaskCreateRefs(teamId, actorId, body);
+      if (refError !== null) return refError;
       const blockedBy = [
         ...new Set((body.blockedBy ?? []).map((item) => item.trim()).filter((item) => item.length > 0)),
       ];
@@ -2598,45 +2732,99 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       if (blockerError !== null) return blockerError;
       const id = randomUUID();
       const at = new Date().toISOString();
-      db.prepare(
-        `INSERT INTO team_tasks
-         (id, team_id, plan_id, title, detail, assignee_id, status, priority, created_by, created_at, updated_at, due_at, attachment_file_id, result, completed_at, completed_by, blocked_by, return_note, returned_at, returned_by, progress, progress_at, progress_by, nudged_at, nudged_by, nudge_count, review_state, review_note, reviewed_at, reviewed_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        teamId,
-        body.planId ?? null,
-        body.title,
-        body.detail ?? "",
-        body.assigneeId ?? null,
-        "todo",
-        body.priority ?? "normal",
-        actorId,
-        at,
-        at,
-        body.dueAt ?? null,
-        body.attachmentFileId ?? null,
-        "",
-        null,
-        null,
-        JSON.stringify(blockedBy),
-        "",
-        null,
-        null,
-        "",
-        null,
-        null,
-        null,
-        null,
-        0,
-        "pending",
-        "",
-        null,
-        null,
-      );
+      insertTaskRow({ id, teamId, at, actorId, body, blockedBy });
       touchTeam(teamId);
       const row = db.prepare("SELECT * FROM team_tasks WHERE id = ?").get(id) as TaskRow;
       return rowToTask(row);
+    },
+
+    createTeamTasksBatch(teamId, actorId, items) {
+      if (!visibleTeam(teamId, actorId)) return null;
+      // 全部校验与写入放在一个事务里：任何一条引用错误/环路 → 整批回滚，不留半截方案。
+      return runTx(() => {
+        const tempToId = new Map<string, string>();
+        for (const item of items) {
+          const tempId = item.tempId?.trim();
+          if (!tempId) continue;
+          if (tempToId.has(tempId)) return "duplicate_temp_id" as const;
+          tempToId.set(tempId, randomUUID());
+        }
+        const ids = items.map((item) => {
+          const tempId = item.tempId?.trim();
+          return (tempId && tempToId.get(tempId)) || randomUUID();
+        });
+        // 现有任务的依赖图（用于跨批环路检测）；新任务之间用上面的 ids 映射。
+        const existing = db
+          .prepare("SELECT id, blocked_by FROM team_tasks WHERE team_id = ?")
+          .all(teamId) as Array<{ id: string; blocked_by: string | null }>;
+        const graph = new Map<string, string[]>(existing.map((row) => [row.id, parseBlockedBy(row.blocked_by)]));
+        for (let i = 0; i < items.length; i += 1) {
+          const item = items[i];
+          const refError = checkTaskCreateRefs(teamId, actorId, item);
+          if (refError !== null) return refError;
+          const dependsOn = [
+            ...new Set((item.dependsOn ?? []).map((value) => value.trim()).filter((value) => value.length > 0)),
+          ];
+          const resolved: string[] = [];
+          for (const dep of dependsOn) {
+            const mapped = tempToId.get(dep);
+            if (mapped) {
+              resolved.push(mapped);
+              continue;
+            }
+            const row = db.prepare("SELECT team_id FROM team_tasks WHERE id = ?").get(dep) as
+              | { team_id: string }
+              | undefined;
+            if (!row || row.team_id !== teamId) {
+              return tempToId.has(dep) ? ("blocker_cycle" as const) : ("unknown_dependency" as const);
+            }
+            resolved.push(dep);
+          }
+          if (item.blockedBy) {
+            const extra = item.blockedBy.filter((value) => !resolved.includes(value));
+            if (extra.length > 0) {
+              const blockerError = validateBlockers(teamId, null, extra);
+              if (blockerError !== null) return blockerError;
+              resolved.push(...extra);
+            }
+          }
+          if (resolved.length > 5) return "blocker_not_found" as const;
+          graph.set(ids[i], resolved);
+        }
+        // DFS 判环：包括「新任务依赖旧任务、旧任务不反过来依赖新任务」的跨批环路。
+        const visiting = new Set<string>();
+        const visited = new Set<string>();
+        const hasCycle = (id: string): boolean => {
+          if (visiting.has(id)) return true;
+          if (visited.has(id)) return false;
+          visiting.add(id);
+          for (const dep of graph.get(id) ?? []) {
+            if (hasCycle(dep)) return true;
+          }
+          visiting.delete(id);
+          visited.add(id);
+          return false;
+        };
+        if (ids.some((id) => hasCycle(id))) return "blocker_cycle" as const;
+
+        const at = new Date().toISOString();
+        const created: TeamTask[] = [];
+        for (let i = 0; i < items.length; i += 1) {
+          const item = items[i];
+          insertTaskRow({
+            id: ids[i],
+            teamId,
+            at,
+            actorId,
+            body: { ...item, blockedBy: graph.get(ids[i]) },
+            blockedBy: graph.get(ids[i]) ?? [],
+          });
+          const row = db.prepare("SELECT * FROM team_tasks WHERE id = ?").get(ids[i]) as TaskRow;
+          created.push(rowToTask(row));
+        }
+        touchTeam(teamId);
+        return { tasks: created };
+      });
     },
     listTeamTaskComments(teamId, taskId) {
       const rows = db
@@ -2741,16 +2929,18 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         sourceVault: body.sourceVault ?? null,
         tags: (body.tags ?? []).slice(),
         pinned: false,
+        docType: body.docType ?? "doc",
+        version: 1,
         createdAt: now,
         updatedAt: now,
       };
       db.prepare(
         `INSERT INTO team_knowledge_docs
-          (id, team_id, author_id, title, content, source_vault, tags, pinned, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, team_id, author_id, title, content, source_vault, tags, pinned, doc_type, version, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         doc.id, doc.teamId, doc.authorId, doc.title, doc.content, doc.sourceVault,
-        JSON.stringify(doc.tags), 0, doc.createdAt, doc.updatedAt,
+        JSON.stringify(doc.tags), 0, doc.docType ?? "doc", doc.version ?? 1, doc.createdAt, doc.updatedAt,
       );
       indexKnowledgeDoc(doc);
       return { ...doc, tags: [...doc.tags] };
@@ -2777,11 +2967,25 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         title: body.title ?? prev.title,
         content: body.content ?? prev.content,
         tags: body.tags ? body.tags.slice() : prev.tags,
+        docType: body.docType ?? prev.docType,
+        // 内容版本只在正文/标题真的变了时 +1；改标签/置顶不算新版本。
+        version:
+          body.content !== undefined || body.title !== undefined
+            ? (prev.version ?? 1) + 1
+            : prev.version ?? 1,
         updatedAt: new Date().toISOString(),
       };
       db.prepare(
-        "UPDATE team_knowledge_docs SET title = ?, content = ?, tags = ?, updated_at = ? WHERE id = ?",
-      ).run(next.title, next.content, JSON.stringify(next.tags), next.updatedAt, docId);
+        `UPDATE team_knowledge_docs SET title = ?, content = ?, tags = ?, doc_type = ?, version = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        next.title,
+        next.content,
+        JSON.stringify(next.tags),
+        next.docType ?? "doc",
+        next.version ?? 1,
+        next.updatedAt,
+        docId,
+      );
       indexKnowledgeDoc(next);
       return { ...next, tags: [...next.tags] };
     },
@@ -3060,6 +3264,18 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
             ? { returnedAt: null, returnedBy: null, returnNote: "" }
             : {}),
         ...(blockedBy !== undefined ? { blockedBy } : {}),
+        ...(body.acceptanceCriteria !== undefined
+          ? { acceptanceCriteria: body.acceptanceCriteria }
+          : {}),
+        ...(body.constraints !== undefined ? { constraints: body.constraints } : {}),
+        ...(body.knowledgeDocIds !== undefined ? { knowledgeDocIds: body.knowledgeDocIds } : {}),
+        ...(body.verificationSummary !== undefined
+          ? { verificationSummary: body.verificationSummary }
+          : {}),
+        // 文档02 P1：每次打回重做累加一次，便于看「返工次数」。
+        ...(body.review === "changes"
+          ? { reworkCount: (row.rework_count ?? 0) + 1 }
+          : {}),
         ...(body.status === "done" && row.status !== "done"
           ? // 打回后重新标完成（d.275）：要重新进待验收，否则组长再也看不到这条。
             { completedAt: at, completedBy: actorId, reviewState: "pending" as const }
@@ -3076,6 +3292,8 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
            progress = ?, progress_at = ?, progress_by = ?,
            nudged_at = ?, nudged_by = ?, nudge_count = ?,
            review_state = ?, review_note = ?, reviewed_at = ?, reviewed_by = ?,
+           acceptance_criteria = ?, constraints_text = ?, knowledge_doc_ids = ?,
+           verification_summary = ?, rework_count = ?,
            updated_at = ? WHERE id = ?`,
       ).run(
         next.planId,
@@ -3103,6 +3321,11 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         next.reviewNote ?? "",
         next.reviewedAt ?? null,
         next.reviewedBy ?? null,
+        next.acceptanceCriteria ?? "",
+        next.constraints ?? "",
+        JSON.stringify((next.knowledgeDocIds ?? []).slice(0, 3)),
+        next.verificationSummary ?? "",
+        next.reworkCount ?? 0,
         next.updatedAt,
         taskId,
       );

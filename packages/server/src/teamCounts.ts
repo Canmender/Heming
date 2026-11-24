@@ -21,11 +21,14 @@ export function summarizeTeamTasks(
   let overdue = 0;
   let unassigned = 0;
   let blocked = 0;
+  let pendingReview = 0;
   const perMember = new Map<string, number>();
   const byId = new Map(tasks.map((task) => [task.id, task]));
   for (const task of tasks) {
     if (task.status === "done") {
       done += 1;
+      // 已交付且还没验收通过 = 组长待处理（文档02 §5.2）。
+      if (task.reviewState !== "approved") pendingReview += 1;
       continue;
     }
     open += 1;
@@ -49,7 +52,19 @@ export function summarizeTeamTasks(
       blocked += 1;
     }
   }
-  return { counts: { open, done, overdue, unassigned, blocked }, perMember };
+  return {
+    counts: {
+      open,
+      done,
+      overdue,
+      unassigned,
+      blocked,
+      // 没被前置卡住的未完成活才算「现在能开工」（文档02 §5.2）。
+      actionable: open - blocked,
+      pendingReview,
+    },
+    perMember,
+  };
 }
 
 /**

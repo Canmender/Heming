@@ -169,6 +169,40 @@ describe("只读模式（d.314）", () => {
   });
 });
 
+describe("复合命令 ExecPolicy（P0-C）", () => {
+  const cmd = (command: string) => ({
+    id: "c1",
+    function: { name: "run_command", arguments: JSON.stringify({ command }) },
+  });
+
+  it("--allow-danger 也挡不住 && rm -rf /", async () => {
+    const outcomes = await gateOf({ allowDanger: true, risk: "danger" })([
+      cmd("echo ok && rm -rf /"),
+    ]);
+    expect(denyReasonOf(outcomes[0]!)).toContain("复合命令安全策略拒绝");
+  });
+
+  it("解释器逃逸在无人可问时确定性拒绝", async () => {
+    const outcomes = await gateOf({ allowDanger: true, risk: "danger" })([
+      cmd("echo ok && bash -c 'whoami'"),
+    ]);
+    expect(denyReasonOf(outcomes[0]!)).toContain("复合命令需要人工确认");
+  });
+
+  it("有人可问时，问到人才放行", async () => {
+    const approver = createScriptedApprover(["allow-once"]);
+    const gate = createCliGate({
+      roots: () => ROOTS,
+      metaOf: () => ({ risk: "danger", displayName: "在本机执行命令" }),
+      allowDanger: true,
+      ask: approver,
+    });
+    const outcomes = await gate([cmd("echo ok && bash -c 'whoami'")]);
+    expect(outcomes[0]!.kind).toBe("allow");
+    expect(approver.requests[0]?.kind).toBe("rule");
+  });
+});
+
 /**
  * 交互式审批（`--ask`，d.322）：只有 danger 类调用会问到人。
  *

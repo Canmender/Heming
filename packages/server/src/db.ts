@@ -240,7 +240,12 @@ export function initSchema(db: DatabaseSyncType): void {
       review_state TEXT NOT NULL DEFAULT 'pending',
       review_note TEXT NOT NULL DEFAULT '',
       reviewed_at TEXT,
-      reviewed_by TEXT
+      reviewed_by TEXT,
+      acceptance_criteria TEXT NOT NULL DEFAULT '',
+      constraints_text TEXT NOT NULL DEFAULT '',
+      knowledge_doc_ids TEXT NOT NULL DEFAULT '[]',
+      verification_summary TEXT NOT NULL DEFAULT '',
+      rework_count INTEGER NOT NULL DEFAULT 0
     );
   CREATE TABLE IF NOT EXISTS team_task_comments (
     id TEXT PRIMARY KEY,
@@ -274,6 +279,8 @@ export function initSchema(db: DatabaseSyncType): void {
     source_vault TEXT,
     tags TEXT NOT NULL DEFAULT '[]',
     pinned INTEGER NOT NULL DEFAULT 0,
+    doc_type TEXT NOT NULL DEFAULT 'doc',
+    version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -426,6 +433,31 @@ export function initSchema(db: DatabaseSyncType): void {
   }
   if (!taskCols.some((c) => c.name === "reviewed_by")) {
     db.exec("ALTER TABLE team_tasks ADD COLUMN reviewed_by TEXT");
+  }
+  // 文档02 P1：验收标准 / 边界 / 知识文档引用 / 自证摘要 / 返工次数。逐列幂等补，老库免迁移数据。
+  if (!taskCols.some((c) => c.name === "acceptance_criteria")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN acceptance_criteria TEXT NOT NULL DEFAULT ''");
+  }
+  if (!taskCols.some((c) => c.name === "constraints_text")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN constraints_text TEXT NOT NULL DEFAULT ''");
+  }
+  if (!taskCols.some((c) => c.name === "knowledge_doc_ids")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN knowledge_doc_ids TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!taskCols.some((c) => c.name === "verification_summary")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN verification_summary TEXT NOT NULL DEFAULT ''");
+  }
+  if (!taskCols.some((c) => c.name === "rework_count")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN rework_count INTEGER NOT NULL DEFAULT 0");
+  }
+
+  // 文档02 P2：团队知识文档类型（doc / rule / skill）与版本号。
+  const knowledgeCols = db.prepare("PRAGMA table_info(team_knowledge_docs)").all() as Array<{ name: string }>;
+  if (!knowledgeCols.some((c) => c.name === "doc_type")) {
+    db.exec("ALTER TABLE team_knowledge_docs ADD COLUMN doc_type TEXT NOT NULL DEFAULT 'doc'");
+  }
+  if (!knowledgeCols.some((c) => c.name === "version")) {
+    db.exec("ALTER TABLE team_knowledge_docs ADD COLUMN version INTEGER NOT NULL DEFAULT 1");
   }
 
   // T2-02：写侧直到 d.109 才把 task 动向的 title 钉成「任务」，**收紧前入库的历史行**

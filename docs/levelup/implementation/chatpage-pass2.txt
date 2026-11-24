@@ -1,0 +1,3665 @@
+﻿node.exe : (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to bec
+ome the default in a future major version of Vite:
+At E:\nodejs\node_global\pnpm.ps1:24 char:5
++     & "node$exe"  "$basedir/node_modules/pnpm/bin/pnpm.cjs" $args
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((!) Your Vite c...ersion of Vite::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - JSON import "../desktop/package.json" without import attributes (vite.config.ts:7:20). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.5 D:/Heming/packages/web
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 断线显示重连横幅，恢复后横幅消失并短暂提示已恢复
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 首次连接不显示「通道已恢复」
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 切会话重建连接不误报「通道已恢复」（断线标记不跨会话黏住）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 连接句柄为 null 时发送：保留草稿并显示「连接未就绪，消息未发送」
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 生成中提示行点中断：abortAll → finish(partial) + aborted 错误行可重试
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 「继续生成」是续写而不是重发原提问（不重复用户消息、不重跑工具）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3 fetchHistory 不再硬截 30 条：35 条历史全部进提示词（压缩交给 prepareHistory）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3e 用户没写过提示词时用内置人设兜底，而不是空串（d.156）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3f 长任务不再有轮次上限：跑 15 轮工具也不会被收口，更不出「已用满 36 轮」（d.350）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3f 长任务不再有轮次上限：跑 15 轮工具也不会被收口，更不出「已用满 36 轮」（d.350）
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3b fetchHistory 带回上一轮工具链：tool_calls 与 role=tool 严格配对
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3d 超长工具参数进历史时被换成合法 JSON 说明，不把整轮预算吃掉
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3c 带附件的同文历史不被当成本轮重复：提示词里只出现一次
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I3d 视觉历史：图片只挂 user 行，带 tool_calls 的助手行 content 保持字符串
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 附件文本进提示词：模型能看到文件内容，且带清晰边界
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 没有解析文本的附件不污染提示词（只有正文，不出现空附件块）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 视觉模型：历史图片转成内容片，正文同条保留
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 非视觉模型：历史图片不附内容片，也不解密读图
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 图片 + 文字同发：一条消息带正文与附件，模型当轮就看到图
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 切 convId 清发送提示：A 会话的语音提示不带进 B 会话
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 切会话停掉旧识别器：convId 切换调其 stop 并清实例，旧 onend 不清新会话指示
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 非视觉模型发图片：照常发送，但当场提示「模型读不到内容」
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 视觉模型发图片：不出现「不支持图片输入」提示
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 已授权工具但绑定的模型不会调工具：输入区当场说明这次不调工具
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 记忆/技能异常静默降级：系统提示词仍是原提示词，发送与流式渲染不受影响
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 设置里残留的手填预算与轮数不再生效：按 DSH 规则（窗口未知 → 6000 / 8 轮）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > d.187 上下文用量：短对话安静不渲染
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > d.187 上下文用量：历史吃满三成预算后显示估算
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > d.160 自动档：默认设置下历史预算按模型窗口分配，短历史不会被提前压缩
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > LLM 摘要：历史超出 DSH 阈值时，用该 agent 绑定的 profile 调 streamChat（提示词为摘要骨架），
+结果作背景段且不上行
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 溢出重试接线：首次 400 上下文超限 → 用收紧后的设置重装历史，重试成功只 finish 一次
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > 溢出重试接线：首次 400 上下文超限 → 用收紧后的设置重装历史，重试成功只 finish 一次
+上下文超限：按 aggressive=1 收紧预算重试 provider_error: HTTP 400 maximum context length exceeded
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > fetchHistory：解不开的 e2e 信封不进 LLM 提示词（硬验收⑤），明文照常入 prompt
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > A8 上传中：图片/文件/语音/发送禁用并提示「上传中…（≤6MB）」，完成后恢复
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > E1 待发附件：回车发送时附件一并发出，草稿与列表一起清空
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > E1 待发附件：切会话清空列表，不把旧会话的附件带过去
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > A10 空草稿发送禁用；无浮层无草稿时 Esc 停止生成
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > d.126-C 流式结束后：思考写入该条消息（折叠可展开）并落盘，流气泡收口
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4g /status 里能看到这个会话累计花了多少（d.230）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4h 点「定位」在资源管理器里选中本轮写出的文件（d.234）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4a 停止时排队里的插话不会自己再跑一轮，但会说清「没发出去」（d.225）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4c 停止后，后台子代理的结论不会跟着插话一起清掉（d.358）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4b 排队中的插话看得见条数，也能收回：取消后不长出一条新消息，这一轮照常收尾（d.227）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4c 停止只停这一轮：后台还有作业在跑时要说清楚，别让人以为全停了（d.230）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4c 停止只停这一轮：后台还有作业在跑时要说清楚，别让人以为全停了（d.230）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4d 它说做完了、清单却还有没打勾的：让它自己核一遍，别一句话带过（d.232）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4e 清单全都打勾了就不追问（没有可核对的东西）（d.232）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4f 超长消息先提醒一次，再点一次才真发（d.233）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage > I4i 工作区自定义命令：面板里看得见，发出去时换成那段提示词（d.240）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 工具轮：思考过程与工具轨迹进流气泡，最终答案照常上行
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 闸门异常：不弹确认框、工具不执行，回灌文案不说「用户拒绝」
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 闸门异常：不弹确认框、工具不执行，回灌文案不说「用户拒绝」
+HITL 闸门异常，按拒绝处理 Error: 确认通道断开
+    at Object.review (D:/Heming/packages/web/src/components/ChatPage.test.tsx:125:19)
+    at Object.confirmToolCalls (D:/Heming/packages/web/src/components/chat/ChatPageRuntime.tsx:3571:33)
+    at confirmToolCalls (D:/Heming/packages/web/src/lib/agentStream.ts:902:33)
+    at once (D:/Heming/packages/web/src/lib/agentStream.ts:1878:17)
+    at D:/Heming/packages/web/src/lib/agentStream.ts:2317:15
+    at async Promise.all (index 0)
+    at D:/Heming/packages/web/src/lib/agentStream.ts:938:5
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 确认超时 → 按拒绝收口、审计写明「超时未确认」、通知换成超时提示（d.34）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 工具轮下最终答案仍逐片上行（打字机效果不丢）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 工具轮中断时已产出的文字不丢（partial 兜底）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 工具轮可视化接线 > 显式关掉自我优化时不注入 self 工具（旧版配置仍生效），chart 工具照常在
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 复盘分身接线 > 成功轮次收尾后触发一次复盘，并带上本轮内容与工具调用数
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 复盘分身接线 > 记忆总开关关着：不触发复盘
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > UX-A 未绑定模型与对话空态 > 未绑定模型：输入区上方出现统一提示、发送禁用、点「去模型页添加来源」跳模型页
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > UX-A 未绑定模型与对话空态 > 通道状态只描述实时通道，不与「未绑定模型」互相矛盾（P1-3）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 默认停在「对话」：页签 aria-selected 正确、对话面板可见（无 hidden）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 切「轨迹」：出轨迹面板与空态文案，对话面板保留在 DOM 里但 hidden（草稿不丢）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 切「上下文」：出上下文面板，窗口占用条 aria-valuenow 是数字、明细三行齐全
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > chips 反映真实计数；没有模式 chip，也没有协作页入口
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 切走再切回：输入框草稿仍在（面板 hidden 保活，不是重新挂载）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 任务清单渲染在输入栏上方：模型写入后立刻出现，清空后消失（d.158）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 任务清单渲染在输入栏上方：模型写入后立刻出现，清空后消失（d.158）
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3g 计划模式默认关闭：普通对话的系统提示词不能写成只读（d.173）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3g2 计划模式开启：这一轮的系统提示词写明只读，按钮 aria 与存储同步（d.173）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3h 计划就绪：一键「接受计划，开始执行」会关掉计划模式并发出执行口令（d.173）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3j 大段工具结果不再触发预算收口：照常跑完，不出「工具返回的内容太多」（d.350）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3i 本轮改过文件就出现「撤回本轮改动」，点一下真的走 file:undo（d.176）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3u 点「改动」能看清改成了什么：改动前来自备份、改动后来自当前文件（d.207.4.110）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > 引用里没读到的文件，界面上直说「模型看不到」（d.222）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3k `/compact` 本地压缩历史：不产生用户消息，结果写成提示（d.183）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3l 输入 `/` 弹出命令面板；补全后执行，且不把命令当消息发出去（d.184）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3m 展开清单后可以只撤一个文件，其余保留（d.185）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3n 任务清单回灌进本轮提示词：压缩/重启后模型仍有进度基线（d.192）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3n 任务清单回灌进本轮提示词：压缩/重启后模型仍有进度基线（d.192）
+An update to TodoPanel inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3o `/status` 本地自检：不发请求、命令不落库，结果列清环境（d.193）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3z `/status` 报工作区自定义子代理个数（d.287）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-rewind `/rewind` 没有检查点时讲清怎么产生，不发模型（d.290）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-rewind `/rewind 1` 把文件写回原内容并丢掉那轮的记账（d.290）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-rewind `/rewind 1` 会讲清命令改的东西退不回去（d.335）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-rewind `/rewind 1` 把对话也退到那一轮之前，并把提问放回输入框（d.29
+2）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-regen 最后一个回答：点重答就撤掉这一问一答并重新答（d.294）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3-regen 中间的回答：先问清会删后面几条，取消则什么都不动（d.294）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3y `/init` 不是本地命令：换成任务描述照常发给模型（d.219）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3z 工具失败在 /status 里按错误码归因：几次、什么错、哪个工具（d.221）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3s `/goal` 设目标：本地生效、写进提示词、命令本身不落库（d.201）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3t `/subagent write on` 授权子代理写盘：本地生效、命令不落库（d.20
+2）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3q 点模型名就地换模型：绑定写回、提示生效时机，且不跳设置页（d.195）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3p 空输入框按 ↑ 调出上一条，↓↓ 走回草稿（d.194）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3r 并行子代理在跑时出现状态条：说清第几轮、在调什么，停止只断子代理（d.200）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage · 编排条与视图页签（T32） > I3r 并行子代理在跑时出现状态条：说清第几轮、在调什么，停止只断子代理（d.200）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > 点「停止生成」后给一次「继续」：接着跑不重发原提问
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > 应用重启后：没收口的标记还在 → 提示「上次没跑完」，可一键接着做
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I3v 窗口在后台时，一轮跑完弹系统通知；/notify off 之后开关落库（d.208）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I3w 会话改动有台账：跑完出现「查看改动」，点开能逐个文件对照（d.210）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I3x 主对话在跑时显示第几轮、在调什么，收口即消失（d.214）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I3x 主对话在跑时显示第几轮、在调什么，收口即消失（d.214）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5c 刚装的插件会写进本轮提示词，正常收口后不再重复（d.241）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5d 左下角安全范围：三档可切，「完全」要点两次；打开后不再挂常驻提示条（d.346）
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5e 智能体可以自己打开会话进度栏（d.245）：把理由写在栏头下面
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5h 我的任务（d.259）：点一下把派到我名下的团队任务发给和鸣
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+ ❯ src/components/ChatPage.test.tsx (211 tests | 1 failed) 24116ms
+   ✓ ChatPage (137)
+     ✓ 会话内搜索：命中明文、前后跳转并高亮当前消息 289ms
+     ✓ 会话内搜索：命中列表给出每条的摘要，点哪条跳哪条（d.235） 137ms
+     ✓ 会话内搜索：输入框是 combobox，上下键直接走命中（UPG-CHAT-SELECT-006） 138ms
+     ✓ 搜索跳转：落到那条消息并高亮，消费后投递槽清空（d.198） 77ms
+     ✓ 搜索跳转：那条消息已经不在会话里，如实说一句再清掉意图（d.198） 81ms
+     ✓ 搜索跳转：投给别的会话的意图不在本会话乱跳（d.198） 122ms
+     ✓ 长会话只渲染初始窗口，点按钮才追加更早的消息（d.33） 333ms
+     ✓ 滚到顶部自动追加一窗历史（d.33） 237ms
+     ✓ 会话用量药丸：模型报过 usage 才在轮/步后面补「N tokens」（d.355） 65ms
+     ✓ d.62 / d.346：消息列居中，输入区/工具栏同宽（UPG-CHAT-DESIGN-007 统一阅读列宽） 53ms
+     ✓ 会话内搜索命中窗口外的老消息：自动扩窗后高亮（d.33） 399ms
+     ✓ 切会话后窗口回到初始值（d.33） 202ms
+     ✓ 空会话：显示引导文案而不是整片空白 55ms
+     ✓ 挂载后收到 message_new：append 到消息列表 68ms
+     ✓ 触发 onOpen（重连）：补拉 fetchMessages 并用合并结果渲染 99ms
+     ✓ 断线显示重连横幅，恢复后横幅消失并短暂提示已恢复 60ms
+     ✓ 首次连接不显示「通道已恢复」 60ms
+     ✓ 恢复提示出现后再断线：提示立刻收起，断线横幅出现 68ms
+     ✓ 切会话重建连接不误报「通道已恢复」（断线标记不跨会话黏住） 99ms
+     ✓ 「通道已恢复」3 秒后自动消失 77ms
+     ✓ 连接句柄为 null 时发送：保留草稿并显示「连接未就绪，消息未发送」 87ms
+     ✓ 句柄就绪时发送：走 handle.send，清空草稿且无失败提示 124ms
+     ✓ 草稿按会话持久：切走再回来各自的字还在，不串会话（d.31） 27ms
+     ✓ 发送成功后清掉落盘的草稿（d.31） 35ms
+     ✓ 生成中提示行点中断：abortAll → finish(partial) + aborted 错误行可重试 74ms
+     ✓ 「继续生成」是续写而不是重发原提问（不重复用户消息、不重跑工具） 148ms
+     ✓ 他机流：非本机 agent_chunk 按 text 累积渲染，message_new{streamId} 收口移除 100ms
+     ✓ d.244：离开页面不掐断——卸载时在飞的流不被中止、连接先保留，收口后才关 161ms
+     ✓ d.244 挂载不清正在跑的流：只把超时孤儿判死，离开页面继续的那一轮回来还看得见 54ms
+     ✓ I3 fetchHistory 不再硬截 30 条：35 条历史全部进提示词（压缩交给 prepareHistory） 186ms
+     ✓ I3e 用户没写过提示词时用内置人设兜底，而不是空串（d.156） 101ms
+     ✓ I3f 长任务不再有轮次上限：跑 15 轮工具也不会被收口，更不出「已用满 36 轮」（d.350） 809ms
+     ✓ I3b fetchHistory 带回上一轮工具链：tool_calls 与 role=tool 严格配对 94ms
+     ✓ I3d 超长工具参数进历史时被换成合法 JSON 说明，不把整轮预算吃掉 97ms
+     ✓ I3c 带附件的同文历史不被当成本轮重复：提示词里只出现一次 43ms
+     ✓ I3d 视觉历史：图片只挂 user 行，带 tool_calls 的助手行 content 保持字符串 24ms
+     ✓ 附件文本进提示词：模型能看到文件内容，且带清晰边界 25ms
+     ✓ 没有解析文本的附件不污染提示词（只有正文，不出现空附件块） 29ms
+     ✓ 视觉模型：历史图片转成内容片，正文同条保留 30ms
+     ✓ 非视觉模型：历史图片不附内容片，也不解密读图 34ms
+     ✓ 图片 + 文字同发：一条消息带正文与附件，模型当轮就看到图 73ms
+     ✓ 输入区为单框样式：正文 textarea + 动作行（更多操作 / 当前模型 / 发送） 39ms
+     ✓ 「更多操作」菜单：aria-expanded 同步、七项齐全，Escape 收起且焦点回到触发器 80ms
+     ✓ 更多操作 → 导出这段对话：下载 Markdown，正文与过程都在（d.356） 102ms
+     ✓ 更多操作 → 导出这段对话（JSON）：同一个内容，给程序看（d.365） 87ms
+     ✓ 压缩过历史后，列表最上面留一条可展开的说明（d.375） 41ms
+     ✓ 上次生成被中断：重开还能看到那半截草稿，也能丢弃（d.363） 61ms
+     ✓ 中断的草稿可以「继续生成」：半截交给模型续写，草稿随即清掉（d.371） 99ms
+     ✓ 动作行模型徽标：未绑定显示「未绑定模型」，点击就地开切换弹窗（d.195） 66ms
+     ✓ 动作行模型徽标：已绑定时显示连接名 50ms
+     ✓ 点「更多操作」→ 语音输入：无 Web Speech API 的环境提示不支持，不静默 102ms
+     ✓ 切 convId 清发送提示：A 会话的语音提示不带进 B 会话 140ms
+     ✓ 切会话停掉旧识别器：convId 切换调其 stop 并清实例，旧 onend 不清新会话指示 136ms
+     ✓ 渲染带 file 的消息为附件卡：非图片显示文件名，链接指向带鉴权取到的 objectURL 35ms
+     ✓ 图片附件渲染为缩略图（src 为鉴权 fetch 得到的 objectURL，非裸 content 地址） 58ms
+     ✓ 附件 objectURL：卸载时 revoke（防泄漏），卸载前不销 55ms
+     ✓ 附件 objectURL 竞态：content fetch 未回即卸载 → 晚到结果取到即销（不渲染不泄漏） 41ms
+     ✓ 附件 content 拉取失败（401）：给「加载失败」占位，不出断链 img/链接，可重试 59ms
+     ✓ 附件加载失败后点「重试」：重新拉取成功并渲染 63ms
+     ✓ 带 key 的图片附件：解密后渲染 img，objectURL 拿到的是解密明文 78ms
+     ✓ 带 key 的音频附件：AudioBubble 解密后渲染播放器 50ms
+     ✓ 带 key 但密钥不匹配：解密失败给「加载失败」占位，不建 objectURL不出断链 59ms
+     ✓ 无 key 的 legacy 明文附件照旧显示：服务端原字节直通 objectURL（不走解密） 44ms
+     ✓ 选中文件 → 密文上传共享库 → 发纯附件消息（file.key 随密文，POST 体非明文） 112ms
+     ✓ 附件超 6MB：不上传不发送，提示「文件需小于 6MB」；图片入口限定 image/* 99ms
+     ✓ 非视觉模型发图片：照常发送，但当场提示「模型读不到内容」 129ms
+     ✓ 视觉模型发图片：不出现「不支持图片输入」提示 102ms
+     ✓ 已授权工具但绑定的模型不会调工具：输入区当场说明这次不调工具 24ms
+     ✓ 模型支持工具时，输入区不出现工具降级提示 19ms
+     ✓ 上传失败：提示上传失败原因，不发消息 91ms
+     ✓ 上传悬停期间切会话：await 后丢弃不发送，提示「已切换会话，文件未发送」 148ms
+     ✓ 消费 pendingAttachment：切到目标会话后经 WS 发送 file 消息 99ms
+     ✓ pendingAttachment 目标不是本会话时不发送 50ms
+     ✓ 「更多操作」→ 语音输入：弹双选项浮层 81ms
+     ✓ 语音识别中在输入框上方显示「识别中…」与停止按钮，点停止后消失 127ms
+     ✓ 无 MediaRecorder 时语音消息选项禁用并给提示，转文字入口不受影响 85ms
+     ✓ 录音流程：开始→停止→上传→发送 file 消息 141ms
+     ✓ 录音 <1s 停止拒发：不上传不发送，提示录音太短 64ms
+     ✓ 取消录音：停录停轨、不上传不发送、静默退出录音态 49ms
+     ✓ 录音达 60 秒上限自动停止并按正常路径发送 73ms
+     ✓ 录音中切会话：中止录音（停轨、放弃发送）并退出录音态 110ms
+     ✓ 有 MediaRecorder 但麦克风不可用（getUserMedia 失败）：提示无法访问麦克风 75ms
+     ✓ 授权挂起期间切会话：resolve 后不启动录音、tracks 被 stop、无上传（授权等待期竞态） 107ms
+     ✓ 授权挂起期间再次触发录音：第二次立即返回、不并行开两条、首个取消链仍完整 163ms
+     ✓ 有 MediaRecorder 但缺 mediaDevices.getUserMedia：录音选项照样禁用（特性检测双条件） 88ms
+     ✓ 音频消息气泡渲染 audio 元素：鉴权 blob src、不出文件卡、卸载 revoke 57ms
+     ✓ 定时清扫：15s 后过期他机流变 error 行（阈值内不动） 84ms
+     ✓ watchdog 门控：仅 error 残留（无 streaming 项）不挂 interval，出现 streaming 项才挂 51ms
+     ✓ 他机流 watchdog 误报后收到 chunk 自愈：error 行消失、文本续上 25ms
+     ✓ 记忆/技能异常静默降级：系统提示词仍是原提示词，发送与流式渲染不受影响 77ms
+     ✓ 设置里残留的手填预算与轮数不再生效：按 DSH 规则（窗口未知 → 6000 / 8 轮） 28ms
+     ✓ d.187 上下文用量：短对话安静不渲染 16ms
+     ✓ d.187 上下文用量：历史吃满三成预算后显示估算 39ms
+     ✓ d.160 自动档：默认设置下历史预算按模型窗口分配，短历史不会被提前压缩 34ms
+     ✓ LLM 摘要：历史超出 DSH 阈值时，用该 agent 绑定的 profile 调 streamChat（提示词为摘要骨架），结果作背景段且不上行 40ms
+     ✓ 溢出重试接线：首次 400 上下文超限 → 用收紧后的设置重装历史，重试成功只 finish 一次 97ms
+     ✓ 无 subtle：输入区常驻横幅 + 文本/附件发送拦截（不发不降级，草稿保留） 96ms
+     ✓ 挂载即上云身份公钥 PUT /api/e2e/keys（硬验收①：对端 fetchPeerKeys 依赖） 104ms
+     ✓ 解不开的 e2e 信封渲染「本机解不开」占位并写全可能原因（不吞不崩，pending 等 chaindist） 54ms
+     ✓ fetchHistory：解不开的 e2e 信封不进 LLM 提示词（硬验收⑤），明文照常入 prompt 114ms
+     ✓ 挂载后台自迁移：本会话自己 plain 消息 PUT reencrypt，成功后换 e2e 形态且明文仍可渲染 114ms
+     ✓ fix I2：密文 agent_error 回声解不开 → 降级通用文案 + code 保留（原文不显示） 62ms
+     ✓ 硬验收②：他设备的定向 chaindist 经 isForMe 过滤——不入列不占位不报错 41ms
+     ✓ 硬验收③：同一信封 echo 重放——(chainKid,n) 去重经出站箱/缓存补齐，不重复入列 136ms
+     ✓ 自己发送的 e2e 消息：echo 走出站箱自解渲染并落明文缓存（自发消息无 recv 链） 130ms
+     ✓ 刷新后服务端只剩密文：靠「链键明文缓存」自解，不再掉成「本机解不开」（d.346） 54ms
+     ✓ A1 历史三态：加载中出骨架；失败给「加载失败+重试」；重试成功渲染消息 75ms
+     ✓ A1 真空态：只有「加载成功且为空」才显示「还没有消息」 54ms
+     ✓ A3 贴底跟随、上滑不拽底：浮动「↓ 新消息」点回底部 111ms
+     ✓ d.83 刷新/切回会话恢复上次阅读位置；写盘只记位置不记内容 153ms
+     ✓ d.83 上次贴着最新消息：切回来仍然从最新看起（不回放旧像素位置） 190ms
+     ✓ A4 气泡时间戳：每条带 HH:mm；间隔 ≥5 分钟插分隔、连续消息不插 72ms
+     ✓ A5 复制整条消息：写剪贴板并短暂显示「已复制」 54ms
+     ✓ A6 图片附件点击放大：lightbox 显示原图，Esc 关闭 63ms
+     ✓ A7 粘贴截图：进待发列表，点发送后走同一套上传与 file 消息发送 79ms
+     ✓ A7 拖拽文件到消息区：进待发列表，点发送后上传发出 62ms
+     ✓ A8 上传中：图片/文件/语音/发送禁用并提示「上传中…（≤6MB）」，完成后恢复 206ms
+     ✓ E1 待发附件：chip 可移除（可 Tab 到），移除后不上传也不发送 136ms
+     ✓ E1 待发附件：回车发送时附件一并发出，草稿与列表一起清空 178ms
+     ✓ E1 待发附件：切会话清空列表，不把旧会话的附件带过去 147ms
+     ✓ A9 文本发送失败：红色 alert + 「重试」；重试成功后清空草稿 121ms
+     ✓ A10 空草稿发送禁用；无浮层无草稿时 Esc 停止生成 147ms
+     ✓ d.126-C 消息区不再渲染头像（智能体/用户都不出图片或首字圆底） 73ms
+     ✓ d.126-C 历史消息：思考块/工具块默认折叠成一行摘要，点击展开（会话结束后仍可见） 97ms
+     ✓ d.126-C 流式结束后：思考写入该条消息（折叠可展开）并落盘，流气泡收口 93ms
+     ✓ d.126-C 旧消息没有思考/工具字段：正常渲染、不显示折叠块（向后兼容） 58ms
+     ✓ 运行中插话：生成中照发，消息照常发出并提示「已插话」 97ms
+     ✓ I4g /status 里能看到这个会话累计花了多少（d.230） 97ms
+     ✓ I4h 点「定位」在资源管理器里选中本轮写出的文件（d.234） 213ms
+     ✓ I4a 停止时排队里的插话不会自己再跑一轮，但会说清「没发出去」（d.225） 192ms
+     ✓ I4c 停止后，后台子代理的结论不会跟着插话一起清掉（d.358） 176ms
+     ✓ I4b 排队中的插话看得见条数，也能收回：取消后不长出一条新消息，这一轮照常收尾（d.227） 191ms
+     ✓ I4c 停止只停这一轮：后台还有作业在跑时要说清楚，别让人以为全停了（d.230） 178ms
+     ✓ I4d 它说做完了、清单却还有没打勾的：让它自己核一遍，别一句话带过（d.232） 182ms
+     ✓ I4e 清单全都打勾了就不追问（没有可核对的东西）（d.232） 200ms
+     ✓ I4f 超长消息先提醒一次，再点一次才真发（d.233） 207ms
+     ✓ I4i 工作区自定义命令：面板里看得见，发出去时换成那段提示词（d.240） 94ms
+   ✓ 输入栏高度（clampComposerHeight） (1)
+     ✓ 默认 144，夹在 96–480 之间并取整 0ms
+   ✓ 历史工具结果文本（historyToolText） (1)
+     ✓ 超长结果按码点截断，不在 emoji 代理对中间劈出落单代理（d.412 回归） 0ms
+   ✓ ChatPage 工具轮可视化接线 (6)
+     ✓ 工具轮：思考过程与工具轨迹进流气泡，最终答案照常上行 171ms
+     ✓ 闸门异常：不弹确认框、工具不执行，回灌文案不说「用户拒绝」 155ms
+     ✓ 确认超时 → 按拒绝收口、审计写明「超时未确认」、通知换成超时提示（d.34） 248ms
+     ✓ 工具轮下最终答案仍逐片上行（打字机效果不丢） 209ms
+     ✓ 工具轮中断时已产出的文字不丢（partial 兜底） 133ms
+     ✓ 显式关掉自我优化时不注入 self 工具（旧版配置仍生效），chart 工具照常在 105ms
+   ✓ ChatPage 复盘分身接线 (2)
+     ✓ 成功轮次收尾后触发一次复盘，并带上本轮内容与工具调用数 30ms
+     ✓ 记忆总开关关着：不触发复盘 75ms
+   ✓ ChatPage 任务区接线 (6)
+     ✓ 任务投递：自动发送目标、工具步骤落档、完成时收口 done 153ms
+     ✓ 分叉投递：来源回合的前缀被重建进请求（assistant.tool_calls + 等长 tool 结果） 121ms
+     ✓ 分叉降级：来源日志读不到时按普通重跑执行，并显示原因（不静默） 126ms
+     ✓ 打开会话触发一次 msgCache 明文迁移（P0-5b 接线） 40ms
+     ✓ 迁移抛错不影响消息渲染与输入 41ms
+     ✓ 两处缓存读取都走定点 get，不再全量 list（P0-5b） 33ms
+   ✓ UX-A 未绑定模型与对话空态 (10)
+     ✓ 未绑定模型：输入区上方出现统一提示、发送禁用、点「去模型页添加来源」跳模型页 88ms
+     ✓ 本机已有连接但未绑定：提示条里直接选一个就能绑上（d.82） 86ms
+     ✓ 通道状态只描述实时通道，不与「未绑定模型」互相矛盾（P1-3） 24ms
+     ✓ 绑定模型后提示消失、发送可用（同一判定驱动提示与禁用） 21ms
+     ✓ 对话空态：3 条示例可点，只填入输入框、不发任何请求 29ms
+     ✓ 底部不再常驻快捷键提示（d.350） 14ms
+     ✓ 栏头标题取会话名（不再复读智能体名） 13ms
+     ✓ 没有会话名也没有历史时，栏头回落「新的对话」 13ms
+     ✓ 「会话进度」按钮开合右侧面板：aria-expanded 同步，关闭/再点都能收起 32ms
+     ✓ 导出/下载链已删除：没有导出入口、没有消息多选工具条，会话内搜索保留 37ms
+   ✓ ChatPage · 编排条与视图页签（T32） (33)
+     ✓ 默认停在「对话」：页签 aria-selected 正确、对话面板可见（无 hidden） 20ms
+     ✓ 切「轨迹」：出轨迹面板与空态文案，对话面板保留在 DOM 里但 hidden（草稿不丢） 29ms
+     ✓ 切「上下文」：出上下文面板，窗口占用条 aria-valuenow 是数字、明细三行齐全 37ms
+     ✓ chips 反映真实计数；没有模式 chip，也没有协作页入口 75ms
+     ✓ 切走再切回：输入框草稿仍在（面板 hidden 保活，不是重新挂载） 94ms
+     ✓ 任务清单渲染在输入栏上方：模型写入后立刻出现，清空后消失（d.158） 68ms
+     ✓ I3g 计划模式默认关闭：普通对话的系统提示词不能写成只读（d.173） 119ms
+     ✓ I3g2 计划模式开启：这一轮的系统提示词写明只读，按钮 aria 与存储同步（d.173） 147ms
+     ✓ I3h 计划就绪：一键「接受计划，开始执行」会关掉计划模式并发出执行口令（d.173） 213ms
+     ✓ I3j 大段工具结果不再触发预算收口：照常跑完，不出「工具返回的内容太多」（d.350） 133ms
+     ✓ I3i 本轮改过文件就出现「撤回本轮改动」，点一下真的走 file:undo（d.176） 92ms
+     ✓ I3u 点「改动」能看清改成了什么：改动前来自备份、改动后来自当前文件（d.207.4.110） 227ms
+     ✓ 引用里没读到的文件，界面上直说「模型看不到」（d.222） 217ms
+     ✓ I3k `/compact` 本地压缩历史：不产生用户消息，结果写成提示（d.183） 118ms
+     ✓ I3l 输入 `/` 弹出命令面板；补全后执行，且不把命令当消息发出去（d.184） 132ms
+     ✓ I3m 展开清单后可以只撤一个文件，其余保留（d.185） 238ms
+     ✓ I3n 任务清单回灌进本轮提示词：压缩/重启后模型仍有进度基线（d.192） 41ms
+     ✓ I3o `/status` 本地自检：不发请求、命令不落库，结果列清环境（d.193） 36ms
+     ✓ I3z `/status` 报工作区自定义子代理个数（d.287） 125ms
+     ✓ I3-rewind `/rewind` 没有检查点时讲清怎么产生，不发模型（d.290） 83ms
+     ✓ I3-rewind `/rewind 1` 把文件写回原内容并丢掉那轮的记账（d.290） 102ms
+     ✓ I3-rewind `/rewind 1` 会讲清命令改的东西退不回去（d.335） 51ms
+     ✓ I3-rewind `/rewind 1` 把对话也退到那一轮之前，并把提问放回输入框（d.292） 90ms
+     ✓ I3-regen 最后一个回答：点重答就撤掉这一问一答并重新答（d.294） 138ms
+     ✓ I3-regen 中间的回答：先问清会删后面几条，取消则什么都不动（d.294） 157ms
+     ✓ I3-resync 断线重连按服务端对齐：别处删掉的几条消失并提示（d.300） 107ms
+     ✓ I3y `/init` 不是本地命令：换成任务描述照常发给模型（d.219） 24ms
+     ✓ I3z 工具失败在 /status 里按错误码归因：几次、什么错、哪个工具（d.221） 86ms
+     ✓ I3s `/goal` 设目标：本地生效、写进提示词、命令本身不落库（d.201） 60ms
+     ✓ I3t `/subagent write on` 授权子代理写盘：本地生效、命令不落库（d.202） 47ms
+     ✓ I3q 点模型名就地换模型：绑定写回、提示生效时机，且不跳设置页（d.195） 63ms
+     ✓ I3p 空输入框按 ↑ 调出上一条，↓↓ 走回草稿（d.194） 94ms
+     ✓ I3r 并行子代理在跑时出现状态条：说清第几轮、在调什么，停止只断子代理（d.200） 61ms
+   ❯ ChatPage 中断/关闭后接着做（d.189） (15)
+     ✓ 点「停止生成」后给一次「继续」：接着跑不重发原提问 212ms
+     ✓ 应用重启后：没收口的标记还在 → 提示「上次没跑完」，可一键接着做 142ms
+     ✓ I3v 窗口在后台时，一轮跑完弹系统通知；/notify off 之后开关落库（d.208） 143ms
+     ✓ I3w 会话改动有台账：跑完出现「查看改动」，点开能逐个文件对照（d.210） 163ms
+     ✓ I3x 主对话在跑时显示第几轮、在调什么，收口即消失（d.214） 54ms
+     ✓ I5a Ctrl+F 唤起会话内搜索并聚焦，Esc 关闭（d.236） 35ms
+     ✓ I5b 会话内搜索覆盖工具轨迹（d.236） 52ms
+     ✓ I5c 刚装的插件会写进本轮提示词，正常收口后不再重复（d.241） 61ms
+     ✓ I5d 左下角安全范围：三档可切，「完全」要点两次；打开后不再挂常驻提示条（d.346） 267ms
+     ✓ I5e 智能体可以自己打开会话进度栏（d.245）：把理由写在栏头下面 198ms
+     ✓ I5f 布局不再互相挤压（d.246）：浮标在消息区内、署名可省略、动作行会换行 78ms
+     ✓ I5g 新建的会话只渲染自己的消息：桶里混进别的会话的记录也不显示（d.248） 45ms
+     × I5h 我的任务（d.259）：点一下把派到我名下的团队任务发给和鸣 3113ms
+     ✓ I5i 我的任务角标（d.263）：派到名下与待认领分开数，都写进按钮名字 63ms
+     ✓ I5j 我的任务角标（d.263）：没有活时不显示角标 56ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5h 我的任务（d.259）：点一下把派到我名下的团队任务发给和鸣
+AssertionError: expected "vi.fn()" to be called at least once
+
+Ignored nodes: comments, script, style
+[36m<html>[39m
+  [36m<head />[39m
+  [36m<body>[39m
+    [36m<div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"flex h-full"[39m
+      [36m>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"relative flex h-full min-w-0 flex-1 flex-col"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"shrink-0 border-b border-line-soft px-chat-gutter"[39m
+            [33mdata-testid[39m=[32m"chat-orchestration"[39m
+          [36m>[39m
+            [36m<div[39m
+              [33mclass[39m=[32m"flex min-h-11 flex-wrap items-center gap-2 py-1.5"[39m
+            [36m>[39m
+              [36m<button[39m
+                [33maria-label[39m=[32m"返回"[39m
+                [33mclass[39m=[32m"inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted tr
+ansition-colors disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none hover:bg-subtle-2 hover:
+text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink -ml-1"[39m
+                [33mtitle[39m=[32m"返回"[39m
+                [33mtype[39m=[32m"button"[39m
+              [36m>[39m
+                [36m<span[39m
+                  [33maria-hidden[39m=[32m"true"[39m
+                  [33mclass[39m=[32m"inline-flex items-center justify-center"[39m
+                [36m>[39m
+                  [36m<svg[39m
+                    [33mclass[39m=[32m"rotate-180"[39m
+                    [33mfill[39m=[32m"none"[39m
+                    [33mheight[39m=[32m"16"[39m
+                    [33mstroke[39m=[32m"currentColor"[39m
+                    [33mstroke-linecap[39m=[32m"round"[39m
+                    [33mstroke-linejoin[39m=[32m"round"[39m
+                    [33mstroke-width[39m=[32m"1.5"[39m
+                    [33mviewBox[39m=[32m"0 0 24 24"[39m
+                    [33mwidth[39m=[32m"16"[39m
+                  [36m>[39m
+                    [36m<path[39m
+                      [33md[39m=[32m"M9 6l6 6-6 6"[39m
+                    [36m/>[39m
+                  [36m</svg>[39m
+                [36m</span>[39m
+              [36m</button>[39m
+              [36m<h2[39m
+                [33mclass[39m=[32m"ui-section-title min-w-0 truncate"[39m
+              [36m>[39m
+                [0m周会纪要[0m
+              [36m</h2>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"flex min-w-0 flex-wrap items-center gap-1.5"[39m
+              [36m>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ui-chip"[39m
+                  [33mdata-chip[39m=[32m"tools"[39m
+                [36m>[39m
+                  [0m0[0m
+                  [0m 个工具调用[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ui-chip ui-chip--plain"[39m
+                  [33mdata-chip[39m=[32m"tasks"[39m
+                [36m>[39m
+                  [0m0[0m
+                  [0m 个后台任务[0m
+                [36m</span>[39m
+              [36m</div>[39m
+              [36m<div[39m
+                [33mclass[39m=[32m"ml-auto flex items-center gap-2"[39m
+              [36m>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"ui-chip ui-chip--live"[39m
+                [36m>[39m
+                  [0m通道连接中…[0m
+                [36m</span>[39m
+                [36m<span[39m
+                  [33mclass[39m=[32m"relative inline-flex"[39m
+                [36m>[39m
+                  [36m<button[39m
+                    [33maria-expanded[39m=[32m"false"[39m
+                    [33maria-label[39m=[32m"我的任务"[39m
+                    [33mclass[39m=[32m"inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-mute
+d transition-colors disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none hover:bg-subtle-2 ho
+ver:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"[39m
+                    [33mtitle[39m=[32m"我的任务"[39m
+                    [33mtype[39m=[32m"button"[39m
+                  [36m>[39m
+                    [36m<span[39m
+                      [33maria-hidden[39m=[32m"true"[39m
+                      [33mclass[39m=[32m"inline-flex items-center justify-center"[39m
+                    [36m>[39m
+                      [36m<svg[39m
+                        [33mfill[39m=[32m"none"[39m
+                        [33mheight[39m=[32m"18"[39m
+                        [33mstroke[39m=[32m"currentColor"[39m
+                        [33mstroke-linecap[39m=[32m"round"[39m
+                        [33mstroke-linejoin[39m=[32m"round"[39m
+                        [33mstroke-width[39m=[32m"1.5"[39m
+                        [33mviewBox[39m=[32m"0 0 24 24"[39m
+                        [33mwidth[39m=[32m"18"[39m
+                      [36m>[39m
+                        [36m<rect[39m
+                          [33mheight[39m=[32m"17"[39m
+                          [33mrx[39m=[32m"2"[39m
+                          [33mwidth[39m=[32m"14"[39m
+                          [33mx[39m=[32m"5"[39m
+                          [33my[39m=[32m"4"[39m
+                        [36m/>[39m
+                        [36m<path[39m
+                          [33md[39m=[32m"M9 4.5V3h6v1.5"[39m
+                        [36m/>[39m
+                        [36m<path[39m
+                          [33md[39m=[32m"m8.5 10 1.5 1.5 2.5-2.5"[39m
+                        [36m/>[39m
+                        [36m<path[39m
+                          [33md[39m=[32m"M14.5 11h3M8.5 16h9"[39m
+                        [36m/>[39m
+                      [36m</svg>[39m
+                    [36m</span>[39m
+                  [36m</button>[39m
+                [36m</span>[39m
+                [36m<button[39m
+                  [33maria-expanded[39m=[32m"false"[39m
+                  [33maria-label[39m=[32m"会话进度"[39m
+                  [33mclass[39m=[32m"inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted 
+transition-colors disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none hover:bg-subtle-2 hove
+r:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"[39m
+                  [33mtitle[39m=[32m"会话进度"[39m
+                  [33mtype[39m=[32m"button"[39m
+                [36m>[39m
+                  [36m<span[39m
+                    [33maria-hidden[39m=[32m"true"[39m
+                    [33mclass[39m=[32m"inline-flex items-center justify-center"[39m
+                  [36m>[39m
+                    [36m<svg[39m
+                      [33mfill[39m=[32m"none"[39m
+                      [33mheight[39m=[32m"18"[39m
+                      [33mstroke[39m=[32m"currentColor"[39m
+                      [33mstroke-linecap[39m=...
+ ❯ src/components/ChatPage.test.tsx:7714:55
+    7712|     fireEvent.click(await screen.findByTestId("my-task-k1"));
+    7713|
+    7714|     await waitFor(() => expect(vi.mocked(streamChat)).toHaveBeenCalled…
+       |                                                       ^
+    7715|     // d.259：收尾自检会再发一轮，把「我的任务」口令从本次所有调用的整段文本里找，
+    7716|     // 不能只看最后一次（那是自检轮，user 行为空）。
+ ❯ runWithExpensiveErrorDiagnosticsDisabled ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-
+library/dom/dist/config.js:47:12
+ ❯ checkCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.j
+s:124:77
+ ❯ Timeout.checkRealTimersCallback ../../node_modules/.pnpm/@testing-library+dom@10.4.2/node_modules/@testing-library/d
+om/dist/wait-for.js:118:16
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 210 passed (211)
+   Start at  21:51:14
+   Duration  34.52s (tests 70%, import 18%, transform 9%, environment 2%, setup 1%)
+
+undefined
+D:\Heming\packages\web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: vitest run src/components/ChatPage.test.tsx

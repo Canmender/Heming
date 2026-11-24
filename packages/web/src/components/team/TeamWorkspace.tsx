@@ -9,6 +9,7 @@ import type {
 import {
   addWorkspaceMember,
   createWorkspaceTeam,
+  createTeamKnowledge,
   deleteWorkspaceTeam,
   discoverTeams,
   createJoinRequest,
@@ -464,6 +465,25 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
       area.remove();
     }
     flash("周报已复制，可以直接粘到群里或周会材料里");
+  };
+
+  /** 文档02 §3.5：一键把这份周期复盘存档进团队知识库（人类显式发布，智能体不代写）。 */
+  const publishWeeklyReport = async () => {
+    if (!snapshot || reportBusy || reportText.trim() === "") return;
+    setReportBusy(true);
+    try {
+      const created = await createTeamKnowledge(snapshot.team.id, {
+        title: `团队周报 · ${snapshot.team.name} · ${new Date().toLocaleDateString("zh-CN")}`,
+        content: reportText,
+        tags: ["周报", "复盘"],
+        docType: "doc",
+      });
+      flash(`周报已存档到团队知识库：${created.title}`);
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "发布周报到团队知识库失败");
+    } finally {
+      setReportBusy(false);
+    }
   };
 
   /** 导出成 .md：桌面端落到 ~/Heming/exports 并报真实路径，浏览器端退回下载。 */
@@ -979,6 +999,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                 teamId={snapshot.team.id}
                 plans={snapshot.plans}
                 tasks={snapshot.tasks}
+                members={snapshot.members}
                 busy={busy}
                 onChanged={(next) => setSnapshot(next)}
               />
@@ -1149,6 +1170,15 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                 onClick={() => void exportWeeklyReport()}
               >
                 导出 .md
+              </Button>
+              <Button
+                type="button"
+                size="md" variant="ghost"
+                aria-label="发布到团队知识库"
+                disabled={reportBusy}
+                onClick={() => void publishWeeklyReport()}
+              >
+                发布到团队知识库
               </Button>
             </>
           }

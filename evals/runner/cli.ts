@@ -6,6 +6,7 @@
  *   node scripts/eval-agent.mjs --filter ctx          # 只跑某一组
  *   node scripts/eval-agent.mjs --repeat 3            # 稳定性（T5 冻结基线前必跑）
  *   node scripts/eval-agent.mjs --compare evals/baselines/latest.json
+ *   node scripts/eval-agent.mjs --check-pins               # 只校验 prompt/schema pin，不跑用例
  *   node scripts/eval-agent.mjs --real --model gpt-4o-mini   # 需要 HEMING_EVAL_API_KEY
  *
  * 退出码：0 = 全绿且无红线；1 = 有用例失败或基线对比红线；2 = 配置/环境错误。
@@ -16,6 +17,7 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { loadCases } from "./loader.js";
+import { checkPins, formatPinResult, PIN_FILES } from "./pinCheck.js";
 import { buildReport, checkStability, compareToBaseline, loadBaseline, type EvalReport } from "./report.js";
 import { removeSandbox, runCase, type CaseRunResult } from "./run.js";
 
@@ -44,6 +46,8 @@ export interface CliOptions {
   repoRoot: string;
   casesDir: string;
   fixturesDir: string;
+  checkPins: boolean;
+  pinsDir: string;
   json?: string;
   compare?: string;
   repeat: number;
@@ -78,6 +82,8 @@ export function parseArgs(argv: string[], repoRoot: string, log: (line: string) 
     repoRoot,
     casesDir: path.resolve(repoRoot, arg(argv, "cases") ?? "evals/cases"),
     fixturesDir: path.resolve(repoRoot, arg(argv, "fixtures") ?? "evals/fixtures"),
+    checkPins: has(argv, "check-pins"),
+    pinsDir: path.resolve(repoRoot, arg(argv, "pins") ?? "evals/pins"),
     ...(arg(argv, "json") ? { json: path.resolve(repoRoot, arg(argv, "json")!) } : {}),
     ...(arg(argv, "compare") ? { compare: path.resolve(repoRoot, arg(argv, "compare")!) } : {}),
     repeat,
@@ -155,6 +161,15 @@ export async function runCli(argv: string[], repoRoot: string): Promise<number> 
     return 2;
   }
   const options = parsed;
+
+  // --check-pins 是独立门禁：只读 pin 文件 + 当前静态定义，不跑用例、不建沙箱。
+  if (options.checkPins) {
+    log(`Prompt/Schema pin 校验：${path.relative(options.repoRoot, options.pinsDir)}`);
+    const result = await checkPins(options.pinsDir);
+    for (const line of formatPinResult(result)) log(line);
+    log(result.ok ? "结果：pin 全部匹配" : "结果：pin 漂移或缺失（必须人工确认后重冻，禁止自动改写）");
+    return result.ok ? 0 : 1;
+  }
 
   if (options.real && !process.env.HEMING_EVAL_API_KEY) {
     log("--real 需要 HEMING_EVAL_API_KEY（没有 Key 时不允许静默降级成确定性模式）");

@@ -324,7 +324,7 @@ describe("团队工作台 REST", () => {
     const patched = await request(app)
       .patch(`/api/teams/${team.team.id}/tasks/${taskId}`)
       .set(auth(bob.token))
-      .send({ status: "done", assigneeId: null });
+      .send({ status: "done", result: "交付结论已写", assigneeId: null });
     expect(patched.status).toBe(200);
     expect(patched.body).toMatchObject({ status: "done", assigneeId: null });
 
@@ -332,7 +332,7 @@ describe("团队工作台 REST", () => {
     const ghost = await request(app)
       .patch(`/api/teams/${team.team.id}/tasks/nope`)
       .set(auth(alice.token))
-      .send({ status: "done" });
+      .send({ title: "不存在的任务" });
     expect(ghost.status).toBe(404);
     expect(ghost.body.error).toBe("任务不存在");
 

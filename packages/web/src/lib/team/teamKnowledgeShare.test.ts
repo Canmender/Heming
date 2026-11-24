@@ -11,6 +11,8 @@ const DOC: TeamKnowledgeDoc = {
   sourceVault: null,
   tags: ["预算", "Q4"],
   pinned: false,
+  docType: "doc",
+  version: 1,
   createdAt: "2026-11-20T08:00:00.000Z",
   updatedAt: "2026-11-20T09:00:00.000Z",
 };

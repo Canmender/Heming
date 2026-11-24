@@ -65,6 +65,11 @@ export interface RuntimeSectionInput {
   workspace?: string | null;
   /** 本会话当前可写/只读目录。 */
   roots?: readonly RuntimeRootInfo[];
+  /**
+   * REQ-024：本会话已创建的 Worktree 沙箱（渲染层开关创建后才有）。
+   * 只把它作为「事实」告诉模型，不替它决定要不要用；合并/丢弃仍由用户在界面上操作。
+   */
+  worktree?: { id: string; path: string; branch: string; baseBranch?: string };
   /** 本轮真正注入的工具（必须来自桥本身，不是「理论上可能有」的清单）。 */
   tools?: readonly RuntimeToolInfo[];
   /** 工具目录超过阈值时会挂 tool_search（`agentStream.TOOL_SEARCH_THRESHOLD`）。 */
@@ -382,6 +387,14 @@ export function buildRuntimeSection(input: RuntimeSectionInput): string {
   const workspace = (input.workspace ?? "").trim();
   if (workspace) {
     lines.push(`- 本会话工作区：${workspace}（这个目录对本会话可写，文件默认写这里）。`);
+  }
+
+  const worktree = input.worktree;
+  if (worktree && worktree.id && worktree.path && worktree.branch) {
+    lines.push(
+      `- 本会话已开启 Worktree 沙箱：${worktree.path}（分支 ${worktree.branch}${worktree.baseBranch ? `，基于 ${worktree.baseBranch}` : ""}）。` +
+        " 这是一条事实陈述，不代表你可以自行切换目录；是否合并或丢弃由用户在界面上决定。",
+    );
   }
 
   const roots = (input.roots ?? []).filter((r) => r && typeof r.path === "string" && r.path.trim());

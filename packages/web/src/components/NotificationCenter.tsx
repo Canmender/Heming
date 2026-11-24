@@ -42,6 +42,8 @@ const KIND_LABEL: Record<AppNotification["kind"], string> = {
   memory: "记忆",
   // 工作流执行失败——点开去工作流页并选中那条工作流（执行记录在那儿）。
   workflow: "工作流",
+  // 团队高价值信号——点开进团队页与对应看板任务（文档02 §5.2）。
+  team: "团队",
 };
 
 /**
@@ -57,6 +59,7 @@ const FILTERS: { id: NotificationFilter; label: string }[] = [
   { id: "task", label: "任务" },
   { id: "approval", label: "待确认" },
   { id: "staff", label: "幕僚" },
+  { id: "team", label: "团队" },
 ];
 
 export function NotificationCenter() {
@@ -123,6 +126,10 @@ export function NotificationCenter() {
     // 走进任务区（自动化任务的 id 在任务区里根本不存在）。
     if (item.kind === "workflow" && item.workflowId) {
       useUiStore.getState().focusWorkflow(item.workflowId);
+      return;
+    }
+    if (item.kind === "team" && item.teamId) {
+      useUiStore.getState().focusTeamSignal(item.teamId, item.taskId);
       return;
     }
     if (item.kind === "automation" && item.automationId) {

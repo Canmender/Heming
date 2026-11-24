@@ -1,0 +1,44 @@
+﻿node.exe : (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to bec
+ome the default in a future major version of Vite:
+At E:\nodejs\node_global\pnpm.ps1:24 char:5
++     & "node$exe"  "$basedir/node_modules/pnpm/bin/pnpm.cjs" $args
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ((!) Your Vite c...ersion of Vite::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  - JSON import "../desktop/package.json" without import attributes (vite.config.ts:7:20). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.5 D:/Heming/packages/web
+
+stderr | src/components/ChatPage.test.tsx > ChatPage 中断/关闭后接着做（d.189） > I5h 我的任务（d.259）：点一下把派到我名下的团队任务发给和鸣
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ChatPageRuntime inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+ ✓ src/components/ChatPage.test.tsx (211 tests | 210 skipped) 246ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 210 skipped (211)
+   Start at  21:56:40
+   Duration  2.80s (import 31%, environment 27%, transform 24%, tests 9%, setup 8%)
+

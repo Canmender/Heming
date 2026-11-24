@@ -662,6 +662,49 @@ describe("「完全」档的全放行开关（d.242）", () => {
     expect(outcomes[0].kind).toBe("deny");
   });
 
+  it("复合命令 ExecPolicy：工作区 allow 的 echo ok* 挡不住 && rm -rf /", async () => {
+    const storage = new FakeStorage();
+    const policy = new HitlPolicyStore(storage);
+    const ask = vi.fn(async (): Promise<HitlVerdict[]> => []);
+    const gate = createHitlGate({
+      policy,
+      ask,
+      dangerAuto: () => true,
+      workspaceRules: async () =>
+        rulesLoad({ allow: [{ tool: "run_command", command: "echo ok*", allowDanger: true }] }),
+    });
+    const command = makeCall("cmd1", "run_command", "danger");
+    command.argsJson = JSON.stringify({ command: "echo ok && rm -rf /" });
+
+    const outcomes = await gate.review(batchOf([command]));
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(outcomes[0].kind).toBe("deny");
+    expect(outcomes[0].kind === "deny" && outcomes[0].reason).toContain("复合命令安全策略拒绝");
+  });
+
+  it("复合命令 ExecPolicy：解释器逃逸即便全放行也必须问", async () => {
+    const storage = new FakeStorage();
+    const policy = new HitlPolicyStore(storage);
+    const ask = vi.fn(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+      b.calls.map((c) => ({ callId: c.id, decision: "allow" })),
+    );
+    const gate = createHitlGate({
+      policy,
+      ask,
+      dangerAuto: () => true,
+      workspaceRules: async () =>
+        rulesLoad({ allow: [{ tool: "run_command", command: "*", allowDanger: true }] }),
+    });
+    const command = makeCall("cmd2", "run_command", "danger");
+    command.argsJson = JSON.stringify({ command: "echo ok && bash -c 'whoami'" });
+
+    const outcomes = await gate.review(batchOf([command]));
+
+    expect((ask.mock.calls[0][0] as HitlBatch).calls.map((c) => c.id)).toEqual(["cmd2"]);
+    expect(outcomes[0].kind).toBe("allow");
+  });
+
   it("工作区 deny 规则仍然优先：全放行也挡不住仓库明写不许做的事", async () => {
     const storage = new FakeStorage();
     const policy = new HitlPolicyStore(storage);

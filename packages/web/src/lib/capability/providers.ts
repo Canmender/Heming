@@ -88,6 +88,8 @@ export const filesProvider: CapabilityProvider = {
       // 根口径只在 roots.ts 里实现一次（含未分组会话的默认工作区兜底）：
       // ctx.workspace 优先，缺省才回落到 Chatter 记下的活动工作区。
       roots: () => fileRootsFor(ctx.workspace),
+      // P0-B：生产链路打开 Read-Before-Edit CAS。未读先改 / 读到旧版本都拒绝写盘。
+      enableCas: true,
     }),
 };
 

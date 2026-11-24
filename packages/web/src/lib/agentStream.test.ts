@@ -125,6 +125,35 @@ describe("runAgentMentions", () => {
       String(systems[0].content).indexOf("早期对话摘要"),
     );
   });
+  it("Cache-Safe 分层：dynamicUpdate 只进最新 user 行，system 前缀保持逐字节稳定", async () => {
+    const { deps } = makeDeps({
+      buildContextProjection: async () => ({
+        systemPrompt: "你是和鸣",
+        dynamicUpdate: "<heming-context-update>\n现在 9:00\n</heming-context-update>",
+      }),
+      buildUserTurn: async (text) => ({
+        role: "user" as const,
+        content: text,
+        contentParts: [{ type: "text" as const, text }],
+      }),
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "帮我改文件", deps);
+
+    const sent = (deps.streamChat as ReturnType<typeof vi.fn>).mock.calls[0][1] as ChatMessage[];
+    const systems = sent.filter((row) => row.role === "system");
+    expect(systems).toHaveLength(1);
+    expect(systems[0].content).toBe("你是和鸣");
+    const last = sent[sent.length - 1];
+    expect(last.role).toBe("user");
+    expect(last.content).toContain("帮我改文件");
+    expect(last.content).toContain("<heming-context-update>");
+    expect(last.contentParts?.[0]).toMatchObject({
+      type: "text",
+      text: expect.stringContaining("<heming-context-update>"),
+    });
+  });
+
   it("本条 user 行在工具轮里只组装一次（附件不会被反复读）", async () => {
     const buildUserTurn = vi.fn(async (text: string) => ({
       role: "user" as const,
@@ -3092,5 +3121,18 @@ describe("runAgentMentions 工作区 hooks（PreToolUse）", () => {
     expect(content).toContain("hooks 执行器异常");
     expect(content).toContain("hooks 运行器炸了");
     expect(content).toContain("未被修改");
+  });
+
+  it("P1-A：onTurnItem 只发本地强类型事件，不拦住生成", async () => {
+    const received: { type?: string; seq?: number }[] = [];
+    const { deps } = makeDeps({
+      onTurnItem: (item) => {
+        received.push(item as { type?: string; seq?: number });
+        if (received.length === 1) throw new Error("投影侧坏了也不该拦住生成");
+      },
+    });
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "你好", deps);
+    expect(received.map((i) => i.type)).toEqual(["userMessage", "agentMessage"]);
+    expect(received.map((i) => i.seq)).toEqual([0, 1]);
   });
 });

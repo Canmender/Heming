@@ -7,6 +7,7 @@ import {
   createTeamPlan,
   createTeamTask,
   createTeamTaskComment,
+  createTeamKnowledge,
   createWorkspaceTeam,
   discoverTeams,
   createJoinRequest,
@@ -52,6 +53,7 @@ vi.mock("../../lib/api.js", async (importOriginal) => {
     deleteTeamPlan: vi.fn(),
     createTeamTask: vi.fn(),
     createTeamTaskComment: vi.fn(),
+    createTeamKnowledge: vi.fn(),
     fetchTeamTaskComments: vi.fn(),
     fetchTeamEvents: vi.fn(),
     updateTeamTask: vi.fn(),
@@ -298,7 +300,8 @@ describe("团队工作台（d.92）", () => {
     fireEvent.click(screen.getByRole("button", { name: "派任务" }));
     fireEvent.change(screen.getByLabelText("任务标题"), { target: { value: "整理复盘清单" } });
     fireEvent.click(screen.getByLabelText("任务负责人"));
-    fireEvent.click(screen.getByRole("option", { name: bob.displayName }));
+    // P1：负责人选项带加权负载后缀（文档02 §3.4），按前缀匹配。
+    fireEvent.click(screen.getByRole("option", { name: /鲍勃/ }));
     fireEvent.click(screen.getByLabelText("归属方案"));
     fireEvent.click(screen.getByRole("option", { name: "先把周报自动化" }));
     fireEvent.click(screen.getByRole("button", { name: "发布任务" }));
@@ -519,7 +522,7 @@ describe("团队工作台（d.92）", () => {
     confirmSpy.mockRestore();
   });
 
-  it("轮询：有快照时每 45s 静默刷新一次", async () => {
+  it("轮询：有快照时每 120s 静默刷新一次（团队信号负责即时刷新）", async () => {
     vi.useFakeTimers();
     try {
       render(<TeamWorkspace />);
@@ -527,11 +530,11 @@ describe("团队工作台（d.92）", () => {
       expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        vi.advanceTimersByTime(45_000);
+        vi.advanceTimersByTime(120_000);
       });
       await flush();
       expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(2);
-      // 轮询静默更新快照：不再每 45 秒弹一次「团队数据已刷新」（只有手动刷新给提示）。
+      // 轮询静默更新快照：不再每轮弹一次「团队数据已刷新」（只有手动刷新给提示）。
       expect(screen.queryByText("团队数据已刷新")).toBeNull();
     } finally {
       vi.useRealTimers();
@@ -836,7 +839,7 @@ describe("组长才派得动别人（d.249）", () => {
     expect(screen.getByTestId("team-assign-hint")).toHaveTextContent("只有组长能把任务派给别人");
     // UPG-TEAM-SELECT-001：换成自绘 Select 后选项只在展开时挂载。
     fireEvent.click(screen.getByLabelText("任务负责人"));
-    expect(screen.getAllByRole("option", { name: "鲍勃" })[0]).toBeEnabled();
+    expect(screen.getAllByRole("option", { name: /鲍勃/ })[0]).toBeEnabled();
     expect(screen.getAllByRole("option", { name: /阿鸣（组长）/ })[0]).toBeDisabled();
   });
 
@@ -1344,6 +1347,33 @@ describe("周报（d.269）", () => {
     } finally {
       delete (window as unknown as { __heming_exports?: unknown }).__heming_exports;
     }
+  });
+
+  it("发布到团队知识库：把当前成稿作为人类显式发布的文档存档（文档02 §3.5）", async () => {
+    vi.mocked(createTeamKnowledge).mockResolvedValue({
+      id: "doc1",
+      teamId: "t1",
+      title: "团队周报 · 增长小组",
+      content: "正文",
+      authorId: "u1",
+      createdAt: iso,
+      updatedAt: iso,
+      pinned: false,
+      docType: "doc",
+      version: 1,
+      tags: [],
+      sources: [],
+    } as never);
+    render(<TeamWorkspace />);
+    fireEvent.click(await screen.findByRole("button", { name: "生成团队周报" }));
+    const dialog = await screen.findByRole("dialog", { name: "团队周报" });
+    const text = within(dialog).getByTestId("weekly-report").textContent ?? "";
+    fireEvent.click(within(dialog).getByRole("button", { name: "发布到团队知识库" }));
+    await waitFor(() => expect(createTeamKnowledge).toHaveBeenCalledTimes(1));
+    const [teamId, body] = vi.mocked(createTeamKnowledge).mock.calls[0]!;
+    expect(teamId).toBe("t1");
+    expect(body).toMatchObject({ content: text, docType: "doc", tags: ["周报", "复盘"] });
+    expect(await screen.findByText(/周报已存档到团队知识库/)).toBeInTheDocument();
   });
 
   it("切换回看天数会重算成稿（痛点 10：不再固定 7 天）", async () => {

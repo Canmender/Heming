@@ -315,6 +315,7 @@ function parseCase(file: string, raw: unknown): EvalCase {
           ...(fixture ? { fixture } : {}),
           ...(roots ? { roots } : {}),
           ...(outOfRoot ? { outOfRoot: outOfRoot as "ask" | "reject" } : {}),
+          ...(s.cas === true ? { cas: true } : {}),
           ...(todos ? { todos } : {}),
         };
       })()

@@ -96,7 +96,8 @@ const { registerChartIpc } = require("./chart-fs");
 const { registerExportIpc } = require("./export-fs");
 const { registerFileIpc } = require("./file-fs");
 const { registerShellIpc } = require("./shell-run");
-const { registerSecretIpc } = require("./secret-store");
+const { registerSecretIpc, encryptAsync, decryptAsync } = require("./secret-store");
+const { registerSessionLogIpc } = require("./sessionlog-store");
 const { registerNotifyIpc } = require("./notify-bridge");
 const { createPluginNotifier } = require("./plugin-notify");
 const { registerWorkflowHttpIpc } = require("./http-bridge");
@@ -167,6 +168,9 @@ const TRUSTED_CHANNELS = [
   "secret:bootstrap",
   "secret:decryptMany",
   "secret:encryptMany",
+  // P1 加密 SessionLog：读写本地密文 JSONL，只能由主窗口经 secureIpc 调用。
+  "sessionlog:read",
+  "sessionlog:append",
   "notify:message",
   "workflow:http",
   "mcp:stdio:request",
@@ -2061,6 +2065,14 @@ app.whenReady().then(() => {
     // 本机密钥信封桥（d.36）：preload 在页面加载时用 sendSync 问可用性，
     // 所以必须早于 createWindow()。
     registerSecretIpc(secureIpc);
+    // P1 加密 SessionLog：复用 secret-store 的 safeStorage 异步加解密，
+    // 密文 JSONL 落在 userData/sessions/<threadId>/session.v1.jsonl；
+    // 只经 secureIpc 暴露给主窗口，渲染层拿不到文件根路径，内容永远是密文落盘。
+    registerSessionLogIpc(secureIpc, {
+      rootDir: path.join(app.getPath("userData"), "sessions"),
+      encrypt: encryptAsync,
+      decrypt: decryptAsync,
+    });
     // 工作流 HTTP 桥（d.87）：渲染层 fetch 受 CORS 限制，由主进程代发给
     // 工作流「HTTP 请求」节点；只放行 http/https，响应体 20MB 上限。
     registerWorkflowHttpIpc(secureIpc);

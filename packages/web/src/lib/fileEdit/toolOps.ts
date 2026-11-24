@@ -13,6 +13,7 @@
  */
 
 import type { FileFsBridge } from "./bridge.js";
+import { checkBeforeWrite, observeFile } from "./observations.js";
 import { adaptNewlines, detectNewlineStyle } from "./eol.js";
 import {
   EDIT_MAX_NEW_CHARS,
@@ -32,6 +33,8 @@ export interface FileOpsDeps {
   roots: FileRoot[];
   /** 越界策略（缺省 ask；`reject` 只是文案更硬，不是安全边界）。 */
   outOfRoot?: () => "ask" | "reject";
+  /** P0-B Read-Before-Edit CAS（由 tools.ts 的 FileToolDeps.enableCas 透传）。 */
+  enableCas?: boolean;
 }
 
 type ToolResult = {
@@ -69,6 +72,17 @@ function countOccurrences(haystack: string, needle: string): number {
     count += 1;
     from = at + needle.length;
   }
+}
+
+/** CAS 失败的统一文案（error_code 供 HITL / 评测 grader 精确断言）。 */
+function casFailure(code: "FS_NOT_OBSERVED" | "FS_CONCURRENT_MODIFICATION", message: string): ToolResult {
+  return failureResult("写入被 CAS 拒绝", message, {
+    error_code: code,
+    retry_with:
+      code === "FS_NOT_OBSERVED"
+        ? "先用 file_read 读这个文件，再重试写入"
+        : "重新 file_read 当前内容，再基于新内容重试",
+  });
 }
 
 /** 读类工具的选根：显式根名（大小写不敏感）> 第一条根，读不要求 write。 */
@@ -198,6 +212,11 @@ export async function runWrite(deps: FileOpsDeps, args: Record<string, unknown>)
 
   // 先读一眼只为区分「新建」还是「覆盖」（不存在会立刻 not-found，不是额外成本）。
   const before = await deps.bridge.read({ roots: deps.roots, path: target.abs });
+  // P0-B：这次「先读一眼」只是判新建/换行风格，不算模型观测；真正要比对的是账本。
+  if (deps.enableCas) {
+    const verdict = checkBeforeWrite(target.abs, before.ok ? before.content : null);
+    if (!verdict.ok) return casFailure(verdict.code, verdict.message);
+  }
   // d.233：覆盖已有文件时跟随它原有的换行风格——否则改了 3 行，diff 却是整篇重写
   const fileStyle = before.ok ? detectNewlineStyle(before.content) : null;
   const adapted = adaptNewlines(content, fileStyle);
@@ -219,6 +238,7 @@ export async function runWrite(deps: FileOpsDeps, args: Record<string, unknown>)
     createParents: true,
   });
   if (!response.ok) return writeFailure(response.error, target.rel);
+  if (deps.enableCas) observeFile(target.abs, finalContent);
 
   const created = !before.ok;
   const lines = lineCount(finalContent);
@@ -314,6 +334,12 @@ export async function runEdit(deps: FileOpsDeps, args: Record<string, unknown>):
     });
   }
 
+  // P0-B：这里的读盘只服务于 old_string 匹配，不算「模型读过」；先查观测账本。
+  if (deps.enableCas) {
+    const verdict = checkBeforeWrite(target.abs, current.content);
+    if (!verdict.ok) return casFailure(verdict.code, verdict.message);
+  }
+
   let oldText = oldRaw;
   let count = countOccurrences(current.content, oldText);
   if (count === 0 && current.content.includes("\r\n")) {
@@ -363,6 +389,7 @@ export async function runEdit(deps: FileOpsDeps, args: Record<string, unknown>):
     ops: [{ kind: "write", path: target.abs, content: next }],
   });
   if (!response.ok) return writeFailure(response.error, target.rel);
+  if (deps.enableCas) observeFile(target.abs, next);
 
   return {
     text:

@@ -1,4 +1,5 @@
-import type { WsClientEvent } from "@heming/shared";
+import type { TurnItem, WsClientEvent } from "@heming/shared";
+import { createTurnItemRecorder, type TurnItemRecorder } from "./agentRuntime/turnItems.js";
 import type { LlmProfile } from "../store/llm.js";
 import {
   streamChat,
@@ -14,6 +15,8 @@ import { hookDeniedText, postHookNoteText } from "./hitl/hooks.js";
 import { supportsKind } from "./capabilityNotice.js";
 import { IMAGE_TOKEN_COST, estimateRowsTokens, estimateTokens } from "./agentContext/tokens.js";
 import { foldToolResults } from "./agentContext/toolResults.js";
+import { appendContextUpdate } from "./agentRuntime/cacheSafeContext.js";
+import { spillLongToolResult } from "./spill/toolResultSpill.js";
 import { DEFAULT_TURN_CAPS, planTurnBudget } from "./agentContext/turnBudget.js";
 import { discoverTools, searchTools } from "./mcp/discovery.js";
 import type { ToolImage } from "./mcp/bridge.js";
@@ -29,6 +32,8 @@ import { buildTurnEvidence } from "./rollout/evidence.js";
 import { fingerprintOf, observeFingerprint, type CacheBreakInfo } from "./promptCache/breakDetection.js";
 import type { RolloutCacheBreak, RolloutEvidence, RolloutInput, RolloutTurnFailure, RolloutUsage } from "./rollout/types.js";
 import type { ToolFailure } from "./toolError.js";
+import { createTurnDiffTracker, parseStreamingPatch, type StreamingPatchPreview } from "./fileEdit/streamingPatch.js";
+import { SUMMARY_HEADER, SUMMARY_NOTICE } from "./agentContext/summary.js";
 
 /**
  * 历史上工具调用最多允许的连续轮次（d.350 起**不再执行**）。
@@ -482,6 +487,34 @@ export interface TriggerDeps {
    */
   buildSystemPrompt?: (agentId: string, userText: string) => Promise<string>;
   /**
+   * Cache-Safe 上下文分层（P0-A）：优先于 `buildSystemPrompt`。触发端把每轮都会变的
+   * 运行环境/记忆/技能返回在 `dynamicUpdate` 里，由编排层附到本轮 user 行尾部；
+   * `systemPrompt` 只留跨轮稳定的前缀，供供应商复用 KV Cache 前缀。
+   *
+   * 抛错时回落 `buildSystemPrompt` / `getPrompt`，绝不阻断生成。
+   */
+  buildContextProjection?: (agentId: string, userText: string) => Promise<{
+    systemPrompt: string;
+    dynamicUpdate: string;
+  }>;
+  /**
+   * P0-A Spill/Pruner：开启后，超过阈值的工具结果原文存入本机溢出存储，
+   * 回灌给模型的文本只留头尾 + `spill-N` handle（可用 `tool_output_read` 分段读回）。
+   * 缺省 false，保持 d.350 的「原样回灌」契约与既有测试不变。
+   */
+  enableToolResultSpill?: boolean;
+  /**
+   * P1-A 强类型事件协议（可选）：把本轮 user / 工具调用 / 最终回答映射成 TurnItem。
+   * 只走本地（SessionLog / 灵动岛 / CLI），不进云端 WS；未接入时零行为变化。
+   */
+  onTurnItem?: (item: TurnItem) => void;
+  /**
+   * P1 流式补丁预览（可选）：file_patch / file_write 的参数逐块到达时，
+   * 每 400ms 最多上报一次快照；工具执行完毕强制上报最终快照。
+   * 仅用于进度 UI，不参与落盘；缺省/抛错一律静默忽略。
+   */
+  onTurnDiff?: (snapshot: TurnDiffSnapshotEvent) => void;
+  /**
    * 工具桥（MCP 等）：返回 null 表示本轮不启用工具，行为与未接入时完全一致。
    * 有工具时每轮会**缓冲**文本，只有真正产出答案的最后一轮才上行，避免
    * 「我准备调用工具…」这类中间话术刷屏。
@@ -863,6 +896,124 @@ function notifyRunSettled(deps: TriggerDeps, streamId: string, result: RunSettle
   }
 }
 
+/** 流式补丁预览的 UI 快照（P1）：只描述「正在编辑什么」，不作为落盘依据。 */
+export interface TurnDiffSnapshotEvent {
+  turnId: string;
+  edits: Array<{ path: string; added: number; removed: number }>;
+  text: string;
+}
+
+/** 单个工具调用的参数增量；支持它的 streamChat 适配层可在参数未闭合时喂给预览。 */
+export interface StreamingToolArgDelta {
+  index?: number;
+  name?: string;
+  arguments: string;
+}
+
+const TURN_DIFF_EMIT_MS = 400;
+/** MCP 工具名可能带 `srv__` 前缀，只按后缀识别内建写工具。 */
+const FILE_EDIT_TOOL_RE = /(?:^|__)file_(?:patch|write)$/;
+const FILE_WRITE_TOOL_RE = /(?:^|__)file_write$/;
+
+function isFileEditTool(name: string): boolean {
+  return FILE_EDIT_TOOL_RE.test(name);
+}
+
+/** 与 llmClient 的 joinArgs 完全同规则：兼容「重复发送累积前缀」的网关。 */
+function joinStreamingArgs(base: string, piece: string): string {
+  if (!piece) return base;
+  if (!base) return piece;
+  if (piece.startsWith(base)) return piece;
+  return base + piece;
+}
+
+/** 从可能未闭合的 JSON 片段读一个字符串字段（file_write 用的是 content 而非 patch）。 */
+function readPartialStringField(fragment: string, key: string): string | null {
+  try {
+    const match = new RegExp(`"${key}"\\s*:\\s*"`).exec(fragment);
+    if (!match) return null;
+    let i = match.index + match[0].length;
+    let out = "";
+    while (i < fragment.length) {
+      const ch = fragment[i];
+      if (ch === '"') return out;
+      if (ch === "\\") {
+        const next = fragment[i + 1];
+        if (next === undefined) return out;
+        out += next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next;
+        i += 2;
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** 统一拿到 file_patch / file_write 的预览（后者按整份新增折算，仍走 parseStreamingPatch）。 */
+function patchPreviewOf(name: string, args: string): StreamingPatchPreview {
+  const preview = parseStreamingPatch(args);
+  if (!FILE_WRITE_TOOL_RE.test(name) || preview.started) return preview;
+  const content = readPartialStringField(args, "content");
+  if (content === null || !content) return preview;
+  const lines = content.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  const patch = `*** Begin Patch\n${lines.map((line) => `+${line}`).join("\n")}\n*** End Patch`;
+  return parseStreamingPatch(
+    `{"path":${JSON.stringify(preview.path ?? readPartialStringField(args, "path") ?? "")},"patch":${JSON.stringify(patch)}}`,
+  );
+}
+
+/** `正在编辑 src/foo.ts (+12/-3)`；多文件时累计行数并标出个数。 */
+export function turnDiffTextOf(
+  edits: Array<{ path: string; added: number; removed: number }>,
+): string {
+  const first = edits[0];
+  if (!first) return "";
+  let added = 0;
+  let removed = 0;
+  for (const edit of edits) {
+    added += edit.added;
+    removed += edit.removed;
+  }
+  const label = edits.length === 1 ? first.path : `${first.path} 等 ${edits.length} 个文件`;
+  return `正在编辑 ${label} (+${added}/-${removed})`;
+}
+
+/**
+ * 异步预生成摘要落地：把上一轮备好的摘要替换进历史，保留最近消息原样。
+ *
+ * 唯一一次替换点是这里；主 system 前缀由 `messagesFor` 之后原样 unshift，
+ * 所以 Cache-Safe 前缀（P0-A）一字节不动。没有摘要时返回原数组引用。
+ */
+export function withAsyncSummaryToHistory(
+  prepared: ChatMessage[],
+  summary: string | null | undefined,
+): ChatMessage[] {
+  if (!summary?.trim()) return prepared;
+  const trimmed = summary.trim();
+  const body = trimmed.startsWith(SUMMARY_HEADER)
+    ? trimmed.slice(SUMMARY_HEADER.length).trim()
+    : trimmed;
+  if (!body) return prepared;
+  const withoutOldSummary = prepared.filter(
+    (row, i) =>
+      !(
+        i === 0 &&
+        row.role === "system" &&
+        typeof row.content === "string" &&
+        row.content.startsWith(SUMMARY_HEADER)
+      ),
+  );
+  return [
+    { role: "system", content: [SUMMARY_HEADER, body, `> ${SUMMARY_NOTICE}`].join("\n") },
+    ...withoutOldSummary,
+  ];
+}
+
 /**
  * 闸门调用：把一批 tool_calls 交给接线层裁决，返回与 calls **等长同序**的放行/拒绝结果。
  *
@@ -920,11 +1071,46 @@ export function runAgentMentions(
       mentions.map(async (m) => {
         const streamId = newStreamId();
         deps.onStart?.(streamId, m);
+        // P1-A：本地强类型事件流（未接 onTurnItem 时零行为变化）。
+        const turnItems = createTurnItemRecorder({ threadId: conversationId, turnId: streamId });
+        const emitTurnItem = (item: TurnItem) => {
+          try {
+            deps.onTurnItem?.(item);
+          } catch {
+            /* 日志/投影失败不能拦住生成 */
+          }
+        };
+        // P1 流式补丁预览：每个回合一份独立基线；未接 onTurnDiff 时完全零开销。
+        const diffTracker = deps.onTurnDiff ? createTurnDiffTracker() : null;
+        diffTracker?.beginTurn(streamId);
+        let lastDiffEmitAt = 0;
+        /** 节流上报；`force` 只在工具执行完毕时使用，保证 UI 最终收敛到完整快照。 */
+        const emitTurnDiff = (force = false) => {
+          if (!diffTracker || !deps.onTurnDiff) return;
+          const now = Date.now();
+          if (!force && now - lastDiffEmitAt < TURN_DIFF_EMIT_MS) return;
+          const edits = diffTracker.snapshot(streamId);
+          if (!edits.length) return;
+          // 只有真的发出去才占节流窗口：没有补丁时空转一次不该拖慢下一次预览。
+          lastDiffEmitAt = now;
+          try {
+            deps.onTurnDiff({ turnId: streamId, edits, text: turnDiffTextOf(edits) });
+          } catch {
+            /* 预览是旁路展示，回调失败不能拦住生成 */
+          }
+        };
+        let userItemEmitted = false;
         /** 终态恰好一次：成功/中断/失败与「无绑定」「读历史失败」等早退路径共用此闸。 */
         let settled = false;
         const settle = (result: RunSettled) => {
           if (settled) return;
           settled = true;
+          diffTracker?.endTurn(streamId);
+          if (result.finalText?.trim()) {
+            emitTurnItem(
+              turnItems.agentMessage(result.finalText, result.status === "ok" ? "final" : "commentary"),
+            );
+          }
           notifyRunSettled(deps, streamId, result);
         };
         /**
@@ -1091,7 +1277,19 @@ export function runAgentMentions(
         // 系统提示词：deps.buildSystemPrompt 存在时优先（触发端在此拼装记忆/技能），
         // 抛错回落 getPrompt 的原提示词——上下文组装失败不影响生成
         let prompt: string;
-        if (deps.buildSystemPrompt) {
+        /** 本轮变化的信息（P0-A）：只进最新 user 行，不进 system 前缀。 */
+        let dynamicUpdate = "";
+        if (deps.buildContextProjection) {
+          try {
+            const projection = await deps.buildContextProjection(m.agentId, userText);
+            prompt = projection.systemPrompt;
+            dynamicUpdate = projection.dynamicUpdate;
+          } catch (error) {
+            prompt = deps.getPrompt(m.agentId);
+            const reason = error instanceof Error ? error.message : String(error);
+            noticeDegrade(`\n\n（本轮上下文组装失败：${reason}。这一轮只有基础提示词。）`);
+          }
+        } else if (deps.buildSystemPrompt) {
           try {
             prompt = await deps.buildSystemPrompt(m.agentId, userText);
           } catch (error) {
@@ -1253,7 +1451,11 @@ export function runAgentMentions(
             historyCache.set(cacheKey, rows);
           }
           // 本轮 user 行：按尝试缓存（见 userTurnOnce），工具轮不重读附件。
-          const userTurn = await userTurnOnce();
+          const userTurn = appendContextUpdate(await userTurnOnce(), dynamicUpdate);
+          if (!userItemEmitted) {
+            userItemEmitted = true;
+            emitTurnItem(turnItems.user(typeof userTurn.content === "string" ? userTurn.content : userText));
+          }
           /**
            * 工具结果回灌预算（G5）：组装请求**之前**折叠较早的工具结果。
            *
@@ -1588,13 +1790,44 @@ export function runAgentMentions(
             } catch {
               /* 指纹检测是旁路观测，绝不能反噬生成 */
             }
+            /**
+             * 工具参数增量（仅喂 UI 预览）：键是 tool_calls 数组下标。
+             * 这里只累计自己的副本，**绝不写回 `calls`**——最终参数仍由上游给的完整 JSON 决定。
+             */
+            const streamedToolArgs = new Map<number, { name: string; args: string }>();
             /** 一次上游请求（重试时重复调用它，参数与消息逐字相同）。 */
-            const askUpstream = () =>
-              deps.streamChat(profile, requestMessages, {
+            const askUpstream = () => {
+              // `onToolCallDelta` 是可选扩展：当前 llmClient 不带这个钩子，
+              // 支持它的适配层可直接把未闭合的参数片段喂进来；不影响原有任何回调。
+              const streamOpts: Parameters<typeof streamChat>[2] & {
+                onToolCallDelta?: (delta: StreamingToolArgDelta) => void;
+              } = {
               signal: controller.signal,
               ...(useTools ? { tools: toolsForRequest() } : {}),
+              onToolCallDelta: (delta) => {
+                if (!diffTracker || typeof delta?.arguments !== "string") return;
+                const key = delta.index ?? 0;
+                const prev = streamedToolArgs.get(key) ?? { name: "", args: "" };
+                const next = {
+                  name: delta.name || prev.name,
+                  // 与 llmClient 的 joinArgs 同规则，避免累积前缀被重复拼接。
+                  args: joinStreamingArgs(prev.args, delta.arguments),
+                };
+                streamedToolArgs.set(key, next);
+                if (!isFileEditTool(next.name)) return;
+                diffTracker.record(streamId, patchPreviewOf(next.name, next.args));
+                emitTurnDiff();
+              },
               onToolCalls: (c) => {
                 calls = c;
+                if (!diffTracker) return;
+                // 没实现增量钩子的适配层（含当前 llmClient）：拿到完整参数时补一次预览。
+                for (const call of c) {
+                  if (isFileEditTool(call.function.name)) {
+                    diffTracker.record(streamId, patchPreviewOf(call.function.name, call.function.arguments));
+                  }
+                }
+                emitTurnDiff();
               },
               onFinish: (reason) => {
                 if (reason === "length") truncated = true;
@@ -1672,7 +1905,9 @@ export function runAgentMentions(
                 buffered += d; // 兜底用：极端情况下（上行前抛错）这些字还能补进 partial
                 emitDelta(d, aggressive);
               },
-            });
+              };
+              return deps.streamChat(profile, requestMessages, streamOpts);
+            };
 
             /**
              * 上游瞬时错误自动重试（d.203.4.108）。
@@ -1778,6 +2013,13 @@ export function runAgentMentions(
                 name: call.function.name,
                 args: call.function.arguments,
               });
+              emitTurnItem(
+                turnItems.toolCall({
+                  id: call.id,
+                  name: call.function.name,
+                  arguments: call.function.arguments,
+                }),
+              );
               record({
                 type: "tool_call",
                 streamId,
@@ -2116,10 +2358,21 @@ export function runAgentMentions(
             }
             // 拿到结果后补 end（成功/失败 + 文本）
             calls.forEach((call, i) => {
+              // P1：工具执行完毕强制上报最终快照（绕过节流），UI 收敛到完整数字。
+              if (isFileEditTool(call.function.name)) {
+                diffTracker?.record(streamId, patchPreviewOf(call.function.name, call.function.arguments));
+                emitTurnDiff(true);
+              }
               const result = results[i] ?? { text: "", ok: false };
               const gate = outcomes?.[i];
               const hookDenied = hookDenials.has(i);
               const denied = gate?.kind === "deny" || hookDenied;
+              emitTurnItem(
+                turnItems.toolResult(
+                  { id: call.id, name: call.function.name, arguments: call.function.arguments },
+                  { ok: result.ok, text: result.text, denied },
+                ),
+              );
               deps.onToolTrace?.(streamId, {
                 phase: "end",
                 id: call.id,
@@ -2174,10 +2427,13 @@ export function runAgentMentions(
                   hasImages && !vision
                     ? `\n（本次返回了 ${result!.images!.length} 张图片，但当前模型不支持读图，已省略）`
                     : "";
-                // d.350：不再截断工具结果。用户明确要求不要给「工具返回内容」设上限——
-                // 一次构建日志、一次整文件读取被砍掉中段，模型就只能凭猜测继续，
-                // 看起来像会话异常中断。完整结果原样回灌，由模型自己决定怎么用。
-                const capped = String(result?.text ?? "");
+                // d.350：默认原样回灌，不砍中段（用户明确不要「工具返回内容」上限）。
+                // P0-A 可选 Spill：原文一字不丢地存进本机溢出存储，只在请求里换成
+                // 头尾 + `spill-N` handle；模型要中段就用 tool_output_read 读回。
+                const rawResult = String(result?.text ?? "");
+                const capped = deps.enableToolResultSpill
+                  ? spillLongToolResult(rawResult, call.function.name).content
+                  : rawResult;
                 return {
                   role: "tool" as const,
                   tool_call_id: call.id,

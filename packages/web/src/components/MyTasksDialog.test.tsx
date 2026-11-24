@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { AssignedTeamTask } from "../lib/team/assignedTasks.js";
-import { MyTasksDialog } from "./MyTasksDialog.js";
+import {
+  bindTaskSession,
+  resetTaskSessionMap,
+  setTaskSessionStorage,
+} from "../lib/team/taskSessionMap.js";
+import { MyTasksDialog, type MyTaskPickSession } from "./MyTasksDialog.js";
 
 /**
  * 「我的任务」面板（d.259）：列表、空态、读失败三种状态。
@@ -40,6 +45,9 @@ function jsonRes(body: unknown) {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  setTaskSessionStorage(null);
+  resetTaskSessionMap();
+  localStorage.clear();
 });
 
 describe("我的任务面板", () => {
@@ -134,5 +142,83 @@ describe("我的任务面板（队里待认领，d.260）", () => {
     render(<MyTasksDialog onClose={() => {}} onPick={() => {}} />);
     expect(await screen.findByTestId("claimable-heading")).toBeTruthy();
     expect(screen.queryByTestId("my-tasks-empty")).toBeNull();
+  });
+});
+
+describe("我的任务面板（关联会话，文档02 §3.2 P1）", () => {
+  it("已绑定时显示「已绑定会话」，默认点选继续原会话", async () => {
+    bindTaskSession("k1", "c-old", { teamId: "t1", now: 1 });
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => jsonRes({ tasks: [task] }));
+    const onPick = vi.fn();
+    render(<MyTasksDialog onClose={() => {}} onPick={onPick} />);
+
+    expect(await screen.findByText("整理接口文档")).toBeTruthy();
+    const marker = screen.getByTestId("my-task-bound-k1");
+    expect(marker.textContent).toContain("已绑定会话");
+    expect(marker.textContent).toContain("c-old");
+
+    fireEvent.click(screen.getByTestId("my-task-k1"));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    const [item, prompt, session] = onPick.mock.calls[0] as [
+      AssignedTeamTask,
+      string,
+      MyTaskPickSession,
+    ];
+    expect(item.task.id).toBe("k1");
+    expect(prompt).toContain("请接着做这条团队任务");
+    expect(session).toEqual({ mode: "continue", conversationId: "c-old" });
+  });
+
+  it("已绑定时可显式选择「新开任务会话」或「继续原会话」", async () => {
+    bindTaskSession("k1", "c-old", { now: 1 });
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => jsonRes({ tasks: [task] }));
+    const onPick = vi.fn();
+    render(<MyTasksDialog onClose={() => {}} onPick={onPick} />);
+    expect(await screen.findByText("整理接口文档")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("my-task-new-session-k1"));
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect((onPick.mock.calls[0] as [AssignedTeamTask, string, MyTaskPickSession])[2]).toEqual({
+      mode: "new",
+    });
+
+    fireEvent.click(screen.getByTestId("my-task-continue-k1"));
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect((onPick.mock.calls[1] as [AssignedTeamTask, string, MyTaskPickSession])[2]).toEqual({
+      mode: "continue",
+      conversationId: "c-old",
+    });
+  });
+
+  it("没绑定时不显示会话控件，第三参数请调用方新建会话后绑定回来", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => jsonRes({ tasks: [task] }));
+    const onPick = vi.fn();
+    render(<MyTasksDialog onClose={() => {}} onPick={onPick} />);
+    expect(await screen.findByText("整理接口文档")).toBeTruthy();
+    expect(screen.queryByTestId("my-task-bound-k1")).toBeNull();
+    expect(screen.queryByTestId("my-task-new-session-k1")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("my-task-k1"));
+    const [, , session] = onPick.mock.calls[0] as [AssignedTeamTask, string, MyTaskPickSession];
+    expect(session).toEqual({ mode: "new" });
+  });
+
+  it("本机存储读取抛异常时面板照常渲染与点选", async () => {
+    setTaskSessionStorage({
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => jsonRes({ tasks: [task] }));
+    const onPick = vi.fn();
+    render(<MyTasksDialog onClose={() => {}} onPick={onPick} />);
+    expect(await screen.findByText("整理接口文档")).toBeTruthy();
+    expect(screen.queryByTestId("my-task-bound-k1")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("my-task-k1"));
+    const [, , session] = onPick.mock.calls[0] as [AssignedTeamTask, string, MyTaskPickSession];
+    expect(session).toEqual({ mode: "new" });
   });
 });

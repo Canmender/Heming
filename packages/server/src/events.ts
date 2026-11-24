@@ -21,7 +21,18 @@ export interface ConversationBroadcast {
   event: WsServerEvent;
 }
 
-type Listener = (broadcast: ConversationBroadcast) => void;
+/**
+ * 定向广播（文档02 §5.2）：团队信号只发给相关在线成员，且排除操作发起人自己。
+ * 没有 userIds 的广播仍按旧的会话维度路由，保证既有会话事件零改动。
+ */
+export interface UserBroadcast {
+  userIds: string[];
+  event: WsServerEvent;
+}
+
+export type ServerBroadcast = ConversationBroadcast | UserBroadcast;
+
+type Listener = (broadcast: ServerBroadcast) => void;
 
 const listeners = new Set<Listener>();
 
@@ -33,8 +44,8 @@ export function subscribeBroadcasts(listener: Listener): () => void {
   };
 }
 
-/** 发布一条会话事件；没有订阅者时什么也不做。 */
-export function publishBroadcast(broadcast: ConversationBroadcast): void {
+/** 发布一条服务端事件；没有订阅者时什么也不做。 */
+export function publishBroadcast(broadcast: ServerBroadcast): void {
   for (const listener of [...listeners]) {
     try {
       listener(broadcast);

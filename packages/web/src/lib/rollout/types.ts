@@ -21,9 +21,20 @@
  * v5（P3/T15）：`assistant_final.evidence` 记完成证据（改过的文件、跑过的动作、输出摘要）。
  * v6（提示缓存命中率面板）：`turn_end.cacheBreak` 记本回合提示缓存断裂检测结果
  *   （system/tools/cacheControl 变化、变化工具下标、当前指纹），用于解释命中率下降。
+ * v7（doc01 方向六）：`turn_end.telemetry` 补齐缓存命中率、沙箱执行强度、异步压缩
+ *   节省 token、ExecPolicy 判定、子代理树深度——用于本地脱敏导出与 tune 闭环。
  * 这些字段都可选：旧日志照常读（缺字段就是缺数据，不补默认业务值）。
  */
-export const ROLLOUT_VERSION = 6;
+export const ROLLOUT_VERSION = 7;
+
+/** v7 诊断字段；全部可选、全部是标量，便于脱敏打包。 */
+export interface RolloutTurnTelemetry {
+  cacheHitRatio?: number;
+  sandboxEnforcement?: "full" | "partial" | "unavailable";
+  compactionSavedTokens?: number;
+  execPolicyVerdict?: "allow" | "ask" | "deny";
+  subagentTreeDepth?: number;
+}
 
 /** 所有 item 的公共字段：一回合内按 `seq` 严格递增。 */
 export interface RolloutItemBase {
@@ -197,6 +208,8 @@ export interface RolloutTurnEnd extends RolloutItemBase {
   failure?: RolloutTurnFailure;
   /** 提示缓存断裂检测（v6）：没有检测数据（旧日志/未接入）时整块省略。 */
   cacheBreak?: RolloutCacheBreak;
+  /** 本地遥测（v7）：只记标量，不含路径/正文/密钥，见脱敏导出器。 */
+  telemetry?: RolloutTurnTelemetry;
 }
 
 /** 分配式 Omit：直接对联合类型做 `Omit` 会把各分支的字段抹平，只剩公共键。 */

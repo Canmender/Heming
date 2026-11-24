@@ -7,7 +7,10 @@ import {
   updateTeamPlan,
 } from "../../lib/api.js";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
+import { memberLoads } from "../../lib/team/load.js";
+import { useUiStore } from "../../store/ui.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
+import { Dialog } from "../ui/Dialog.js";
 import { Button } from "../../components/ui/Button.js";
 import { Select } from "../ui/Select.js";
 import { IconButton } from "../ui/IconButton.js";
@@ -35,6 +38,7 @@ export function TeamPlanPanel({
   teamId,
   plans,
   tasks = [],
+  members = [],
   busy,
   onChanged,
   onError,
@@ -43,6 +47,8 @@ export function TeamPlanPanel({
   plans: TeamPlanItem[];
   /** 挂在方案下的任务（痛点 7：方案→任务进度汇总），用 planId 关联。 */
   tasks?: TeamTask[];
+  /** 成员负载摘要要带上名字（文档02 §3.4「让和鸣拆成任务」入口）。 */
+  members?: TeamWorkspaceSnapshot["members"];
   busy: boolean;
   onChanged: (snapshot: TeamWorkspaceSnapshot) => void;
   /** 面板内的失败同时上报给页级错误条（上一轮 TeamWorkspace 已在传，这里补上类型与调用）。 */
@@ -80,6 +86,25 @@ export function TeamPlanPanel({
       (t) => t.status !== "done" && t.dueAt && new Date(t.dueAt).getTime() < now,
     ).length;
     return { total: linked.length, done, overdue };
+  };
+
+  /** 让和鸣拆任务：带方案内容与当前负载跳去对话，草案仍需人确认后才批量入库。 */
+  const [breakdownPlan, setBreakdownPlan] = useState<TeamPlanItem | null>(null);
+  const breakdownPrompt = (plan: TeamPlanItem) => {
+    const loads = memberLoads(tasks);
+    const roster = members
+      .map((member) => {
+        const load = loads.get(member.user.id);
+        if (!load) return `- ${member.user.displayName}：空闲`;
+        return `- ${member.user.displayName}：${load.actionable ?? load.open} 项可做（${load.highPriority ?? 0} 高优），压力分 ${load.weightScore ?? load.open}`;
+      })
+      .join("\n");
+    return (
+      `请把团队方案「${plan.title}」拆成 2–8 个可派发的任务，先给出拆解草案，先别写入。\n` +
+      `方案说明：${plan.detail || "（未填写说明）"}\n` +
+      `成员当前负载：\n${roster || "- （暂无成员）"}\n` +
+      "要求：每件写清标题、负责人建议、优先级、截止日；步骤间有依赖时用 tempId / dependsOn 表达；等我确认后再用 team_task_add 批量入库。"
+    );
   };
 
   const isPending = (id: string) => pendingIds.includes(id);
@@ -292,6 +317,15 @@ export function TeamPlanPanel({
                   );
                 })()}
               </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`让和鸣拆成任务 ${plan.title}`}
+                onClick={() => setBreakdownPlan(plan)}
+              >
+                让和鸣拆成任务
+              </Button>
               {/* UPG-TEAM-BUTTON-001：裸 12px 文字「删除」→ 32×32 图标键（命中区靠 .ui-hit 再撑到 44px）。 */}
               <IconButton
                 label={`删除方案 ${plan.title}`}
@@ -305,6 +339,52 @@ export function TeamPlanPanel({
           ))}
         </ol>
       )}
+      {breakdownPlan ? (
+        <Dialog
+          ariaLabel="让和鸣拆成任务"
+          title="让和鸣拆成任务"
+          description="预填的方案与负载提示词；到对话里确认草案后才会批量入库。"
+          size="md"
+          onClose={() => setBreakdownPlan(null)}
+          footer={
+            <>
+              <Button
+                type="button"
+                size="md"
+                variant="ghost"
+                onClick={() => setBreakdownPlan(null)}
+              >
+                取消
+              </Button>
+              <Button
+                type="button"
+                size="md"
+                variant="ghost"
+                onClick={() => void navigator.clipboard?.writeText(breakdownPrompt(breakdownPlan))}
+              >
+                复制提示词
+              </Button>
+              <Button
+                type="button"
+                size="md"
+                onClick={() => {
+                  setBreakdownPlan(null);
+                  useUiStore.getState().setPage("chat");
+                }}
+              >
+                去对话
+              </Button>
+            </>
+          }
+        >
+          <textarea
+            aria-label="拆解提示词"
+            className="ui-input min-h-40 w-full"
+            readOnly
+            value={breakdownPrompt(breakdownPlan)}
+          />
+        </Dialog>
+      ) : null}
       {pendingDelete ? (
         <ConfirmDialog
           title="删除方案？"

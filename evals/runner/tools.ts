@@ -53,11 +53,18 @@ export interface EvalToolBridgeOptions {
    * 声明 `shell: true` 的用例还要配合 `allow_danger: true` 才会被闸门放行。
    */
   shell?: boolean;
+  /** P0-B：是否开启 Read-Before-Edit CAS（按用例声明，避免带偏既有基线）。 */
+  enableCas?: boolean;
 }
 
 /** 组合出本轮可用的工具桥。 */
 export function createEvalToolBridge(options: EvalToolBridgeOptions): ToolBridge {
-  const files = buildFileToolBridge({ bridge: options.bridge, roots: options.roots, outOfRoot: options.outOfRoot });
+  const files = buildFileToolBridge({
+    bridge: options.bridge,
+    roots: options.roots,
+    outOfRoot: options.outOfRoot,
+    ...(options.enableCas ? { enableCas: true } : {}),
+  });
   const fakes = options.fakeTools ?? [];
   const fakeMap = new Map(fakes.map((tool) => [tool.name, tool]));
 

@@ -41,7 +41,10 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
   const openDoc = useTeamKnowledgeStore((s) => s.openDoc);
   const vaultStore = useVaultStore();
   const [favorited, setFavorited] = useState<string[]>([]);
+  const [subscribed, setSubscribed] = useState<string[]>([]);
+  const [docTypeFilter, setDocTypeFilter] = useState<"all" | "doc" | "rule" | "skill">("all");
   const [favNotice, setFavNotice] = useState<{ kind: "success" | "danger" | "warn"; text: string } | null>(null);
+  const shownDocs = docTypeFilter === "all" ? docs : docs.filter((d) => d.docType === docTypeFilter);
 
   // 切团队时拉该团队文档（store.load 内部会先清空旧团队内容）。
   useEffect(() => {
@@ -62,6 +65,27 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
       await vaultStore.refreshTree();
     } else {
       setFavNotice({ kind: "danger", text: "收藏失败：本地库可能有同名文件，或没有桌面文件桥。" });
+    }
+  };
+
+  /** 团队规范/技能：显式订阅到本机只读副本，标注来源与版本；不静默执行内容。 */
+  const subscribeToLocal = async () => {
+    if (!activeDoc || !vaultStore.activeVaultId) {
+      setFavNotice({ kind: "warn", text: "请先打开一个本地知识库，再订阅团队规范/技能。" });
+      return;
+    }
+    if (activeDoc.docType === "doc") return;
+    const rel = favoriteRel(teamName, `${activeDoc.docType}-${activeDoc.title}`);
+    const body =
+      `<!-- 来源：团队「${teamName}」的${activeDoc.docType === "rule" ? "规范" : "技能"}，v${activeDoc.version}；只读副本，勿直接编辑 -->\n\n` +
+      activeDoc.content;
+    const ok = await vaultStore.createFile(rel, body);
+    if (ok) {
+      setSubscribed((prev) => [...prev, activeDoc.id]);
+      setFavNotice({ kind: "success", text: `已订阅到本机只读副本：${rel}` });
+      await vaultStore.refreshTree();
+    } else {
+      setFavNotice({ kind: "danger", text: "订阅失败：本地库可能有同名文件，或没有桌面文件桥。" });
     }
   };
 
@@ -94,6 +118,21 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
             ) : null}
           </div>
         </div>
+        <div className="flex shrink-0 gap-1 border-b border-line-soft px-1.5 py-1" aria-label="知识类型筛选">
+          {(["all", "doc", "rule", "skill"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={docTypeFilter === value}
+              onClick={() => setDocTypeFilter(value)}
+              className={`rounded-sm px-2 py-1 text-ui-sm ${
+                docTypeFilter === value ? "bg-subtle-2 font-medium text-ink" : "text-muted hover:text-ink"
+              }`}
+            >
+              {value === "all" ? "全部" : value === "doc" ? "文档" : value === "rule" ? "规范" : "技能"}
+            </button>
+          ))}
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
           {loading ? (
             <div className="px-2 py-3" aria-busy="true">
@@ -109,12 +148,12 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
             </div>
           ) : null}
           {error ? <p className="px-2 py-3 text-ui-md text-danger">{error}</p> : null}
-          {!loading && !error && docs.length === 0 ? (
+          {!loading && !error && shownDocs.length === 0 ? (
             <p className="px-2 py-3 text-ui-md text-muted">
               这个团队还没有知识文档。成员把自己库里的笔记「发布到团队」后，就会出现在这里。
             </p>
           ) : null}
-          {docs.map((doc) => (
+          {shownDocs.map((doc) => (
             <button
               key={doc.id}
               type="button"
@@ -133,8 +172,15 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
                   <PinIcon width={14} height={14} aria-hidden="true" />
                 </span>
               ) : null}
+              {doc.docType !== "doc" ? (
+                <span className="mr-1 rounded-xs bg-subtle-3 px-1 text-ui-sm text-muted">
+                  {doc.docType === "rule" ? "规范" : "技能"}
+                </span>
+              ) : null}
               {doc.title}
-              <span className="block truncate text-ui-sm text-muted">{fmtTime(doc.updatedAt)}</span>
+              <span className="block truncate text-ui-sm text-muted">
+                {doc.docType !== "doc" ? `v${doc.version} · ` : ""}{fmtTime(doc.updatedAt)}
+              </span>
             </button>
           ))}
         </div>
@@ -151,15 +197,27 @@ export function TeamKnowledgeView({ teamId, teamName }: TeamKnowledgeViewProps) 
                 <p className="ui-caption text-muted">
                   {fmtTime(activeDoc.updatedAt)} · 团队共享副本，改请从个人库发布
                 </p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={favorited.includes(activeDoc.id)}
-                  onClick={() => void favoriteToPersonal()}
-                >
-                  {favorited.includes(activeDoc.id) ? "已收藏到个人库" : "收藏到我的知识库"}
-                </Button>
+                {activeDoc.docType === "doc" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={favorited.includes(activeDoc.id)}
+                    onClick={() => void favoriteToPersonal()}
+                  >
+                    {favorited.includes(activeDoc.id) ? "已收藏到个人库" : "收藏到我的知识库"}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={subscribed.includes(activeDoc.id)}
+                    onClick={() => void subscribeToLocal()}
+                  >
+                    {subscribed.includes(activeDoc.id) ? "已订阅到本机" : "订阅到本机（只读副本）"}
+                  </Button>
+                )}
               </div>
               {favNotice ? (
                 <p

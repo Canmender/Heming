@@ -296,6 +296,33 @@ export const WsClientEventSchema = WsClientEventUnion.superRefine((ev, ctx) => {
  */
 export type WsClientEvent = z.input<typeof WsClientEventSchema>;
 
+/**
+ * 团队协作信号的脱敏载荷（文档02 §3.6）。
+ *
+ * 隐私铁律：只允许出现团队名/任务标题摘要（≤60 字）、人名与语义动作；
+ * 不携带任务 detail、讨论正文、本地对话内容或文件路径。
+ * 与 web `lib/team/teamSignals.ts` 的 TeamIslandSignal 一一对应（服务端不下发 primaryAction，
+ * 由收端按 kind 本地生成，避免把导航结构写进 WS 契约）。
+ */
+export const TeamSignalSchema = z.object({
+  /** 去重键（如 `team:nudge:<taskId>:<nudgeCount>`），重连重复推送按它折叠。 */
+  dedupeKey: z.string().min(1).max(160),
+  tier: z.enum(["p0_interrupt", "p1_aggregate", "p2_silent"]),
+  kind: z.string().min(1).max(40),
+  teamId: z.string().min(1),
+  teamName: z.string().min(1).max(60),
+  taskId: z.string().optional(),
+  /** 任务标题或信号主标题（单行、≤60 字）。 */
+  title: z.string().min(1).max(60),
+  summary: z.string().max(60),
+  occurredAt: z.string().min(1),
+  /** 操作发起人显示名（可选；用于「谁催了你」）。 */
+  actorName: z.string().max(60).optional(),
+});
+export type TeamSignal = z.infer<typeof TeamSignalSchema>;
+export type TeamSignalTier = TeamSignal["tier"];
+export type TeamSignalKind = TeamSignal["kind"];
+
 export const WsServerEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message_new"),
@@ -343,6 +370,14 @@ export const WsServerEventSchema = z.discriminatedUnion("type", [
     cipher: z.string().max(262144).optional(),
     chainKid: z.string().max(64).optional(),
     n: z.number().int().min(0).optional(),
+  }),
+  /**
+   * 团队高价值协作信号（文档02 §3.6 / §5.1）：只走摘要，绝不携带任务正文、
+   * 评论长文或任何本地会话内容。收端按 tier 分级路由（通知中心 / 静默刷新）。
+   */
+  z.object({
+    type: z.literal("team_signal"),
+    signal: TeamSignalSchema,
   }),
 ]);
 export type WsServerEvent = z.infer<typeof WsServerEventSchema>;
@@ -882,6 +917,16 @@ export const TeamTaskSchema = z.object({
    * 但会被提示词、任务板与「派到我名下」的摘要如实说出来。
    */
   blockedBy: z.array(z.string().min(1)).max(5).optional(),
+  /** 验收标准（文档02 P1）：派活时写清「做成什么样算过」，预审与自证依据。 */
+  acceptanceCriteria: z.string().max(1000).optional(),
+  /** 禁止触碰边界（文档02 P1）：智能体不得越界改公共模块。 */
+  constraints: z.string().max(1000).optional(),
+  /** 关联的团队知识文档 id（最多 3 篇）。 */
+  knowledgeDocIds: z.array(z.string().min(1)).max(3).optional(),
+  /** 交付自证摘要：跑过的命令 / 测试结果 / 改动文件计数。 */
+  verificationSummary: z.string().max(1000).optional(),
+  /** 被打回重做累计次数（每次 review:"changes" +1）。 */
+  reworkCount: z.number().int().nonnegative().optional(),
 });
 export type TeamTask = z.infer<typeof TeamTaskSchema>;
 
@@ -967,6 +1012,10 @@ export const TeamKnowledgeDocSchema = z.object({
   sourceVault: z.string().nullable(),
   tags: z.array(z.string()),
   pinned: z.boolean(),
+  /** 文档类型（文档02 P2）：doc = 普通文档；rule = 团队规范；skill = 团队技能模板。 */
+  docType: z.enum(["doc", "rule", "skill"]).default("doc"),
+  /** 版本号：每次更新 +1，成员端据此判断订阅副本是否需要刷新。 */
+  version: z.number().int().min(1).default(1),
   createdAt: IsoTimeSchema,
   updatedAt: IsoTimeSchema,
 });
@@ -977,6 +1026,8 @@ export const CreateTeamKnowledgeBodySchema = z.object({
   content: z.string().trim().max(20000, "正文最多 20000 字"),
   sourceVault: z.string().trim().min(1).nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(30)).max(20, "最多 20 个标签").optional(),
+  /** 只有人类显式发布时才能标为 rule / skill（P2 晋升）。 */
+  docType: z.enum(["doc", "rule", "skill"]).optional(),
 });
 export type CreateTeamKnowledgeBody = z.infer<typeof CreateTeamKnowledgeBodySchema>;
 
@@ -985,9 +1036,10 @@ export const UpdateTeamKnowledgeBodySchema = z
     title: z.string().trim().min(1, "标题不能为空").max(120, "标题最多 120 字").optional(),
     content: z.string().trim().max(20000, "正文最多 20000 字").optional(),
     tags: z.array(z.string().trim().min(1).max(30)).max(20, "最多 20 个标签").optional(),
+    docType: z.enum(["doc", "rule", "skill"]).optional(),
   })
   .refine(
-    (v) => v.title !== undefined || v.content !== undefined || v.tags !== undefined,
+    (v) => v.title !== undefined || v.content !== undefined || v.tags !== undefined || v.docType !== undefined,
     { message: "没有要修改的字段" },
   );
 export type UpdateTeamKnowledgeBody = z.infer<typeof UpdateTeamKnowledgeBodySchema>;
@@ -1034,6 +1086,10 @@ export const TeamBriefCountsSchema = z.object({
   overdue: z.number().int().nonnegative(),
   unassigned: z.number().int().nonnegative(),
   blocked: z.number().int().nonnegative(),
+  /** 未被前置阻断、可以立刻开工的任务数（文档02 §5.2）。 */
+  actionable: z.number().int().nonnegative(),
+  /** 组长视角：已交付待验收的任务数。 */
+  pendingReview: z.number().int().nonnegative(),
 });
 export type TeamBriefCounts = z.infer<typeof TeamBriefCountsSchema>;
 
@@ -1166,6 +1222,12 @@ export const CreateTeamTaskBodySchema = z.object({
   attachmentFileId: z.string().trim().min(1).nullable().optional(),
   /** 前置任务 id（d.255）：必须是同团队的任务；最多 5 个，不能成环。 */
   blockedBy: z.array(z.string().trim().min(1)).max(5, "最多 5 个前置任务").optional(),
+  /** 验收标准（P1）：写清「做成什么样算过」，供预审与自证使用。 */
+  acceptanceCriteria: z.string().trim().max(1000, "验收标准最多 1000 字").optional(),
+  /** 禁止触碰边界（P1）：防智能体越界改公共模块。 */
+  constraints: z.string().trim().max(1000, "边界说明最多 1000 字").optional(),
+  /** 关联团队知识文档 id（最多 3 篇）。 */
+  knowledgeDocIds: z.array(z.string().trim().min(1)).max(3, "最多关联 3 篇团队文档").optional(),
 });
 export type CreateTeamTaskBody = z.infer<typeof CreateTeamTaskBodySchema>;
 
@@ -1192,6 +1254,11 @@ export const UpdateTeamTaskBodySchema = z
   /** 验收（d.272）：approve = 通过；changes = 打回重做（必须带 reviewNote）。只有组长能验收已完成的任务。 */
   review: z.enum(["approve", "changes"]).optional(),
   reviewNote: z.string().trim().max(500, "验收意见最多 500 字").optional(),
+  /** 交付自证摘要（P1）：命令 / 测试结果 / 改动文件计数。 */
+  verificationSummary: z.string().trim().max(1000, "自证摘要最多 1000 字").optional(),
+  acceptanceCriteria: z.string().trim().max(1000, "验收标准最多 1000 字").optional(),
+  constraints: z.string().trim().max(1000, "边界说明最多 1000 字").optional(),
+  knowledgeDocIds: z.array(z.string().trim().min(1)).max(3, "最多关联 3 篇团队文档").optional(),
   })
   .refine(
     (v) =>
@@ -1209,7 +1276,11 @@ export const UpdateTeamTaskBodySchema = z
     v.progress !== undefined ||
       v.nudge !== undefined ||
       v.review !== undefined ||
-      v.reviewNote !== undefined,
+      v.reviewNote !== undefined ||
+      v.verificationSummary !== undefined ||
+      v.acceptanceCriteria !== undefined ||
+      v.constraints !== undefined ||
+      v.knowledgeDocIds !== undefined,
     { message: "没有要修改的字段" },
   )
   .refine((v) => v.review !== "changes" || (v.reviewNote ?? "").trim() !== "", {
@@ -1217,3 +1288,29 @@ export const UpdateTeamTaskBodySchema = z
     path: ["reviewNote"],
   });
 export type UpdateTeamTaskBody = z.infer<typeof UpdateTeamTaskBodySchema>;
+
+/**
+ * 批量派活（文档02 §5.1）：一次请求建 1–8 条任务，`dependsOn` 可指向同批 `tempId`
+ * 或团队里已存在的任务 id。服务端在事务内解析拓扑、检测环路，一条失败整批回滚。
+ */
+export const CreateTeamTaskBatchItemSchema = CreateTeamTaskBodySchema.extend({
+  tempId: z.string().trim().min(1).max(64).optional(),
+  dependsOn: z.array(z.string().trim().min(1)).max(8, "单条任务最多 8 个前置依赖").optional(),
+});
+export type CreateTeamTaskBatchItem = z.infer<typeof CreateTeamTaskBatchItemSchema>;
+
+export const CreateTeamTaskBatchBodySchema = z
+  .object({ items: z.array(CreateTeamTaskBatchItemSchema).min(1, "至少一条任务").max(8, "一次最多 8 条任务") })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.items.forEach((item, index) => {
+      const tempId = item.tempId?.trim();
+      if (!tempId) return;
+      if (seen.has(tempId)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["items", index, "tempId"], message: "同批 tempId 不能重复" });
+        return;
+      }
+      seen.add(tempId);
+    });
+  });
+export type CreateTeamTaskBatchBody = z.infer<typeof CreateTeamTaskBatchBodySchema>;

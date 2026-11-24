@@ -28,6 +28,8 @@ export interface CaseSetup {
   fixture?: string;
   roots?: CaseRoot[];
   outOfRoot?: "ask" | "reject";
+  /** P0-C：开启 Read-Before-Edit CAS（只在声明的用例里开启，避免带偏既有基线）。 */
+  cas?: boolean;
   /**
    * 预置任务清单（d.161）：用来测「清单还有未完成项时会不会自动续跑」。
    *

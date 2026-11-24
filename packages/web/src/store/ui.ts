@@ -273,6 +273,8 @@ interface UiState {
    * （首页点「谁完成了什么」应该落到那件事，而不是只落到那个人）。
    */
   teamFocusActivityId: string | null;
+  /** 团队信号通知点开后的落点：团队 id + 可选任务 id（看板详情）。 */
+  teamSignalFocus: { teamId: string; taskId?: string } | null;
   /**
    * 通知中心跳转自动化页时要选中的自动化任务（null=无）。
    * 与 taskFocusId 同思路：只到「进入自动化页」为止，页面命中该 id 即选中并消费。
@@ -379,6 +381,12 @@ interface UiState {
   /** 打开工作流页并定位到某条工作流（模块未安装则去插件页）。 */
   focusWorkflow: (workflowId: string) => void;
   consumeWorkflowFocus: () => void;
+  /**
+   * 团队信号深链（文档02 §5.2）：进团队页、切到指定团队与看板，并可打开那条任务详情。
+   * 与 teamFocusUserId/ActivityId 一样是一次性投递槽，命中即消费。
+   */
+  focusTeamSignal: (teamId: string, taskId?: string) => void;
+  consumeTeamSignalFocus: () => void;
   /** 回到助手选择列表（保持助手页，不选会话）。 */
   leaveConversation: () => void;
   /** 置入待投递槽（单槽：后写覆盖先写）。 */
@@ -554,6 +562,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   taskFocusId: null,
   teamFocusUserId: null,
   teamFocusActivityId: null,
+  teamSignalFocus: null,
   automationFocusId: null,
   infohubIntent: null,
   pluginPageIntent: null,
@@ -592,6 +601,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       // 情况如果不在这里清，之后每次进团队页都会被强制切到「动向」Tab（d.109 修复）。
       teamFocusUserId: null,
       teamFocusActivityId: null,
+      teamSignalFocus: null,
       automationFocusId: null,
     workflowFocusId: null,
       infohubIntent: null,
@@ -693,6 +703,13 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   consumeAutomationTab: () => set({ automationTab: null }),
   consumeWorkflowFocus: () => set({ workflowFocusId: null }),
+  focusTeamSignal: (teamId, taskId) => {
+    // 先走 setPage 的统一清理（含 sessionStorage 落盘），再投递一次性意图；
+    // 反过来会被 setPage 当作过期意图清掉。
+    get().setPage("team");
+    set({ teamSignalFocus: { teamId, ...(taskId ? { taskId } : {}) } });
+  },
+  consumeTeamSignalFocus: () => set({ teamSignalFocus: null }),
   openVault: (intent) => {
     vaultIntentToken += 1;
     set({

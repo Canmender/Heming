@@ -113,6 +113,28 @@ describe("buildRuntimeSection", () => {
     expect(text).toContain("不要假装已经写入");
   });
 
+  it("REQ-024：Worktree 沙箱只作为事实陈述写进动态段，不替模型决定合并/丢弃", () => {
+    const without = buildRuntimeSection({ ...base, roots: [] });
+    expect(without).not.toContain("Worktree 沙箱");
+    const withWt = buildRuntimeSection({
+      ...base,
+      roots: [],
+      worktree: { id: "wt-1", path: "C:/tmp/heming-worktrees/wt-1", branch: "heming/wt-1", baseBranch: "main" },
+    });
+    expect(withWt).toContain("本会话已开启 Worktree 沙箱");
+    expect(withWt).toContain("C:/tmp/heming-worktrees/wt-1");
+    expect(withWt).toContain("heming/wt-1");
+    expect(withWt).toContain("基于 main");
+    expect(withWt).toContain("是否合并或丢弃由用户在界面上决定");
+    // 字段不完整（浏览器端半形状）时宁可不写，也不能编一个沙箱出来。
+    const partial = buildRuntimeSection({
+      ...base,
+      roots: [],
+      worktree: { id: "wt-1", path: "", branch: "" },
+    });
+    expect(partial).toBe(without);
+  });
+
   it("工具清单逐条列出（含中文名与读写风险），超过上限折叠并可提示 tool_search", () => {
     const tools = [
       { name: "file_read", title: "读取文件", risk: "read" as const },

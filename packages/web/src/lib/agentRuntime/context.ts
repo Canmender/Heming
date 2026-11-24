@@ -120,8 +120,14 @@ export interface RecalledMemory {
 export type { MemoryObservability };
 
 export interface BuiltContext {
+  /** 原系统提示词原文（cache-safe 分层时的稳定前缀）。 */
+  baseSection: string;
   /** 项目约定段原文（空串 = 这一轮没有约定文件）。 */
   rulesSection: string;
+  /** 记忆段原文（空串 = 这一轮没有记忆注入；cache-safe 分层时挪进 context update）。 */
+  memorySection: string;
+  /** 技能段原文（空串 = 这一轮没有技能注入；cache-safe 分层时挪进 context update）。 */
+  skillsSection: string;
   /** 本轮引用文件的段原文（空串 = 这一轮没有引用）。 */
   filesSection: string;
   /** 最终系统提示词：basePrompt + 项目约定段 + 运行环境段 + 记忆段 + 技能段（无注入时严格等于 basePrompt）。 */
@@ -284,9 +290,12 @@ export function buildAgentContext(input: BuildContextInput): BuiltContext {
   if (!rules && !files && !runtime && !memory.section && !skills.section) {
     return {
       systemPrompt: base,
+      baseSection: base,
       rulesSection: "",
       filesSection: "",
       runtimeSection: "",
+      memorySection: "",
+      skillsSection: "",
       recalled: memory.recalled,
       skills: skills.matches,
       recallTrace: memory.trace,
@@ -298,9 +307,12 @@ export function buildAgentContext(input: BuildContextInput): BuiltContext {
     // 约定是「这个仓库的规矩」，比环境事实更贴近人设；引用是用户这一轮明确给的材料，
     // 排在记忆/技能之前——用户点选的东西不该被召回的条目挤到后面。
     systemPrompt: [base, rules, runtime, files, memory.section, skills.section].filter(Boolean).join(SECTION_SEPARATOR),
+    baseSection: base,
     rulesSection: rules,
     filesSection: files,
     runtimeSection: runtime,
+    memorySection: memory.section,
+    skillsSection: skills.section,
     recalled: memory.recalled,
     skills: skills.matches,
     recallTrace: memory.trace,

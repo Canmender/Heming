@@ -25,6 +25,7 @@ import {
   READ_MAX_CHARS,
   READ_MAX_LINES,
 } from "./limits.js";
+import { checkBeforeWrite, forgetFile, observeFile } from "./observations.js";
 import { parsePatch } from "./parse.js";
 import { currentFileRoots } from "./roots.js";
 import { OUT_OF_ROOT_HINT, assessPatchSafety } from "./safety.js";
@@ -237,6 +238,11 @@ export interface FileToolDeps {
    *   注入了只会让模型反复失败。
    */
   visibleTools?: ReadonlySet<string>;
+  /**
+   * P0-B Read-Before-Edit CAS。缺省 false（保持历史工具行为与单测契约）；
+   * 生产由 ChatPageRuntime 打开，评测由用例 `cas: true` 打开。
+   */
+  enableCas?: boolean;
 }
 
 /**
@@ -340,9 +346,9 @@ export function buildFileToolBridge(deps: FileToolDeps): ToolBridge {
           case "file_read":
             return await runRead(args, roots);
           case "file_write":
-            return await runWrite({ bridge: deps.bridge, roots, ...(deps.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}) }, args);
+            return await runWrite({ bridge: deps.bridge, roots, ...(deps.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}), ...(deps.enableCas ? { enableCas: true } : {}) }, args);
           case "file_edit":
-            return await runEdit({ bridge: deps.bridge, roots, ...(deps.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}) }, args);
+            return await runEdit({ bridge: deps.bridge, roots, ...(deps.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}), ...(deps.enableCas ? { enableCas: true } : {}) }, args);
           case "file_glob":
             return await runGlob({ bridge: deps.bridge, roots, ...(deps.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}) }, args);
           case "file_grep":
@@ -402,6 +408,24 @@ export function buildFileToolBridge(deps: FileToolDeps): ToolBridge {
     });
     if (!planned.ok) return patchFailure(planned.error);
 
+    // P0-B：Read-Before-Edit CAS。干跑已经读到每个目标文件的完整原文（change.oldText），
+    // 在这里比对「模型之前用 file_read 看过的版本」。任何一处不过，整单不写盘。
+    if (deps.enableCas) {
+      for (const change of planned.changes) {
+        if (change.oldText === null) continue; // Add：新文件，不是覆盖
+        const verdict = checkBeforeWrite(change.abs, change.oldText);
+        if (!verdict.ok) {
+          return failureResult("写入被 CAS 拒绝", verdict.message, {
+            error_code: verdict.code,
+            retry_with:
+              verdict.code === "FS_NOT_OBSERVED"
+                ? "先用 file_read 读这个文件，再重写补丁"
+                : "重新 file_read 当前内容，再基于新内容重写补丁",
+          });
+        }
+      }
+    }
+
     // 安全判定：只读根 / 越界直接拒绝；其余由 HITL 决定问不问。
     // ★ 写盘层（桌面端）无论如何都只写可写根内，这里是「早拒绝 + 明确文案」。
     const safety = assessPatchSafety({
@@ -436,6 +460,14 @@ export function buildFileToolBridge(deps: FileToolDeps): ToolBridge {
           "\n请先确认可写根与目录是否存在，再重试。",
         ok: false,
       };
+    }
+
+    // 写盘成功后，把新版本记为观测：同一会话里紧接着的修改不需要用户再读一遍。
+    if (deps.enableCas) {
+      for (const change of planned.changes) {
+        if (change.newText !== null) observeFile(change.abs, change.newText);
+        else forgetFile(change.abs);
+      }
     }
 
     return {
@@ -510,6 +542,10 @@ export function buildFileToolBridge(deps: FileToolDeps): ToolBridge {
         ...(code === "io" ? { retry_with: "同一个 file_read 重试一次；再失败就告诉用户读不了" } : {}),
       });
     }
+
+    // P0-B：这是唯一算「模型真的读过」的入口。用桥返回的完整正文记指纹，
+    // 不能用下面按 offset/limit 切片后的 body——否则只读一段却会认领整份文件。
+    if (deps.enableCas) observeFile(abs, result.content);
 
     const rel = relFromRoot(root.path, abs) ?? rawPath;
     const lines = result.content.split(/\r\n|\n/);
@@ -712,6 +748,7 @@ export function buildFileToolBridgeIfAvailable(deps?: Partial<FileToolDeps>): To
     roots: rootsOf,
     visibleTools: visible,
     ...(deps?.outOfRoot ? { outOfRoot: deps.outOfRoot } : {}),
+    ...(deps?.enableCas ? { enableCas: true } : {}),
   });
 }
 

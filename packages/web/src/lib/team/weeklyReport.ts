@@ -3,6 +3,7 @@ import { clipCodePoints } from "../memory/extract.js";
 import { blockingTask } from "./digest.js";
 import { isOverdue } from "./findTasks.js";
 import { memberLoads } from "./load.js";
+import { blockingChains, planProgress, reworkStats } from "./reviewStats.js";
 
 /**
  * 团队周报成稿（d.269）.
@@ -189,6 +190,19 @@ export function weeklyReportMarkdown(
   lines.push(`- 需要盯：${flags.length > 0 ? flags.join("、") : "没有异常"}`);
   lines.push("");
 
+  // 文档02 §3.5：方案达成率汇总——只看真正挂了任务的方案，避免空方案刷 0%。
+  lines.push("## 方案达成率");
+  lines.push("");
+  const progress = planProgress(snapshot).sort((a, b) => b.rate - a.rate || a.title.localeCompare(b.title));
+  if (progress.length === 0) {
+    lines.push("- 没有挂了任务的方案。");
+  } else {
+    lines.push(
+      ...progress.map((p) => `- ${p.title}：${p.done}/${p.total} 项任务已完成（${p.rate}%）`),
+    );
+  }
+  lines.push("");
+
   lines.push(`## 这 ${days} 天完成的（${completedInWindow.length}）`);
   lines.push("");
   lines.push(
@@ -260,6 +274,37 @@ export function weeklyReportMarkdown(
       "没有被催过还没动的任务。",
     ),
   );
+  lines.push("");
+
+  // 文档02 §3.5：阻塞根因 Top 链 + 返工率统计。两者都是纯统计，不替组长下结论。
+  lines.push("## 阻塞根因 Top 链");
+  lines.push("");
+  const chains = blockingChains(snapshot.tasks);
+  if (chains.length === 0) {
+    lines.push("- 没有卡在前置任务上的活。");
+  } else {
+    lines.push(
+      ...chains.map(
+        (chain) =>
+          `- 「${chain.rootTitle}」是 ${chain.affectedCount} 项任务的根因；示例链：${chain.chainTitles.join(" ← ")}`,
+      ),
+    );
+  }
+  lines.push("");
+
+  const rework = reworkStats(snapshot.tasks);
+  lines.push("## 返工率");
+  lines.push("");
+  lines.push(
+    `- ${rework.reworkedCount}/${rework.taskCount} 项任务被打回过（${Math.round(rework.rate * 100)}%），累计要求修改 ${rework.totalReworks} 次。`,
+  );
+  if (rework.top.length > 0) {
+    lines.push(
+      ...rework.top.map((item) => `- ${item.title}：返工 ${item.reworkCount} 次`),
+    );
+  } else {
+    lines.push("- 没有人被要求返工。");
+  }
   lines.push("");
 
   lines.push("## 成员负荷");

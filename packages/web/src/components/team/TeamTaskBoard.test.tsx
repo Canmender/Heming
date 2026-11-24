@@ -10,6 +10,14 @@ vi.mock("../../lib/api.js", async (importOriginal) => {
     ...actual,
     fetchWorkspaceTeam: vi.fn(),
     updateTeamTask: vi.fn(),
+    fetchTeamTaskComments: vi.fn(async () => ({ comments: [] })),
+    createTeamTaskComment: vi.fn(async () => ({
+      id: "c1",
+      taskId: "k1",
+      authorId: me.id,
+      text: "",
+      createdAt: iso,
+    })),
   };
 });
 
@@ -161,7 +169,7 @@ describe("TeamTaskBoard 真任务看板", () => {
     expect(done).not.toHaveAttribute("data-drop-armed");
     expect(updateTeamTask).not.toHaveBeenCalled();
   });
-  it("拖到待验收 = 交活，status 写 done（不直接完成），提示等组长验收", async () => {
+  it("拖到待验收 = 交活：先弹窗写交付结论，status 写 done（不直接完成），提示等组长验收", async () => {
     vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
       snapshot([task({ id: "k1", title: "写周报初稿", status: "doing", assigneeId: me.id })]),
     );
@@ -174,8 +182,17 @@ describe("TeamTaskBoard 真任务看板", () => {
 
     dragCardTo(card, review);
 
+    // 文档02：看板与服务端同一门禁——没写 result 不发 PATCH。
+    expect(updateTeamTask).not.toHaveBeenCalled();
+    const result = await screen.findByLabelText(/交付结论/);
+    fireEvent.change(result, { target: { value: "周报初稿已发群里，见文档链接" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认交活" }));
+
     await waitFor(() =>
-      expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", { status: "done" }),
+      expect(updateTeamTask).toHaveBeenCalledWith("t1", "k1", {
+        status: "done",
+        result: "周报初稿已发群里，见文档链接",
+      }),
     );
     expect(await screen.findByText(/已交上去，等组长验收/)).toBeInTheDocument();
   });

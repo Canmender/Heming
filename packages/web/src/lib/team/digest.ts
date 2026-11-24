@@ -1,6 +1,7 @@
 import type { TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
 import { isOverdue } from "./findTasks.js";
 import { memberLoads } from "./load.js";
+import { blockingChains, planProgress, reworkStats } from "./reviewStats.js";
 
 /**
  * 团队复盘摘要（d.267）.
@@ -213,6 +214,32 @@ export function buildTeamDigest(
   } else {
     lines.push("\n需要关注：");
     lines.push(...attention);
+  }
+
+  // 文档02 §3.5：给智能体的事实也补上方案达成率、返工 Top、关键阻塞链。
+  const progress = planProgress(snapshot);
+  if (progress.length > 0) {
+    lines.push(
+      `\n方案进度：${progress
+        .map((p) => `${p.title} ${p.done}/${p.total}（${p.rate}%）`)
+        .join("；")}。`,
+    );
+  }
+  const rework = reworkStats(tasks);
+  lines.push(
+    `\n返工率：${rework.reworkedCount}/${rework.taskCount}（${Math.round(rework.rate * 100)}%），累计 ${rework.totalReworks} 次${
+      rework.top.length > 0
+        ? `；返工次数 Top：${rework.top.map((t) => `${t.title} ${t.reworkCount} 次`).join("、")}`
+        : ""
+    }。`,
+  );
+  const chains = blockingChains(tasks);
+  if (chains.length > 0) {
+    lines.push(
+      `\n关键阻塞链：${chains
+        .map((c) => `${c.chainTitles.join(" ← ")}（根因：${c.rootTitle}，挡住 ${c.affectedCount} 项）`)
+        .join("；")}。`,
+    );
   }
 
   lines.push(

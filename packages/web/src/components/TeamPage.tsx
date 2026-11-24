@@ -14,6 +14,7 @@ import {
 import { collectCurrentTeamActivities, useTeamShareStore } from "../lib/team/share.js";
 import { useSelectedTeamId } from "../lib/team/selection.js";
 import { activitySummaryLine, activityTitle } from "../lib/team/labels.js";
+import { subscribeTeamSignals } from "../lib/team/teamSignals.js";
 import { useAuthStore } from "../store/auth.js";
 import { useUiStore } from "../store/ui.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
@@ -38,8 +39,15 @@ import { Select } from "./ui/Select.js";
  * 本页不连接、不跳转任何外部插件。
  */
 
-const ROSTER_POLL_MS = 20_000;
-const FEED_POLL_MS = 60_000;
+/**
+ * 轮询是 WS 不可用时的兜底：文档02 上线 team_signal 后，名册/动向都由
+ * `subscribeTeamSignals` 即时刷新，轮询间隔因此放大 3 倍（无效轮询 -66%，KPI ≥60%）。
+ * 只在信号丢失时慢一拍，不会让正常路径变慢。
+ */
+const ROSTER_POLL_MS = 60_000;
+const FEED_POLL_MS = 180_000;
+/** 本机动向同步沿用原节奏，与信号驱动的页面刷新无关。 */
+const SYNC_POLL_MS = 60_000;
 const PAGE_SIZE = 50;
 
 const KIND_LABEL: Record<TeamActivityKind, string> = {
@@ -113,6 +121,9 @@ export function TeamPage() {
   const consumeTeamFocus = useUiStore((s) => s.consumeTeamFocus);
   const focusActivityId = useUiStore((s) => s.teamFocusActivityId);
   const consumeTeamActivityFocus = useUiStore((s) => s.consumeTeamActivityFocus);
+  /** 团队信号通知的深链：切到该团队 / 看板，并让看板打开那条任务详情。 */
+  const teamSignalFocus = useUiStore((s) => s.teamSignalFocus);
+  const [focusBoardTaskId, setFocusBoardTaskId] = useState<string | null>(null);
   /** 一次性视图意图（d.67）：旧「团队看板」链接会被折叠成 team + pageView="board"。 */
   const pageView = useUiStore((s) => s.pageView);
   const share = useTeamShareStore((s) => s.settings);
@@ -277,6 +288,27 @@ export function TeamPage() {
     if (view === "board") setTab("board");
   }, [pageView]);
 
+  // 团队信号深链（文档02 §5.2）：一次性投递，读走即清，切走再回来不会被钉住。
+  useEffect(() => {
+    if (!teamSignalFocus) return;
+    useUiStore.getState().consumeTeamSignalFocus();
+    setSelectedTeamId(teamSignalFocus.teamId);
+    setFocusBoardTaskId(teamSignalFocus.taskId ?? null);
+    setTab("board");
+  }, [teamSignalFocus, setSelectedTeamId, setTab]);
+
+  // WS 团队信号到达即刷新名册/动向（p2 静默信号也走这里），
+  // 取代单纯靠 20s/60s 定时轮询的旧口径。
+  useEffect(
+    () =>
+      subscribeTeamSignals((signal) => {
+        if (!activeTeamId || signal.teamId !== activeTeamId) return;
+        void loadRoster();
+        void loadFeed(true);
+      }),
+    [activeTeamId, loadRoster, loadFeed],
+  );
+
   // 命令面板的二级视图入口（d.142）：`{ kind: "focus-tab", data: { page: "team", tab } }`。
   // 与上面的 pageView 分开：pageView 表达「进入哪个视图」，这条表达「面板点名了哪个 Tab」，
   // 覆盖 workspace/feed 这两个没有 PageView 的页签（board 走上面的 pageView）。
@@ -309,7 +341,7 @@ export function TeamPage() {
 
   useEffect(() => {
     void sync();
-    const timer = window.setInterval(() => void sync(), FEED_POLL_MS);
+    const timer = window.setInterval(() => void sync(), SYNC_POLL_MS);
     const onFocus = () => {
       void loadRoster();
       void loadFeed(true);
@@ -751,6 +783,7 @@ export function TeamPage() {
               members={members}
               currentUserId={me?.id ?? null}
               ownerId={teams.find((t) => t.id === activeTeamId)?.ownerId ?? null}
+              focusTaskId={focusBoardTaskId}
               onOpenTeamList={() => setTab("workspace")}
             />
           )}

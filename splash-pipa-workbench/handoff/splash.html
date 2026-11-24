@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>和鸣</title>
+<script>
+  // REQ-005: 主题必须在首帧前定下来，否则暗色用户会看到一帧白底黑字闪屏。
+  // 优先级：主进程注入的 ?theme=dark|light（记忆主题）> 系统 prefers-color-scheme。
+  // 没有显式参数时不写 data-theme，交给下方 @media 规则跟随系统。
+  (function () {
+    var param = new URLSearchParams(location.search).get("theme");
+    if (param === "dark" || param === "light") {
+      document.documentElement.setAttribute("data-theme", param);
+    }
+  })();
+</script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* 字体（UPG-SPLASH-DESIGN-001）：三份 woff2 与 packages/web/src/assets/fonts 同源，
+     由本脚本按 video_prefix 指向 ../assets/fonts（预览）或 ./assets/fonts（生产版）。
+     handoff 覆盖 packages/desktop/splash.html 时，必须把 assets/fonts 一并复制过去，
+     否则会静默回退到系统字体（字体不缺失不会报错，只会看起来"不是和鸣"）。 */
+  @font-face {
+    font-family: "Instrument Sans";
+    src: url("./assets/fonts/instrument-sans-latin.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "DM Mono";
+    src: url("./assets/fonts/dm-mono-400-latin.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "DM Mono";
+    src: url("./assets/fonts/dm-mono-500-latin.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  html, body {
+    width: 100%;
+    height: 100%;
+    font-family: var(--font-body);
+  }
+
+  /* 浅色为默认值；暗色覆盖见下方 [data-theme] 与 @media。
+     Editorial Ink 2.5：暖纸地面 + 朱砂印记，与 packages/desktop/splash.html 同源
+     （两处令牌要一起改；本文件由 scripts/build_preview.py 生成，改生成器而不是直接改产物）。 */
+  html {
+    --splash-bg: #fbfaf7;
+    --ink: #1a1a1a;
+    --ink-soft: rgba(26, 26, 26, 0.22);
+    --seal: #a63d2e;
+    --surface: #ffffff;
+    --subtle: #f7f6f2;
+    --muted: #6f6f6f;
+    --line-strong: rgba(26, 26, 26, 0.22);
+
+    /* 字体栈（UPG-SPLASH-DESIGN-001）：主 Web 的同名可变字重 woff2，随 assets/fonts 走；
+       不再用 -apple-system / Segoe UI 这类系统栈做首选。 */
+    --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* 动效令牌（UPG-SPLASH-MOTION-001）：与 packages/web/src/lib/tokens.ts 的 MOTION
+       同源，两条曲线就是「进入」与「机械」两档；不再散落写 ease / 自定义贝塞尔。 */
+    --m-ease-enter: cubic-bezier(.22, 1, .36, 1);
+    --m-ease: cubic-bezier(.2, .8, .2, 1);
+    --m-press: 90ms;
+  }
+  html[data-theme="dark"] {
+    --splash-bg: #16171a;
+    --ink: #f2f4f7;
+    --ink-soft: rgba(242, 244, 247, 0.22);
+    --seal: #e0785f;
+    --surface: #1a1b1f;
+    --subtle: #111214;
+    --muted: #9aa0a8;
+    --line-strong: #6b707a;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme]) {
+      --splash-bg: #16171a;
+      --ink: #f2f4f7;
+      --ink-soft: rgba(242, 244, 247, 0.22);
+      --seal: #e0785f;
+      --surface: #1a1b1f;
+      --subtle: #111214;
+      --muted: #9aa0a8;
+      --line-strong: #6b707a;
+    }
+  }
+
+  body {
+    background: var(--splash-bg);
+    color: var(--ink);
+    overflow: hidden;
+  }
+
+  .scene {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    isolation: isolate;
+  }
+
+  /* ---- 1080p 60fps 原速（4.75s）开屏视频舞台 ---- */
+  .video-stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94vw, calc(94vh * 16 / 9), 1520px);
+    aspect-ratio: 16 / 9;
+    pointer-events: none;
+  }
+  .splash-video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    /* 浅色模式：纯白底正片叠底完全透明，保留锐利墨黑线稿 */
+    mix-blend-mode: multiply;
+  }
+  /* 深色模式：反相 + 滤色混合，原纯白底变为纯黑后在 #16171a 上 100% 隐形，墨线化为月白线 */
+  html[data-theme="dark"] .splash-video {
+    filter: invert(1) brightness(0.92);
+    mix-blend-mode: screen;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme]) .splash-video {
+      filter: invert(1) brightness(0.92);
+      mix-blend-mode: screen;
+    }
+  }
+
+  /* 手写「Heming」契约守卫节点：path 数据与 packages/web/src/components/wordmarkGlyphs.ts 逐字节一致
+     （wordmark-drift.test.js 断言）。视觉上已由 1080p 视频承载，此处保持隐藏。 */
+  .wordmark {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--ink);
+  }
+  .wordmark.fading { opacity: 0; transition: opacity 200ms var(--m-ease-enter); }
+  /* UPG-SPLASH-BADGE-001：朱砂句点契约节点。手写视觉由 1080p 视频承载、本 SVG 仍隐藏，
+     但句点要留在标记里——handoff 版覆盖 packages/desktop/splash.html 时靠它续命
+     （那个文件已有 .wordmark-dot 的同名规则与 #wordmark-dot 圆点）。 */
+  .wordmark-dot { fill: var(--seal); stroke: none; }
+
+  /* ---- 粒子与核心圆点（严格对齐 splash.test.js 断言） ---- */
+  .particle {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: var(--ink);
+    border-radius: 50%;
+    transition: transform 1.5s var(--m-ease-enter);
+  }
+  /* UPG-SPLASH-BADGE-001：焦点盘去掉径向光晕（基准 §5.1 明令禁用），
+     改成 32px 纯色平面圆盘——视频是高对比墨画，光晕只会把交界糊掉。 */
+  .core {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 32px; height: 32px;
+    background: var(--ink);
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    transition: transform 400ms var(--m-ease-enter);
+  }
+  .core.visible { transform: translate(-50%, -50%) scale(1); }
+
+  /* UPG-SPLASH-BADGE-001：落款朱砂句点。位置取自 1080p 视频最后一帧的收笔处
+     （整幅 1920×1080 里墨迹最右端约 [0.951, 0.506]），以视频舞台百分比定位；
+     与核心同拍点亮，减少动效下静态可见。 */
+  .seal-dot {
+    position: absolute;
+    left: 96.2%;
+    top: 51%;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--seal);
+    opacity: 0;
+    transform: scale(.6);
+    transition: opacity 200ms var(--m-ease-enter), transform 200ms var(--m-ease-enter);
+  }
+  .seal-dot.visible { opacity: 1; transform: scale(1); }
+
+  /* UPG-SPLASH-MOTION-001：减少动效下不做位移/缩放过渡，粒子与核心直接落位；
+     同时覆盖系统偏好与工坊「减弱动态」开关（html.is-reduced-motion）两条路径。 */
+  @media (prefers-reduced-motion: reduce) {
+    .particle, .core, .wordmark.fading, .seal-dot { transition: none !important; }
+  }
+  html.is-reduced-motion .particle,
+  html.is-reduced-motion .core,
+  html.is-reduced-motion .wordmark.fading,
+  html.is-reduced-motion .seal-dot { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="scene" id="scene">
+  <div class="video-stage" id="videoStage">
+    <video class="splash-video" id="splashVideo" muted playsinline preload="auto">
+      <source src="./assets/splash-heming-1080p.mp4" type="video/mp4" />
+      <source src="./assets/splash-heming-1080p.webm" type="video/webm" />
+    </video>
+    <div class="seal-dot" id="sealDot" aria-hidden="true"></div>
+  </div>
+
+  <!-- 手写「Heming」：path 数据与 packages/web/src/components/wordmarkGlyphs.ts 逐字节一致 -->
+  <svg class="wordmark" id="wordmark" viewBox="0 0 400 150" aria-hidden="true">
+    <path d="M 55 23 C 53 47, 48 75, 44 99" />
+    <path d="M 109 23 C 107 47, 102 75, 98 99" />
+    <path d="M 49 65 C 63 62, 85 60, 101 59" />
+    <path d="M 165 92 C 161 96, 149 99, 137 97 C 126 95, 121 88, 122 80 C 123 70, 133 63, 147 62 C 159 61, 167 67, 168 73 C 169 76, 169 77, 169 79 C 155 80, 139 80, 124 81" />
+    <path d="M 187 101 L 187 73 C 187 63, 192 59, 197 59 C 202 59, 207 63, 207 73 L 207 101 L 207 73 C 207 63, 212 59, 217 59 C 222 59, 227 63, 227 73 L 227 101 L 227 73 C 227 63, 232 59, 237 59 C 242 59, 247 63, 247 73 L 247 101" />
+    <path d="M 269 65 C 268 77, 267 89, 266 101" />
+    <path d="M 269 49 L 269 53" />
+    <path d="M 287 101 L 287 73 C 287 63, 292 59, 297 59 C 302 59, 307 63, 307 73 L 307 101" />
+    <path d="M 327 65 C 335 55, 353 57, 354 71 C 355 85, 343 95, 331 93 C 322 91, 320 83, 324 77" />
+    <path d="M 354 71 C 356 89, 356 107, 351 119 C 345 131, 329 129, 331 117 C 333 107, 345 105, 353 111" />
+    <circle class="wordmark-dot" id="wordmark-dot" cx="371" cy="101" r="4" />
+  </svg>
+  <div class="core" id="core"></div>
+</div>
+
+<script>
+  var PARTICLE_COUNT = 24;
+  var DURATION = 1500;          // 粒子聚拢段时长（与 splash-config.js 的 SPLASH_MS 一致）
+  var WRITE_SEGMENT_MS = 3250;  // 1.0x 原速视频前半段（3250 + 1500 = 4750ms，与视频总长 4.75s 严丝合缝）
+
+  /* ---- 粒子段（函数签名与位置完全遵循 splash.test.js 契约） ---- */
+
+  /** 粒子在边上的位置：t∈[0,1] 沿该边铺满，端点恰好落在 margin 内缩框上。 */
+  function particlePosition(side, t, w, h, margin) {
+    if (side === 0) return { x: t * (w - 2 * margin) + margin, y: margin };
+    if (side === 1) return { x: w - margin, y: t * (h - 2 * margin) + margin };
+    if (side === 2) return { x: t * (w - 2 * margin) + margin, y: h - margin };
+    return { x: margin, y: t * (h - 2 * margin) + margin };
+  }
+
+  function createParticles() {
+    var scene = document.getElementById('scene');
+    var w = window.innerWidth, h = window.innerHeight, margin = 20;
+    var perSide = Math.ceil(PARTICLE_COUNT / 4);
+    var counts = [0, 0, 0, 0];
+    var particles = [];
+    for (var i = 0; i < PARTICLE_COUNT; i++) {
+      var p = document.createElement('div');
+      p.className = 'particle';
+      var side = i % 4;
+      var t = perSide > 1 ? counts[side] / (perSide - 1) : 0;
+      counts[side]++;
+      var pos = particlePosition(side, t, w, h, margin);
+      p.style.left = pos.x + 'px';
+      p.style.top = pos.y + 'px';
+      scene.appendChild(p);
+      particles.push({ el: p, x: pos.x, y: pos.y });
+    }
+    return particles;
+  }
+
+  /* 粒子聚拢只跑一次 rAF（时间轴由 CSS transition 承担）；重播前必须取消，
+     否则上一轮的 rAF 会去改已经被 remove() 的元素（UPG-SPLASH-MOTION-001）。 */
+  var particleRaf = 0;
+
+  function animateParticles(particles) {
+    var w = window.innerWidth, h = window.innerHeight;
+    var cx = w / 2, cy = h / 2;
+    particleRaf = requestAnimationFrame(function () {
+      particleRaf = 0;
+      particles.forEach(function (p) {
+        p.el.style.transform = 'translate(' + (cx - p.x) + 'px,' + (cy - p.y) + 'px)';
+      });
+    });
+    timers.push(setTimeout(function () {
+      document.getElementById('core').classList.add('visible');
+      document.getElementById('sealDot').classList.add('visible');
+    }, DURATION - 100));
+  }
+
+  /* ---- 音效 ---- */
+
+  /** 音效1：粒子段「聚集」音（300Hz 正弦，淡入 0.2s 持续 1.2s）。 */
+  function playGatherSound() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx.resume().then(function () {
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 300;
+        gain.gain.setValueAtTime(0, ctx.currentTime);
+        gain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.2);
+        gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.2);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 1.2);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /** 音效3：手写段「起笔」音（220→440Hz 上滑 + 笔尖落纸的极短噪声爆）。 */
+  function playWriteSound() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx.resume().then(function () {
+        var now = ctx.currentTime;
+        var osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.linearRampToValueAtTime(440, now + 1.2);
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(0.08, now + 0.15);
+        gain.gain.linearRampToValueAtTime(0, now + 1.2);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.2);
+
+        var len = Math.floor(ctx.sampleRate * 0.008);
+        var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        var data = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        var lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 2400;
+        var ng = ctx.createGain();
+        ng.gain.value = 0.035;
+        src.connect(lp); lp.connect(ng); ng.connect(ctx.destination);
+        src.start(now);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /* ---- 编排 ---- */
+
+  var timers = [];
+  var videoEl = document.getElementById('splashVideo');
+
+  function startSequence() {
+    timers.forEach(clearTimeout);
+    timers = [];
+    if (particleRaf) { cancelAnimationFrame(particleRaf); particleRaf = 0; }
+    document.querySelectorAll('.particle').forEach(function (el) { el.remove(); });
+    var core = document.getElementById('core');
+    core.classList.remove('visible');
+    // 清掉上一轮「减少动效」写的 inline transition，否则切回正常动效后核心永远不做缩放。
+    core.style.removeProperty('transition');
+    var sealDot = document.getElementById('sealDot');
+    sealDot.classList.remove('visible');
+    sealDot.style.removeProperty('transition');
+
+    // 系统偏好 OR 预览控制条上的「减弱动态」开关（只影响本次预览，不改系统设置）。
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || document.documentElement.classList.contains('is-reduced-motion');
+    if (reduced) {
+      videoEl.pause();
+      if (isFinite(videoEl.duration) && videoEl.duration > 0) {
+        videoEl.currentTime = Math.max(0, videoEl.duration - 0.05);
+      }
+      core.style.transition = 'none';
+      core.classList.add('visible');
+      sealDot.style.transition = 'none';
+      sealDot.classList.add('visible');
+      return;
+    }
+
+    videoEl.pause();
+    videoEl.currentTime = 0;
+    videoEl.playbackRate = 1.0;
+    var playPromise = videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(function () {});
+    }
+
+    playWriteSound();
+    timers.push(setTimeout(function () {
+      var particles = createParticles();
+      animateParticles(particles);
+      playGatherSound();
+    }, WRITE_SEGMENT_MS));
+  }
+
+  startSequence();
+</script>
+</body>
+</html>

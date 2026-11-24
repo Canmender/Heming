@@ -28,6 +28,8 @@ export const WIDGET_EVENT_TEXT_MAX = 60;
 const NOTIFY_ROUTES: Partial<Record<AppNotification["kind"], string>> = {
   task: "tasks",
   staff: "staff",
+  // 文档02：团队信号走团队页（主进程 openPage 白名单已含 team）。
+  team: "team",
 };
 
 /** 压成一行并截断到上限（按字符计数，避免把 emoji 劈成半个）。 */
@@ -44,6 +46,10 @@ export function clipWidgetEventText(text: unknown, max = WIDGET_EVENT_TEXT_MAX):
  * 空串表示这条事件只带标题，不额外泄漏内容。
  */
 function summaryOf(item: Pick<AppNotification, "kind" | "body">): string {
+  if (item.kind === "team") {
+    // 团队信号的 body 已是服务端脱敏截断到 60 字的摘要，可直接转给灵动岛插件。
+    return clipWidgetEventText(item.body);
+  }
   if (item.kind === "staff" || item.kind === "approval") {
     return clipWidgetEventText(item.body);
   }

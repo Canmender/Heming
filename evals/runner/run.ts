@@ -186,6 +186,7 @@ export async function runCase(testCase: EvalCase, options: RunCaseOptions): Prom
     // 只有声明 `shell: true` 的用例才注入真实 `run_command`（d.165）：
     // 平时工具清单里没有它，模型也就不会误调；命令的风险是 danger，闸门默认拒绝。
     ...(testCase.shell ? { shell: true } : {}),
+    ...(testCase.setup?.cas === true ? { enableCas: true } : {}),
   });
   /** 真实模型模式下统计「模型被调用了几轮」——scripted.rounds() 在 real 模式恒为 0，min_rounds/max_rounds 会全部失真。 */
   let realRounds = 0;

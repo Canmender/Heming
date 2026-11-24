@@ -65,8 +65,12 @@ export function attachWs(
    * 由这里决定：同一个会话的所有在线连接。订阅在 `attachWs` 里建立、`wss` 关闭时退订，
    * 避免测试或热重启反复 attach 之后留下指向旧 `socketsByUser` 的监听器。
    */
-  const unsubscribeBroadcasts = subscribeBroadcasts(({ conversationId, event }) => {
-    broadcastToConversation(conversationId, event);
+  const unsubscribeBroadcasts = subscribeBroadcasts((broadcast) => {
+    if ("userIds" in broadcast) {
+      for (const uid of broadcast.userIds) sendToUser(uid, broadcast.event);
+      return;
+    }
+    broadcastToConversation(broadcast.conversationId, broadcast.event);
   });
   wss.on("close", () => {
     unsubscribeBroadcasts();

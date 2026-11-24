@@ -1,14 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import type { TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
+import type { TeamKnowledgeDoc, TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
 
 /**
  * 团队工作台工具的接线测试：不碰真实网络。
  *
- * 只 mock `lib/api.js` 里的 11 个网络函数——工具层本身没有网络逻辑，它负责
+ * 只 mock `lib/api.js` 里的网络函数——工具层本身没有网络逻辑，它负责
  * 参数校验（snake_case / camelCase 别名、未知键拒绝）/ 调用哪个 API / 文本怎么给模型 /
- * 错误怎么透出（含中断与超时）。URL 与 method 的正确性由 `lib/api.test.ts` 用 fetch spy 断言。
+ * 错误怎么透出（含中断与超时）。批量建任务与团队知识工具直接走 `api()`（api.ts 没有 batch 函数），
+ * 这里也把 `api` mock 掉，断言 URL/method/body。URL 与 method 的底层正确性由 `lib/api.test.ts` 用 fetch spy 断言。
  */
 const apiMock = vi.hoisted(() => ({
+  api: vi.fn(),
   fetchWorkspaceTeams: vi.fn(),
   fetchWorkspaceTeam: vi.fn(),
   createWorkspaceTeam: vi.fn(),
@@ -23,6 +25,9 @@ const apiMock = vi.hoisted(() => ({
   fetchTeamTaskComments: vi.fn(),
   fetchTeamEvents: vi.fn(),
   createTeamTaskComment: vi.fn(),
+  fetchTeamKnowledge: vi.fn(),
+  searchTeamKnowledge: vi.fn(),
+  fetchTeamKnowledgeDoc: vi.fn(),
 }));
 // 只替换网络函数：ApiError / isApiAbort / isApiTimeout 必须是真实实现，
 // 否则「超时/中断」分支会测到假货（真实实现里取消是 status=0 的 ApiError）。
@@ -111,6 +116,7 @@ function bridge() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  apiMock.api.mockResolvedValue({ tasks: [] });
   apiMock.fetchWorkspaceTeams.mockResolvedValue({ teams: [team] });
   apiMock.fetchWorkspaceTeam.mockResolvedValue(snapshot);
   apiMock.createWorkspaceTeam.mockResolvedValue(snapshot);
@@ -137,11 +143,14 @@ beforeEach(() => {
     createdAt: T0,
   });
   apiMock.updateTeamTask.mockResolvedValue({ ...task, status: "done" });
+  apiMock.fetchTeamKnowledge.mockResolvedValue({ docs: [] });
+  apiMock.searchTeamKnowledge.mockResolvedValue({ docs: [] });
+  apiMock.fetchTeamKnowledgeDoc.mockResolvedValue(null);
 });
 
 describe("团队工具清单", () => {
-  it("19 个工具：7 读 + 10 写 + 2 danger，名字唯一且都带 team_ 前缀", () => {
-    expect(TEAM_TOOLS).toHaveLength(19);
+  it("23 个工具：11 读 + 10 写 + 2 danger，名字唯一且都带 team_ 前缀", () => {
+    expect(TEAM_TOOLS).toHaveLength(23);
     const reads = TEAM_TOOLS.filter((t) => t.riskHint === "read").map((t) => t.name);
     const writes = TEAM_TOOLS.filter((t) => t.riskHint === "write").map((t) => t.name);
     expect(reads).toEqual([
@@ -152,6 +161,10 @@ describe("团队工具清单", () => {
       "team_events",
       "team_task_history",
       "team_digest",
+      "team_triage_suggest",
+      "team_knowledge_list",
+      "team_knowledge_search",
+      "team_knowledge_read",
     ]);
     expect(writes).toEqual([
       "team_create",
@@ -206,13 +219,16 @@ describe("团队工具清单", () => {
     expect(b.meta("team_get")).toEqual({ risk: "read" });
     expect(b.meta("team_task_add")).toEqual({ risk: "write" });
     expect(b.meta("team_task_update")).toEqual({ risk: "write" });
+    expect(b.meta("team_knowledge_list")).toEqual({ risk: "read" });
+    expect(b.meta("team_knowledge_search")).toEqual({ risk: "read" });
+    expect(b.meta("team_knowledge_read")).toEqual({ risk: "read" });
     expect(b.meta("not_a_tool")).toBeUndefined();
   });
 
   it("team 提供者始终可用（不依赖桌面桥/模块开关）", () => {
     const built = teamProvider.build(CTX);
     expect(built).not.toBeNull();
-    expect(built!.tools).toHaveLength(19);
+    expect(built!.tools).toHaveLength(23);
   });
 });
 
@@ -471,6 +487,28 @@ describe("团队复盘（d.267）", () => {
   });
 });
 
+describe("智能分诊建议（文档02 §3.4）", () => {
+  it("team_triage_suggest 只读出建议，且明确不自动改派", async () => {
+    const spec = TEAM_TOOLS.find((t) => t.name === "team_triage_suggest")!;
+    expect(spec.riskHint).toBe("read");
+    expect(spec.description).toContain("不改派");
+    apiMock.fetchWorkspaceTeam.mockResolvedValue({
+      ...snapshot,
+      tasks: [
+        { ...task, id: "k9", title: "没人认领的活", assigneeId: null, status: "todo" },
+        { ...task, id: "k1", title: "写落地页", assigneeId: "u2", status: "doing" },
+      ],
+    });
+    const r = await bridge().run("team_triage_suggest", { team_id: "t1" });
+    expect(r.ok).toBe(true);
+    expect(r.text).toContain("没人认领的活");
+    expect(r.text).toContain("压力分");
+    expect(apiMock.updateTeamTask).not.toHaveBeenCalled();
+    const bad = await bridge().run("team_triage_suggest", { team_id: "t1", limit: "999" });
+    expect(bad.ok).toBe(false);
+  });
+});
+
 describe("写工具", () => {
   it("team_create：传 name/goal，返回 teamId 与下一步", async () => {
     const r = await bridge().run("team_create", { name: "增长小组", goal: "把周活提升 10%" });
@@ -572,7 +610,14 @@ describe("写工具", () => {
     expect(props.attachmentFileId).toMatchObject({ type: "string" });
     // d.270：title 与 tasks 二选一，所以 required 只留 team_id（运行时会校验两者必居其一）。
     expect((spec.parameters as { required: string[] }).required).toEqual(["team_id"]);
+    expect(props).toHaveProperty("items");
     expect(props).toHaveProperty("tasks");
+    const itemProps = (props.items as { items: { properties: Record<string, unknown> } }).items.properties;
+    expect(itemProps).toHaveProperty("tempId");
+    expect(itemProps).toHaveProperty("dependsOn");
+    expect(itemProps).toHaveProperty("acceptanceCriteria");
+    expect(itemProps).toHaveProperty("constraints");
+    expect(itemProps).toHaveProperty("knowledgeDocIds");
 
     const r = await bridge().run("team_task_add", {
       team_id: "t1",
@@ -1098,65 +1143,129 @@ describe("优先级：模型能把轻重缓急说清楚（d.268）", () => {
   });
 });
 
-describe("批量派活（d.270）", () => {
-  const mk = (title: string, index: number) => ({
-    ...task,
-    id: `k-batch-${index}`,
-    title,
+describe("批量派活（d.270 + 文档02 §5.1）", () => {
+  const batchResult = (titles: string[]) => ({
+    tasks: titles.map((title, i) => ({ ...task, id: `k-batch-${i + 1}`, title })),
   });
 
   beforeEach(() => {
-    let call = 0;
-    apiMock.createTeamTask.mockImplementation(async (_teamId: string, body: { title: string }) => {
-      call += 1;
-      return mk(body.title, call);
+    apiMock.api.mockImplementation(async (_path: string, init: { body?: string }) => {
+      const { items } = JSON.parse(init.body ?? "{}") as {
+        items: Array<{ title: string }>;
+      };
+      return batchResult(items.map((item) => item.title));
     });
   });
 
-  it("tasks 一次派三件：逐件调 API，回执一次说清派了什么", async () => {
+  it("items 一次派三件：走 batch 接口，回执一次说清派了什么", async () => {
     const r = await bridge().run("team_task_add", {
       team_id: "t1",
-      tasks: [{ title: "改接口" }, { title: "补测试" }, { title: "更新文档" }],
+      items: [{ title: "改接口" }, { title: "补测试" }, { title: "更新文档" }],
     });
     expect(r.ok).toBe(true);
-    expect(apiMock.createTeamTask).toHaveBeenCalledTimes(3);
+    expect(apiMock.api).toHaveBeenCalledTimes(1);
+    const [path, init, request] = apiMock.api.mock.calls[0];
+    expect(path).toBe("/api/teams/t1/tasks/batch");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({
+      items: [{ title: "改接口" }, { title: "补测试" }, { title: "更新文档" }],
+    });
+    expect(request).toEqual(expect.objectContaining(REQ));
     expect(r.text).toContain("已派 3 件任务");
     expect(r.text).toContain("改接口");
     expect(r.text).toContain("补测试");
     expect(r.text).toContain("更新文档");
   });
 
-  it("中途一件缺 title：前面照建，失败的那件点名，不装作全成", async () => {
+  it("请求体带 tempId / dependsOn / 验收标准等新字段，并说明依赖已解析", async () => {
     const r = await bridge().run("team_task_add", {
       team_id: "t1",
-      tasks: [{ title: "改接口" }, { title: "   " }, { title: "更新文档" }],
+      items: [
+        {
+          tempId: "api",
+          title: "定接口契约",
+          acceptanceCriteria: "字段齐全",
+          constraints: "不改公共模块",
+          knowledgeDocIds: ["doc1"],
+          assigneeId: "u2",
+        },
+        {
+          tempId: "lint",
+          title: "联调",
+          dependsOn: ["api"],
+          detail: "按契约对接",
+          priority: "high",
+        },
+      ],
     });
     expect(r.ok).toBe(true);
-    expect(apiMock.createTeamTask).toHaveBeenCalledTimes(2);
-    expect(r.text).toContain("派了 2 件，另有 1 件没成");
+    const [path, init] = apiMock.api.mock.calls[0];
+    expect(path).toBe("/api/teams/t1/tasks/batch");
+    expect(JSON.parse(init.body)).toEqual({
+      items: [
+        {
+          title: "定接口契约",
+          assigneeId: "u2",
+          acceptanceCriteria: "字段齐全",
+          constraints: "不改公共模块",
+          knowledgeDocIds: ["doc1"],
+          tempId: "api",
+        },
+        {
+          title: "联调",
+          detail: "按契约对接",
+          priority: "high",
+          tempId: "lint",
+          dependsOn: ["api"],
+        },
+      ],
+    });
+    expect(r.text).toContain("任务依赖已由服务端解析");
+    expect(r.text).toContain("tempId");
+  });
+
+  it("items 与 tasks 是同一个批量参数的别名：同时给直接拒", async () => {
+    const r = await bridge().run("team_task_add", {
+      team_id: "t1",
+      items: [{ title: "A" }],
+      tasks: [{ title: "B" }],
+    });
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain("只能给一个");
+    expect(apiMock.api).not.toHaveBeenCalled();
+  });
+
+  it("任何一件缺 title：整批拒绝，不发请求（服务端本会整批回滚）", async () => {
+    const r = await bridge().run("team_task_add", {
+      team_id: "t1",
+      items: [{ title: "改接口" }, { title: "   " }, { title: "更新文档" }],
+    });
+    expect(r.ok).toBe(false);
+    expect(r.text).toContain("一件都没派");
     expect(r.text).toContain("第 2 件：没有 title");
+    expect(apiMock.api).not.toHaveBeenCalled();
   });
 
   it("超过 8 件直接拒：不偷偷只建前 8 件", async () => {
     const r = await bridge().run("team_task_add", {
       team_id: "t1",
-      tasks: Array.from({ length: 9 }, (_, i) => ({ title: `任务 ${i + 1}` })),
+      items: Array.from({ length: 9 }, (_, i) => ({ title: `任务 ${i + 1}` })),
     });
     expect(r.ok).toBe(false);
     expect(r.text).toContain("一次最多派 8 件");
     expect(r.text).toContain("9 件");
-    expect(apiMock.createTeamTask).not.toHaveBeenCalled();
+    expect(apiMock.api).not.toHaveBeenCalled();
   });
 
-  it("title 与 tasks 同时给：说清二选一，不发请求", async () => {
+  it("title 与 items 同时给：说清二选一，不发请求", async () => {
     const r = await bridge().run("team_task_add", {
       team_id: "t1",
       title: "改接口",
-      tasks: [{ title: "补测试" }],
+      items: [{ title: "补测试" }],
     });
     expect(r.ok).toBe(false);
     expect(r.text).toContain("只能二选一");
-    expect(apiMock.createTeamTask).not.toHaveBeenCalled();
+    expect(apiMock.api).not.toHaveBeenCalled();
   });
 
   it("单件模式不变：仍然只建一件并带上负责人负载", async () => {
@@ -1167,6 +1276,7 @@ describe("批量派活（d.270）", () => {
     });
     expect(r.ok).toBe(true);
     expect(apiMock.createTeamTask).toHaveBeenCalledTimes(1);
+    expect(apiMock.api).not.toHaveBeenCalled();
     expect(r.text).toContain("写落地页");
   });
 });
@@ -1440,5 +1550,116 @@ describe("单件任务的历史（d.276）", () => {
     const bad = await bridge().run("team_task_history", { team_id: "t1", task_id: "k1", limit: "99" });
     expect(bad.ok).toBe(false);
     expect(bad.text).toContain("1–50");
+  });
+});
+
+/* -------------------------------- 团队知识只读工具（文档02 §5.4） */
+
+const knowledgeDoc = (overrides: Partial<TeamKnowledgeDoc> = {}): TeamKnowledgeDoc => ({
+  id: "doc1",
+  teamId: "t1",
+  authorId: "u1",
+  title: "接口规范",
+  content: "正文很长".repeat(100),
+  sourceVault: null,
+  tags: ["后端", "发布"],
+  pinned: true,
+  docType: "rule",
+  version: 3,
+  createdAt: T0,
+  updatedAt: T0,
+  ...overrides,
+});
+
+describe("团队知识只读工具（文档02 P1）", () => {
+  it("schema 名正确、三个工具都是 read，参数与现有 api 函数匹配", () => {
+    const b = bridge();
+    expect(b.names).toEqual(expect.arrayContaining([
+      "team_knowledge_list",
+      "team_knowledge_search",
+      "team_knowledge_read",
+    ]));
+    for (const name of ["team_knowledge_list", "team_knowledge_search", "team_knowledge_read"]) {
+      expect(b.meta(name)).toEqual({ risk: "read" });
+    }
+    const byName = (name: string) => TEAM_TOOLS.find((t) => t.name === name)!;
+    expect(byName("team_knowledge_list").description).toContain("用户自建的团队工作台");
+    const listProps = (byName("team_knowledge_list").parameters as {
+      properties: Record<string, unknown>;
+    }).properties;
+    expect(listProps).toHaveProperty("team_id");
+    expect(listProps).toHaveProperty("docType");
+    expect(listProps).toHaveProperty("limit");
+    const searchProps = (byName("team_knowledge_search").parameters as {
+      properties: Record<string, unknown>;
+    }).properties;
+    expect(searchProps).toHaveProperty("query");
+    const readProps = (byName("team_knowledge_read").parameters as {
+      properties: Record<string, unknown>;
+    }).properties;
+    expect(readProps).toHaveProperty("doc_id");
+  });
+
+  it("list：只调只读 fetchTeamKnowledge，只列标题/类型/置顶/更新时间，不含正文", async () => {
+    const doc = knowledgeDoc();
+    apiMock.fetchTeamKnowledge.mockResolvedValue({ docs: [doc] });
+    const r = await bridge().run("team_knowledge_list", { team_id: "t1", docType: "rule" });
+    expect(r.ok).toBe(true);
+    expect(apiMock.fetchTeamKnowledge).toHaveBeenCalledWith("t1", expect.objectContaining(REQ));
+    expect(apiMock.api).not.toHaveBeenCalled();
+    expect(apiMock.fetchTeamKnowledgeDoc).not.toHaveBeenCalled();
+    expect(r.text).toContain("接口规范");
+    expect(r.text).toContain("规范");
+    expect(r.text).toContain("置顶");
+    expect(r.text).toContain("doc_id：doc1");
+    expect(r.text).not.toContain("正文很长");
+    expect(r.sources?.[0]).toMatchObject({ id: "doc1", title: "接口规范" });
+
+    const bad = await bridge().run("team_knowledge_list", { team_id: "t1", docType: "other" });
+    expect(bad.ok).toBe(false);
+    expect(bad.text).toContain("docType");
+  });
+
+  it("search：调 searchTeamKnowledge，只回摘要片段不回整篇正文，docType/limit 透传校验", async () => {
+    apiMock.searchTeamKnowledge.mockResolvedValue({ docs: [knowledgeDoc()] });
+    const r = await bridge().run("team_knowledge_search", {
+      team_id: "t1",
+      query: "发布流程",
+      docType: "rule",
+      limit: "5",
+    });
+    expect(r.ok).toBe(true);
+    expect(apiMock.searchTeamKnowledge).toHaveBeenCalledWith("t1", "发布流程", expect.objectContaining(REQ));
+    expect(apiMock.api).not.toHaveBeenCalled();
+    expect(r.text).toContain("接口规范");
+    expect(r.text).toContain("摘要：");
+    // 正文共 400 字，只回 ≤160 字的片段，不能把整篇正文带进上下文
+    expect(r.text).not.toContain("正文很长".repeat(100));
+    expect(r.text).toContain("摘要：正文很长");
+    expect(r.text.length).toBeLessThan(1200);
+
+    const noQuery = await bridge().run("team_knowledge_search", { team_id: "t1" });
+    expect(noQuery.ok).toBe(false);
+    expect(noQuery.text).toContain("query 不能为空");
+  });
+
+  it("read：正文按码点截断到 6000 字，附 sources；空 doc_id 直接拒", async () => {
+    const doc = knowledgeDoc({ content: `${"📄".repeat(6100)}尾巴` });
+    apiMock.fetchTeamKnowledgeDoc.mockResolvedValue(doc);
+    const r = await bridge().run("team_knowledge_read", { team_id: "t1", doc_id: "doc1" });
+    expect(r.ok).toBe(true);
+    expect(apiMock.fetchTeamKnowledgeDoc).toHaveBeenCalledWith("t1", "doc1", expect.objectContaining(REQ));
+    expect(apiMock.api).not.toHaveBeenCalled();
+    expect(r.text).toContain("已截断");
+    expect(r.text).toContain("v3");
+    expect(Array.from(r.text).length).toBeLessThan(6500);
+    // 按码点切：不能留下半截 emoji 代理对
+    expect(r.text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(r.sources?.[0]).toMatchObject({ id: "doc1", title: "接口规范" });
+    expect(r.sources?.[0].detail).toContain("v3");
+
+    const noId = await bridge().run("team_knowledge_read", { team_id: "t1" });
+    expect(noId.ok).toBe(false);
+    expect(noId.text).toContain("doc_id 不能为空");
   });
 });

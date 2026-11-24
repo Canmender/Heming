@@ -21,6 +21,8 @@ export const TEAM_BRIEF_MEMBERS_MAX = 10;
 export const TEAM_BRIEF_GOAL_MAX = 40;
 /** 成员名截断长度。 */
 export const TEAM_BRIEF_NAME_MAX = 24;
+/** 团队规范索引的注入预算（文档02 §3.6：不超过 2000 字，不塞正文）。 */
+export const TEAM_RULE_INDEX_BUDGET = 2000;
 
 function clip(text: string, max: number): string {
   const chars = [...text.trim()];
@@ -46,6 +48,28 @@ function countsText(counts: TeamBrief["counts"]): string {
   if (counts.blocked > 0) parts.push(`被前置卡住 ${counts.blocked}`);
   const detail = parts.length === 0 ? "" : `（${parts.join("、")}）`;
   return `任务：${counts.open} 项未完成${detail}`;
+}
+
+/**
+ * 团队规范索引（文档02 §3.6）：只注入标题/版本/读取工具名，不把规范正文塞进提示词。
+ * 成员没有显式订阅也不静默执行——这里只告诉模型「有规范，先读」，不代替人做决定。
+ */
+export function describeTeamRuleIndex(
+  rules: readonly { id: string; title: string; version: number; teamName: string }[],
+): string[] {
+  if (rules.length === 0) return [];
+  const lines = ["## 团队规范（只读索引）"];
+  let used = 0;
+  for (const rule of rules) {
+    const line = `- ${clip(rule.teamName, TEAM_BRIEF_NAME_MAX)}：${clip(rule.title, 40)} v${rule.version}（用 team_knowledge_read 读 ${rule.id}）`;
+    if (used + line.length > TEAM_RULE_INDEX_BUDGET) {
+      lines.push(`- 还有更多规范，用 team_knowledge_list(docType=rule) 查看。`);
+      break;
+    }
+    lines.push(line);
+    used += line.length;
+  }
+  return lines;
 }
 
 /**

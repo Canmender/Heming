@@ -276,6 +276,10 @@ const DISPLAY_NAMES: Record<string, string> = {
   team_plan_update: "更新方案",
   team_task_add: "派任务",
   team_task_update: "更新任务",
+  // 团队知识库只读工具（文档02 P1）：HITL 弹窗里显示中文动作名
+  team_knowledge_list: "列出团队知识文档",
+  team_knowledge_search: "检索团队知识",
+  team_knowledge_read: "读取团队知识文档",
 };
 
 /** 前缀兜底的中文动作名。 */

@@ -80,6 +80,8 @@ export type PatchErrorCode =
   | "file-exists" // Add 的目标已存在
   | "binary-file" // 不是 UTF-8 文本
   | "match-failed" // 锚点匹配失败（原子性：整单不写盘）
+  | "FS_NOT_OBSERVED" // P0-B：改前没读过这个文件（Read-Before-Edit）
+  | "FS_CONCURRENT_MODIFICATION" // P0-B：读完之后文件被并发改动
   | "write-failed" // 写盘层失败
   | "bridge-missing"; // 不是桌面端 / 桥不可用
 

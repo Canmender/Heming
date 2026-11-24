@@ -442,6 +442,7 @@ test("main.js：IPC 通道不变量（新通道不能绕过 secureIpc 门面）"
     "chart-fs.js",
     "export-fs.js",
     "secret-store.js",
+    "sessionlog-store.js",
     "notify-bridge.js",
     "infohub-bridge.js",
     "http-bridge.js",
@@ -663,4 +664,24 @@ test("app:pickDirectory 经 secureIpc 注册，只在取消/异常时回 null", 
   assert.ok(mainCode.includes('secureIpc.handle("app:pickDirectory"'), "必须经来源守卫注册");
   assert.ok(mainCode.includes('"openDirectory"'), "必须弹目录选择器而不是文件");
   assert.ok(mainCode.includes("result.canceled"), "取消要显式判掉");
+});
+
+// ── P1 加密 SessionLog（会话内容只密文落盘，IPC 只走主窗守卫）──
+
+test("sessionlog:* 通道经 secureIpc 注册、preload 暴露，且只写密文 JSONL", () => {
+  const storeSrc = fs.readFileSync(path.join(__dirname, "sessionlog-store.js"), "utf8");
+  const preload = fs.readFileSync(path.join(__dirname, "preload.js"), "utf8");
+  for (const channel of ["sessionlog:read", "sessionlog:append"]) {
+    assert.ok(mainCode.includes(`"${channel}"`), `TRUSTED_CHANNELS 必须登记 ${channel}`);
+    assert.ok(storeSrc.includes(`secureIpc.handle("${channel}"`), `${channel} 必须经来源守卫注册`);
+    assert.ok(preload.includes(`ipcRenderer.invoke("${channel}"`), `${channel} 必须由 preload 暴露`);
+  }
+  assert.ok(mainCode.includes("registerSessionLogIpc(secureIpc"), "主进程必须接线 SessionLog 桥");
+  assert.ok(
+    /rootDir:\s*path\.join\(app\.getPath\("userData"\),\s*"sessions"\)/.test(mainCode),
+    "日志根必须是 userData/sessions（渲染层不能指定路径）",
+  );
+  assert.ok(storeSrc.includes("session.v1.jsonl"), "落盘文件名必须是 session.v1.jsonl");
+  assert.ok(storeSrc.includes("await encodeLine(record, encrypt)"), "append 前必须先加密");
+  assert.ok(!/console\.(?:log|info|debug|warn)\([^)]*(?:record|plain|payload)/.test(storeSrc), "不得打印会话内容");
 });

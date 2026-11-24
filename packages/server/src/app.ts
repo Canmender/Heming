@@ -23,6 +23,7 @@ import {
   CreateTeamPlanBodySchema,
   UpdateTeamPlanBodySchema,
   CreateTeamTaskBodySchema,
+  CreateTeamTaskBatchBodySchema,
   CreateTeamTaskCommentBodySchema,
   UpdateTeamTaskBodySchema,
   CreateTeamKnowledgeBodySchema,
@@ -32,6 +33,7 @@ import {
   SYSTEM_AGENT_ID,
   type SharedFileMeta,
   type TeamEvent,
+  type TeamSignalKind,
   type TeamPlanItem,
   type TeamTask,
 } from "@heming/shared";
@@ -45,6 +47,12 @@ import {
 } from "./auth.js";
 import { createObservability } from "./obs.js";
 import { publishBroadcast } from "./events.js";
+import {
+  actorNameIn,
+  buildTeamSignal,
+  emitTeamSignal,
+  ownerIdsIn,
+} from "./teamSignals.js";
 import { presence } from "./presence.js";
 import { dayKeyUtc, parseDayKey, summarizeTeamUsage, usageRangeBounds } from "./teamUsage.js";
 import { createPluginCatalog } from "./pluginCatalog.js";
@@ -1058,6 +1066,58 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     });
   };
 
+  /**
+   * 团队信号出口（文档02 §5.2）：所有任务写操作共用，保证脱敏与「排除发起人」口径一致。
+   * 快照由调用方传入（多数写操作本来就要读它来写动向），避免重复查询。
+   */
+  const pushTeamSignal = (opts: {
+    teamId: string;
+    actorId: string;
+    kind: TeamSignalKind;
+    task?: Parameters<typeof buildTeamSignal>[0]["task"];
+    detail?: string;
+    userIds: readonly string[];
+    dedupeSuffix?: string;
+    snapshot?: ReturnType<Store["getWorkspaceTeam"]>;
+  }): void => {
+    const snapshot = opts.snapshot ?? store.getWorkspaceTeam(opts.teamId, opts.actorId);
+    if (!snapshot) return;
+    emitTeamSignal(
+      store,
+      opts.teamId,
+      buildTeamSignal({
+        kind: opts.kind,
+        teamId: opts.teamId,
+        teamName: snapshot.team.name,
+        task: opts.task,
+        actorName: actorNameIn(snapshot, opts.actorId),
+        detail: opts.detail,
+        dedupeSuffix: opts.dedupeSuffix,
+      }),
+      opts.userIds,
+      opts.actorId,
+    );
+  };
+
+  /** 任务相关的默认收件人：负责人 + 创建人（任务相关信号至少覆盖这两类人）。 */
+  const taskRecipients = (task: TeamTask): string[] =>
+    [task.assigneeId, task.createdBy].filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  /** 当 A 变成 done 时，找出只被 A 卡住的下游任务负责人（文档02 §5.2）。 */
+  const newlyUnblocked = (
+    snapshot: ReturnType<Store["getWorkspaceTeam"]>,
+    doneTaskId: string,
+  ): TeamTask[] =>
+    (snapshot?.tasks ?? []).filter(
+      (task) =>
+        task.status === "blocked" &&
+        task.id !== doneTaskId &&
+        task.blockedBy?.includes(doneTaskId) &&
+        (task.blockedBy ?? []).every(
+          (blocker) => blocker === doneTaskId || snapshot?.tasks.some((t) => t.id === blocker && t.status === "done"),
+        ),
+    );
+
   const TASK_STATUS_TEXT: Record<TeamTask["status"], string> = {
     todo: "未开始",
     doing: "进行中",
@@ -1406,6 +1466,77 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       `新建任务「${created.title}」${assignee ? `，派给 ${assignee}` : ""}${created.priority === "high" ? "（高优先级）" : ""}${created.dueAt ? `，截止 ${created.dueAt.slice(0, 10)}` : ""}`,
       created,
     );
+    // 文档02 §5.2：派活即时触达；高优/24h 内到期走 P0，普通派活走 P1（聚合）。
+    if (created.assigneeId && created.assigneeId !== userId(req)) {
+      const dueSoon =
+        created.dueAt !== null && Date.parse(created.dueAt) - Date.now() <= 24 * 60 * 60 * 1000;
+      const urgent = created.priority === "high" || dueSoon;
+      pushTeamSignal({
+        teamId: req.params.id,
+        actorId: userId(req),
+        kind: urgent ? "task_assigned_urgent" : "task_assigned",
+        task: created,
+        detail: created.dueAt ? `截止 ${created.dueAt.slice(0, 10)}` : "请在团队中查看",
+        userIds: [created.assigneeId],
+        dedupeSuffix: created.id,
+        snapshot: createdSnap,
+      });
+    }
+    res.status(201).json(result);
+  });
+
+  /**
+   * 批量拆解（文档02 §5.1）：事务内解析 tempId、拓扑排序、无环校验，任一失败整批回滚。
+   * 与单条建任务共用 Store 契约，所以看板/工具调用同一套校验与字段落库逻辑。
+   */
+  app.post("/api/teams/:id/tasks/batch", authOnly, (req, res) => {
+    const parsed = CreateTeamTaskBatchBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "invalid body" });
+      return;
+    }
+    if (parsed.data.items.some((item) => attachmentMissing(item.attachmentFileId))) {
+      res.status(400).json({ error: "交付物文件不存在，请先在共享文件库上传" });
+      return;
+    }
+    const result = store.createTeamTasksBatch(req.params.id, userId(req), parsed.data.items);
+    if (result === null) {
+      res.status(404).json({ error: "团队不存在" });
+      return;
+    }
+    const errors: Record<string, string> = {
+      forbidden: "只有团队成员可以派任务",
+      not_leader: "只有组长可以把任务派给别人（成员只能认领或做自己的）",
+      assignee_not_member: "只能把任务指派给团队成员",
+      plan_not_found: "方案不属于该团队",
+      blocker_not_found: "前置任务不存在或不属于这个团队",
+      blocker_cycle: "任务依赖不能成环，也不能依赖自己",
+      duplicate_temp_id: "同批任务的 tempId 不能重复",
+      unknown_dependency: "dependsOn 必须指向同批 tempId 或本团队已有任务",
+    };
+    if (typeof result === "string") {
+      const status = result === "forbidden" || result === "not_leader" ? 403 : 400;
+      res.status(status).json({ error: errors[result] ?? "批量建任务失败" });
+      return;
+    }
+    const batchSnap = store.getWorkspaceTeam(req.params.id, userId(req));
+    for (const task of result.tasks) {
+      pushTeamEvent(req.params.id, userId(req), "task_added", `批量拆解新建任务「${task.title}」`, task);
+      if (task.assigneeId && task.assigneeId !== userId(req)) {
+        const dueSoon =
+          task.dueAt !== null && Date.parse(task.dueAt) - Date.now() <= 24 * 60 * 60 * 1000;
+        pushTeamSignal({
+          teamId: req.params.id,
+          actorId: userId(req),
+          kind: task.priority === "high" || dueSoon ? "task_assigned_urgent" : "task_assigned",
+          task,
+          detail: task.dueAt ? `截止 ${task.dueAt.slice(0, 10)}` : "请在团队中查看",
+          userIds: [task.assigneeId],
+          dedupeSuffix: task.id,
+          snapshot: batchSnap,
+        });
+      }
+    }
     res.status(201).json(result);
   });
 
@@ -1451,6 +1582,23 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       `在「${commentTask?.title ?? "任务"}」下留言：${clipEventText(parsed.data.text, 80)}`,
       commentTask,
     );
+    // P1 柔聚合：发给负责人、创建人和曾留言的人；5 分钟同任务同桶去重，避免刷屏。
+    if (commentTask) {
+      const commenters = store
+        .listTeamTaskComments(req.params.id, req.params.taskId)
+        .map((comment) => comment.authorId);
+      const bucket = Math.floor(Date.now() / (5 * 60 * 1000));
+      pushTeamSignal({
+        teamId: req.params.id,
+        actorId: userId(req),
+        kind: "task_commented",
+        task: commentTask,
+        detail: parsed.data.text,
+        userIds: [...taskRecipients(commentTask), ...commenters],
+        dedupeSuffix: `${bucket}`,
+        snapshot: commentSnap,
+      });
+    }
     res.status(201).json(result);
   });
 
@@ -1466,6 +1614,15 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     const patchBeforeSnap = store.getWorkspaceTeam(req.params.id, userId(req));
     const patchBeforeTask = patchBeforeSnap?.tasks.find((x) => x.id === req.params.taskId) ?? null;
+    // 交付门禁（文档02 §5.2）：看板直接拖到 done 也必须写一句 result，与工具侧同口径。
+    if (
+      parsed.data.status === "done" &&
+      parsed.data.result === undefined &&
+      !patchBeforeTask?.result
+    ) {
+      res.status(400).json({ error: "标成完成前请写一句交付结论（result）" });
+      return;
+    }
     const result = store.updateTeamTask(
       req.params.id,
       req.params.taskId,
@@ -1558,6 +1715,80 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     if (body.attachmentFileId !== undefined) parts.push(`换了「${label}」的交付物`);
     if (parts.length > 0) {
       pushTeamEvent(req.params.id, userId(req), "task_updated", parts.join("；"), patchAfter);
+    }
+
+    // 文档02 §5.2：按动作分级推送，发起人自己永远排除。
+    const patchAfterSnap = store.getWorkspaceTeam(req.params.id, userId(req));
+    const signalBase = {
+      teamId: req.params.id,
+      actorId: userId(req),
+      task: patchAfter,
+      snapshot: patchAfterSnap,
+    };
+    if (body.nudge === true && patchAfter.assigneeId) {
+      pushTeamSignal({
+        ...signalBase,
+        kind: "task_nudged",
+        detail: `第 ${patchAfter.nudgeCount ?? 1} 次催办`,
+        userIds: [patchAfter.assigneeId],
+        dedupeSuffix: `${patchAfter.nudgeCount ?? 1}`,
+      });
+    }
+    if (body.review === "changes") {
+      pushTeamSignal({
+        ...signalBase,
+        kind: "task_rejected",
+        detail: patchAfter.reviewNote || "请补充交付证据后重交",
+        userIds: taskRecipients(patchAfter),
+        dedupeSuffix: `${patchAfter.reworkCount ?? 1}`,
+      });
+    }
+    if (body.review === "approve") {
+      pushTeamSignal({
+        ...signalBase,
+        kind: "task_commented",
+        detail: "验收通过",
+        userIds: taskRecipients(patchAfter),
+      });
+    }
+    if (
+      body.assigneeId !== undefined &&
+      body.assigneeId !== null &&
+      body.assigneeId !== patchBeforeTask?.assigneeId &&
+      body.assigneeId !== userId(req)
+    ) {
+      const dueSoon =
+        patchAfter.dueAt !== null && Date.parse(patchAfter.dueAt) - Date.now() <= 24 * 60 * 60 * 1000;
+      pushTeamSignal({
+        ...signalBase,
+        kind: patchAfter.priority === "high" || dueSoon ? "task_assigned_urgent" : "task_assigned",
+        detail: patchAfter.dueAt ? `截止 ${patchAfter.dueAt.slice(0, 10)}` : "请在团队中查看",
+        userIds: [body.assigneeId],
+        dedupeSuffix: patchAfter.id,
+      });
+    }
+    const justDone =
+      (body.status === "done" || body.review === "approve") && patchBeforeTask?.status !== "done";
+    if (justDone) {
+      pushTeamSignal({
+        ...signalBase,
+        kind: "review_pending_digest",
+        detail: "请抽空验收",
+        userIds: ownerIdsIn(patchAfterSnap),
+        dedupeSuffix: patchAfter.id,
+      });
+      // 上游 done 后，所有前置恰好清空的下游任务负责人收到「可以开工」。
+      for (const downstream of newlyUnblocked(patchAfterSnap, patchAfter.id)) {
+        if (!downstream.assigneeId) continue;
+        pushTeamSignal({
+          ...signalBase,
+          kind: "blocker_cleared",
+          task: downstream,
+          detail: "前置已就绪，可以开工",
+          userIds: [downstream.assigneeId],
+          dedupeSuffix: downstream.id,
+        });
+      }
     }
     res.json(result);
   });

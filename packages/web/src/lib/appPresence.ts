@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { connectWs } from "./ws.js";
 import { useAuthStore } from "../store/auth.js";
+import { useIslandStore } from "../store/island.js";
+import { handleTeamSignal } from "./team/teamSignals.js";
 
 /**
  * 应用级「在场」连接（d.88）。
@@ -25,8 +27,15 @@ export function useAppPresence(enabled = true): void {
   useEffect(() => {
     if (!enabled || !token) return;
     const handle = connectWs({
-      // 只保活：业务事件由页面自己的连接处理，这里收到什么都忽略。
-      onEvent: () => {},
+      // 团队信号是**全局**通知（不绑当前会话），由这条常驻连接统一处理；
+      // 其它业务事件仍由页面自己的连接处理。
+      onEvent: (event) => {
+        if (event.type === "team_signal") {
+          handleTeamSignal(event, {
+            publishIsland: (activity) => useIslandStore.getState().upsertActivity(activity),
+          });
+        }
+      },
     });
     return () => handle.close();
   }, [token, enabled]);

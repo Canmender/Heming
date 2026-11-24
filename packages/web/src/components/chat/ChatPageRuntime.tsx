@@ -11,7 +11,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { SYSTEM_AGENT_ID, type Conversation, type Message, type MessagePayload } from "@heming/shared";
+import {
+  SYSTEM_AGENT,
+  SYSTEM_AGENT_ID,
+  type Conversation,
+  type Message,
+  type MessagePayload,
+  type ThreadId,
+  type TurnItem,
+} from "@heming/shared";
 import {
   STREAM_STALE_MS,
   useChatStore,
@@ -30,6 +38,7 @@ import {
 } from "../../store/chat.js";
 import { useUiStore, type TaskDraft } from "../../store/ui.js";
 import { useNotificationStore } from "../../store/notifications.js";
+import { useIslandStore } from "../../store/island.js";
 import { clearDraft, getDraft, setDraft as saveDraft } from "../../lib/drafts.js";
 import {
   DEFAULT_WINDOW,
@@ -64,6 +73,7 @@ import {
   NO_E2E_MESSAGE,
   fetchMyTeamBriefs,
   fetchMyTeamTasks,
+  fetchTeamKnowledge,
   deleteMessages,
 } from "../../lib/api.js";
 import { hasSubtle } from "../../lib/e2eCrypto.js";
@@ -95,9 +105,21 @@ import {
   type HistoryRow,
   type VisionImageSlot,
 } from "../../lib/vision/history.js";
-import { MAX_VISIBLE_TOOLS, TOOL_SEARCH_THRESHOLD, runAgentMentions, type TriggerDeps } from "../../lib/agentStream.js";
+import {
+  MAX_VISIBLE_TOOLS,
+  TOOL_SEARCH_THRESHOLD,
+  runAgentMentions,
+  withAsyncSummaryToHistory,
+  type TriggerDeps,
+} from "../../lib/agentStream.js";
+import {
+  createAsyncCompaction,
+  type AsyncCompaction,
+  type CacheSafeSummaryInput,
+} from "../../lib/agentContext/asyncCompaction.js";
 import { recordRollout, rolloutLog } from "../../lib/rollout/index.js";
 import { buildAgentContext } from "../../lib/agentRuntime/context.js";
+import { buildCacheSafeContext } from "../../lib/agentRuntime/cacheSafeContext.js";
 import {
   COMPACT_COMMAND,
   applyModelBudget,
@@ -121,6 +143,9 @@ import { agentPrefsStore, memoryStore } from "../../lib/memory/index.js";
 import { recallRecorder } from "../../lib/memory/runRecorder.js";
 import { maybeRunReview } from "../../lib/memory/reviewRunner.js";
 import { skillPool } from "../../lib/skills/index.js";
+import { createSkillLoadTool, mergeLoadedSkills } from "../../lib/skills/progressive.js";
+import type { SkillDefinition } from "../../lib/skills/types.js";
+import { combineToolBridges } from "../../lib/agentRuntime/toolBridge.js";
 import { connectWs, type WsHandle } from "../../lib/ws.js";
 import { registerChatSocket } from "../../lib/chatSocketPresence.js";
 import {
@@ -163,7 +188,7 @@ import {
 } from "./ArtifactPreviewPanel.js";
 import { OrchestrationBar, type ChatView } from "./OrchestrationBar.js";
 import { MessageRow } from "./MessageRow.js";
-import { createSwrSlot, loadSwr, readSwr } from "../../lib/teamSwr.js";
+import { createSwrSlot, loadSwr, readSwr, type SwrSlot } from "../../lib/teamSwr.js";
 import { TrajectoryView } from "./TrajectoryView.js";
 import { ContextView } from "./ContextView.js";
 import { useConversationProgress } from "../../lib/progress/useConversationProgress.js";
@@ -171,6 +196,13 @@ import { EmojiPicker } from "../EmojiPicker.js";
 import { capabilityRegistry } from "../../lib/capability/index.js";
 import { fileRootsFor, setActiveWorkspace } from "../../lib/fileEdit/roots.js";
 import { getFileBridge, hasBackupPreviewBridge, hasFileBridge, hasRevealBridge } from "../../lib/fileEdit/bridge.js";
+import { createLocalRuleDiscovery, type LocalRuleDiscovery } from "../../lib/agentRuntime/localRules.js";
+import {
+  createSessionLogAdapter,
+  getSessionLogBridge,
+  type SessionLogAdapter,
+} from "../../lib/agentRuntime/sessionLogBridge.js";
+import { getWorktreeBridge, hasWorktreeBridge, type WorktreeCreateResponse } from "../../lib/worktree/bridge.js";
 import { relFromRoot } from "../../lib/fileEdit/paths.js";
 import { getShellBridge, hasJobChannels, hasJobPreview, hasJobRuntime } from "../../lib/shell/bridge.js";
 import {
@@ -188,7 +220,7 @@ import {
   summarizeMyTasks,
   type MyTaskBadge,
 } from "../../lib/team/myTaskBadge.js";
-import { describeTeamBriefLines } from "../../lib/team/teamBrief.js";
+import { describeTeamBriefLines, describeTeamRuleIndex } from "../../lib/team/teamBrief.js";
 import { peekPluginInstallNotices, takePluginInstallNotices } from "../../lib/plugins/installedNotice.js";
 import {
   collectFileRefs,
@@ -211,6 +243,9 @@ import { ChangeDiffDialog, type ChangeDiffState } from "../ChangeDiffDialog.js";
 import { SessionChangesBar } from "../SessionChangesBar.js";
 import { TurnUndoBar } from "../TurnUndoBar.js";
 import { MyTasksDialog } from "../MyTasksDialog.js";
+// 文档02 §3.2：任务 ↔ 会话绑定。新建任务会话后写回本机映射，后续可从原会话继续。
+import { bindTaskSession } from "../../lib/team/taskSessionMap.js";
+import { startNewConversationIn } from "../../lib/newConversation.js";
 import {
   getSessionChanges,
   recordSessionChanges,
@@ -551,6 +586,8 @@ type TeamTasksPayload = Awaited<ReturnType<typeof fetchMyTeamTasks>>;
 type TeamBriefsPayload = Awaited<ReturnType<typeof fetchMyTeamBriefs>>;
 const teamTasksSwr = createSwrSlot<TeamTasksPayload>();
 const teamBriefsSwr = createSwrSlot<TeamBriefsPayload>();
+/** 团队规范索引（文档02 §3.6）：每队一个 45s SWR 槽，首 token 不 await。 */
+const teamRuleIndexSwr = new Map<string, SwrSlot<{ id: string; title: string; version: number; teamName: string }[]>>();
 
 /**
  * UPG-CHAT-MOTION-001：首屏骨架按真实消息形态占位——长短不一、左右交替、120ms 递进。
@@ -1081,8 +1118,17 @@ export function ChatPageRuntime({
       getRoots: fileRootsFor,
     });
   }
+  /**
+   * P1 异步压缩（可选）：一份实例跟着组件生命周期；摘要在后台预取，
+   * 命中后只给「下一次」组装历史用，当前回合已经发出去的消息一字节不动。
+   */
+  const asyncCompactionRef = useRef<AsyncCompaction | null>(null);
+  /** 第一次 meter 时的输入：system/tools 不变就沿用旧 older，避免每轮新消息把在途任务作废。 */
+  const asyncCompactionInputRef = useRef<CacheSafeSummaryInput | null>(null);
   // 切会话即清：待发附件属于当前会话的输入上下文，跟到别的会话里发出去是错的
   useEffect(() => {
+    asyncCompactionRef.current?.invalidate();
+    asyncCompactionInputRef.current = null;
     setPendingFiles([]);
     // 插话队列按会话存（d.226），换会话时不必清：那个会话的队列只归它自己；
     // 这里只把「上一个会话的停止信号」放下，免得切回来时按钮还指着旧控制器。
@@ -1157,6 +1203,104 @@ export function ChatPageRuntime({
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   /** 会话内搜索：只在打开时占用 header 下方一条，不常驻挤压消息区。 */
   const [searchOpen, setSearchOpen] = useState(false);
+  /**
+   * REQ-024 Worktree 沙箱（P0-D）：会话级的隔离运行开关。
+   * 只有桌面桥齐全才可用；浏览器端 hasWorktreeBridge() 为 false，整块 UI 隐藏。
+   * 分支/路径/patch 一律由主进程生成，这里只存创建结果并在界面上呈现。
+   */
+  const [worktreeSession, setWorktreeSession] = useState<Extract<WorktreeCreateResponse, { ok: true }> | null>(null);
+  const [worktreeBusy, setWorktreeBusy] = useState(false);
+  const [worktreeNotice, setWorktreeNotice] = useState<string | null>(null);
+  const worktreeBusyRef = useRef(false);
+  const worktreeWorkspace = () =>
+    useChatStore.getState().conversations.find((c) => c.id === convId)?.workspace;
+
+  /** 开启沙箱：分支/路径全部交给主进程，渲染层只传工作区与已授权根。 */
+  const openWorktree = async () => {
+    if (worktreeBusyRef.current) return;
+    const bridge = getWorktreeBridge();
+    const workspaceNow = worktreeWorkspace();
+    if (!bridge || !workspaceNow) {
+      setWorktreeNotice("未检测到桌面 Worktree 桥，或本会话未设置工作区");
+      return;
+    }
+    worktreeBusyRef.current = true;
+    setWorktreeBusy(true);
+    setWorktreeNotice(null);
+    try {
+      const res = await bridge.create({ roots: fileRootsFor(workspaceNow), path: workspaceNow });
+      if (!res.ok) {
+        setWorktreeNotice(res.error || "创建 Worktree 失败");
+        return;
+      }
+      setWorktreeSession(res);
+    } catch (err) {
+      setWorktreeNotice(`创建失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      worktreeBusyRef.current = false;
+      setWorktreeBusy(false);
+    }
+  };
+
+  /** 合并：先 diff；truncated 时绝不合并（补丁不完整，git apply 会产生半成品）。 */
+  const mergeWorktree = async () => {
+    if (!worktreeSession || worktreeBusyRef.current) return;
+    const bridge = getWorktreeBridge();
+    const workspaceNow = worktreeWorkspace();
+    if (!bridge || !workspaceNow) return;
+    worktreeBusyRef.current = true;
+    setWorktreeBusy(true);
+    setWorktreeNotice(null);
+    try {
+      const diff = await bridge.diff({ roots: fileRootsFor(workspaceNow), id: worktreeSession.id });
+      if (!diff.ok) {
+        setWorktreeNotice(diff.error);
+        return;
+      }
+      if (diff.truncated) {
+        setWorktreeNotice("改动超过 4MB，补丁不完整，拒绝合并；请在桌面端人工处理");
+        return;
+      }
+      const res = await bridge.merge({ roots: fileRootsFor(workspaceNow), id: worktreeSession.id });
+      if (!res.ok) {
+        setWorktreeNotice(res.error);
+        return;
+      }
+      setWorktreeNotice(res.merged ? "已合并回主工作区" : "没有需要合并的改动");
+      setWorktreeSession(null);
+    } catch (err) {
+      setWorktreeNotice(`合并失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      worktreeBusyRef.current = false;
+      setWorktreeBusy(false);
+    }
+  };
+
+  /** 丢弃：不回写主工作树，仅由主进程清理一次性 Worktree。 */
+  const discardWorktree = async () => {
+    if (!worktreeSession || worktreeBusyRef.current) return;
+    const bridge = getWorktreeBridge();
+    const workspaceNow = worktreeWorkspace();
+    if (!bridge || !workspaceNow) return;
+    worktreeBusyRef.current = true;
+    setWorktreeBusy(true);
+    setWorktreeNotice(null);
+    try {
+      const res = await bridge.discard({ roots: fileRootsFor(workspaceNow), id: worktreeSession.id });
+      if (!res.ok) {
+        setWorktreeNotice(res.error);
+        return;
+      }
+      setWorktreeNotice("已丢弃 Worktree 沙箱，主工作区未改动");
+      setWorktreeSession(null);
+    } catch (err) {
+      setWorktreeNotice(`丢弃失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      worktreeBusyRef.current = false;
+      setWorktreeBusy(false);
+    }
+  };
+
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHitId, setSearchHitId] = useState<string | null>(null);
   /** Ctrl+F 唤起后要聚焦的输入框（面板是条件渲染，靠 ref 拿节点）。 */
@@ -1196,7 +1340,14 @@ export function ChatPageRuntime({
    * 一回合结束（onRunSettled）清空——引用是「这一轮」的输入，不是长期订阅。
    */
   const [fileRefs, setFileRefs] = useState<string[]>([]);
+  /** P1 渐进式技能：本会话通过 `skill_load` 显式加载的正文，随动态段进下一轮。 */
+  const loadedSkillsRef = useRef<Map<string, SkillDefinition[]>>(new Map());
+  /** P1 加密 SessionLog：按会话缓存适配器；桌面桥缺失时 Map 始终为空，零行为变化。 */
+  const sessionLogsRef = useRef<Map<string, SessionLogAdapter>>(new Map());
+  const sessionLogSeqRef = useRef<Map<string, number>>(new Map());
   const fileRefsRef = useRef<string[]>([]);
+  // P1 动态局部约定：按会话记「已注入过哪些 AGENTS.md」，避免每轮重复塞同一段。
+  const localRulesRef = useRef<Map<string, LocalRuleDiscovery>>(new Map());
   /*
    * 引用里没进来的部分（d.222）。
    *
@@ -2023,7 +2174,21 @@ export function ChatPageRuntime({
         })
       : null;
     const planOn = loadPlanMode(convId);
-    const finalBridge = withPanel && planOn ? withPlanMode(withPanel) : withPanel;
+    const guarded = withPanel && planOn ? withPlanMode(withPanel) : withPanel;
+    // P1 渐进式技能：能力层默认只注入技能目录，正文由模型显式 `skill_load` 再取。
+    // 偏晚合成（在所有包装之后）：子代理/工作流仍只拿到原本的工具，避免它们
+    // 绕过当前会话的已加载技能集合。
+    const skillTool = guarded
+      ? createSkillLoadTool({
+          pool: skillPool,
+          onLoad: (skill) => {
+            const list = loadedSkillsRef.current.get(convId) ?? [];
+            const next = [...list.filter((s) => s.name !== skill.name), skill];
+            loadedSkillsRef.current.set(convId, next);
+          },
+        })
+      : null;
+    const finalBridge = guarded && skillTool ? combineToolBridges([guarded, skillTool]) : guarded;
     toolBridgeRef.current.set(agentId, finalBridge);
     return finalBridge;
   };
@@ -2836,6 +3001,62 @@ export function ChatPageRuntime({
      */
     let turnToolCount = 0;
     const deps: TriggerDeps = {
+      // P1-A：把本地强类型 TurnItem 落到桌面加密 JSONL（浏览器无桥 → 零行为变化）。
+      // 这是本机审计轨迹，不是发往服务端；失败一律 fail-soft，不阻断生成。
+      onTurnItem: (item: TurnItem) => {
+        const bridge = getSessionLogBridge();
+        if (!bridge) return;
+        const threadId = String(item.threadId);
+        const existing = sessionLogsRef.current.get(threadId);
+        let log = existing;
+        if (!log) {
+          const candidate = createSessionLogAdapter(threadId, bridge);
+          if (!candidate) return;
+          log = candidate;
+          sessionLogsRef.current.set(threadId, log);
+        }
+        const adapter = log;
+        void (async () => {
+          try {
+            const next = sessionLogSeqRef.current.get(threadId) ?? (await adapter.lastSeq()) + 1;
+            sessionLogSeqRef.current.set(threadId, next + 1);
+            await adapter.append({
+              seq: next,
+              type: "item",
+              threadId,
+              turnId: String(item.turnId),
+              itemId: String(item.itemId),
+              payload: item,
+            });
+          } catch {
+            /* 日志失败绝不影响用户在跑的回合 */
+          }
+        })();
+      },
+      // P1 流式补丁预览：只更新灵动岛的「正在编辑 X (+n/-m)」事实条，不打断、不自动展开。
+      onTurnDiff: (snapshot) => {
+        try {
+          const now = Date.now();
+          const conv = useChatStore.getState().conversations.find((c) => c.id === convId);
+          useIslandStore.getState().upsertActivity({
+            id: `diff:${snapshot.turnId}`,
+            kind: "turn-progress",
+            priority: 2,
+            ttlMs: null,
+            createdAt: now,
+            conversationId: convId,
+            conversationLabel: conv?.title || "当前会话",
+            round: 1,
+            phase: "tool",
+            toolName: snapshot.text,
+            startedAt: now,
+            subagentRunningCount: 0,
+            subagentQueuedCount: 0,
+          });
+        } catch {
+          /* 灵动岛不可用时不影响生成 */
+        }
+      },
       // REQ-008：续跑不是放开循环，而是另起一个有界窗口；缺省仍由 agentStream 的安全上限接管。
       ...(roundWindow ? { maxRounds: roundWindow } : {}),
       getProfile: resolveProfile,
@@ -3103,9 +3324,12 @@ export function ChatPageRuntime({
           lastAt: Date.now(),
         });
       },
-      // 系统提示词：原提示词 + 运行环境 + 三层记忆 + 命中技能（本机拼装，不出设备）。
+      // P0-A Spill/Pruner：超长工具结果留头尾 + spill handle，原文存本机可分段读回。
+      enableToolResultSpill: true,
+      // Cache-Safe 上下文分层（P0-A）：system 只留人设 + 项目约定（跨轮逐字节稳定），
+      // 运行环境/引用文件/记忆/技能放进 dynamicUpdate，由 agentStream 附到本轮 user 行尾。
       // 组装失败（记忆/技能读写异常）回落原提示词，绝不阻断生成。
-      buildSystemPrompt: async (agentId, text) => {
+      buildContextProjection: async (agentId, text) => {
         // d.156：用户没写自定义提示词时用内置人设兜底（只兜底、不拼接；写了就全按用户的）。
         const basePrompt = resolveBasePrompt(useLlmStore.getState().prompts[agentId]);
         /*
@@ -3173,6 +3397,30 @@ export function ChatPageRuntime({
             mine === null ? null : summarizeMyTasks(mine.tasks ?? [], mine.claimable ?? []),
           );
           teamBriefLines = briefs === null ? [] : describeTeamBriefLines(briefs.teams);
+          // 团队规范索引：只读标题/版本，不让团队技能静默进入上下文（走工具按需读取）。
+          if (briefs) {
+            const ruleIndex: { id: string; title: string; version: number; teamName: string }[] = [];
+            for (const brief of briefs.teams.slice(0, 4)) {
+              let slot = teamRuleIndexSwr.get(brief.id);
+              if (!slot) {
+                slot = createSwrSlot<typeof ruleIndex>();
+                teamRuleIndexSwr.set(brief.id, slot);
+              }
+              const cached = readSwr(slot, async () => {
+                const payload = await fetchTeamKnowledge(brief.id);
+                return payload.docs
+                  .filter((doc) => doc.docType === "rule")
+                  .map((doc) => ({
+                    id: doc.id,
+                    title: doc.title,
+                    version: doc.version,
+                    teamName: brief.name,
+                  }));
+              });
+              if (cached) ruleIndex.push(...cached);
+            }
+            teamBriefLines.push(...describeTeamRuleIndex(ruleIndex));
+          }
         } catch {
           teamTaskLines = [];
           teamBriefLines = [];
@@ -3217,6 +3465,43 @@ export function ChatPageRuntime({
         } catch {
           filesSection = "";
           setFileRefIssue(null);
+        }
+
+        /*
+         * P1 动态局部约定：用户引用 + 本会话已读过的文件，沿路径向上找没注入过的
+         * AGENTS.md / AGENTS.override.md。只补充新约定；同一份内容不会每轮重复占用
+         * 动态段。读不到、根外路径全部静默忽略——约定是增益，不该阻断生成。
+         */
+        let localRulesSection = "";
+        try {
+          const paths = new Set<string>(fileRefsRef.current);
+          for (const traces of Object.values(toolTraceRef.current)) {
+            for (const trace of traces) {
+              if (trace.name !== "file_read") continue;
+              try {
+                const parsed = JSON.parse(trace.args || "{}") as { path?: unknown };
+                if (typeof parsed.path === "string" && parsed.path) paths.add(parsed.path);
+              } catch {
+                // 流式轨迹里的半截参数：忽略，下一轮还会有完整版。
+              }
+            }
+          }
+          if (paths.size > 0) {
+            const workspace = useChatStore
+              .getState()
+              .conversations.find((c) => c.id === convId)?.workspace;
+            let discovery = localRulesRef.current.get(convId);
+            if (!discovery) {
+              discovery = createLocalRuleDiscovery({
+                bridge: getFileBridge(),
+                roots: fileRootsFor(workspace),
+              });
+              localRulesRef.current.set(convId, discovery);
+            }
+            localRulesSection = (await discovery.observe([...paths])).section;
+          }
+        } catch {
+          localRulesSection = "";
         }
 
         let runtimeSection = "";
@@ -3272,6 +3557,15 @@ export function ChatPageRuntime({
             now: new Date(),
             ...(timeZone ? { timeZone } : {}),
             workspace,
+            // REQ-024：把本会话已开的 Worktree 沙箱作为事实写进动态段（不破坏 system 前缀）。
+            worktree: worktreeSession
+              ? {
+                  id: worktreeSession.id,
+                  path: worktreeSession.path,
+                  branch: worktreeSession.branch,
+                  baseBranch: worktreeSession.baseBranch,
+                }
+              : undefined,
             roots: fileRootsFor(workspace).map((root) => ({
               name: root.name,
               path: root.path,
@@ -3314,7 +3608,9 @@ export function ChatPageRuntime({
             basePrompt,
             rules: rulesSection,
             runtime: runtimeSection,
-            files: filesSection,
+            files: [filesSection, localRulesSection, mergeLoadedSkills(loadedSkillsRef.current.get(convId) ?? [])]
+              .filter(Boolean)
+              .join("\n\n"),
             memory: memoryStore,
             skills: skillPool,
             // 个性化加权（d.28）：被疑似引用过的记忆在同等相关度下排前面；读不到账本就退化成不加权。
@@ -3334,13 +3630,17 @@ export function ChatPageRuntime({
           if (degraded.length) {
             setSendNotice(`本轮上下文降级：${degraded.join("；")}。这一轮只能凭对话本身回答。`, "info");
           }
-          return built.systemPrompt;
+          const projection = buildCacheSafeContext(built);
+          return {
+            systemPrompt: projection.systemPrompt || basePrompt,
+            dynamicUpdate: projection.dynamicUpdate,
+          };
         } catch (err) {
           setSendNotice(
             `本轮上下文组装失败：${(err as Error).message}。这一轮只能凭对话本身回答。`,
             "info",
           );
-          return basePrompt;
+          return { systemPrompt: basePrompt, dynamicUpdate: "" };
         }
       },
       // 思考过程（reasoning/thinking）：本机展示用，不参与最终消息文本。
@@ -3549,6 +3849,12 @@ export function ChatPageRuntime({
       // 任务区终态：每个流恰好一次。只有从任务区发起的流带 taskId；
       // 普通聊天流不建档，任务区列表也不会被日常对话刷屏。
       onRunSettled: (streamId, result) => {
+        // P1 流式补丁预览：这一轮结束就不该再显示「正在编辑 X」。
+        try {
+          useIslandStore.getState().dismissActivity(`diff:${streamId}`);
+        } catch {
+          /* 灵动岛不可用时静默 */
+        }
         // d.352：收口前先把攒着的正文落盘，否则最后一段文字会被收口覆盖掉。
         flushLocalDeltas();
         // d.189：这一轮收口了（成功/失败/用户停止都算），清掉「没跑完」的标记。
@@ -3784,37 +4090,79 @@ export function ChatPageRuntime({
             loadContextSettings(),
             profile ? resolveCapability(profile) : null,
           );
+          /** 同步压缩与后台预取共用同一条路由：失败一律回落零成本的确定性摘要。 */
+          const summarize = profile
+            ? async (messages: ChatMessage[]) => {
+                if (!messages.length) return null;
+                try {
+                  let collected = "";
+                  // 摘要请求独立于本次生成的中断（生成尚未开始）；只读不改：不落库
+                  const text = await streamChatRouted(profile, messages, {
+                    signal: new AbortController().signal,
+                    onDelta: (d) => {
+                      collected += d;
+                    },
+                  });
+                  return text || collected || null;
+                } catch {
+                  return null;
+                }
+              }
+            : undefined;
+
+          // P1 异步推测压缩只在「预算开启 + LLM 摘要开启 + 已绑定模型」时启用。
+          // 未配置时整段是空操作：不建实例、不 meter、返回的历史与接入前逐字一致。
+          let compaction: AsyncCompaction | null = null;
+          if (settings.enabled && settings.llmSummary && profile && summarize) {
+            if (!asyncCompactionRef.current) {
+              asyncCompactionRef.current = createAsyncCompaction({ summarize });
+            }
+            compaction = asyncCompactionRef.current;
+          }
+
+          // 摘要只替换「早期对话」块；最近消息与主 system 前缀仍由 agentStream 原样拼接，
+          // 因此当前回合已经发出去的消息一字节不动。溢出重试不重复消费同一份摘要。
+          const asyncSummary = opts?.aggressive ? null : compaction?.take() ?? null;
+          if (asyncSummary) asyncCompactionInputRef.current = null;
           const prepared = await prepareAgentHistory(rows, {
             settings,
             cache: summaryCache,
             conversationId: convId,
             aggressive: opts?.aggressive,
-            summarize: profile
-              ? async (messages) => {
-                  if (!messages.length) return null;
-                  try {
-                    let collected = "";
-                    // 摘要请求独立于本次生成的中断（生成尚未开始）；只读不改：不落库
-                    const text = await streamChatRouted(profile, messages, {
-                      signal: new AbortController().signal,
-                      onDelta: (d) => {
-                        collected += d;
-                      },
-                    });
-                    return text || collected || null;
-                  } catch {
-                    return null; // 摘要失败 → 回落零成本的确定性摘要
-                  }
-                }
-              : undefined,
+            summarize,
           });
+          const finalPrepared = asyncSummary
+            ? withAsyncSummaryToHistory(prepared, asyncSummary)
+            : prepared;
+
           // d.217：折了就当面说一次——否则用户只看到「它忘了我刚说的规矩」。
           const foldedCount = countFoldedMessages(rows, prepared);
           if (foldedCount > 0) {
             recordContextFold(convId, foldedCount);
             setSendNotice(foldNoticeText(foldedCount), "info");
           }
-          return prepared;
+
+          // 到 80% 就为「下一轮」预取摘要。本轮已经同步压缩过就不再重复请求摘要
+          // （否则同一份历史会被摘要两次）。older 条数每轮都会加一，所以除
+          // system/tools 真变化（签名失效）外沿用第一次的输入，让在途任务跨轮存活。
+          if (compaction && settings.budgetTokens > 0 && foldedCount === 0) {
+            try {
+              const systemPrompt = resolveBasePrompt(useLlmStore.getState().prompts[agentId]);
+              const toolsJson = JSON.stringify(buildToolsFor(agentId)?.tools ?? []);
+              const prior = asyncCompactionInputRef.current;
+              const meterInput: CacheSafeSummaryInput =
+                prior && prior.systemPrompt === systemPrompt && prior.toolsJson === toolsJson
+                  ? { ...prior, systemPrompt, toolsJson }
+                  : { systemPrompt, toolsJson, older: rows };
+              asyncCompactionInputRef.current = meterInput;
+              const ratio = estimateRowsTokens(rows) / settings.budgetTokens;
+              compaction.meter(ratio, meterInput);
+            } catch {
+              /* 预取是旁路优化，失败不影响本轮历史 */
+            }
+          }
+
+          return finalPrepared;
         } catch {
           return rows; // 压缩失败不阻断生成：按原样发送
         }
@@ -6234,6 +6582,52 @@ export function ChatPageRuntime({
                 通道已恢复
               </span>
             )}
+            {/* REQ-024 Worktree 沙箱（P0-D）：桌面桥齐全才显示。
+                未开启→开启；已开启→显示分支，并给「合并 / 丢弃」两个动作。
+                合并前先 diff，truncated 的主进程补丁不完整，界面拒绝合并。 */}
+            {hasWorktreeBridge() ? (
+              worktreeSession ? (
+                <>
+                  <span
+                    className="ui-chip ui-chip--live"
+                    title={`Worktree 路径：${worktreeSession.path}\n基于分支：${worktreeSession.baseBranch}`}
+                  >
+                    沙箱 · {worktreeSession.branch}
+                  </span>
+                  <button
+                    type="button"
+                    className="ui-chip ui-chip--ok"
+                    disabled={worktreeBusy}
+                    onClick={() => void mergeWorktree()}
+                  >
+                    合并
+                  </button>
+                  <button
+                    type="button"
+                    className="ui-chip ui-chip--warn"
+                    disabled={worktreeBusy}
+                    onClick={() => void discardWorktree()}
+                  >
+                    丢弃
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="ui-chip"
+                  disabled={worktreeBusy}
+                  onClick={() => void openWorktree()}
+                  title="在独立 Git Worktree 中运行，完成后可合并或丢弃"
+                >
+                  Worktree 沙箱
+                </button>
+              )
+            ) : null}
+            {worktreeNotice ? (
+              <span role="status" className="ui-chip ui-chip--warn" title={worktreeNotice}>
+                {worktreeNotice}
+              </span>
+            ) : null}
             {/* 我的任务（d.259）：组长派到我名下的活，点一下就能让和鸣接着做。角标见 d.263。 */}
             <span className="relative inline-flex">
               <IconButton
@@ -6992,13 +7386,48 @@ export function ChatPageRuntime({
         {myTasksOpen ? (
           <MyTasksDialog
             onClose={() => setMyTasksOpen(false)}
-            onPick={(item, prompt) => {
+            onPick={(item, prompt, session) => {
               setMyTasksOpen(false);
               setSendNotice(
                 `已把团队任务「${item.task.title}」发给和鸣：做完它会写结论、把状态标成完成。`,
                 "info",
               );
-              void submitMessage(prompt, effectiveMentions);
+              // 文档02 §3.2：会话去向由「我的任务」弹窗显式选择。
+              // 投递走 ui.taskDraft 槽而不是直接 submitMessage：切会话后本次 render 的
+              // convId 还是旧的，直接发会落到上一个会话；等目标会话重渲染后再由
+              // 自动执行 effect 用新 convId 发送（同时复用 E2E/WS 与附件链路）。
+              const deliverIn = (conversationId: string) => {
+                useUiStore.getState().setTaskDraft({
+                  taskId: item.task.id,
+                  conversationId,
+                  text: prompt,
+                  mentions: [{ agentId: SYSTEM_AGENT_ID, name: SYSTEM_AGENT.name }],
+                });
+              };
+              if (session?.mode === "continue" && session.conversationId) {
+                useUiStore.getState().openConversation(session.conversationId);
+                deliverIn(session.conversationId);
+                return;
+              }
+              void (async () => {
+                try {
+                  const chat = useChatStore.getState();
+                  const active = chat.conversations.find(
+                    (c) => c.id === useUiStore.getState().activeConversationId,
+                  );
+                  const workspace = active?.workspace?.trim() || chat.workspaces[0]?.path || null;
+                  await startNewConversationIn(workspace);
+                  const newId = useUiStore.getState().activeConversationId;
+                  if (!newId) throw new Error("没有拿到新会话 id");
+                  bindTaskSession(item.task.id, newId, { teamId: item.teamId });
+                  deliverIn(newId);
+                } catch (err) {
+                  setSendNotice(
+                    `任务会话创建失败：${err instanceof Error ? err.message : String(err)}`,
+                    "error",
+                  );
+                }
+              })();
             }}
           />
         ) : null}

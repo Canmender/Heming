@@ -6,6 +6,7 @@ import {
   buildMyTaskPrompt,
   describeMyTaskMeta,
 } from "../lib/team/myTaskPrompt.js";
+import { getTaskSession } from "../lib/team/taskSessionMap.js";
 import { ArrowRightIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 import { Dialog } from "./ui/Dialog.js";
@@ -26,10 +27,21 @@ import { Dialog } from "./ui/Dialog.js";
  * 选中的任务会变成一条普通用户消息（见 `lib/team/myTaskPrompt.ts`），
  * 走的是用户自己的发送路径，HITL/工具/记录都与手打一致。
  */
+/**
+ * 会话去向（文档02 §3.2 P1）：父组件按需消费，老调用方只收前两个参数时行为完全不变。
+ * - `continue`：复用 `conversationId` 指定的原会话（本机绑定已存在）；
+ * - `new`：调用方新建任务会话，并在拿到 id 后调用 `bindTaskSession` 绑定回来。
+ */
+export interface MyTaskPickSession {
+  mode: "continue" | "new";
+  /** 只有 mode === "continue" 时有值。 */
+  conversationId?: string;
+}
+
 export interface MyTasksDialogProps {
   onClose: () => void;
-  /** 选中一条：父组件负责把它变成消息发出去。 */
-  onPick: (item: AssignedTeamTask, prompt: string) => void;
+  /** 选中一条：父组件负责把它变成消息发出去；第三参数只说明会话去向。 */
+  onPick: (item: AssignedTeamTask, prompt: string, session?: MyTaskPickSession) => void;
 }
 
 export function MyTasksDialog({ onClose, onPick }: MyTasksDialogProps) {
@@ -112,17 +124,34 @@ export function MyTasksDialog({ onClose, onPick }: MyTasksDialogProps) {
             <ul className="flex flex-col gap-1.5">
               {(tasks ?? []).map((item) => {
                 const meta = describeMyTaskMeta(item);
+                // 只读本机绑定，读不到就当没绑过：SSR / 隐私模式下 getTaskSession 不抛。
+                const boundConversationId = getTaskSession(item.task.id);
+                // 默认去向：已绑定 → 接着原会话；没绑定 → 请调用方新建后绑定回来。
+                // 已有绑定时下面另给两个显式按钮，让用户可以改主意。
+                const pickSession: MyTaskPickSession = boundConversationId
+                  ? { mode: "continue", conversationId: boundConversationId }
+                  : { mode: "new" };
+                const pick = (session: MyTaskPickSession) =>
+                  onPick(item, buildMyTaskPrompt(item), session);
                 return (
-                  <li key={`${item.teamId}:${item.task.id}`}>
+                  <li key={`${item.teamId}:${item.task.id}`} className="flex flex-col gap-1.5">
                     <button
                       type="button"
                       aria-label={`让和鸣接着做：${item.task.title}`}
                       className="ui-hit group flex w-full flex-col items-start gap-0.5 rounded-md border border-line-soft px-3 py-2 text-left transition-colors duration-fast hover:border-line-strong hover:bg-subtle-2 motion-reduce:transition-none"
                       data-testid={`my-task-${item.task.id}`}
-                      onClick={() => onPick(item, buildMyTaskPrompt(item))}
+                      onClick={() => pick(pickSession)}
                     >
                       <span className="w-full truncate text-ui-sm text-ink">{item.task.title}</span>
                       <span className="w-full truncate text-ui-sm text-muted">{meta}</span>
+                      {boundConversationId ? (
+                        <span
+                          className="w-full truncate text-ui-sm text-muted"
+                          data-testid={`my-task-bound-${item.task.id}`}
+                        >
+                          已绑定会话 · {boundConversationId}
+                        </span>
+                      ) : null}
                       <span className="inline-flex items-center gap-1 text-ui-sm text-accent">
                         让它接着做
                         <ArrowRightIcon
@@ -133,6 +162,28 @@ export function MyTasksDialog({ onClose, onPick }: MyTasksDialogProps) {
                         />
                       </span>
                     </button>
+                    {boundConversationId ? (
+                      <div className="flex flex-wrap items-center gap-2 pl-1">
+                        <Button
+                          variant="text"
+                          size="sm"
+                          data-testid={`my-task-continue-${item.task.id}`}
+                          onClick={() =>
+                            pick({ mode: "continue", conversationId: boundConversationId })
+                          }
+                        >
+                          继续原会话
+                        </Button>
+                        <Button
+                          variant="text"
+                          size="sm"
+                          data-testid={`my-task-new-session-${item.task.id}`}
+                          onClick={() => pick({ mode: "new" })}
+                        >
+                          新开任务会话
+                        </Button>
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}

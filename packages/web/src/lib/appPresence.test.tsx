@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { useAppPresence } from "./appPresence.js";
 import { connectWs } from "./ws.js";
 import { useAuthStore } from "../store/auth.js";
+import { useIslandStore } from "../store/island.js";
 
 vi.mock("./ws.js", () => ({ connectWs: vi.fn() }));
 
@@ -25,6 +26,29 @@ describe("lib/appPresence", () => {
     expect(connectWs).toHaveBeenCalledTimes(1);
     const handlers = vi.mocked(connectWs).mock.calls[0][0];
     expect(() => handlers.onEvent({ type: "agent_chunk" } as never)).not.toThrow();
+  });
+
+  it("团队 P0 信号：推通知并把 team 活动投到灵动岛", () => {
+    const upsertActivity = vi.fn();
+    useIslandStore.setState({ upsertActivity } as never);
+    renderHook(() => useAppPresence());
+    const handlers = vi.mocked(connectWs).mock.calls[0][0];
+    handlers.onEvent({
+      type: "team_signal",
+      signal: {
+        dedupeKey: "team:task_rejected:t1:k1:now",
+        tier: "p0_interrupt",
+        kind: "task_rejected",
+        teamId: "t1",
+        teamName: "产品组",
+        taskId: "k1",
+        title: "任务被打回",
+        summary: "请补充验收结论",
+        occurredAt: new Date().toISOString(),
+      },
+    } as never);
+    expect(upsertActivity).toHaveBeenCalledTimes(1);
+    expect(upsertActivity.mock.calls[0][0]).toMatchObject({ kind: "team", eventType: "rejected" });
   });
 
   it("未登录：不建连；登出后关闭", () => {

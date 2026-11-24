@@ -700,6 +700,18 @@ contextBridge.exposeInMainWorld("__heming_worktrees", {
   list: (payload) => ipcRenderer.invoke("worktree:list", payload),
 });
 
+// ── P1 加密 SessionLog（Thread/Turn/Item 桥）────────────────────────────────
+// 会话记录只在主进程用 safeStorage 加密后落成 userData/sessions/<threadId>/*.jsonl；
+// 这里的 read 返回「已经解密的记录」（只给主窗口，主进程 secureIpc 守卫按 sender 拒绝其它窗口），
+// append 传进来的记录明文本身只在这一次 IPC 里存在，绝不写日志、绝不上传。
+// 形状与 web 侧 sessionLogBridge.ts 的 SessionLogBridge 接口一一对应。
+contextBridge.exposeInMainWorld("__heming_sessionlog", Object.freeze({
+  /** 读取该 thread 的会话日志：{ ok, threadId, records, skipped }。 */
+  read: (payload) => ipcRenderer.invoke("sessionlog:read", payload),
+  /** 追加一条记录：{ ok, threadId, record, seq, line }（line 为密文，不解密）。 */
+  append: (payload) => ipcRenderer.invoke("sessionlog:append", payload),
+}));
+
 // ── 桌面悬浮岛（形态 B，UPG-ISLAND-P2）─────────────────────────────────────
 // 主窗是岛的**真源**：把 store 里的脱敏快照推给主进程，再由主进程镜像到独立岛窗；
 // 岛窗里的点按以动作回传，由这里转给 web 侧 handleRemoteAction。
