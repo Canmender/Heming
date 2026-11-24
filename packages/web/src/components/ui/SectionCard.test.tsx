@@ -5,7 +5,7 @@ import { SectionCard } from "./SectionCard.js";
 afterEach(() => cleanup());
 
 describe("SectionCard 分区卡片", () => {
-  it("走 .ui-card，标题/说明/动作/内容分区排版", () => {
+  it("走 .ui-section-card（页级分区地面），标题/说明/动作/内容分区排版", () => {
     const { container } = render(
       <SectionCard
         icon={<svg data-testid="sec-icon" />}
@@ -18,12 +18,13 @@ describe("SectionCard 分区卡片", () => {
     );
     const root = container.firstElementChild as HTMLElement;
     expect(root.tagName).toBe("SECTION");
-    expect(root.className).toContain("ui-card");
-    expect(root.className).toContain("p-4");
+    // UPG-MODEL-DESIGN-001：页级分区卡独立基元（圆角 --r-lg、20/24px 内边距）
+    expect(root.className).toContain("ui-section-card");
+    expect(root.className).not.toContain("ui-card");
     expect(screen.getByText("模型来源")).toBeInTheDocument();
-    expect(screen.getByText("从本地或远程加载模型。").className).toContain("ui-caption");
+    expect(screen.getByText("从本地或远程加载模型。").className).toContain("text-ui-sm");
     expect(screen.getByRole("button", { name: "刷新" })).toBeInTheDocument();
-    expect(screen.getByText("内容区").parentElement?.className).toContain("mt-3");
+    expect(screen.getByText("内容区").parentElement?.className).toContain("mt-4");
     expect(screen.getByTestId("sec-icon").parentElement).toHaveClass("text-muted");
   });
 
@@ -34,7 +35,7 @@ describe("SectionCard 分区卡片", () => {
       </SectionCard>,
     );
     const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("ui-card");
+    expect(root.className).toContain("ui-section-card");
     expect(root.className).toContain("col-span-2");
     expect(screen.queryByRole("button")).toBeNull();
   });

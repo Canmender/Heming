@@ -1154,6 +1154,56 @@ samp {
    * 看起来像「贴在」页面上而不是浮在上面。--panel 比 --surface 亮一档，再加一条
    * 顶部内高光（暗色才需要，亮色下 --panel 与 --surface 都接近纸白，加了反而脏）。
    */
+  /* UPG-MODEL-DESIGN-001：页级分区卡（比 .ui-card 大一档内边距与圆角，
+     保证「页级分区 > 卡片 > 内嵌盒」的层级一眼可读；暗色顶部内高光沿用卡片语义）。
+     `.ui-card` 是 12px 圆角 / 16px 内边距的通用卡片，页级分区要更松一档。 */
+  .ui-section-card {
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line-soft);
+    background-color: var(--surface);
+    box-shadow: inset 0 1px 0 var(--card-top-hi);
+    padding: 20px;
+  }
+
+  @media (min-width: 640px) {
+    .ui-section-card {
+      padding: 24px;
+    }
+  }
+
+  /* UPG-MODEL-DESIGN-005：窄容器里的表格折成两行（首列独占一行，其余右侧两列网格）。 */
+  .ui-table-stack {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 540px) {
+    .ui-table-stack .ui-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .ui-table-stack .ui-table tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      column-gap: 0.5rem;
+      row-gap: 0.125rem;
+      padding-block: 0.5rem;
+    }
+
+    .ui-table-stack .ui-table td {
+      display: block;
+      padding-block: 0;
+      border-bottom: 0;
+    }
+
+    .ui-table-stack .ui-table td:first-child {
+      grid-column: 1 / -1;
+    }
+  }
+
   .ui-float {
     border: 1px solid var(--line-soft);
     background-color: var(--panel);

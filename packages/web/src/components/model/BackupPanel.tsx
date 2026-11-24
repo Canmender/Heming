@@ -12,7 +12,7 @@ import {
   restoreArgs,
 } from "../../lib/magpieBackupParts.js";
 import { ArchiveIcon, AlertIcon } from "../icons.js";
-import { SectionCard } from "./SectionCard.js";
+import { SectionCard } from "../ui/SectionCard.js";
 import { ConsolePanel } from "./ConsolePanel.js";
 import { Button } from "../../components/ui/Button.js";
 

@@ -16,7 +16,7 @@ import {
   type SyncStatus,
 } from "../../lib/magpieSync.js";
 import { RefreshIcon, AlertIcon } from "../icons.js";
-import { SectionCard } from "./SectionCard.js";
+import { SectionCard } from "../ui/SectionCard.js";
 import { Button } from "../ui/Button.js";
 import { TextField } from "../ui/Field.js";
 

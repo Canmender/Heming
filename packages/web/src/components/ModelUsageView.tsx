@@ -23,6 +23,7 @@ import {
 import { Button } from "../components/ui/Button.js";
 import { EmptyState } from "../components/ui/EmptyState.js";
 import { SkeletonBlock } from "../components/ui/Skeleton.js";
+import { Stat } from "../components/ui/Stat.js";
 import { Avatar } from "./Avatar.js";
 
 /**
@@ -101,6 +102,8 @@ export function ModelUsageView({
   }, [load]);
 
   const bars = useMemo(() => chartBars(summary?.series ?? [], metric), [summary, metric]);
+  // UPG-MODEL-DESIGN-005：图表参考线的量级（柱高 = round(ratio * 100)，与渲染同口径）
+  const peak = Math.max(0, ...bars.map((bar) => Math.round(bar.ratio * 100)));
   const rows = useMemo(
     () => (summary ? breakdownOf(summary, breakdown) : []),
     [summary, breakdown],
@@ -169,23 +172,28 @@ export function ModelUsageView({
         summary && (
           <>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <SummaryCard
+              <Stat
                 label="请求"
                 value={String(summary.calls)}
-                hint={summary.errors > 0 ? `${summary.errors} 次失败` : "全部成功"}
-                tone={summary.errors > 0 ? "warn" : undefined}
+                hint={
+                  summary.errors > 0 ? (
+                    <span className="text-warn">${summary.errors} 次失败</span>
+                  ) : (
+                    "全部成功"
+                  )
+                }
               />
-              <SummaryCard
+              <Stat
                 label="Token"
                 value={formatTokens(summary.input + summary.output)}
                 hint={`输入 ${formatTokens(summary.input)} · 输出 ${formatTokens(summary.output)}`}
               />
-              <SummaryCard
+              <Stat
                 label="费用"
                 value={formatCost(summary.cost, summary.unpriced)}
                 hint={summary.unpriced > 0 ? "部分模型没有价格" : "按模型服务记账"}
               />
-              <SummaryCard
+              <Stat
                 label="缓存"
                 value={formatTokens(summary.cache_read)}
                 hint="从缓存读到的输入 token"
@@ -217,7 +225,36 @@ export function ModelUsageView({
                 height={150}
                 className="mt-3"
               >
-                <line x1="0" y1="120" x2={Math.max(320, bars.length * 22)} y2="120" stroke="var(--chart-grid)" />
+                {/* UPG-MODEL-DESIGN-005：补最高值与半量两条虚线参考线，
+                    让「这一根到底多高」不用先悬停才知道量级。 */}
+                <line
+                  x1="0"
+                  y1="120"
+                  x2={Math.max(320, bars.length * 22)}
+                  y2="120"
+                  stroke="var(--chart-grid)"
+                />
+                {peak > 0 ? (
+                  <>
+                    <line
+                      x1="0"
+                      y1={120 - peak}
+                      x2={Math.max(320, bars.length * 22)}
+                      y2={120 - peak}
+                      stroke="var(--chart-grid)"
+                      strokeDasharray="3 4"
+                    />
+                    <line
+                      x1="0"
+                      y1={120 - peak / 2}
+                      x2={Math.max(320, bars.length * 22)}
+                      y2={120 - peak / 2}
+                      stroke="var(--chart-grid)"
+                      strokeDasharray="3 4"
+                      opacity={0.6}
+                    />
+                  </>
+                ) : null}
                 {bars.map((bar, index) => {
                   const height = Math.max(bar.value > 0 ? 3 : 0, Math.round(bar.ratio * 100));
                   const x = index * 22 + 4;
@@ -241,7 +278,7 @@ export function ModelUsageView({
                         </title>
                       </rect>
                       {bar.showLabel && (
-                        <text x={x + 7} y={139} textAnchor="middle" fontSize="12" fill="var(--chart-label)">
+                        <text x={x + 7} y={139} textAnchor="middle" fontSize="13" fill="var(--chart-label)">
                           {bar.label}
                         </text>
                       )}
@@ -251,7 +288,7 @@ export function ModelUsageView({
               </svg>
               {/* 审计 F9：原来柱高只能靠 hover 的 <title> 读，且轴标签 9px。
                   补一行可见刻度说明：图表是定量的，读者不该先悬停才知道量级。 */}
-              <p className="mt-1 flex flex-wrap items-center justify-between gap-x-3 ui-micro">
+              <p className="mt-1 flex flex-wrap items-center justify-between gap-x-3 text-ui-sm tabular-nums text-muted">
                 <span>左起最早，右至今天</span>
                 <span>
                   单日最高{" "}
@@ -342,7 +379,9 @@ export function ModelUsageView({
                 </div>
                 {/* d.141 P2「表格规范」：改用 .ui-table（表头/行距/hover/last-border 只在
                     index.css 定义一次），不再各页手拼 padding 与字号。 */}
-                <table className="ui-table mt-2">
+                {/* UPG-MODEL-DESIGN-005：窄容器（<540px）折两行堆叠，不再横向挤成缝 */}
+                <div className="ui-table-stack mt-2">
+                  <table className="ui-table">
                   <thead>
                     <tr>
                       <th>时间</th>
@@ -364,7 +403,7 @@ export function ModelUsageView({
                             {new Date(row.t).toLocaleTimeString("zh-CN", { hour12: false })}
                           </td>
                           <td>{row.agentName || row.agent || "—"}</td>
-                          <td className="font-mono ui-micro">{row.req || row.model}</td>
+                          <td className="font-mono text-ui-sm">{row.req || row.model}</td>
                           <td className="ui-numeric">
                             {row.in}/{row.out}
                           </td>
@@ -374,20 +413,21 @@ export function ModelUsageView({
                           <td className="ui-numeric">{row.ms ? `${row.ms}ms` : "—"}</td>
                           <td className="text-muted" title={row.err ?? ""}>
                             {describeRequestStatus(row)}
-                            {tries && <span className="ui-micro ml-2 text-warn">{tries}</span>}
+                            {tries && <span className="ml-2 text-ui-sm tabular-nums text-warn">{tries}</span>}
                           </td>
                         </tr>
                       );
                     })}
                     {onlyProblems && problemRows.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="ui-caption">
+                        <td colSpan={7} className="text-ui-sm text-muted">
                           最近读出的这几条里没有没成的——时间放宽一点，或者换一个区间看看。
                         </td>
                       </tr>
                     )}
                   </tbody>
-                </table>
+                  </table>
+                </div>
               </div>
             )}
           </>
@@ -397,22 +437,3 @@ export function ModelUsageView({
   );
 }
 
-function SummaryCard({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone?: "warn";
-}) {
-  return (
-    <div className="ui-card p-4">
-      <div className="text-ui-sm font-medium text-muted">{label}</div>
-      <div className="ui-numeric mt-2 text-num-md font-semibold leading-none">{value}</div>
-      <div className={`mt-2 ${tone === "warn" ? "ui-micro text-warn" : "ui-caption"}`}>{hint}</div>
-    </div>
-  );
-}

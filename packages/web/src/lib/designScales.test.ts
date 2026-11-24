@@ -3095,3 +3095,62 @@ describe("Editorial Ink 2.5：模型页按钮几何与筛选语法不倒退（UP
     expect(usage).not.toContain("text-ui-xs");
   });
 });
+
+describe("Editorial Ink 2.5：分区卡单一来源与用量页刻度不倒退（UPG-MODEL-DESIGN-001/005）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("分区卡只剩一份：model/SectionCard 已删，两个消费方指向 ui/SectionCard", () => {
+    const modelDir = readdirSync(join(process.cwd(), "src", "components", "model"));
+    expect(modelDir).not.toContain("SectionCard.tsx");
+    for (const rel of ["components/model/BackupPanel.tsx", "components/model/CloudSyncCard.tsx"]) {
+      const src = strip(read(rel));
+      expect(src).toContain('from "../ui/SectionCard.js"');
+      expect(src).not.toContain('from "./SectionCard.js"');
+    }
+  });
+
+  it("页级分区卡有自己的地面：--r-lg 圆角、20/24px 内边距、发丝描边与暗色内高光", () => {
+    const c = css();
+    expect(c).toContain(".ui-section-card {");
+    expect(c).toContain("border-radius: var(--r-lg);");
+    expect(c).toContain("padding: 20px;");
+    expect(c).toContain("padding: 24px;");
+    expect(c).toContain("box-shadow: inset 0 1px 0 var(--card-top-hi);");
+    const ui = strip(read("components/ui/SectionCard.tsx"));
+    expect(ui).toContain("ui-section-card");
+    expect(ui).toContain('<div className="text-ui-body font-medium text-ink">{title}</div>');
+  });
+
+  it("用量页统计卡改用共享 Stat，不再自带 SummaryCard", () => {
+    const usage = strip(read("components/ModelUsageView.tsx"));
+    expect(usage).not.toContain("function SummaryCard(");
+    expect(usage).toContain('import { Stat } from "../components/ui/Stat.js";');
+    expect(usage.match(/<Stat/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+  });
+
+  it("图表有量级刻度参考线，轴标签与说明都到 13px 地板", () => {
+    const usage = strip(read("components/ModelUsageView.tsx"));
+    expect(usage).toContain("strokeDasharray=\"3 4\"");
+    expect(usage).toContain("{120 - peak}");
+    expect(usage).toContain("{120 - peak / 2}");
+    expect(usage).toContain('fontSize="13"');
+    expect(usage).not.toContain('fontSize="12"');
+    expect(usage).not.toContain("ui-micro");
+  });
+
+  it("用量表在窄容器里折两行，表格单元抬到 13px", () => {
+    const c = css();
+    expect(c).toContain(".ui-table-stack {");
+    expect(c).toContain("container-type: inline-size;");
+    expect(c).toContain("@container (max-width: 540px) {");
+    expect(c).toContain(".ui-table-stack .ui-table td:first-child {\n      grid-column: 1 / -1;");
+    const usage = strip(read("components/ModelUsageView.tsx"));
+    expect(usage).toContain('className="ui-table-stack mt-2"');
+    expect(usage).toContain('className="font-mono text-ui-sm"');
+  });
+});

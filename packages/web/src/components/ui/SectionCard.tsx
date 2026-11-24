@@ -3,9 +3,13 @@ import type { ReactNode } from "react";
 /**
  * 通用分区卡片（③-1：把模型页先跑出来的分区骨架提升为公共基元）。
  *
- * 语义沿用 `components/model/SectionCard`（卡片 `.ui-card` + 图标/标题/说明 + 右侧动作
- * + 12px 内容间距），但定位改为「任何页面都能用的分区容器」：模型页那份仍归模型页
- * （本轨不改 model/），这里不复制它的文件，只把对外契约固定下来，供后续页面迁移。
+ * UPG-MODEL-DESIGN-001：`components/model/SectionCard.tsx` 曾是本文件的逐字复制品，
+ * 两份同 DOM 同 props 的「分区卡」违反单一来源——模型版已删除，BackupPanel / CloudSyncCard
+ * 改为直接用这里。
+ *
+ * 卡片地面统一 `.ui-section-card`：`.ui-card` 的 9% 墨发丝描边与暗色顶部内高光，
+ * 但内边距按编辑部分区（手机 20px / 桌面 24px）放大一档、圆角走 `--r-lg`，
+ * 与 `.ui-card`（12px 圆角、16px 内边距）拉开「页级分区 > 卡片」的层级。
  *
  * 与 `EmptyState` 的分工：这里是**有内容**的分区壳；空态/失败态用 `AsyncBoundary`。
  * 标题不写成 <hN>：调用方页面已有 h1/h2 层级，强塞标题级别会造成跳过层级；
@@ -32,18 +36,18 @@ export function SectionCard({
   className = "",
 }: SectionCardProps) {
   return (
-    <section className={`ui-card p-4${className ? ` ${className}` : ""}`}>
+    <section className={`ui-section-card${className ? ` ${className}` : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {icon ? <span className="shrink-0 text-muted">{icon}</span> : null}
-            <div className="text-ui-md font-semibold">{title}</div>
+            <div className="text-ui-body font-medium text-ink">{title}</div>
           </div>
-          {description ? <p className="mt-1 ui-caption">{description}</p> : null}
+          {description ? <p className="mt-1 text-ui-sm text-muted">{description}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
