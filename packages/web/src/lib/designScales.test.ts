@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
@@ -4669,7 +4669,7 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
     const task = src("components/team/TeamTaskBoard.tsx");
     expect(task).not.toContain("到团队列表处理 →");
     expect(task).toContain("<ArrowRightIcon width={14} height={14} aria-hidden=\"true\" className=\"m-arrow\" />");
-    expect(task).toContain("ui-drag-card relative rounded-md");
+    expect(task).toContain("ui-drag-card relative rounded-xl");
     expect(task).toContain("after:absolute after:inset-0 after:content-['']");
     expect(task).toMatch(/aria-label=\{`查看任务详情 \$\{task\.title\}`\}[\s\S]{0,200}min-h-8/);
     expect(task).not.toContain('text-ui-sm font-medium text-ink hover:underline');
@@ -4759,7 +4759,39 @@ describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIG
 
   it("看板列轨道落在 --subtle 实色上", () => {
     const board = src("components/team/TeamTaskBoard.tsx");
-    expect(board).toContain("ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle p-2");
+    expect(board).toContain("ui-drop-col flex min-w-0 flex-col rounded-xl border border-line-soft bg-subtle p-2");
     expect(board).not.toContain("bg-subtle/60");
+  });
+});
+describe("Editorial Ink 2.5：看板响应式网格与卡片几何（UPG-TEAM-DESIGN-003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("五列不再写死 232px，改成随可用宽度等分的响应式网格", () => {
+    const board = read("components/team/TeamTaskBoard.tsx");
+    expect(board).not.toContain("w-[232px]");
+    expect(board).not.toContain("min-w-max");
+    expect(board).not.toContain("overflow-auto");
+    expect(board).toContain('<div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">');
+    expect(board).toContain("grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5");
+    expect(board).toContain('loadingClassName="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"');
+    expect(board).toContain("ui-drop-col flex min-w-0 flex-col rounded-xl border border-line-soft bg-subtle p-2");
+  });
+
+  it("看板卡几何升级：xl 圆角、14px 标题、13px 元信息", () => {
+    const board = read("components/team/TeamTaskBoard.tsx");
+    expect(board).toContain("ui-drag-card relative rounded-xl border border-line-soft bg-surface p-3");
+    expect(board).toMatch(/min-h-8 min-w-0 flex-1 truncate text-left text-ui-md font-medium text-ink/);
+    expect(board).not.toContain("ui-micro");
+    const page = read("components/TeamBoardPage.tsx");
+    expect(page).toContain("w-full rounded-xl border border-line-soft bg-surface p-3 text-left transition-colors hover:border-line-strong hover:bg-panel");
+    expect(page).toContain("block truncate text-ui-md font-medium text-ink");
+    expect(page).not.toContain("text-ui-xs");
+  });
+
+  it("两块面板的标题图标对齐 CalendarIcon / TaskIcon，不再拿圆点当图标", () => {
+    const page = read("components/TeamBoardPage.tsx");
+    expect(page).not.toContain("h-2 w-2 rounded-full bg-line-strong");
+    expect(page).toMatch(/<TaskIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}任务/);
+    expect(page).toMatch(/<CalendarIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}日程/);
   });
 });

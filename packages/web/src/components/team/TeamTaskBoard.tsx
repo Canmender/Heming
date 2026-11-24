@@ -291,7 +291,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
             </Button>
           </div>
         </div>
-        <p className="mt-2 ui-micro">
+        <p className="mt-2 text-ui-sm">
           拖动卡片即可改状态 · 交活拖到「待验收」，验收由组长完成
         </p>
         {notice ? (
@@ -301,13 +301,14 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
         ) : null}
       </div>
 
-      {/* 看板是横向工作流：窄屏让列保持可读宽度并整体横滚，而不是把五列压成五条缝。 */}
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
-        <div className="flex min-h-full min-w-max flex-col">
+      {/* UPG-TEAM-DESIGN-003：从「五列固定 232px + 整体横滚」改成响应式网格——
+          1024–1279px 桌面宽不再横向溢出，列宽随可用空间等分。 */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex min-h-full flex-col">
           <AsyncBoundary
             status={!ready ? "loading" : error ? "error" : "ready"}
             loadingLabel="正在加载任务"
-            loadingClassName="grid gap-3 md:grid-cols-3 lg:grid-cols-5"
+            loadingClassName="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
             loadingFallback={
               <>
                 {[0, 1, 2].map((i) => (
@@ -328,7 +329,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                 title={tasks.length === 0 ? "还没有任务。去团队列表把目标拆成能派出去的一件事。" : "没有任务命中筛选。"}
               />
             ) : (
-              <div className="flex items-stretch gap-3">
+              <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 {COLUMNS.map((col) => {
                   const cards = byColumn[col.key];
                   return (
@@ -339,7 +340,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                       data-drop-armed={
                         dragOverColumn === col.key && draggingTaskId ? `${col.key === "done" ? "blocked" : "valid"}` : undefined
                       }
-                      className={`ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle p-2 ${
+                      className={`ui-drop-col flex min-w-0 flex-col rounded-xl border border-line-soft bg-subtle p-2 ${
                         dragOverColumn === col.key && draggingTaskId
                           ? col.key === "done"
                             ? "ui-drop-col--blocked"
@@ -369,7 +370,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                       {col.key === "done" && dragOverColumn === "done" && draggingTaskId ? (
                         <p className="mb-1 px-1 ui-caption text-muted">需组长验收</p>
                       ) : null}
-                      <div className="flex flex-1 flex-col gap-1.5">
+                      <div className="flex flex-1 flex-col gap-2">
                       {cards.map((task) => {
                         const editable = canEdit(task);
                         const assignee = members.find((m) => m.user.id === task.assigneeId);
@@ -385,7 +386,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                               setDragOverColumn(null);
                             }}
                             title={editable ? "拖动改状态" : "别人的任务：只有本人或组长能改"}
-                            className={`ui-drag-card relative rounded-md border border-line-soft bg-surface p-2 ${
+                            className={`ui-drag-card relative rounded-xl border border-line-soft bg-surface p-3 ${
                               editable ? "cursor-grab" : "opacity-70"
                             }`}
                           >
@@ -396,7 +397,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                               <button
                                 type="button"
                                 aria-label={`查看任务详情 ${task.title}`}
-                                className={`min-h-8 min-w-0 flex-1 truncate text-left text-ui-sm font-medium text-ink after:absolute after:inset-0 after:content-[''] ${FOCUS_RING}`}
+                                className={`min-h-8 min-w-0 flex-1 truncate text-left text-ui-md font-medium text-ink after:absolute after:inset-0 after:content-[''] ${FOCUS_RING}`}
                                 onClick={() => setDetailId(task.id)}
                               >
                                 {task.title}
@@ -407,7 +408,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                                 </span>
                               ) : null}
                             </div>
-                            <div className="mt-1.5 flex items-center gap-1.5 ui-micro text-muted">
+                            <div className="mt-1.5 flex items-center gap-1.5 text-ui-sm text-muted">
                               {assignee ? (
                                 <>
                                   <Avatar user={assignee.user} size={22} />
@@ -424,7 +425,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                             </div>
                             {task.planId ? (
                               <div
-                                className="mt-1 truncate ui-micro text-muted"
+                                className="mt-1 truncate text-ui-sm text-muted"
                                 title={`所属方案：${plans.find((p) => p.id === task.planId)?.title ?? "方案"}`}
                               >
                                 方案 · {plans.find((p) => p.id === task.planId)?.title ?? "已关联"}
@@ -432,7 +433,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                             ) : null}
                             {task.dueAt ? (
                               <div
-                                className={`mt-1 ui-micro ${isOverdue(task) ? "text-danger" : "text-muted"}`}
+                                className={`mt-1 text-ui-sm ${isOverdue(task) ? "text-danger" : "text-muted"}`}
                               >
                                 {isOverdue(task) ? "逾期 " : "截止 "}
                                 {task.dueAt.slice(0, 10)}
@@ -442,7 +443,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                         );
                       })}
                       {cards.length === 0 ? (
-                        <p className="px-1 py-3 ui-micro text-muted">空</p>
+                        <p className="px-1 py-3 text-ui-sm text-muted">空</p>
                       ) : null}
                     </div>
                   </section>
@@ -510,7 +511,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               </div>
             ) : null}
           </dl>
-          <p className="mt-3 ui-micro text-muted">
+          <p className="mt-3 text-ui-sm text-muted">
             只读详情，数据与看板同源。验收、讨论等编辑请到团队列表。
           </p>
           {onOpenTeamList ? (

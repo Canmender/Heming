@@ -60,17 +60,17 @@ function BoardCard({
     <button
       type="button"
       onClick={onSelect}
-      className={`w-full rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-line-soft hover:bg-subtle ${FOCUS_RING}`}
+      className={`w-full rounded-xl border border-line-soft bg-surface p-3 text-left transition-colors hover:border-line-strong hover:bg-panel ${FOCUS_RING}`}
     >
       <span className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-ui-sm font-medium text-ink">{activityTitle(activity)}</span>
-          <span className="mt-0.5 block truncate text-ui-xs text-muted">{actor}</span>
+          <span className="block truncate text-ui-md font-medium text-ink">{activityTitle(activity)}</span>
+          <span className="mt-0.5 block truncate text-ui-sm text-muted">{actor}</span>
         </span>
-        <span className="shrink-0 text-ui-xs text-muted">{fmtTime(activity.occurredAt)}</span>
+        <span className="shrink-0 text-ui-sm tabular-nums text-muted">{fmtTime(activity.occurredAt)}</span>
       </span>
       {summary && (
-        <span className="mt-1 block truncate text-ui-xs leading-5 text-body">{summary}</span>
+        <span className="mt-1 block truncate text-ui-sm leading-5 text-body">{summary}</span>
       )}
     </button>
   );
@@ -157,7 +157,7 @@ export function TeamBoardView({
             type="button"
             aria-pressed={selectedId === null}
             onClick={() => onSelectMember(null)}
-            className={`ui-hit inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 py-1 text-ui-xs ${
+            className={`ui-hit inline-flex min-h-8 shrink-0 items-center rounded-full border px-2.5 py-1 text-ui-sm ${
               selectedId === null
                 ? "border-ink bg-ink text-accent-on"
                 : "border-line text-muted hover:bg-surface"
@@ -171,7 +171,7 @@ export function TeamBoardView({
               type="button"
               aria-pressed={m.user.id === selectedId}
               onClick={() => onSelectMember(m.user.id === selectedId ? null : m.user.id)}
-              className={`ui-hit flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-ui-xs ${
+              className={`ui-hit flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 text-ui-sm ${
                 m.user.id === selectedId
                   ? "border-ink bg-ink text-accent-on"
                   : "border-line text-body hover:bg-surface"
@@ -287,7 +287,7 @@ export function TeamBoardView({
 
             <section aria-label="日程" className={`flex flex-col ui-card p-4 ${agenda.length === 0 ? "" : "min-h-[160px]"}`}>
               <h2 className="mb-2 flex items-center gap-1.5 ui-section-title">
-                <span className="h-2 w-2 rounded-full bg-line-strong" aria-hidden="true" />
+                <CalendarIcon width={14} height={14} />
                 日程
                 <span className="ui-chip ui-chip--plain">{agenda.length}</span>
               </h2>
