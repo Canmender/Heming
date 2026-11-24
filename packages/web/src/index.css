@@ -1971,6 +1971,26 @@ samp {
   .ui-btn-ghost:hover:not(:disabled) {
     background-color: var(--subtle-2);
   }
+  /* UPG-TEAM-BUTTON-002：按钮里的「往前一步」箭头统一用 .m-arrow，
+     hover 时右移 3px 表示方向；减少动效时保持静止。 */
+  .m-arrow {
+    transition: transform var(--m-in) var(--m-ease);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn:hover:not(:disabled) .m-arrow {
+      transform: translateX(3px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .m-arrow,
+    .ui-btn:hover:not(:disabled) .m-arrow {
+      transition: none !important;
+      transform: none !important;
+    }
+  }
+
   /* UPG-CHAT-BUTTON-013：文字变体（放弃推进的动作：收起 / 继续讨论 / 清除 / 保留）。
      只留字，hover 才把颜色提亮；不用 ghost，避免和同一条横幅里的主推进按钮等重。
      高度沿用 ui-btn-sm（28px 视觉 + 32px 命中区），不新增第二种尺寸。 */

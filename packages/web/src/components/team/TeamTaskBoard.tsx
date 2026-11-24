@@ -9,6 +9,8 @@ import { Avatar } from "../Avatar.js";
 import { Dialog } from "../ui/Dialog.js";
 import { Button } from "../ui/Button.js";
 import { Select } from "../ui/Select.js";
+import { ArrowRightIcon } from "../icons.js";
+import { FOCUS_RING } from "../../lib/a11y/focus.js";
 
 /**
  * 真·任务看板（团队协作完善 1.2）：
@@ -383,15 +385,18 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                               setDragOverColumn(null);
                             }}
                             title={editable ? "拖动改状态" : "别人的任务：只有本人或组长能改"}
-                            className={`ui-drag-card rounded-md border border-line-soft bg-surface p-2 ${
+                            className={`ui-drag-card relative rounded-md border border-line-soft bg-surface p-2 ${
                               editable ? "cursor-grab" : "opacity-70"
                             }`}
                           >
                             <div className="flex items-start gap-1.5">
+                              {/* UPG-TEAM-BUTTON-003：标题键用 ::after 铺满整张卡，
+                                  点卡片任意位置都能看详情，同时 draggable 仍留在外层 <article>。
+                                  文本用 pointer-events-none 让点击落在按钮上。 */}
                               <button
                                 type="button"
                                 aria-label={`查看任务详情 ${task.title}`}
-                                className="min-w-0 flex-1 truncate text-left text-ui-sm font-medium text-ink hover:underline"
+                                className={`min-h-8 min-w-0 flex-1 truncate text-left text-ui-sm font-medium text-ink after:absolute after:inset-0 after:content-[''] ${FOCUS_RING}`}
                                 onClick={() => setDetailId(task.id)}
                               >
                                 {task.title}
@@ -513,12 +518,13 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               <Button
                 size="sm"
                 variant="primary"
+                leadingIcon={<ArrowRightIcon width={14} height={14} aria-hidden="true" className="m-arrow" />}
                 onClick={() => {
                   setDetailId(null);
                   onOpenTeamList();
                 }}
               >
-                到团队列表处理 →
+                到团队列表处理
               </Button>
             </div>
           ) : null}

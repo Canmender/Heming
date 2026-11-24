@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import type { TeamActivity, TeamActivityKind, TeamMember } from "@heming/shared";
 import { Avatar } from "./Avatar.js";
-import { CalendarIcon, TaskIcon } from "./icons.js";
+import { CalendarIcon, RefreshIcon, TaskIcon } from "./icons.js";
+import { Button } from "./ui/Button.js";
+import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { EmptyState } from "./ui/EmptyState.js";
 import { SearchInput } from "./ui/SearchInput.js";
 import { AsyncBoundary } from "./ui/AsyncBoundary.js";
@@ -58,7 +60,7 @@ function BoardCard({
     <button
       type="button"
       onClick={onSelect}
-      className="w-full rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-line-soft hover:bg-subtle focus-visible:ring-2"
+      className={`w-full rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-line-soft hover:bg-subtle ${FOCUS_RING}`}
     >
       <span className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
@@ -222,13 +224,16 @@ export function TeamBoardView({
             {selectedMember ? `${selectedMember.user.displayName} · ` : ""}
             任务 {tasks.length} · 日程 {agenda.length}
           </span>
-          <button
+          {/* UPG-TEAM-BUTTON-002：手写边框按钮 → 真 <Button>，几何/焦点/按压走基元。 */}
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
+            leadingIcon={<RefreshIcon width={14} height={14} />}
             onClick={onRetry}
-            className="ui-hit inline-flex min-h-8 items-center rounded-lg border border-line bg-surface px-2.5 py-1 ui-caption hover:bg-subtle-2"
           >
             刷新
-          </button>
+          </Button>
         </div>
         <p className="mt-2 ui-micro">
           {members.length} 名成员 · {onlineCount} 人在线 · 今日 {todayCount} 条动向 ·

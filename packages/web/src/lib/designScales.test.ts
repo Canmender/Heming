@@ -4652,3 +4652,37 @@ describe("Editorial Ink 2.5：团队任务行动作收口（UPG-TEAM-BUTTON-001�
     expect(menu).toContain("aria-label={label}");
   });
 });
+describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTON-002/003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n");
+
+  it("看板的刷新键走基元，活动行用全站统一焦点环", () => {
+    const board = src("components/TeamBoardPage.tsx");
+    expect(board).toMatch(/<Button[\s\S]{0,200}leadingIcon=\{<RefreshIcon width=\{14\} height=\{14\} \/>\}/);
+    expect(board).not.toContain('className="ui-hit inline-flex min-h-8 items-center rounded-lg border border-line bg-surface');
+    expect(board).toContain("${FOCUS_RING}");
+    expect(board).not.toContain("focus-visible:ring-2");
+  });
+
+  it("任务卡去掉字面量箭头、整张卡都能点开详情", () => {
+    const task = src("components/team/TeamTaskBoard.tsx");
+    expect(task).not.toContain("到团队列表处理 →");
+    expect(task).toContain("<ArrowRightIcon width={14} height={14} aria-hidden=\"true\" className=\"m-arrow\" />");
+    expect(task).toContain("ui-drag-card relative rounded-md");
+    expect(task).toContain("after:absolute after:inset-0 after:content-['']");
+    expect(task).toMatch(/aria-label=\{`查看任务详情 \$\{task\.title\}`\}[\s\S]{0,200}min-h-8/);
+    expect(task).not.toContain('text-ui-sm font-medium text-ink hover:underline');
+  });
+
+  it("删除团队降级为 ghost 危险色，箭头动效有指针门控与减少动效兜底", () => {
+    const ws = src("components/team/TeamWorkspace.tsx");
+    expect(ws).toMatch(/variant="ghost"[\s\S]{0,160}className="text-danger hover:bg-danger-soft hover:text-danger"/);
+    expect(ws).not.toMatch(/size="sm" variant="danger"[\s\S]{0,120}删除团队/);
+    const styles = css();
+    expect(styles).toContain(".m-arrow {");
+    expect(styles).toContain("transform: translateX(3px);");
+    expect(styles).toContain(".ui-btn:hover:not(:disabled) .m-arrow");
+    expect(styles).toMatch(/prefers-reduced-motion: reduce[\s\S]{0,220}\.m-arrow/);
+  });
+});

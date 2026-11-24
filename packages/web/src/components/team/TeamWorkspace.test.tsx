@@ -497,8 +497,10 @@ describe("团队工作台（d.92）", () => {
     const confirmSpy = vi.spyOn(window, "confirm");
 
     const deleteButton = screen.getByRole("button", { name: "删除团队" });
-    // 破坏性操作要有区别于「刷新 / 生成周报」的视觉警示。
-    expect(deleteButton.className).toContain("ui-btn-danger");
+    // UPG-TEAM-BUTTON-002：破坏性动作不再常驻实底红（会和「刷新/生成周报」抢同一条动作带），
+    // 改成 ghost + 危险色文字，确认框仍在，误触风险不变。
+    expect(deleteButton.className).toContain("ui-btn-ghost");
+    expect(deleteButton.className).toContain("text-danger");
     fireEvent.click(deleteButton);
     let dialog = await screen.findByRole("dialog", { name: "删除团队？" });
     // 初始焦点在「取消」：误按回车不会删掉团队。

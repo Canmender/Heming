@@ -749,10 +749,14 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                 >
                   刷新
                 </Button>
+                {/* UPG-TEAM-BUTTON-002：破坏性动作不再常驻实底红，
+                    降级成 ghost + 危险色，点击后仍有二次确认。 */}
                 {isOwner && (
                   <Button
                     type="button"
-                    size="sm" variant="danger"
+                    size="sm"
+                    variant="ghost"
+                    className="text-danger hover:bg-danger-soft hover:text-danger"
                     onClick={() => setConfirmDeleteTeam(true)}
                   >
                     删除团队
