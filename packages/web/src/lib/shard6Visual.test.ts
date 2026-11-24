@@ -130,3 +130,47 @@ describe("Editorial Ink 2.5：启动闪屏印章与动效（UPG-DESK-BADGE-002�
     );
   });
 });
+
+describe("Editorial Ink 2.5：随手问按钮几何与结果选择（UPG-DESK-BUTTON-001、SELECT-001）", () => {
+  it("按钮：关闭键 32×32 + 44 命中区 + 矢量叉，主键 44px，次级键 36px", () => {
+    const html = quickAskHtml();
+    // 关闭键：32×32 视觉 + ::after 撑到 44×44；不再是 16px 字号字形
+    expect(html).toMatch(/header button \{[\s\S]{0,300}width: 32px; height: 32px;/);
+    expect(html).toContain('header button::after { content: ""; position: absolute; inset: -6px; }');
+    expect(html).not.toContain("font-size: 16px; line-height: 1");
+    // 矢量 X：16px viewBox 24、1.5px 描边
+    expect(html).toMatch(/<svg width="16" height="16" viewBox="0 0 24 24"[\s\S]{0,120}stroke-width="1\.5"/);
+    expect(html).not.toMatch(/aria-label="收起">×</);
+    // 主键：44px 高、15px/500
+    expect(html).toMatch(/button\.primary \{[\s\S]{0,220}height: 44px; min-width: 92px;/);
+    expect(html).toMatch(/button\.primary \{[\s\S]{0,420}font-size: 15px; font-weight: 500;/);
+    expect(html).not.toContain("min-height: 40px; min-width: 76px;");
+    // 次级键（转入主会话）：36px 高、14px、实底 --surface
+    expect(html).toMatch(/\.hit-actions button \{[\s\S]{0,200}min-height: 36px;/);
+    expect(html).toMatch(/\.hit-actions button \{[\s\S]{0,320}font-size: 14px; font-weight: 500;/);
+    expect(html).toContain("background: var(--surface); color: var(--text);");
+  });
+
+  it("选择：结果列表是 listbox/option，上下键走位 + 回车转入 + 朱砂锚点", () => {
+    const html = quickAskHtml();
+    // 输入地板：继承 13px → 15px；焦点环 0s 硬描边
+    expect(html).toContain("font-family: inherit; font-size: 15px; line-height: 1.5;");
+    expect(html).toMatch(/textarea:focus \{[\s\S]{0,200}outline: 2px solid var\(--action\);/);
+    expect(html).toContain("transition-duration: 0s;");
+    expect(html).not.toContain("box-shadow: 0 0 0 2px color-mix");
+    // 语义：listbox + option + 视觉隐藏标签
+    expect(html).toContain('role="listbox" aria-label="检索结果"');
+    expect(html).toContain('card.setAttribute("role", "option");');
+    expect(html).toContain('aria-controls="results"');
+    expect(html).toContain('<label class="sr-only" for="question">要检索的问题</label>');
+    // 选中态：--subtle-3 底 + 2px 朱砂左锚点
+    expect(html).toMatch(/\.hit\[aria-selected="true"\] \{[\s\S]{0,160}background: var\(--subtle-3\);/);
+    expect(html).toContain("box-shadow: inset 2px 0 0 var(--seal);");
+    // 键盘：上下键 + Enter 转入 + aria-activedescendant
+    expect(html).toContain('if (event.key === "ArrowDown" || event.key === "ArrowUp") {');
+    expect(html).toContain("setActive(activeIndex + (event.key === \"ArrowDown\" ? 1 : -1));");
+    expect(html).toContain('input.setAttribute("aria-activedescendant", el.id);');
+    expect(html).toContain("function transferHit(index) {");
+    expect(html).toContain("if (activeIndex >= 0 && optionEls[activeIndex]) { transferHit(activeIndex); return; }");
+  });
+});
