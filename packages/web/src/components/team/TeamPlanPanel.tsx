@@ -12,6 +12,7 @@ import { Button } from "../../components/ui/Button.js";
 import { Select } from "../ui/Select.js";
 import { IconButton } from "../ui/IconButton.js";
 import { TrashIcon } from "../icons.js";
+import { EmptyState } from "../ui/EmptyState.js";
 
 /** 方案项状态的中文与流转顺序（点一下切下一档，与任务一致）。 */
 export const PLAN_STATUS_LABEL: Record<TeamItemStatus, string> = {
@@ -231,9 +232,13 @@ export function TeamPlanPanel({
 
       {/* UPG-TEAM-DESIGN-001：方案行同样收成发丝分隔行，卡片只保留页面这一层。 */}
       {plans.length === 0 ? (
-        <p className="mt-2 ui-caption">
-          还没有方案。方案是「从目标到任务」的中间层：先写几条做法，再把任务挂上去。
-        </p>
+        // UPG-TEAM-DESIGN-004：空态走统一 .ui-empty（左对齐、13–14px），不再是一行灰字。
+        <EmptyState
+          compact
+          className="mt-2"
+          title="还没有方案。"
+          desc="方案是「从目标到任务」的中间层：先写几条做法，再把任务挂上去。"
+        />
       ) : (
         <ol className="mt-3 flex flex-col">
           {plans.map((plan, i) => (

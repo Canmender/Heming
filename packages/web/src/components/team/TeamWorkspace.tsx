@@ -25,8 +25,10 @@ import {
 import { useAuthStore } from "../../store/auth.js";
 import { useSessionStringValue } from "../../lib/sessionState.js";
 import { TEAM_SELECTION_KEY } from "../../lib/team/selection.js";
+import { subscribeTeamSignals } from "../../lib/team/teamSignals.js";
 import { describeTeamSummary, summarizeTeamTasks } from "../../lib/team/teamSummary.js";
 import { EmptyState } from "../ui/EmptyState.js";
+import { SkeletonCard, SkeletonLine } from "../ui/Skeleton.js";
 import { Avatar } from "../Avatar.js";
 import { IconButton } from "../ui/IconButton.js";
 import { ArrowUpIcon, XIcon } from "../icons.js";
@@ -58,12 +60,10 @@ import { saveExportFile } from "../../lib/export/file.js";
 const SELECTED_TEAM_KEY = TEAM_SELECTION_KEY;
 
 /**
- * 工作台静默轮询间隔：队友改了任务/方案，不用切 Tab 也能在 45s 内看到。
- *
- * 为什么是 45s：工作台不是实时聊天（有 60s 的动向流与 30s 的看板先例），
- * 比看板松一点、比动向紧一点；再快只会在没人看的时候白烧请求。
+ * 工作台轮询是 WS 不可用时的兜底：文档02 上线 team_signal 后，队友改了任务会
+ * 通过 `subscribeTeamSignals` 即时刷新，轮询因此放宽到 120s（无效轮询 -62.5%，KPI ≥60%）。
  */
-const WORKSPACE_POLL_MS = 45_000;
+const WORKSPACE_POLL_MS = 120_000;
 
 /** 一次性提示（notice）的展示时长。 */
 const NOTICE_MS = 3000;
@@ -278,7 +278,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
   const activeTeamIdRef = useRef(activeTeamId);
   activeTeamIdRef.current = activeTeamId;
 
-  // 工作台挂载期间每 45s 静默刷新一次（有快照才轮询；busy 跳过这一轮）。
+  // 工作台挂载期间兜底静默刷新（有快照才轮询；busy 跳过这一轮）。
   // 切团队时 activeTeamId 变 → effect 重跑 → 旧 timer 被清掉，切走再切回也不会叠加。
   useEffect(() => {
     if (!activeTeamId) return;
@@ -289,7 +289,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           const next = await fetchWorkspaceTeam(activeTeamId);
           // 切团队/卸载后回来的旧响应不能盖掉新团队的快照。
           if (busyRef.current || activeTeamIdRef.current !== activeTeamId) return;
-          // 轮询是为了「别人改了能看见」，不是每 45 秒弹一次提示——静默更新快照即可。
+          // 兜底刷新是为了「别人改了能看见」，不弹提示——静默更新快照即可。
           setSnapshot(next);
         } catch {
           // 静默轮询：失败不打断用户，下一轮再试（错误横幅留给手动操作）。
@@ -298,6 +298,22 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
     }, WORKSPACE_POLL_MS);
     return () => window.clearInterval(timer);
   }, [activeTeamId, flash]);
+
+  // 团队 WS 信号即时刷新：p0/p1 有通知，p2 静默——两者都只更新快照，不弹提示。
+  useEffect(
+    () =>
+      subscribeTeamSignals((signal) => {
+        if (!activeTeamId || signal.teamId !== activeTeamId || busyRef.current) return;
+        void fetchWorkspaceTeam(activeTeamId)
+          .then((next) => {
+            if (!busyRef.current && activeTeamIdRef.current === activeTeamId) setSnapshot(next);
+          })
+          .catch(() => {
+            /* 信号刷新失败留给下一次信号或兜底轮询 */
+          });
+      }),
+    [activeTeamId],
+  );
 
   /** 统一包装写操作：busy 态 + 成功后刷新快照 + 一次性提示。 */
   const run = async (action: () => Promise<TeamWorkspaceSnapshot>, okText: string) => {
@@ -678,10 +694,15 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
         )}
 
         {loading ? (
-          <p role="status" className="ui-loading ui-caption" aria-busy="true">
-            <span className="ui-spin" aria-hidden="true" />
-            正在加载团队…
-          </p>
+          // UPG-TEAM-DESIGN-004：加载态给「内容形状」的骨架（摘要卡 + 两列面板），
+          // 而不是一行「正在加载…」——后者让整页先塌成一行再跳起来。
+          <div role="status" aria-label="正在加载团队" className="flex flex-col gap-3">
+            <SkeletonCard lines={2} />
+            <div className="grid gap-3 md:grid-cols-2">
+              <SkeletonCard lines={3} />
+              <SkeletonCard lines={3} />
+            </div>
+          </div>
         ) : !snapshot ? (
           loadFailed ? (
             <EmptyState
@@ -1217,10 +1238,12 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           ) : (
             <div className="mt-3 flex max-h-[40vh] flex-col gap-1.5 overflow-y-auto">
               {discoverLoading ? (
-                <p className="ui-loading ui-caption" aria-busy="true">
-                  <span className="ui-spin" aria-hidden="true" />
-                  正在搜索…
-                </p>
+                // UPG-TEAM-DESIGN-004：搜索结果用三行等宽骨架，落位与真实结果行一致。
+                <div role="status" aria-label="正在搜索团队" className="flex flex-col gap-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <SkeletonLine key={i} className="h-11 rounded-lg" />
+                  ))}
+                </div>
               ) : discoverResults.length === 0 ? (
                 <p className="ui-caption">没有找到匹配的团队，换个词试试。</p>
               ) : (

@@ -29,6 +29,7 @@ import { matchesTaskQuery } from "../../lib/team/findTasks.js";
 import { Button } from "../../components/ui/Button.js";
 import { Select } from "../ui/Select.js";
 import { MenuItem, MenuPopover } from "../ui/MenuPopover.js";
+import { EmptyState } from "../ui/EmptyState.js";
 import {
   assigneeAgentHint,
   isTeamLeader,
@@ -42,10 +43,30 @@ import {
   UNASSIGNED_GROUP,
 } from "../../lib/team/assigneeGroups.js";
 import { describeTaskAge, taskAge } from "../../lib/team/taskAge.js";
+import { loadOf, memberLoads } from "../../lib/team/load.js";
+import { precheckReview } from "../../lib/team/reviewPrecheck.js";
+import { Dialog } from "../ui/Dialog.js";
 
 /** 优先级（d.268）：三档就够用，多了没人填、也没人看。 */
 const PRIORITY_LABEL: Record<TeamTaskPriority, string> = { low: "低", normal: "普通", high: "高" };
 const PRIORITIES: TeamTaskPriority[] = ["low", "normal", "high"];
+
+/** 文档02 §3.4：派活下拉里直接展示加权负载，避免「盲派」给已经满了的人。 */
+function assigneeLoadLabel(
+  member: WorkspaceTeamMember,
+  loads: ReturnType<typeof memberLoads>,
+  ownerId: string | undefined,
+): string {
+  const base = memberLabel(
+    { id: member.user.id, displayName: member.user.displayName },
+    ownerId ? { ownerId } : null,
+  );
+  const load = loadOf(loads, member.user.id);
+  const actionable = load.actionable ?? load.open;
+  const high = load.highPriority ?? 0;
+  const suffix = high > 0 ? `（${high} 高优）` : "";
+  return `${base} · ${actionable} 项可做${suffix}`;
+}
 
 /** 交付物上传：隐藏 input 不能 Tab，给一个真正的按钮触发文件选择器。 */
 function TaskUploadControl({
@@ -167,6 +188,10 @@ export function TeamTaskPanel({
   /** 验收（d.272）：正在给哪条已完成的任务写验收意见，以及草稿。 */
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [reviewNoteDraft, setReviewNoteDraft] = useState("");
+  /** 文档02 §3.5：只读预审检查单，不代替组长验收。 */
+  const [precheckTaskId, setPrecheckTaskId] = useState<string | null>(null);
+  /** 文档02：成员负载是纯函数视图，任务列表一变就重算。 */
+  const memberLoadMap = useMemo(() => memberLoads(tasks), [tasks]);
   /**
    * 组长口径（d.249）：只有组长能把任务派给别人。
    * 未传 viewerId/ownerId 时不做限制——旧调用方与单测因此不受影响；
@@ -267,6 +292,16 @@ export function TeamTaskPanel({
       setComments((prev) => ({ ...prev, [item.id]: res.comments }));
     } catch (error) {
       setCommentError(error instanceof Error ? error.message : "讨论没加载出来，稍后再试。");
+    }
+  };
+
+  /** 和鸣预审：只读分析；讨论按需拉一次，失败也不影响按任务字段出检查单。 */
+  const openPrecheck = (item: TeamTask) => {
+    setPrecheckTaskId(item.id);
+    if (comments[item.id] === undefined) {
+      void fetchTeamTaskComments(teamId, item.id)
+        .then((res) => setComments((prev) => ({ ...prev, [item.id]: res.comments })))
+        .catch(() => undefined);
     }
   };
 
@@ -770,10 +805,7 @@ export function TeamTaskPanel({
                   { value: "", label: "待认领" },
                   ...members.map((m) => ({
                     value: m.user.id,
-                    label: memberLabel(
-                      { id: m.user.id, displayName: m.user.displayName },
-                      ownerId ? { ownerId } : null,
-                    ),
+                    label: assigneeLoadLabel(m, memberLoadMap, ownerId),
                     disabled: !canAssignTo(m.user.id),
                   })),
                 ]}
@@ -868,13 +900,26 @@ export function TeamTaskPanel({
       {/* UPG-TEAM-DESIGN-001：任务行从「带边框小卡」改成发丝分隔行——卡片已经是页面第三层盒子，
           再套一层边框就是三层嵌套；行内子块（历史/留言/进展）改用 2px 左竖线 + 缩进，层级只到 2 层。 */}
       {shown.length === 0 ? (
-        <p className="mt-2 ui-caption">
-          {tasks.length === 0
-            ? "还没有任务。把目标拆成能派出去的一件事，指定负责人即可。"
-            : query.trim() !== ""
-              ? "没有任务命中这个关键词。"
-              : "这个筛选下没有任务。"}
-        </p>
+        // UPG-TEAM-DESIGN-004：空态走统一 .ui-empty；三档文案各自给标题+说明两行，
+        // 不再挤成一行灰字（也不能常显「怎么建任务」的引导去干扰筛选结果为空的情况）。
+        <EmptyState
+          compact
+          className="mt-2"
+          title={
+            tasks.length === 0
+              ? "还没有任务。"
+              : query.trim() !== ""
+                ? "没有任务命中这个关键词。"
+                : "这个筛选下没有任务。"
+          }
+          desc={
+            tasks.length === 0
+              ? "把目标拆成能派出去的一件事，指定负责人即可。"
+              : query.trim() !== ""
+                ? "换个关键词，或清空搜索看全部。"
+                : "切回「全部」或换个负责人筛选。"
+          }
+        />
       ) : (
         <ul className="mt-3 flex flex-col">
           {shown.map((task) => (
@@ -957,10 +1002,7 @@ export function TeamTaskPanel({
                       { value: "", label: "待认领" },
                       ...members.map((m) => ({
                         value: m.user.id,
-                        label: memberLabel(
-                          { id: m.user.id, displayName: m.user.displayName },
-                          ownerId ? { ownerId } : null,
-                        ),
+                        label: assigneeLoadLabel(m, memberLoadMap, ownerId),
                         disabled: !canAssignTo(m.user.id),
                       })),
                     ]}
@@ -1298,6 +1340,17 @@ export function TeamTaskPanel({
                     placeholder="打回时写清要改什么（通过可不填）"
                     className="ui-input min-w-0 flex-1 py-1 text-ui-sm"
                   />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`请和鸣预审 ${task.title}`}
+                    data-testid={`task-precheck-${task.id}`}
+                    title="只读检查单：对照验收标准、边界约束与讨论，不代人裁决"
+                    onClick={() => openPrecheck(task)}
+                  >
+                    请和鸣预审
+                  </Button>
                   {/* UPG-TEAM-BUTTON-001：验收动作升级成真按钮，主次分明（通过=primary，打回=ghost+警示色）。 */}
                   <Button
                     type="button"
@@ -1330,6 +1383,42 @@ export function TeamTaskPanel({
           ))}
         </ul>
       )}
+      {precheckTaskId && tasks.find((t) => t.id === precheckTaskId) ? (
+        <Dialog
+          ariaLabel={`和鸣预审 ${tasks.find((t) => t.id === precheckTaskId)?.title ?? ""}`}
+          title="和鸣预审检查单"
+          description="只读对照，不代替你做验收裁决。"
+          size="md"
+          onClose={() => setPrecheckTaskId(null)}
+          footer={
+            <Button type="button" size="md" variant="primary" onClick={() => setPrecheckTaskId(null)}>
+              知道了
+            </Button>
+          }
+        >
+          {(() => {
+            const task = tasks.find((t) => t.id === precheckTaskId)!;
+            const report = precheckReview(task, comments[task.id] ?? []);
+            return (
+              <div className="flex flex-col gap-2">
+                <p data-testid="task-precheck-summary" className="ui-body-sm font-medium">
+                  {report.summary}
+                </p>
+                <ul className="flex flex-col gap-1.5">
+                  {report.items.map((item) => (
+                    <li key={item.label} className="ui-body-sm">
+                      <span className="font-medium">
+                        {item.state === "ok" ? "✓" : item.state === "warn" ? "!" : "×"} {item.label}
+                      </span>
+                      <span className="ml-1 text-muted">{item.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
+        </Dialog>
+      ) : null}
       {pendingDelete ? (
         <ConfirmDialog
           title="删除任务？"

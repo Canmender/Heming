@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { TeamItemStatus, TeamMember, TeamPlanItem, TeamTask, TeamTaskPriority } from "@heming/shared";
-import { fetchWorkspaceTeam, updateTeamTask } from "../../lib/api.js";
+import {
+  createTeamTaskComment,
+  fetchTeamTaskComments,
+  fetchWorkspaceTeam,
+  updateTeamTask,
+} from "../../lib/api.js";
+import type { TeamTaskComment } from "@heming/shared";
 import { isTeamLeader } from "../../lib/team/roles.js";
+import { precheckReview } from "../../lib/team/reviewPrecheck.js";
 import { AsyncBoundary } from "../ui/AsyncBoundary.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { SkeletonCard } from "../ui/Skeleton.js";
@@ -84,11 +91,20 @@ export interface TeamTaskBoardProps {
   members: TeamMember[];
   currentUserId: string | null;
   ownerId: string | null;
-  /** 只读详情里的「到团队列表处理」落点：由宿主切到团队列表 Tab；不传则不显示该按钮。 */
+  /** 详情里的「到团队列表处理」落点：由宿主切到团队列表 Tab；不传则不显示该按钮。 */
   onOpenTeamList?: () => void;
+  /** 团队信号深链要打开的任务详情（一次性）；命中即由宿主消费清空。 */
+  focusTaskId?: string | null;
 }
 
-export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenTeamList }: TeamTaskBoardProps) {
+export function TeamTaskBoard({
+  teamId,
+  members,
+  currentUserId,
+  ownerId,
+  onOpenTeamList,
+  focusTaskId,
+}: TeamTaskBoardProps) {
   const [tasks, setTasks] = useState<TeamTask[]>([]);
   const [plans, setPlans] = useState<TeamPlanItem[]>([]);
   const [ready, setReady] = useState(false);
@@ -100,8 +116,16 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
   const [planFilter, setPlanFilter] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [query, setQuery] = useState("");
-  /** 点卡片打开的只读详情（数据与列表同源，不发新请求、不改服务端）。 */
+  /** 点卡片打开的任务详情（列表数据同源；讨论区按需拉，动作走与团队列表同一接口）。 */
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [comments, setComments] = useState<TeamTaskComment[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
+  /** 交活门禁：拖到「待验收」或点详情「交活」都先写交付结论，再 PATCH。 */
+  const [submitTaskId, setSubmitTaskId] = useState<string | null>(null);
+  const [submitResult, setSubmitResult] = useState("");
+  /** 文档02 §3.5：看板详情里也能直接看「和鸣预审」只读检查单。 */
+  const [precheckOpen, setPrecheckOpen] = useState(false);
   // UPG-TEAM-MOTION-001：拖拽feedback——正在拖哪张卡、指针压在哪一列。
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<ColumnKey | null>(null);
@@ -138,6 +162,32 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
     setReady(false);
     void load();
   }, [load]);
+
+  // 团队信号深链：任务加载出来后打开它的详情，随后由宿主清掉 focusTaskId，不会反复弹开。
+  useEffect(() => {
+    if (!focusTaskId || !tasks.some((t) => t.id === focusTaskId)) return;
+    setDetailId(focusTaskId);
+    setPrecheckOpen(false);
+  }, [focusTaskId, tasks]);
+
+  // 打开详情时按需拉讨论（列表快照不带留言，避免每张卡都多一份正文）。
+  useEffect(() => {
+    setComments([]);
+    setCommentDraft("");
+    setReviewNote("");
+    if (!detailId) return;
+    let cancelled = false;
+    void fetchTeamTaskComments(teamId, detailId)
+      .then((data) => {
+        if (!cancelled) setComments(data.comments);
+      })
+      .catch(() => {
+        /* 讨论区加载失败不挡详情正文 */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailId, teamId]);
 
   /** 当前打开的详情任务（随列表刷新自动跟随最新数据；任务被删则自然消失）。 */
   const detailTask = tasks.find((t) => t.id === detailId) ?? null;
@@ -201,13 +251,18 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
       setNotice("已交的任务要重开，请让组长打回重做（会记下原因）；本人继续做可在团队列表改回进行中");
       return;
     }
-    const nextStatus: TeamItemStatus = target === "review" ? "done" : target;
+    // 文档02：交活（拖进待验收）必须先写交付结论，与服务端 PATCH 门禁同一口径。
+    if (target === "review") {
+      setSubmitTaskId(taskId);
+      setSubmitResult(task.result ?? "");
+      return;
+    }
     if (movingId) return;
     setMovingId(taskId);
     try {
-      const updated = await updateTeamTask(teamId, taskId, { status: nextStatus });
+      const updated = await updateTeamTask(teamId, taskId, { status: target });
       setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-      setNotice(target === "review" ? `「${updated.title}」已交上去，等组长验收` : "");
+      setNotice("");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "改状态失败");
     } finally {
@@ -224,6 +279,68 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
     event.dataTransfer.setData("text/plain", task.id);
     event.dataTransfer.effectAllowed = "move";
     setDraggingTaskId(task.id);
+  };
+
+  /** 交活弹窗提交：与服务端同一条门禁（status:done 必须带 result）。 */
+  const submitForReview = async () => {
+    const result = submitResult.trim();
+    if (!submitTaskId) return;
+    if (!result) {
+      setNotice("交活前请写一句交付结论（改了什么、证据在哪）");
+      return;
+    }
+    setMovingId(submitTaskId);
+    try {
+      const updated = await updateTeamTask(teamId, submitTaskId, { status: "done", result });
+      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setNotice(`「${updated.title}」已交上去，等组长验收`);
+      setSubmitTaskId(null);
+      setSubmitResult("");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "交活失败");
+    } finally {
+      setMovingId(null);
+    }
+  };
+
+  /** 详情内验收：通过只打标；打回要写清原因（服务端会记 reworkCount）。 */
+  const reviewDetailTask = async (verdict: "approve" | "changes") => {
+    if (!detailTask || !leader) return;
+    const note = reviewNote.trim();
+    if (verdict === "changes" && !note) {
+      setNotice("打回重做要写一句原因，让做的人知道要改什么");
+      return;
+    }
+    setMovingId(detailTask.id);
+    try {
+      const updated = await updateTeamTask(teamId, detailTask.id, {
+        review: verdict,
+        ...(note ? { reviewNote: note } : {}),
+      });
+      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setReviewNote("");
+      setNotice(verdict === "approve" ? "已验收通过" : "已打回重做，原因已记下");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "验收失败");
+    } finally {
+      setMovingId(null);
+    }
+  };
+
+  const postComment = async () => {
+    if (!detailTask) return;
+    const text = commentDraft.trim();
+    if (!text) return;
+    setMovingId(detailTask.id);
+    try {
+      const comment = await createTeamTaskComment(teamId, detailTask.id, text);
+      setComments((prev) => [...prev, comment]);
+      setCommentDraft("");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "留言失败");
+    } finally {
+      setMovingId(null);
+    }
   };
 
   return (
@@ -443,7 +560,11 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                         );
                       })}
                       {cards.length === 0 ? (
-                        <p className="px-1 py-3 text-ui-sm text-muted">空</p>
+                        // UPG-TEAM-DESIGN-004：单个「空」字看不懂落点，换成虚线投放区提示。
+                        <div className="rounded-lg border border-dashed border-line-soft px-2 py-6 text-center text-ui-sm text-muted">
+                          <p>暂无任务</p>
+                          {currentUserId ? <p className="mt-1">拖到这里</p> : null}
+                        </div>
                       ) : null}
                     </div>
                   </section>
@@ -511,9 +632,96 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               </div>
             ) : null}
           </dl>
-          <p className="mt-3 text-ui-sm text-muted">
-            只读详情，数据与看板同源。验收、讨论等编辑请到团队列表。
-          </p>
+          {detailTask.acceptanceCriteria ? (
+            <div className="mt-2 flex gap-2 text-ui-md">
+              <span className="w-20 shrink-0 text-muted">验收标准</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap">{detailTask.acceptanceCriteria}</span>
+            </div>
+          ) : null}
+          {detailTask.constraints ? (
+            <div className="mt-2 flex gap-2 text-ui-md">
+              <span className="w-20 shrink-0 text-muted">约束</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap">{detailTask.constraints}</span>
+            </div>
+          ) : null}
+          {detailTask.verificationSummary ? (
+            <div className="mt-2 flex gap-2 text-ui-md">
+              <span className="w-20 shrink-0 text-muted">自证</span>
+              <span className="min-w-0 flex-1 whitespace-pre-wrap">{detailTask.verificationSummary}</span>
+            </div>
+          ) : null}
+          {(detailTask.reworkCount ?? 0) > 0 ? (
+            <div className="mt-2 text-ui-sm text-muted">打回重做 {detailTask.reworkCount} 次</div>
+          ) : null}
+
+          {/* 文档02：详情可直接交活/验收/讨论，与团队列表共用同一接口，不必跳出看板。 */}
+          <div className="mt-4 border-t border-line-soft pt-3">
+            <p className="mb-2 ui-caption text-muted">讨论（{comments.length}）</p>
+            {comments.length > 0 ? (
+              <ul className="mb-2 flex max-h-28 flex-col gap-1 overflow-y-auto text-ui-sm">
+                {comments.map((c) => (
+                  <li key={c.id} className="min-w-0 truncate">
+                    <span className="text-muted">{nameOf(c.authorId)}：</span>
+                    {c.text}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <input
+                aria-label="任务留言"
+                value={commentDraft}
+                maxLength={1000}
+                onChange={(e) => setCommentDraft(e.target.value)}
+                placeholder="补充一句讨论…"
+                className="ui-input min-w-0 flex-1"
+              />
+              <Button size="sm" disabled={!commentDraft.trim() || movingId === detailTask.id} onClick={() => void postComment()}>
+                留言
+              </Button>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {canEdit(detailTask) && detailTask.status !== "done" ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setSubmitTaskId(detailTask.id);
+                    setSubmitResult(detailTask.result ?? "");
+                  }}
+                >
+                  交活（写交付结论）
+                </Button>
+              ) : null}
+              {leader && detailTask.status === "done" && (detailTask.reviewState ?? "pending") !== "approved" ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`请和鸣预审 ${detailTask.title}`}
+                    data-testid={`board-precheck-${detailTask.id}`}
+                    onClick={() => setPrecheckOpen(true)}
+                  >
+                    请和鸣预审
+                  </Button>
+                  <input
+                    aria-label="验收备注"
+                    value={reviewNote}
+                    maxLength={1000}
+                    onChange={(e) => setReviewNote(e.target.value)}
+                    placeholder="打回原因（打回时必填）"
+                    className="ui-input min-w-0 flex-1"
+                  />
+                  <Button size="sm" disabled={movingId === detailTask.id} onClick={() => void reviewDetailTask("approve")}>
+                    验收通过
+                  </Button>
+                  <Button size="sm" variant="danger" disabled={movingId === detailTask.id} onClick={() => void reviewDetailTask("changes")}>
+                    打回重做
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          </div>
           {onOpenTeamList ? (
             <div className="mt-3 flex justify-end">
               <Button
@@ -529,6 +737,81 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
               </Button>
             </div>
           ) : null}
+        </Dialog>
+      ) : null}
+
+      {precheckOpen && detailId && tasks.find((t) => t.id === detailId) ? (
+        <Dialog
+          ariaLabel={`和鸣预审 ${tasks.find((t) => t.id === detailId)?.title ?? ""}`}
+          title="和鸣预审检查单"
+          description="只读对照，不代替组长做验收裁决。"
+          size="md"
+          onClose={() => setPrecheckOpen(false)}
+          footer={
+            <Button size="md" variant="primary" onClick={() => setPrecheckOpen(false)}>
+              知道了
+            </Button>
+          }
+        >
+          {(() => {
+            const task = tasks.find((t) => t.id === detailId)!;
+            const report = precheckReview(task, comments.filter((c) => c.taskId === task.id));
+            return (
+              <div className="flex flex-col gap-2">
+                <p className="ui-body-sm font-medium">{report.summary}</p>
+                <ul className="flex flex-col gap-1.5">
+                  {report.items.map((item) => (
+                    <li key={item.label} className="ui-body-sm">
+                      <span className="font-medium">
+                        {item.state === "ok" ? "✓" : item.state === "warn" ? "!" : "×"} {item.label}
+                      </span>
+                      <span className="ml-1 text-muted">{item.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
+        </Dialog>
+      ) : null}
+
+      {submitTaskId ? (
+        <Dialog
+          ariaLabel="交活门禁"
+          title="写一句交付结论"
+          description={`「${tasks.find((t) => t.id === submitTaskId)?.title ?? "任务"}」交到待验收前，先留下做了什么、证据在哪，组长才能验收。`}
+          size="sm"
+          onClose={() => {
+            setSubmitTaskId(null);
+            setSubmitResult("");
+          }}
+        >
+          <label className="flex flex-col gap-1 text-ui-sm" htmlFor="board-submit-result">
+            交付结论（必填，≤1000 字）
+            <textarea
+              id="board-submit-result"
+              className="ui-input min-h-24 w-full resize-y"
+              maxLength={1000}
+              value={submitResult}
+              onChange={(e) => setSubmitResult(e.target.value)}
+              placeholder="例如：接口契约已定稿，单测 12 例全绿，见 PR #42"
+            />
+          </label>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSubmitTaskId(null);
+                setSubmitResult("");
+              }}
+            >
+              取消
+            </Button>
+            <Button size="sm" variant="primary" disabled={!submitResult.trim() || movingId === submitTaskId} onClick={() => void submitForReview()}>
+              确认交活
+            </Button>
+          </div>
         </Dialog>
       ) : null}
     </div>

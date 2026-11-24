@@ -4463,29 +4463,35 @@ describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", (
     expect(task).not.toContain('发布中…');
   });
 
-  it("首次同步、拉动态、加载团队与搜索团队都有 12px 转圈", () => {
+  it("首次同步仍用 12px 转圈；拉动态/加载团队/搜索团队改骨架（DESIGN-004 收口）", () => {
     const page = read("components/TeamPage.tsx");
     expect(page).toContain('正在首次同步…');
     expect(page).toContain('ui-spin');
+    // 第 94 轮起这三处不再是一行「正在…」文字 + 转圈，而是与内容同形的骨架。
     const activity = read("components/team/TeamActivityPanel.tsx");
-    expect(activity).toContain('正在拉动态…');
+    expect(activity).not.toContain('正在拉动态…');
+    expect(activity).toContain('aria-label="正在加载动态"');
+    expect(activity).toContain("<SkeletonLine");
     expect(activity).toContain('busy={loading}');
-    expect(activity.split('ui-spin').length - 1).toBeGreaterThanOrEqual(1);
     const workspace = read("components/team/TeamWorkspace.tsx");
-    expect(workspace).toContain('正在加载团队…');
-    expect(workspace).toContain('正在搜索…');
-    expect(workspace.split('ui-spin').length - 1).toBeGreaterThanOrEqual(2);
+    expect(workspace).not.toContain('正在加载团队…');
+    expect(workspace).not.toContain('正在搜索…');
+    expect(workspace).toContain('aria-label="正在加载团队"');
+    expect(workspace).toContain('aria-label="正在搜索团队"');
+    expect(workspace).toContain("<SkeletonCard");
   });
 
-  it("加载态都用 ui-loading 包裹并标 aria-busy", () => {
+  it("骨架加载态用 role=status + aria-label 播报一次，不再重复 announce", () => {
+    const page = read("components/TeamPage.tsx");
+    expect(page).toContain('ui-loading');
+    expect(page).toContain('aria-busy=');
     for (const file of [
-      "components/TeamPage.tsx",
       "components/team/TeamActivityPanel.tsx",
       "components/team/TeamWorkspace.tsx",
     ]) {
       const src = read(file);
-      expect(src, file).toContain('ui-loading');
-      expect(src, file).toContain('aria-busy=');
+      expect(src, file).toContain('role="status" aria-label="正在加载');
+      expect(src, file).toContain("<SkeletonLine");
     }
   });
 });
@@ -4793,5 +4799,45 @@ describe("Editorial Ink 2.5：看板响应式网格与卡片几何（UPG-TEAM-DE
     expect(page).not.toContain("h-2 w-2 rounded-full bg-line-strong");
     expect(page).toMatch(/<TaskIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}任务/);
     expect(page).toMatch(/<CalendarIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}日程/);
+  });
+});
+describe("Editorial Ink 2.5：团队骨架与空态落点（UPG-TEAM-DESIGN-004）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8").replace(/\r\n/g, "\n");
+
+  it("加载态给内容形状的骨架，而不是一行「正在加载…」", () => {
+    const ws = read("components/team/TeamWorkspace.tsx");
+    expect(ws).toContain('aria-label="正在加载团队"');
+    expect(ws).toContain("<SkeletonCard lines={2} />");
+    expect(ws).toContain("<SkeletonCard lines={3} />");
+    expect(ws).toContain('aria-label="正在搜索团队"');
+    expect(ws).toContain('<SkeletonLine key={i} className="h-11 rounded-lg" />');
+    expect(ws).not.toContain("正在加载团队…");
+    expect(ws).not.toContain("正在搜索…");
+  });
+
+  it("动态时间线用骨架行撑高，空态走统一 .ui-empty", () => {
+    const panel = read("components/team/TeamActivityPanel.tsx");
+    expect(panel).toContain('aria-label="正在加载动态"');
+    expect(panel).toContain('<SkeletonLine key={i} className="h-5 rounded-md" />');
+    expect(panel).not.toContain("正在拉动态…");
+    expect(panel).toContain("<EmptyState");
+    expect(panel).toContain("派活、改状态、催办、验收、留言、改方案、加人/移人都会记一条。");
+  });
+
+  it("看板空列换成虚线投放区，计划/任务面板空态走统一 .ui-empty", () => {
+    const board = read("components/team/TeamTaskBoard.tsx");
+    expect(board).toContain("border-dashed border-line-soft");
+    expect(board).toContain("暂无任务");
+    expect(board).toContain("拖到这里");
+    expect(board).not.toContain('text-ui-sm text-muted">空</p>');
+
+    const plan = read("components/team/TeamPlanPanel.tsx");
+    expect(plan).toContain("<EmptyState");
+    expect(plan).toContain('title="还没有方案。"');
+
+    const task = read("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain("<EmptyState");
+    expect(task).toContain("把目标拆成能派出去的一件事，指定负责人即可。");
   });
 });

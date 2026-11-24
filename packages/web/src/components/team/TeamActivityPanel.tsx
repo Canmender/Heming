@@ -4,6 +4,8 @@ import { fetchTeamEvents } from "../../lib/api.js";
 import { fmtLocalDateTime } from "../../lib/format/datetime.js";
 import { Button } from "../ui/Button.js";
 import { ChevronIcon } from "../icons.js";
+import { EmptyState } from "../ui/EmptyState.js";
+import { SkeletonLine } from "../ui/Skeleton.js";
 
 /** 一次拉多少条：和工具默认一致，够看清「刚刚发生了什么」。 */
 const ACTIVITY_LIMIT = 20;
@@ -142,10 +144,12 @@ export function TeamActivityPanel({
       {open ? (
         <div id={eventsPanelId} className="ui-panel-enter mt-2" data-testid="team-events">
           {loading ? (
-            <p className="ui-loading ui-caption" aria-busy="true">
-              <span className="ui-spin" aria-hidden="true" />
-              正在拉动态…
-            </p>
+            // UPG-TEAM-DESIGN-004：时间线用三行骨架撑住高度，加载完不再整块跳动。
+            <div role="status" aria-label="正在加载动态" className="flex flex-col gap-1.5">
+              {[0, 1, 2].map((i) => (
+                <SkeletonLine key={i} className="h-5 rounded-md" />
+              ))}
+            </div>
           ) : null}
           {error ? (
             <div className="flex items-center gap-2">
@@ -156,9 +160,11 @@ export function TeamActivityPanel({
             </div>
           ) : null}
           {!loading && !error && events.length === 0 ? (
-            <p className="ui-caption">
-              还没有动态。派活、改状态、催办、验收、留言、改方案、加人/移人都会记一条。
-            </p>
+            <EmptyState
+              compact
+              title="还没有动态。"
+              desc="派活、改状态、催办、验收、留言、改方案、加人/移人都会记一条。"
+            />
           ) : null}
           {events.length > 0 ? (
             <input
