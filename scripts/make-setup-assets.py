@@ -8,8 +8,13 @@
                真正的动画在 Electron 窗口里，见 renderer/）
 - icon.ico     安装程序自身的图标（多尺寸）
 
-口径与产品一致：纸白、墨黑、发丝线，不用渐变/高光/投影，
-避免和系统窗口、任务栏的观感打架。改素材后重跑本脚本并重新出包。
+口径（Editorial Ink 2.5）：纸白、墨黑、朱砂，发丝线，不用渐变/高光/投影，
+品牌字标走宋体系（simsun.ttc），界面小字仍用黑体。
+对比度（sRGB，WCAG 2.1）：
+  MUTE   #6e695e on #f5f2ea = 4.88:1
+  FAINT  #6f6a5e on #f5f2ea = 4.81:1
+  SEAL   #a63d2e on #f5f2ea = 5.64:1
+改素材后重跑本脚本并重新出包。
 """
 
 from pathlib import Path
@@ -19,16 +24,18 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "packages" / "setup" / "build"
 
+# 与 packages/setup/renderer/styles.css 同一套取值
 PAPER = "#f5f2ea"
-INK = "#161616"
+INK = "#1a1a1a"
 MUTE = "#6e695e"
-FAINT = "#8a8578"
+FAINT = "#6f6a5e"
 LINE = "#d9d3c4"
 SEAL = "#a63d2e"
+ON_SEAL = "#fbfaf7"
 
-FONT_BOLD = "C:/Windows/Fonts/msyhbd.ttc"
-FONT_UI = "C:/Windows/Fonts/msyh.ttc"
+# 品牌字标走宋体系（与渲染层 --font-display 一致），界面小字仍用黑体
 FONT_SERIF = "C:/Windows/Fonts/simsun.ttc"
+FONT_UI = "C:/Windows/Fonts/msyh.ttc"
 
 SS = 4  # 超采样倍数：先画大图再缩小，细线和文字边缘更干净
 
@@ -44,6 +51,22 @@ def text_w(draw: ImageDraw.ImageDraw, text: str, f: ImageFont.FreeTypeFont) -> i
     return box[2] - box[0]
 
 
+def seal_stamp(draw: ImageDraw.ImageDraw, x: int, y: int, side: int) -> None:
+    """朱砂印章方块：实底 + 纸色宋体「和」（与 renderer 的 .seal 同一口径）。"""
+    draw.rectangle((x, y, x + side - 1, y + side - 1), fill=SEAL)
+    f = font(FONT_SERIF, max(8, int(side * 0.62)))
+    box = draw.textbbox((0, 0), "和", font=f)
+    draw.text(
+        (
+            x + (side - (box[2] - box[0])) / 2 - box[0],
+            y + (side - (box[3] - box[1])) / 2 - box[1],
+        ),
+        "和",
+        font=f,
+        fill=ON_SEAL,
+    )
+
+
 def make_splash() -> Image.Image:
     img = Image.new("RGB", (W * SS, H * SS), PAPER)
     d = ImageDraw.Draw(img)
@@ -52,22 +75,11 @@ def make_splash() -> Image.Image:
     inset = 26 * SS
     d.rectangle((inset, inset, W * SS - inset - 1, H * SS - inset - 1), outline=LINE, width=max(1, SS // 2))
 
-    # 左上角：墨色印章方块 + 品牌名 + 角色说明
+    # 左上角：朱砂印章 + 品牌名 + 角色说明
     seal_x, seal_y, seal = 58 * SS, 54 * SS, 34 * SS
-    d.rectangle((seal_x, seal_y, seal_x + seal, seal_y + seal), fill=INK)
-    f_seal = font(FONT_BOLD, int(seal * 0.62))
-    box = d.textbbox((0, 0), "和", font=f_seal)
-    d.text(
-        (
-            seal_x + (seal - (box[2] - box[0])) / 2 - box[0],
-            seal_y + (seal - (box[3] - box[1])) / 2 - box[1],
-        ),
-        "和",
-        font=f_seal,
-        fill=PAPER,
-    )
+    seal_stamp(d, seal_x, seal_y, seal)
 
-    f_brand = font(FONT_BOLD, 22 * SS)
+    f_brand = font(FONT_SERIF, 22 * SS)
     d.text((seal_x + seal + 14 * SS, seal_y + 1 * SS), "和鸣", font=f_brand, fill=INK)
     f_role = font(FONT_UI, 9 * SS)
     d.text((seal_x + seal + 15 * SS, seal_y + 26 * SS), "安装程序", font=f_role, fill=MUTE)
@@ -102,10 +114,14 @@ def make_icon(size: int = 1024) -> Image.Image:
     d = ImageDraw.Draw(big)
     radius = int(size * 0.22)
     d.rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=INK)
-    f = font(FONT_BOLD, int(size * 0.62))
+    f = font(FONT_SERIF, int(size * 0.62))
     box = d.textbbox((0, 0), "和", font=f)
     w, h = box[2] - box[0], box[3] - box[1]
-    d.text(((size - w) / 2 - box[0], (size - h) / 2 - box[1] - size * 0.015), "和", font=f, fill="#ffffff")
+    d.text(((size - w) / 2 - box[0], (size - h) / 2 - box[1] - size * 0.015), "和", font=f, fill=PAPER)
+    # 右下角朱砂印（与桌面 icon.ico 同一处收口）
+    stamp = int(size * 0.11)
+    margin = int(size * 0.135)
+    d.rectangle((size - margin - stamp, size - margin - stamp, size - margin - 1, size - margin - 1), fill=SEAL)
     return big
 
 

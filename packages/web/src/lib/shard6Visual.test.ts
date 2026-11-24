@@ -481,3 +481,124 @@ describe("Editorial Ink 2.5：桌面标题栏令牌与闪屏纸面（UPG-DESK-DE
     );
   });
 });
+
+// ── Shard 6 · 品牌位图生成器（UPG-DESK-BADGE-003）──
+// 三个生成器是纯脚本（Python / Node），产物是提交进仓库的二进制，所以守卫落在两处：
+// 脚本里的调色板与字体必须是令牌值，产物 PNG 的 IHDR 尺寸必须与脚本声明的倍率一致。
+function repoText(rel: string): string {
+  const candidates = [
+    join(process.cwd(), "..", "..", rel),
+    join(process.cwd(), "..", rel),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error(`找不到 ${rel}`);
+}
+
+function repoBytes(rel: string): Buffer {
+  const candidates = [
+    join(process.cwd(), "..", "..", rel),
+    join(process.cwd(), "..", rel),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path);
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error(`找不到 ${rel}`);
+}
+
+/** 从 PNG 的 IHDR 读宽高（IHDR 固定在 8 字节签名之后）。 */
+function pngSize(buf: Buffer): { width: number; height: number } {
+  expect(buf.subarray(1, 4).toString("ascii")).toBe("PNG");
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+describe("Editorial Ink 2.5：品牌位图生成器（UPG-DESK-BADGE-003）", () => {
+  it("安装器素材：INK/SEAL 令牌化、弱化文字分亮暗两档、品牌字改宋体", () => {
+    const py = repoText("scripts/make-installer-assets.py");
+    // 调色板对齐 tokens：墨 #1a1a1a、纸 #f5f2ea、朱砂 #a63d2e
+    expect(py).toContain('INK = "#1a1a1a"');
+    expect(py).toContain('PAPER = "#f5f2ea"');
+    expect(py).toContain('SEAL = "#a63d2e"');
+    // 白底页头的弱化字必须用 MUTE_ON_LIGHT（5.02:1）；旧 #9a9b9f 只有 2.73:1
+    expect(py).toContain('MUTE_ON_DARK = "#9aa0a8"');
+    expect(py).toContain('MUTE_ON_LIGHT = "#6f6f6f"');
+    expect(py).not.toMatch(/["']#9a9b9f["']/);
+    expect(py).not.toContain('INK = "#17181a"');
+    // 品牌字标走宋体系，黑体品牌字（msyhbd/ FONT_BOLD）退役
+    expect(py).toContain('FONT_SERIF = "C:/Windows/Fonts/simsun.ttc"');
+    expect(py).not.toContain("msyhbd");
+    expect(py).not.toContain("FONT_BOLD");
+    expect((py.match(/font\(FONT_SERIF/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    // 朱砂印章方块：实底 + 纸色宋体「和」，且 icon 与 sidebar 都用到
+    expect(py).toContain("def seal_stamp(");
+    expect(py).toMatch(/def seal_stamp\([\s\S]{0,260}fill=SEAL/);
+    // 定义 1 处 + 侧栏实际调用 1 处（图标里是内联方块，不走 helper）
+    expect((py.match(/seal_stamp\(/g) ?? []).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("安装器素材：产物 icon.ico 仍含 7 档尺寸、侧栏/页头几何未变", () => {
+    const ico = repoBytes("packages/desktop/build/icon.ico");
+    // ICO 头：reserved=0, type=1, count=7
+    expect(ico.readUInt16LE(2)).toBe(1);
+    expect(ico.readUInt16LE(4)).toBe(7);
+    expect(ico.length).toBeGreaterThan(8000);
+    const sidebar = repoBytes("packages/desktop/build/installerSidebar.bmp");
+    // BMP 头里带 164×314（BITMAPINFOHEADER 在 18/22 字节处，小端；高度为负表示自上而下）
+    expect(Math.abs(sidebar.readInt32LE(18))).toBe(164);
+    expect(Math.abs(sidebar.readInt32LE(22))).toBe(314);
+    const header = repoBytes("packages/desktop/build/installerHeader.bmp");
+    expect(Math.abs(header.readInt32LE(18))).toBe(150);
+    expect(Math.abs(header.readInt32LE(22))).toBe(57);
+  });
+
+  it("自绘安装器素材：FAINT 换 4.81:1、墨色对齐、品牌字改宋体", () => {
+    const py = repoText("scripts/make-setup-assets.py");
+    expect(py).toContain('INK = "#1a1a1a"');
+    expect(py).toContain('FAINT = "#6f6a5e"');
+    expect(py).not.toContain("#8a8578");
+    expect(py).not.toContain('INK = "#161616"');
+    expect(py).toContain('FONT_SERIF = "C:/Windows/Fonts/simsun.ttc"');
+    expect(py).not.toContain("msyhbd");
+    // 印章方块用朱砂底 + 纸白字（与 renderer 的 .seal 同一口径）
+    expect(py).toContain('SEAL = "#a63d2e"');
+    expect(py).toContain('ON_SEAL = "#fbfaf7"');
+    expect(py).toMatch(/def seal_stamp\([\s\S]{0,260}fill=SEAL/);
+    // splash 仍是 900×620 的 24 位 BMP
+    const splash = repoBytes("packages/setup/build/splash.bmp");
+    expect(Math.abs(splash.readInt32LE(18))).toBe(900);
+    expect(Math.abs(splash.readInt32LE(22))).toBe(620);
+    expect(splash.readUInt16LE(28)).toBe(24);
+  });
+
+  it("托盘图标：护底圆片（纸底 + 墨环 + 朱砂点），32 与 @2x 两档产物", () => {
+    const mjs = repoText("scripts/make-widget-tray-icon.mjs");
+    // 旧版单一 #3a3a3a 细环在深色托盘上约 1.6:1，必须换成高对比护底圆片
+    expect(mjs).not.toContain("[58, 58, 58]");
+    expect(mjs).toContain("plate: [251, 250, 247]");
+    expect(mjs).toContain("ring: [26, 26, 26]");
+    expect(mjs).toContain("dot: [166, 61, 46]");
+    // 深色托盘变体保留在生成器里（尚未接线到 nativeTheme）
+    expect(mjs).toContain("plate: [22, 23, 26]");
+    expect(mjs).toContain("ring: [242, 244, 247]");
+    expect(mjs).toContain("dot: [224, 120, 95]");
+    expect(mjs).toContain('"--variant"');
+    // 产物：32×32 与 64×64（@2x），都是 RGBA PNG
+    const tray = repoBytes("packages/desktop/assets/widget-tray.png");
+    expect(pngSize(tray)).toEqual({ width: 32, height: 32 });
+    expect(tray[25]).toBe(6); // PNG color type 6 = RGBA
+    const tray2x = repoBytes("packages/desktop/assets/widget-tray@2x.png");
+    expect(pngSize(tray2x)).toEqual({ width: 64, height: 64 });
+    // 代码生成的极简图标不该是几十 KB 的位图
+    expect(tray.length).toBeLessThan(2048);
+    expect(tray2x.length).toBeLessThan(4096);
+  });
+});
