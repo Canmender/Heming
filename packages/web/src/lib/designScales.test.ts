@@ -2822,3 +2822,38 @@ describe("Editorial Ink 2.5：输入容器不再卡里套卡不倒退（UPG-CHAT
     expect(runtime).not.toContain("rounded-lg border border-line bg-subtle-2 py-1 pl-2 pr-1");
   });
 });
+
+describe("Editorial Ink 2.5：会话栏窄栏解压与层级不倒退（UPG-CHAT-DESIGN-016）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("268px 栏里缩进收到 8px，时间与「更多」叠同一格不再挤标题", () => {
+    const rail = read("components/assistant/ConversationRail.tsx");
+    // 行缩进 20 → 8px
+    expect(rail).toContain("group relative ml-2 flex items-center");
+    expect(rail).not.toContain("group relative ml-5 flex items-center");
+    // 行内右侧留出 56px 给「时间 / ⋯」同一格
+    expect(rail).toContain("rounded-lg px-2.5 py-2 pr-14 text-left");
+    // 时间戳脱离流内布局，绝对定位在同一格里
+    expect(rail).toContain('data-testid="conv-row-time"');
+    expect(rail).toContain("ui-row-time pointer-events-none absolute right-2 top-1/2");
+    // 「更多」也绝对定位，悬停时盖住时间而不是新占一格
+    expect(rail).toContain("absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted");
+  });
+
+  it("栏头「工作区」与组标签拉开层级，收起键换面板图标", () => {
+    const rail = read("components/assistant/ConversationRail.tsx");
+    expect(rail).toContain('text-ui-sm font-medium tracking-[0.01em] text-ink">工作区</h2>');
+    // 收起态的开合键不再用方向箭头（箭头读作「展开这一组」，不是「开合面板」）
+    expect(rail).toContain("<PanelLeftIcon width={16} height={16}");
+  });
+
+  it("栏底错误走语义提示条，不再是裸红字", () => {
+    const rail = read("components/assistant/ConversationRail.tsx");
+    expect(rail).toContain("ui-alert ui-alert-danger mx-2 mb-2");
+    expect(rail).not.toContain("border-t border-line-soft px-3 py-2 text-ui-sm text-danger");
+  });
+});

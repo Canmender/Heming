@@ -1813,6 +1813,22 @@ samp {
    * 收起时补 pointer-events:none，避免看不见的按钮仍然吃点击。
    * 进 150ms / 出 120ms 非对称（CSS 过渡按目标态取时长）。
    * .ui-reveal-soft 给拖拽手柄这类「弱提示」用：触屏下留 45% 可见度，不至于完全摸不到。 */
+  /* UPG-CHAT-DESIGN-016：会话行右侧的时间戳默认显示，精确指针悬停/聚焦时让位给「更多」按钮。
+     两者绝对定位在同一格里，所以标题宽度不会被按钮出现挤动。 */
+  .ui-row-time {
+    transition: opacity var(--m-out) var(--m-ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .group:hover .ui-row-time,
+    .group:focus-within .ui-row-time {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-row-time {
+      transition: none;
+    }
+  }
   .ui-reveal {
     opacity: 1;
     transition: opacity var(--m-in) var(--m-ease);
@@ -1827,7 +1843,7 @@ samp {
       pointer-events: none;
       transition-duration: var(--m-out);
     }
-    .ui-reveal-soft {
+  .ui-reveal-soft {
       opacity: 0.3;
       transition-duration: var(--m-out);
     }
@@ -1846,7 +1862,7 @@ samp {
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-reveal,
-    .ui-reveal-soft {
+  .ui-reveal-soft {
       transition: none !important;
     }
   }

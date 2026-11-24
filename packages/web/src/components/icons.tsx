@@ -175,6 +175,14 @@ export const ChevronIcon = (p: SVGProps<SVGSVGElement>) => (
 
 /** 关闭：两条细线交叉。替代文本字形「× / ✕」（字号与线条随 currentColor 一致）。 */
 /** 更多操作：三个实心点。用图形而不是「⋯」字符——字符在不同字体里基线高低不一。 */
+/** 侧栏开合：面板左侧一条竖线 + 右侧内容区（Lucide panel-left 观感）。 */
+export const PanelLeftIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M9 4v16" />
+  </svg>
+);
+
 export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" />

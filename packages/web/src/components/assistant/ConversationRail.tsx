@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Conversation, Message, Workspace } from "@heming/shared";
 import { EmptyState } from "../ui/EmptyState.js";
-import { CheckIcon, ChevronIcon, FolderIcon, FolderPlusIcon, MoreIcon, PlusIcon, SearchIcon } from "../icons.js";
+import {
+  CheckIcon,
+  ChevronIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  MoreIcon,
+  PanelLeftIcon,
+  PlusIcon,
+  SearchIcon,
+} from "../icons.js";
 import { formatClock } from "../../lib/formatTime.js";
 import { hasDraft, subscribeDrafts } from "../../lib/drafts.js";
 import { conversationTitle } from "./conversationTitle.js";
@@ -513,7 +522,7 @@ export function ConversationRail({
       return (
         <div
           key={conv.id}
-          className="mb-0.5 ml-5 flex items-center gap-1 rounded-lg bg-subtle-3 px-2 py-1"
+          className="mb-0.5 ml-2 flex items-center gap-1 rounded-lg bg-subtle-3 px-2 py-1"
         >
           <input
             aria-label="会话名称"
@@ -554,7 +563,10 @@ export function ConversationRail({
     return (
       <div key={conv.id} className="mb-0.5">
         <div
-          className={`group relative ml-5 flex items-center rounded-lg transition-colors ${
+          /* UPG-CHAT-DESIGN-016：268px 栏里缩进从 20px 收到 8px，把省下的 12px 还给标题；
+             时间与「更多」不再各占一格——时间绝对定位在右侧，悬停/聚焦时 ⋯ 直接盖在它上面，
+             标题可用宽度因此稳住（不再因 ⋯ 出现而跳）。 */
+          className={`group relative ml-2 flex items-center rounded-lg transition-colors ${
             active ? "bg-subtle-3" : "hover:bg-subtle-2"
           }`}
         >
@@ -564,7 +576,7 @@ export function ConversationRail({
             aria-label={`打开会话：${title}`}
             aria-current={active ? "true" : undefined}
             onClick={() => (hit && onOpenMessage ? onOpenMessage(conv.id, hit.messageId) : onOpen(conv.id))}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 py-2 text-left"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2.5 py-2 pr-14 text-left"
           >
             <span className={`min-w-0 flex-1 truncate text-ui-sm ${active ? "text-ink" : "text-body"}`}>
               {title}
@@ -580,11 +592,6 @@ export function ConversationRail({
             <UnfinishedTurnBadge conversationId={conv.id} />
             {/* d.383：后台子代理算完了，结论在等这个会话被打开。 */}
             <PendingJobBadge conversationId={conv.id} />
-            {conv.lastMessageAt ? (
-              <span className="shrink-0 text-ui-xs tabular-nums text-muted">
-                {formatClock(conv.lastMessageAt)}
-              </span>
-            ) : null}
           </button>
           <button
             type="button"
@@ -592,12 +599,20 @@ export function ConversationRail({
             aria-haspopup="menu"
             aria-expanded={menuFor === conv.id}
             onClick={() => setMenuFor((cur) => (cur === conv.id ? null : conv.id))}
-            className={`ui-hit mr-1 rounded-md p-1 text-muted transition-colors hover:bg-subtle-3 hover:text-ink ${
-              menuFor === conv.id ? "" : "ui-reveal"
+            className={`ui-hit absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-subtle-3 hover:text-ink ${
+              menuFor === conv.id ? "opacity-100" : "ui-reveal"
             }`}
           >
             <MoreIcon width={14} height={14} aria-hidden="true" />
           </button>
+          {conv.lastMessageAt ? (
+            <span
+              data-testid="conv-row-time"
+              className="ui-row-time pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ui-sm tabular-nums text-muted"
+            >
+              {formatClock(conv.lastMessageAt)}
+            </span>
+          ) : null}
           {menuFor === conv.id ? (
             <div
               role="menu"
@@ -639,7 +654,7 @@ export function ConversationRail({
           <p
             data-testid="rail-content-hit-snippet"
             title={hit.snippet}
-            className="ml-5 truncate pl-2.5 pr-2 text-ui-xs text-muted"
+            className="ml-2 truncate pl-2.5 pr-2 text-ui-sm text-muted"
           >
             {/* d.198：片段本身也可点——用户看到的是这句话，想去的也是这句话。 */}
             {onOpenMessage ? (
@@ -772,7 +787,7 @@ export function ConversationRail({
             onClick={toggleSidebarCollapsed}
             className="ui-hit flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink"
           >
-            <ChevronIcon width={16} height={16} aria-hidden="true" />
+            <PanelLeftIcon width={16} height={16} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -803,7 +818,7 @@ export function ConversationRail({
           <header className="flex items-center gap-1 px-3 pb-1 pt-2">
         {/* 栏头只有「工作区」+ 两个图标：文件夹分组是本栏的一级结构，
             产品名已经在顶栏的手写标志里，这里不再复读（d.147.4.89 的纪律）。 */}
-        <h2 className="min-w-0 flex-1 truncate text-ui-sm font-medium text-muted">工作区</h2>
+        <h2 className="min-w-0 flex-1 truncate text-ui-sm font-medium tracking-[0.01em] text-ink">工作区</h2>
         <button
           type="button"
           aria-label="搜索会话"
@@ -944,7 +959,7 @@ export function ConversationRail({
       </div>
 
       {error && (
-        <p role="alert" className="border-t border-line-soft px-3 py-2 text-ui-sm text-danger">
+        <p role="alert" className="ui-alert ui-alert-danger mx-2 mb-2">
           {error}
         </p>
       )}
