@@ -1149,6 +1149,21 @@ samp {
     box-shadow: var(--shadow-overlay);
   }
 
+  /* Editorial Ink 2.5（UPG-CHAT-DESIGN-006）：浮层地面提到 --panel。
+   * 原先浮层和输入框/卡片都用 --surface，暗色下两层完全同色、只能靠投影区分，
+   * 看起来像「贴在」页面上而不是浮在上面。--panel 比 --surface 亮一档，再加一条
+   * 顶部内高光（暗色才需要，亮色下 --panel 与 --surface 都接近纸白，加了反而脏）。
+   */
+  .ui-float {
+    border: 1px solid var(--line-soft);
+    background-color: var(--panel);
+    box-shadow: var(--shadow-overlay);
+  }
+
+  [data-theme="dark"] .ui-float {
+    box-shadow: var(--shadow-overlay), inset 0 1px 0 oklch(1 0 0 / 0.06);
+  }
+
   /* Editorial Ink 2.5（UPG-KNOW-DESIGN-003）：抽屉遮罩必须走语义 --scrim。
    * 原先用 bg-ink/30：亮色下 --ink 是近黑、看着没问题；暗色下 --ink 变成近白，
    * 30% 白雾糊在深色 UI 上，抽屉反而更亮。--scrim 已按主题给好两套（0.20 / 0.55）。 */

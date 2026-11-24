@@ -246,7 +246,7 @@ export function ProgressPanel({
     <aside
       aria-label={tab === "artifacts" ? "产物预览" : "会话进度"}
       style={{ width: effectiveWidth }}
-      className="ui-enter-pop ui-slide-enter relative flex shrink-0 flex-col border-l border-line-soft bg-subtle"
+      className="ui-enter-pop ui-slide-enter relative flex shrink-0 flex-col border-l border-line-soft bg-subtle max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40 max-md:!w-[min(100vw,360px)] max-md:border-l-0 max-md:bg-panel max-md:shadow-[var(--shadow-overlay)]"
     >
       {/*
         调宽手柄：8px 宽的透明带正好压在左边界上（-left-1 + w-2），
@@ -264,7 +264,7 @@ export function ProgressPanel({
         data-testid="progress-resize-handle"
         onPointerDown={handlePointerDown}
         onKeyDown={handleKeyDown}
-        className={`absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none select-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent after:transition-colors after:duration-fast focus-visible:outline-2 focus-visible:outline-ink hover:after:bg-accent focus-visible:after:bg-accent ${
+        className={`absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none select-none max-md:hidden after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent after:transition-colors after:duration-fast focus-visible:outline-2 focus-visible:outline-ink hover:after:bg-accent focus-visible:after:bg-accent ${
           dragging ? "after:bg-accent" : ""
         }`}
       />

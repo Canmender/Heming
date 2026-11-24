@@ -2910,3 +2910,49 @@ describe("Editorial Ink 2.5：上下文页签冗余进度与行内混排不倒�
     expect(view()).not.toContain("text-ui-xs");
   });
 });
+
+describe("Editorial Ink 2.5：浮层地面与窄屏抽屉不倒退（UPG-CHAT-DESIGN-006）", () => {
+  const style = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+
+  it("浮层地面走 --panel + 发丝描边 + 投影，暗色补顶部内高光", () => {
+    const c = style();
+    const at = c.indexOf(".ui-float {");
+    expect(at).toBeGreaterThan(0);
+    const block = c.slice(at, at + 260);
+    expect(block).toContain("border: 1px solid var(--line-soft)");
+    expect(block).toContain("background-color: var(--panel)");
+    expect(block).toContain("box-shadow: var(--shadow-overlay)");
+    const dark = c.slice(c.indexOf('[data-theme="dark"] .ui-float {'), c.indexOf('[data-theme="dark"] .ui-float {') + 200);
+    expect(dark).toContain("inset 0 1px 0 oklch(1 0 0 / 0.06)");
+  });
+
+  it("三处浮层壳换成 .ui-float，不再用与输入框同色的 bg-surface", () => {
+    expect(read("components/EmojiPicker.tsx")).toContain("ui-float rounded-xl p-2");
+    expect(read("components/NotificationCenter.tsx")).toContain("ui-float rounded-xl");
+    expect(read("components/AccountMenu.tsx")).toContain("ui-float rounded-lg p-1 text-ui-sm");
+    // 旧写法（浮层壳同时带 bg-surface 与 ui-overlay-shadow）清零
+    for (const rel of ["components/EmojiPicker.tsx", "components/NotificationCenter.tsx", "components/AccountMenu.tsx"]) {
+      const src = read(rel);
+      expect(src).not.toContain("border border-line bg-surface p-2 ui-overlay-shadow");
+      expect(src).not.toContain("border-line-soft bg-surface ui-overlay-shadow");
+      expect(src).not.toContain("border-line bg-surface p-1 text-ui-sm ui-overlay-shadow");
+    }
+  });
+
+  it("进度栏在 <768px 变浮层抽屉，桌面宽度偏好仍生效", () => {
+    const src = read("components/ProgressPanel.tsx");
+    expect(src).toContain("max-md:fixed max-md:inset-y-0 max-md:right-0 max-md:z-40");
+    expect(src).toContain("max-md:!w-[min(100vw,360px)]");
+    expect(src).toContain("max-md:bg-panel");
+    // 抽屉化后桌面端仍是并排列 + 可拖宽：内联宽度与手柄都在
+    expect(src).toContain("style={{ width: effectiveWidth }}");
+    expect(src).toContain('data-testid="progress-resize-handle"');
+    // 窄屏没有可拖的边界，手柄必须藏起来（否则浮层上多一个抓不到东西的竖条）
+    expect(src).toContain("cursor-col-resize touch-none select-none max-md:hidden");
+  });
+});

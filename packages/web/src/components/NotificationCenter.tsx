@@ -191,7 +191,7 @@ export function NotificationCenter() {
           role="dialog"
           aria-modal="false"
           aria-label="通知中心"
-          className="absolute top-full right-0 z-40 mt-1.5 flex max-h-[70vh] w-[320px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface ui-overlay-shadow"
+          className="absolute top-full right-0 z-40 mt-1.5 flex max-h-[70vh] w-[320px] max-w-[calc(100vw-24px)] flex-col overflow-hidden ui-float rounded-xl"
         >
           <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
             <span className="ui-section-title">通知中心</span>

@@ -64,7 +64,7 @@ export function AccountMenu() {
         <div
           role="menu"
           aria-label="账户菜单"
-          className="absolute bottom-full left-0 right-0 z-50 mb-1 rounded-lg border border-line bg-surface p-1 text-ui-sm ui-overlay-shadow"
+          className="absolute bottom-full left-0 right-0 z-50 mb-1 ui-float rounded-lg p-1 text-ui-sm"
         >
           <button
             type="button"
