@@ -584,11 +584,23 @@ def to_wecom_markdown(digest: Digest) -> str:
     return raw.decode("utf-8")
 
 
-def to_html(digest: Digest) -> str:
+def to_html(digest: Digest, palette: dict[str, str] | None = None) -> str:
+    """把简报渲染成 HTML；颜色走调用方给的调色板（缺省时取亮色主题）。"""
+    if palette is None:
+        from .ui.theme import html_palette  # 延迟导入，避免 ui 包与本模块互相牵着导入
+
+        palette = html_palette(False)
+    muted = palette.get("muted", "#6f6f6f")
+    ink = palette.get("ink", "#1a1a1a")
+    subtle2 = palette.get("subtle2", "#f0ece1")
+    danger = palette.get("danger", "#b42318")
     title = f"InfoHub 简报 {_span(digest.since, digest.until)}"
     if digest.empty:
         return f"<p>{html.escape(title)}</p><p>{html.escape(_empty_note(digest))}</p>"
-    out = [f"<h3>{html.escape(title)}</h3>", f"<p style='color:#666'>{html.escape(headline(digest))}</p>"]
+    out = [
+        f"<h3>{html.escape(title)}</h3>",
+        f"<p style='color:{muted}'>{html.escape(headline(digest))}</p>",
+    ]
     blocks = _ai_blocks(digest)
     if blocks:
         out.append("<h4>AI 分析报告</h4>")
@@ -602,13 +614,14 @@ def to_html(digest: Digest) -> str:
                 body.append(f"<b>{html.escape(name)}</b>")
                 body.extend(f"· {html.escape(item)}" for item in items)
         out.append(
-            "<p style='margin:2px 0;background:#f4f6fb;padding:8px 10px'>"
+            f"<p style='margin:6px 0;background:{subtle2};padding:10px 12px;"
+            f"border-radius:6px;color:{ink};line-height:1.7;'>"
             + "<br>".join(body)
             + "</p>"
         )
     elif digest.ai_error:
         out.append(
-            "<p style='margin:2px 0;color:#c0392b'>AI 报告生成失败："
+            f"<p style='margin:2px 0;color:{danger}'>AI 报告生成失败："
             + html.escape(digest.ai_error)
             + "</p>"
         )
@@ -625,7 +638,7 @@ def to_html(digest: Digest) -> str:
             )
     resources = _resources(digest)
     if resources:
-        out.append(f"<p style='color:#666'>资源：{html.escape(resources)}</p>")
+        out.append(f"<p style='color:{muted}'>资源：{html.escape(resources)}</p>")
     return "".join(out)
 
 

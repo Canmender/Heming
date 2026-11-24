@@ -135,11 +135,11 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 QSpinBox { border: 1px solid @line; border-radius: 7px; padding: 5px 8px; background: @surface; color: @ink; }
 QCheckBox { spacing: 7px; color: @ink; }
 QLabel#hint { color: @muted; font-size: 11px; }
-QTabWidget::pane { border: 1px solid @line; border-radius: 8px; top: -1px; }
+QTabWidget::pane { border: none; border-top: 1px solid @line; top: -1px; }
 QTabBar::tab { background: transparent; color: @muted; padding: 8px 16px; border-bottom: 2px solid transparent; }
 QTabBar::tab:selected { color: @seal; border-bottom: 2px solid @seal; font-weight: 600; }
-QGroupBox { border: 1px solid @line; border-radius: 8px; margin-top: 14px; padding: 12px 10px 8px 10px; color: @ink; }
-QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; color: @muted; font-size: 11px; font-weight: 600; }
+QGroupBox { border: none; border-top: 1px solid @line; border-radius: 0; margin-top: 12px; padding: 10px 0 4px 0; color: @ink; }
+QGroupBox::title { subcontrol-origin: margin; left: 0; padding: 0 6px 0 0; color: @muted; font-size: 13px; font-weight: 600; }
 """
 
 

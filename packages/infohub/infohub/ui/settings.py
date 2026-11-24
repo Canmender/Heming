@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from .. import llm, wecom_bot
 from ..config import CONFIG_PATH, Config
 from ..push import push as send_push
-from .theme import build_qss, system_prefers_dark
+from .theme import build_qss, html_palette, system_prefers_dark
 
 CHANNEL_ITEMS = (
     ("wecom_bot", "企业微信智能机器人（长连接，推荐）"),
@@ -79,7 +79,9 @@ class SettingsDialog(QDialog):
         self._tasks: list[QThread] = []
         self.setWindowTitle("InfoHub 设置")
         self.setMinimumWidth(680)
-        self.setStyleSheet(build_qss(system_prefers_dark()))
+        self._dark = system_prefers_dark()
+        self.setStyleSheet(build_qss(self._dark))
+        self._palette = html_palette(self._dark)
         self._build()
         self._load()
         self._sync_channel()
@@ -411,10 +413,10 @@ class SettingsDialog(QDialog):
         self.llm_warn.setVisible(True)
         if self.llm_remote.isChecked():
             self.llm_warn.setText("已允许把简报文字发到这个地址；聊天原库、图片和文件仍然只留在本机。")
-            self.llm_warn.setStyleSheet("color:#b26a00;")
+            self._tone(self.llm_warn, "warn")
         else:
             self.llm_warn.setText("这个地址不是本机/内网：勾选上面的确认项才能启用大模型。")
-            self.llm_warn.setStyleSheet("color:#c0392b;")
+            self._tone(self.llm_warn, "danger")
 
     # ---------- 表单值 ----------
 
@@ -505,10 +507,13 @@ class SettingsDialog(QDialog):
         task.finished.connect(lambda t=task: self._tasks.remove(t) if t in self._tasks else None)
         task.start()
 
-    @staticmethod
-    def _set_result(label: QLabel, ok: bool, text: str) -> None:
+    def _tone(self, widget: QLabel, name: str) -> None:
+        """给状态标签着色：颜色取自当前主题调色板，调用点不再散落十六进制。"""
+        widget.setStyleSheet(f"color:{self._palette.get(name, self._palette['muted'])};")
+
+    def _set_result(self, label: QLabel, ok: bool, text: str) -> None:
         label.setText(("成功：" if ok else "失败：") + (text or ""))
-        label.setStyleSheet("color:#1f9d63;" if ok else "color:#c0392b;")
+        self._tone(label, "success" if ok else "danger")
 
     def _commit(self) -> bool:
         push = dict(self.cfg.raw.get("push") or {})
@@ -588,7 +593,7 @@ class SettingsDialog(QDialog):
             "> 收到说明投递链路已经打通。"
         )
         self.push_test_btn.setEnabled(False)
-        self.push_test_label.setStyleSheet("color:#8b929c;")
+        self._tone(self.push_test_label, "muted")
         self.push_test_label.setText("测试中…")
         self._run(
             lambda: self._push_job(draft, subject, text, wecom),
@@ -609,7 +614,7 @@ class SettingsDialog(QDialog):
         draft = self._draft()
         draft.raw["llm"]["enabled"] = True
         self.llm_test_btn.setEnabled(False)
-        self.llm_test_label.setStyleSheet("color:#8b929c;")
+        self._tone(self.llm_test_label, "muted")
         self.llm_test_label.setText("测试中…")
         self._run(lambda: llm.test(draft), self._on_llm_tested)
 

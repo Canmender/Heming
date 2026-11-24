@@ -50,7 +50,13 @@ from .theme import build_qss, html_palette, system_prefers_dark
 
 WEEK = "一二三四五六日"
 SOURCE_LABEL = {"qq": "QQ", "wechat": "微信", "voice": "语音"}
-SOURCE_COLOR = {"qq": "#2f6fed", "wechat": "#1f9d63"}
+SOURCE_TONE = {"qq": "seal", "wechat": "success"}
+
+
+def source_color(source: str, colors: dict[str, str] | None = None) -> str:
+    """来源标记色：走调色板语义令牌，未知来源落 muted。"""
+    colors = colors or {}
+    return colors.get(SOURCE_TONE.get(source or "", ""), colors.get("muted", "#6f6f6f"))
 BUBBLE_LINE_CHARS = 50.0
 BUBBLE_MAX_PCT = 78
 
@@ -70,11 +76,11 @@ def fmt_day(ts: int) -> str:
         return ""
 
 
-def linkify(text: str) -> str:
+def linkify(text: str, color: str = "#a63d2e") -> str:
     escaped = html.escape(text or "")
     escaped = re.sub(
         r"(https?://[^\s<>\"]+)",
-        lambda m: f'<a href="{m.group(1)}" style="color:#2f6fed">{m.group(1)}</a>',
+        lambda m: f'<a href="{m.group(1)}" style="color:{color}">{m.group(1)}</a>',
         escaped,
     )
     return escaped.replace("\n", "<br>")
@@ -141,8 +147,19 @@ def bubble_width_pct(content: str) -> int:
 
 
 class ListRow(QWidget):
-    def __init__(self, title: str, subtitle: str, badge: str, color: str, detail: str = ""):
+    def __init__(
+        self,
+        title: str,
+        subtitle: str,
+        badge: str,
+        color: str,
+        detail: str = "",
+        colors: dict[str, str] | None = None,
+    ):
         super().__init__()
+        colors = colors or {}
+        ink = colors.get("ink", "#1a1a1a")
+        muted = colors.get("muted", "#6f6f6f")
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -151,7 +168,9 @@ class ListRow(QWidget):
         top = QHBoxLayout()
         top.setSpacing(6)
         self.title = QLabel(title)
-        self.title.setStyleSheet("font-size:12px; font-weight:600; color:#1f2329; background:transparent;")
+        self.title.setStyleSheet(
+            f"font-size:13px; font-weight:600; color:{ink}; background:transparent;"
+        )
         badge_label = QLabel(badge)
         badge_label.setStyleSheet(
             f"color:{color}; border:1px solid {color}; border-radius:4px;"
@@ -161,13 +180,17 @@ class ListRow(QWidget):
         top.addWidget(self.title, 1)
         if detail:
             detail_label = QLabel(detail)
-            detail_label.setStyleSheet("color:#a0a6af; font-size:9px; background:transparent;")
+            detail_label.setStyleSheet(
+                f"color:{muted}; font-size:13px; background:transparent;"
+            )
             top.addWidget(detail_label, 0)
         top.addWidget(badge_label, 0)
         layout.addLayout(top)
 
         self.subtitle = QLabel(subtitle)
-        self.subtitle.setStyleSheet("color:#8b929c; font-size:10px; background:transparent;")
+        self.subtitle.setStyleSheet(
+            f"color:{muted}; font-size:13px; background:transparent;"
+        )
         self.subtitle.setTextFormat(Qt.RichText)
         layout.addWidget(self.subtitle)
 
@@ -694,7 +717,9 @@ class MainWindow(QMainWindow):
             self.conv_list.clear()
             self.conv_title.setText("简报")
             self.conv_meta.setText("正在生成…（启用大模型时会等接口返回）")
-            self.browser.setHtml("<p style='color:#8b929c'>正在生成简报…</p>")
+            self.browser.setHtml(
+                f"<p style='color:{self._html()['muted']}'>正在生成简报…</p>"
+            )
             self.brief_worker = BriefWorker(self.cfg, self.store)
             self.brief_worker.done.connect(self._on_show_brief)
             self.brief_worker.start()
@@ -705,7 +730,9 @@ class MainWindow(QMainWindow):
         if digest is None:
             self.left_title.setText("简报 · 生成失败")
             self.conv_meta.setText(f"简报生成失败：{error}")
-            self.browser.setHtml("<p style='color:#c0392b'>简报生成失败，稍后再试。</p>")
+            self.browser.setHtml(
+                f"<p style='color:{self._html()['danger']}'>简报生成失败，稍后再试。</p>"
+            )
             return
         if self.brief_mode:
             self._render_brief(digest)
@@ -715,27 +742,33 @@ class MainWindow(QMainWindow):
         self.left_title.setText(f"简报 · {fmt_time(digest.until)}")
         self.conv_list.clear()
 
+        colors = self._html()
+
         def add_header(text: str) -> None:
             item = QListWidgetItem()
             item.setFlags(Qt.NoItemFlags)
             item.setSizeHint(QSize(10, 28))
             label = QLabel(text)
             label.setContentsMargins(14, 8, 10, 4)
-            label.setStyleSheet("color:#8b929c; font-size:10px; font-weight:600; background:transparent;")
+            label.setStyleSheet(
+                f"color:{colors['muted']}; font-size:13px; font-weight:600; background:transparent;"
+            )
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, label)
 
         def add_row(title: str, subtitle: str, color: str, conv_id: int, message_id: int) -> None:
             item = QListWidgetItem()
             item.setData(Qt.UserRole, ("brief", int(conv_id), int(message_id)))
-            widget = ListRow(title, subtitle, "→", color)
+            widget = ListRow(title, subtitle, "→", color, colors=colors)
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, widget)
 
         if digest.empty and not digest.upcoming:
             item = QListWidgetItem()
-            widget = ListRow("这段时间没有新消息", "整点会自动再生成一版", "", "#999")
+            widget = ListRow(
+                "这段时间没有新消息", "整点会自动再生成一版", "", colors["muted"], colors=colors
+            )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, widget)
@@ -745,7 +778,7 @@ class MainWindow(QMainWindow):
                 add_row(
                     f"{event['due']}｜{event['title'][:24]}",
                     event["conv"],
-                    "#d64545",
+                    colors["danger"],
                     event["conv_id"],
                     event["message_id"],
                 )
@@ -753,7 +786,7 @@ class MainWindow(QMainWindow):
                 add_row(
                     f"@我 {mention['sender']}",
                     mention["text"][:60],
-                    "#2f6fed",
+                    colors["seal"],
                     mention["conv_id"],
                     mention["id"],
                 )
@@ -761,7 +794,7 @@ class MainWindow(QMainWindow):
                 add_row(
                     f"24h · {event['due']}｜{event['title'][:16]}",
                     event["conv"],
-                    "#8a6d3b",
+                    colors["warn"],
                     event["conv_id"],
                     event["message_id"],
                 )
@@ -771,13 +804,13 @@ class MainWindow(QMainWindow):
                 add_row(
                     f"{conv['name']} · {conv['count']} 条",
                     conv["last"][:60],
-                    SOURCE_COLOR.get(conv["source"], "#666"),
+                    source_color(conv["source"], colors),
                     conv["id"],
                     conv["last_id"],
                 )
         self.conv_title.setText("简报")
         self.conv_meta.setText(headline(digest))
-        self.browser.setHtml(to_html(digest))
+        self.browser.setHtml(to_html(digest, colors))
 
     # ---------- 5 分钟同步 ----------
 
@@ -1058,7 +1091,13 @@ class MainWindow(QMainWindow):
         self.conv_list.clear()
         if not rows:
             item = QListWidgetItem()
-            widget = ListRow("还没有识别到日程", "同步后自动整理；也可运行 infohub agenda --rebuild", "", "#999")
+            widget = ListRow(
+                "还没有识别到日程",
+                "同步后自动整理；也可运行 infohub agenda --rebuild",
+                "",
+                self._html()["muted"],
+                colors=self._html(),
+            )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, widget)
@@ -1070,7 +1109,9 @@ class MainWindow(QMainWindow):
             header.setSizeHint(QSize(10, 30))
             header_label = QLabel(label)
             header_label.setContentsMargins(14, 8, 10, 4)
-            header_label.setStyleSheet("color:#8b929c; font-size:10px; font-weight:600; background:transparent;")
+            header_label.setStyleSheet(
+            f"color:{self._html()['muted']}; font-size:13px; font-weight:600; background:transparent;"
+        )
             self.conv_list.addItem(header)
             self.conv_list.setItemWidget(header, header_label)
             for row in group:
@@ -1085,7 +1126,11 @@ class MainWindow(QMainWindow):
                     sub = row["conv_name"]
                 overdue_row = datetime.fromtimestamp(int(row["due_ts"])).date() < today_date
                 badge = SOURCE_LABEL.get(row["source"], row["source"])
-                color = "#d64545" if overdue_row else SOURCE_COLOR.get(row["source"], "#666")
+                color = (
+                self._html()["danger"]
+                if overdue_row
+                else source_color(row["source"], self._html())
+            )
                 widget = ListRow(title, sub, badge, color, detail=due_label(row))
                 item.setSizeHint(widget.sizeHint())
                 self.conv_list.addItem(item)
@@ -1103,7 +1148,13 @@ class MainWindow(QMainWindow):
             item.setData(Qt.UserRole, row["id"])
             sub = f"{fmt_time(row['last_ts'])} · {row['message_count']} 条"
             badge = SOURCE_LABEL.get(row["source"], row["source"])
-            widget = ListRow(row["name"], sub, badge, SOURCE_COLOR.get(row["source"], "#666"))
+            widget = ListRow(
+                row["name"],
+                sub,
+                badge,
+                source_color(row["source"], self._html()),
+                colors=self._html(),
+            )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, widget)
@@ -1147,7 +1198,7 @@ class MainWindow(QMainWindow):
                 f"{row['conv_name']} · {row['sender_name'] or ''}",
                 sub,
                 badge,
-                SOURCE_COLOR.get(row["source"], "#666"),
+                source_color(row["source"], self._html()),
                 detail=fmt_time(row["ts"]),
             )
             item.setSizeHint(widget.sizeHint())
@@ -1155,7 +1206,9 @@ class MainWindow(QMainWindow):
             self.conv_list.setItemWidget(item, widget)
         if not rows:
             item = QListWidgetItem()
-            widget = ListRow("没有匹配的消息", "换一个关键词试试", "", "#999")
+            widget = ListRow(
+                "没有匹配的消息", "换一个关键词试试", "", self._html()["muted"], colors=self._html()
+            )
             item.setSizeHint(widget.sizeHint())
             self.conv_list.addItem(item)
             self.conv_list.setItemWidget(item, widget)
@@ -1237,6 +1290,10 @@ class MainWindow(QMainWindow):
         self.earlier_btn.setVisible(self.loaded_count < int(row["message_count"] or 0))
         self._render(self.loaded_messages, anchor_id=boundary_id)
 
+    def _html(self) -> dict[str, str]:
+        """当前主题下的 HTML 色板，与 QSS 同源于 theme.PALETTES。"""
+        return html_palette(self._dark)
+
     def _render(
         self,
         messages,
@@ -1249,12 +1306,15 @@ class MainWindow(QMainWindow):
             self.browser.setHtml(self._empty_html("这个会话还没有消息"))
             return
         conv = self.store.get_conversation(messages[0]["conversation_id"])
+        p = self._html()
+        font = "'Instrument Sans', 'Microsoft YaHei UI', sans-serif"
         parts = [
-            "<html><body style='margin:16px 20px; font-family:\"Microsoft YaHei UI\";'>"
+            f"<html><body style='margin:16px 20px; background:{p['body_bg']};"
+            f" color:{p['ink']}; font-family:{font};'>"
         ]
         if self.loaded_count and conv and self.loaded_count < int(conv["message_count"] or 0):
             parts.append(
-                f"<p style='color:#a0a6af; font-size:9pt; text-align:center;'>"
+                f"<p style='color:{p['muted']}; font-size:13px; text-align:center;'>"
                 f"已加载 {self.loaded_count} 条，可点「加载更早」继续</p>"
             )
         last_day = None
@@ -1263,16 +1323,15 @@ class MainWindow(QMainWindow):
             day = fmt_day(msg["ts"])
             if day != last_day:
                 parts.append(
-                    f"<p style='color:#8b929c; font-size:9pt; text-align:center; margin:14px 0 10px 0;'>"
-                    f"{day}</p>"
+                    f"<p style='color:{p['muted']}; font-size:13px; text-align:center;"
+                    f" margin:18px 0 12px 0;'>{day}</p>"
                 )
                 last_day = day
             sender = html.escape(msg["sender_name"] or "")
             is_system = (msg["type_code"] == 10000) or sender in ("系统消息", "系统")
             shown = display_content(msg["content"])
-            content = linkify(shown)
+            content = linkify(shown, p["link"])
             item = media.get(int(msg["id"]))
-            width = bubble_width_pct(shown)
             if item and item["thumb"] and Path(item["thumb"]).is_file():
                 shown = f"[{item['kind']}]"
                 image_width = min(240, int(item["width"]) or 240)
@@ -1282,32 +1341,33 @@ class MainWindow(QMainWindow):
                     f"<a href='{Path(item['path']).as_uri()}'>"
                     f"<img src='{Path(item['thumb']).as_uri()}' width='{image_width}'></a>"
                 )
-                width = min(60, max(14, int(image_width * 100 / 900) + 4))
             elif item and item["path"] and Path(item["path"]).is_file():
                 content = (
-                    f"<a href='{Path(item['path']).as_uri()}' style='color:#2f6fed'>"
+                    f"<a href='{Path(item['path']).as_uri()}' style='color:{p['link']}'>"
                     f"{html.escape(shown)}</a>"
                 )
             if is_system:
                 parts.append(
-                    f"<p style='color:#8b929c; font-size:9pt; text-align:center; margin:8px 0;'>"
-                    f"<a name='m{msg['id']}'></a>{content}</p>"
+                    f"<p style='color:{p['muted']}; font-size:13px; text-align:center;"
+                    f" margin:8px 0;'><a name='m{msg['id']}'></a>{content}</p>"
                 )
                 continue
-            bg = "#e9f1ff" if msg["is_self"] else "#f4f5f7"
-            tint = "#2f6fed" if msg["is_self"] else "#8b929c"
-            side = "right" if msg["is_self"] else "left"
-            bubble = (
-                f"<td width='{width}%' bgcolor='{bg}' "
-                f"style='padding:9px 12px; font-size:10.5pt; color:#1f2329;'>{content}</td>"
-            )
-            spacer = f"<td width='{100 - width}%'></td>"
-            row = spacer + bubble if msg["is_self"] else bubble + spacer
+            # 语义块取代 HTML4 <table bgcolor>：收件走面板地面，自发走淡一档 + 2px 朱砂左锚
+            if msg["is_self"]:
+                surface = f"background:{p['subtle2']}; border-left:2px solid {p['seal']};"
+                name_color = p["seal"]
+                align = "right"
+            else:
+                surface = f"background:{p['panel']}; border:1px solid {p['line']};"
+                name_color = p["muted"]
+                align = "left"
             parts.append(
-                "<table width='100%' cellspacing='0' cellpadding='0' style='margin-bottom:14px;'>"
-                f"<tr><td colspan='2'><p style='text-align:{side}; color:{tint}; font-size:9pt;"
-                f" margin:0 0 3px 0;'><a name='m{msg['id']}'></a>{sender} · {fmt_time(msg['ts'])}</p>"
-                f"</td></tr><tr>{row}</tr></table>"
+                "<div style='margin:0 0 14px 0;'>"
+                f"<p style='margin:0 0 4px 0; text-align:{align}; color:{name_color};"
+                f" font-size:13px;'><a name='m{msg['id']}'></a>{sender} · {fmt_time(msg['ts'])}</p>"
+                f"<div style='{surface} border-radius:8px; padding:10px 12px;"
+                f" font-size:14px; line-height:1.6; color:{p['ink']};'>{content}</div>"
+                "</div>"
             )
         parts.append("</body></html>")
         self.browser.setHtml("".join(parts))
@@ -1331,11 +1391,14 @@ class MainWindow(QMainWindow):
             bar.setValue(bar.maximum())
 
     def _empty_html(self, message: str = "选择左侧会话，或先执行一次同步") -> str:
+        p = self._html()
+        font = "'Instrument Sans', 'Microsoft YaHei UI', sans-serif"
         return (
-            "<html><body style='font-family:\"Microsoft YaHei UI\";'>"
-            "<div style='margin-top:120px; text-align:center; color:#a0a6af;'>"
-            f"<p style='font-size:13pt; color:#8b929c;'>{html.escape(message)}</p>"
-            "<p style='font-size:10pt;'>微信：保持客户端登录，点「同步微信」<br>"
+            f"<html><body style='margin:0; background:{p['body_bg']}; color:{p['ink']};"
+            f" font-family:{font};'>"
+            "<div style='margin-top:120px; text-align:center;'>"
+            f"<p style='font-size:16px; color:{p['ink']};'>{html.escape(message)}</p>"
+            f"<p style='font-size:14px; color:{p['muted']};'>微信：保持客户端登录，点「同步微信」<br>"
             "QQ：保持 QQ 登录，点「同步 QQ」即可直读本地消息库</p>"
             "</div></body></html>"
         )
@@ -1504,7 +1567,10 @@ class MainWindow(QMainWindow):
 def run_app() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("InfoHub")
-    app.setFont(QFont("Microsoft YaHei UI", 10))
+    _font = QFont()
+    _font.setFamilies(["Instrument Sans", "Microsoft YaHei UI", "Segoe UI"])
+    _font.setPointSizeF(10.5)  # 约 14px，落 Editorial Ink 的正文地板
+    app.setFont(_font)
     window = MainWindow()
     window.show()
     return app.exec()

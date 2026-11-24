@@ -910,8 +910,8 @@ describe("Editorial Ink 2.5：信息中枢双主题令牌（UPG-INFO-DESIGN-001 
     expect(main).not.toContain('"body { background:#ffffff; } a { color:#2f6fed; text-decoration:none; }"');
 
     const settings = repoText("packages/infohub/infohub/ui/settings.py");
-    expect(settings).toContain("from .theme import build_qss, system_prefers_dark");
-    expect(settings).toContain("self.setStyleSheet(build_qss(system_prefers_dark()))");
+    expect(settings).toContain("from .theme import build_qss, html_palette, system_prefers_dark");
+    expect(settings).toContain("build_qss(self._dark)");
 
     const dialog = repoText("packages/infohub/infohub/ui/agent_dialog.py");
     expect(dialog).toContain("from .theme import build_qss, html_palette, system_prefers_dark");
@@ -927,5 +927,59 @@ describe("Editorial Ink 2.5：信息中枢双主题令牌（UPG-INFO-DESIGN-001 
     expect(tests).toContain("def test_dark_small_text_contrast_is_at_least_4_5");
     expect(tests).toContain("def test_qss_is_generated_from_palettes");
     expect(tests).toContain("def test_system_prefers_dark_is_boolean_and_does_not_raise_without_app");
+  });
+});
+
+
+describe("Editorial Ink 2.5：信息中枢版面与主题收口（UPG-INFO-DESIGN-001 后半）", () => {
+  it("聊天与简报改语义块，来源与正文颜色走调色板", () => {
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+
+    // HTML4 表格气泡清零：收件/自发改用 div 后，表格与 bgcolor 不应再出现
+    // 注释里提到旧写法不算，锚住真实标记与渲染属性
+    expect(main).not.toContain("<td");
+    expect(main).not.toContain("<table width");
+    expect(main).not.toContain("cellpadding");
+    expect(main).not.toContain("bgcolor=");
+
+    // 来源色改语义令牌，未知来源落 muted
+    expect(main).toContain('SOURCE_TONE = {"qq": "seal", "wechat": "success"}');
+    expect(main).toContain("def source_color(source: str, colors: dict[str, str] | None = None) -> str:");
+    expect(main).toContain('colors.get("muted", "#6f6f6f")');
+
+    // 版面取当前主题调色板 + 品牌字体
+    expect(main).toContain("def _html(self) -> dict[str, str]:");
+    expect(main).toContain("html_palette(self._dark)");
+    expect(main).toContain('setFamilies(["Instrument Sans", "Microsoft YaHei UI", "Segoe UI"])');
+    expect(main).toContain("setPointSizeF(10.5)");
+
+    // 旧硬编码色清零
+    for (const hex of ["#2f6fed", "#1f2329", "#e9f1ff", "#d64545", "#8a6d3b", "#a0a6af", "#8b929c"]) {
+      expect(main).not.toContain(hex);
+    }
+  });
+
+  it("设置页状态色走调色板，主题扁平化，摘要稿取调色板", () => {
+    const settings = repoText("packages/infohub/infohub/ui/settings.py");
+    expect(settings).toContain("from .theme import build_qss, html_palette, system_prefers_dark");
+    expect(settings).toContain("self._palette = html_palette(self._dark)");
+    expect(settings).toContain("build_qss(self._dark)");
+    expect(settings).toContain("def _tone(self, widget: QLabel, name: str) -> None:");
+    // 静态方法里写 self 会在信号槽里抛 NameError 并把 Qt 进程 abort 掉，这里显式反锁
+    expect(settings).not.toMatch(/@staticmethod\s+def _set_result/);
+    for (const hex of ["#1f9d63", "#c0392b", "#b26a00", "#8b929c"]) {
+      expect(settings).not.toContain(hex);
+    }
+
+    const theme = repoText("packages/infohub/infohub/ui/theme.py");
+    expect(theme).toContain("QTabWidget::pane { border: none; border-top: 1px solid @line; top: -1px; }");
+    expect(theme).toContain("QGroupBox { border: none; border-top: 1px solid @line; border-radius: 0; margin-top: 12px; padding: 10px 0 4px 0; color: @ink; }");
+
+    const digest = repoText("packages/infohub/infohub/digest.py");
+    expect(digest).toContain("def to_html(digest: Digest, palette: dict[str, str] | None = None) -> str:");
+    expect(digest).toContain("from .ui.theme import html_palette");
+    for (const hex of ["#f4f6fb", "#c0392b"]) {
+      expect(digest).not.toContain(hex);
+    }
   });
 });
