@@ -787,6 +787,15 @@ let mainWindow = null;
 // REQ-005 主题同步：记住当前主题（web 通过 widgets:publish 推送 light/dark/system），
 // 主题变化时同步原生标题栏控件与窗口/splash 底色。见 applyThemeToWindows。
 let currentTheme = "light";
+/**
+ * 随手问浮窗的主题（UPG-DESK-DESIGN-001）：跟随应用主题记忆，未记录时跟随系统，
+ * 与主窗/标题栏同源（resolveTheme）。浮窗是按需创建的，所以变量必须声明在
+ * applyThemeToWindows() 首次调用之前，否则会踩 TDZ。
+ */
+function quickAskTheme() {
+  return resolveTheme(currentTheme, nativeTheme.shouldUseDarkColors === true);
+}
+let quickAskWindow = null;
 let splashWindow = null;
 
 /**
@@ -809,6 +818,23 @@ function applyThemeToWindows() {
     } catch {
       // 同上：splash 生命周期短，失败不该影响关闭逻辑
     }
+  }
+  // UPG-DESK-DESIGN-001：随手问是独立浮窗，主题切换要连底色和页面 data-theme 一起换，
+  // 否则用户在暗色 Heming 下唤出的浮窗仍停在上一版配色。
+  if (quickAskWindow && !quickAskWindow.isDestroyed()) {
+    try {
+      quickAskWindow.setBackgroundColor(windowBackgroundColor(currentTheme, systemDark));
+    } catch {
+      // 同主窗：个别窗口状态不可改底色，静默跳过
+    }
+    void quickAskWindow.webContents
+      .executeJavaScript(
+        `document.documentElement.setAttribute("data-theme", ${JSON.stringify(quickAskTheme())});`,
+        true,
+      )
+      .catch(() => {
+        // 页面还没加载完就切主题时会被丢弃，下次打开按 ?theme= 重建即可
+      });
   }
 }
 
@@ -1017,7 +1043,6 @@ if (!gotLock) {
   const QUICK_ASK_SHORTCUT_FILE = "quick-ask-settings.json";
   const QUICK_ASK_HTML = path.join(__dirname, "quick-ask.html");
   const QUICK_ASK_PRELOAD = path.join(__dirname, "quickAsk.js");
-  let quickAskWindow = null;
   let registeredQuickAskShortcut = "";
 
   function quickAskSettingsFile() {
@@ -1103,7 +1128,8 @@ if (!gotLock) {
       alwaysOnTop: true,
       skipTaskbar: true,
       autoHideMenuBar: true,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1d2026" : "#f6f7f9",
+      // 与主窗同一落地：跟随应用主题记忆，而不是只看系统偏好（否则暗色 Heming 会闪一下亮冷灰）
+      backgroundColor: windowBackgroundColor(currentTheme, nativeTheme.shouldUseDarkColors === true),
       webPreferences: {
         preload: QUICK_ASK_PRELOAD,
         contextIsolation: true,
@@ -1133,7 +1159,7 @@ if (!gotLock) {
     win.on("closed", () => {
       if (quickAskWindow === win) quickAskWindow = null;
     });
-    void win.loadFile(QUICK_ASK_HTML).catch((error) => {
+    void win.loadFile(QUICK_ASK_HTML, { query: { theme: quickAskTheme() } }).catch((error) => {
       console.warn("[heming] Quick Ask 页面加载失败：", (error && error.message) || error);
     });
     return win;

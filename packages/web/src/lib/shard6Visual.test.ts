@@ -1328,3 +1328,64 @@ describe("Editorial Ink 2.5：启动时间轴压缩到 1.9s（UPG-DESK-MOTION-00
     expect(write).not.toContain("export const WRITE_DRAW_MS = 1250;");
   });
 });
+
+describe("Editorial Ink 2.5：随手问主题同步与品牌字体（UPG-DESK-DESIGN-001）", () => {
+  it("浮窗跟随应用主题：?theme= 引导脚本 + 显式 data-theme 暗色块", () => {
+    const html = quickAskHtml();
+
+    // 主题来自主进程参数，而不是只看系统偏好
+    expect(html).toContain('new URLSearchParams(location.search).get("theme")');
+    expect(html).toContain('document.documentElement.setAttribute("data-theme", theme)');
+    expect(html).toContain('html[data-theme="dark"] {');
+    expect(html).toContain("color-scheme: dark;");
+
+    // 无显式主题时才跟随系统（否则 data-theme="light" 会被系统暗色覆盖）
+    expect(html).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*html:not\(\[data-theme\]\) \{/);
+    expect(html).toContain("--bg: #111214;");
+    expect(html).toContain("--panel: #16171a;");
+    expect(html).toContain("--seal: #e0785f;");
+
+    // 旧冷灰与不再使用的阴影全部清零
+    expect(html).not.toContain("--bg: #f6f7f9;");
+    expect(html).not.toContain("--panel: #ffffff;");
+    expect(html).not.toContain("#2563eb");
+    expect(html).not.toContain("--shadow:");
+
+    // 字号地板：正文抬到 14px，页面上没有任何 < 13px 的字
+    expect(html).toContain("font: 14px/1.6 var(--font-display);");
+    const sizes = [...html.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(13);
+  });
+
+  it("主进程按主题记忆开窗：底色、?theme= 与主题切换就地同步", () => {
+    const main = repoText("packages/desktop/main.js");
+    expect(main).toContain("function quickAskTheme() {");
+    expect(main).toContain("return resolveTheme(currentTheme, nativeTheme.shouldUseDarkColors === true);");
+    expect(main).toContain(
+      "backgroundColor: windowBackgroundColor(currentTheme, nativeTheme.shouldUseDarkColors === true),",
+    );
+    expect(main).toContain(
+      "void win.loadFile(QUICK_ASK_HTML, { query: { theme: quickAskTheme() } }).catch((error) => {",
+    );
+    expect(main).toContain('document.documentElement.setAttribute("data-theme", ${JSON.stringify(quickAskTheme())});');
+    expect(main).not.toContain('backgroundColor: nativeTheme.shouldUseDarkColors ? "#1d2026" : "#f6f7f9",');
+
+    // 浮窗变量必须声明在 applyThemeToWindows 首次调用之前（否则 TDZ），且只声明一次
+    expect(main.split("let quickAskWindow = null;").length - 1).toBe(1);
+    expect(main.indexOf("let quickAskWindow = null;")).toBeLessThan(main.indexOf("function applyThemeToWindows()"));
+
+    // 品牌字体随 assets 打包（electron-builder files 含 assets/**/*）
+    const desktopPkg = JSON.parse(repoText("packages/desktop/package.json")) as { build: { files: string[] } };
+    expect(desktopPkg.build.files).toContain("assets/**/*");
+    for (const name of [
+      "instrument-sans-latin.woff2",
+      "dm-mono-400-latin.woff2",
+      "dm-mono-500-latin.woff2",
+    ]) {
+      expect(repoBytes(`packages/desktop/assets/fonts/${name}`).length).toBeGreaterThan(10000);
+    }
+    expect(quickAskHtml()).toContain('url("assets/fonts/instrument-sans-latin.woff2")');
+    expect(quickAskHtml()).toContain('--font-mono: "DM Mono", ui-monospace');
+  });
+});
