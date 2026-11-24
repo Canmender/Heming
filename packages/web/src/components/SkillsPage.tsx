@@ -98,7 +98,6 @@ const badgeCls = "ui-chip";
 const inputSmCls = "ui-input";
 const hintCls = "ui-caption";
 const errorCls = "ui-body-sm text-danger";
-const okCls = "ui-body-sm text-muted";
 /** 技能内容的输入框：与「导入 SKILL.md」的 textarea 同款（既有样式，不新增档位）。 */
 const contentTextareaCls =
   "mt-1 block min-h-[110px] w-full resize-y rounded-lg border border-line-strong px-3 py-2 ui-body-sm outline-hidden focus:border-ink";
@@ -934,7 +933,10 @@ export function SkillsView({
       )}
 
       {msg && (
-        <div role="status" className={`mt-2 ${msg.kind === "error" ? errorCls : okCls}`}>
+        <div
+          role="status"
+          className={`ui-alert mt-2 ${msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"}`}
+        >
           {msg.text}
         </div>
       )}

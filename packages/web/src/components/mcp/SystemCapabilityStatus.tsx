@@ -111,7 +111,7 @@ export function SystemCapabilityStatus({
     return (
       <p
         data-testid="mcp-system-status"
-        className={`mb-3 rounded-lg border border-dashed border-line bg-surface px-3 py-2 text-ui-sm text-muted ${className}`}
+        className={`ui-alert ui-alert-muted mb-3 ${className}`}
       >
         系统能力暂不可用（本机服务配置读取失败）；恢复系统账户的凭据后重启应用即可。
       </p>

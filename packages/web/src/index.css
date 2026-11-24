@@ -736,8 +736,9 @@
   }
 
   /* 语义提示条：四色一套圆角/内边距/字号 */
+  /* UPG-PLG-DESIGN-005：12px 低于正文地板，提示条统一 13px；内边距对齐 2.5。 */
   .ui-alert {
-    @apply flex items-start gap-2 rounded-lg border px-3 py-2 text-ui-xs leading-5;
+    @apply flex items-start gap-2 rounded-lg border px-3 py-2.5 text-ui-sm leading-5;
   }
   .ui-alert-danger {
     border-color: var(--danger-line);

@@ -1104,18 +1104,35 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
   if (statusLoading) {
     return (
       <section aria-label="技能社区" className="mt-3">
-        <p role="status" className={HINT}>正在连接技能社区…</p>
+        <div
+          role="status"
+          aria-label="正在连接技能社区"
+          aria-busy="true"
+          className="ui-card p-3"
+        >
+          <div className="flex items-center gap-2">
+            <span className="ui-spin shrink-0" aria-hidden="true" />
+            <span className="text-ui-sm text-muted">正在连接技能社区…</span>
+          </div>
+          <div className="mt-3 space-y-2">
+            <div className="ui-skeleton h-3 w-2/3" />
+            <div className="ui-skeleton h-3 w-full" />
+            <div className="ui-skeleton h-3 w-4/5" />
+          </div>
+        </div>
       </section>
     );
   }
 
   if (statusError) {
     return (
-      <section aria-label="技能社区" className="mt-3 rounded-lg border border-danger-line bg-danger-soft p-3">
-        <p role="alert" className={ERROR_TEXT}>技能社区不可用：{statusError}</p>
-        <button type="button" className="ui-link mt-1" onClick={() => setReloadStatusTick((n) => n + 1)}>
-          重试
-        </button>
+      <section aria-label="技能社区" className="mt-3">
+        <div className="ui-alert ui-alert-danger flex-col items-stretch">
+          <p role="alert" className="text-body">技能社区不可用：{statusError}</p>
+          <button type="button" className="ui-link mt-1" onClick={() => setReloadStatusTick((n) => n + 1)}>
+            重试
+          </button>
+        </div>
       </section>
     );
   }
@@ -1232,20 +1249,36 @@ export function SkillHubPanel({ skills, deps, onInstalled, onGoSkills }: SkillHu
       )}
 
       {msg && (
-        <p role="status" className={`mb-2 ${msg.kind === "error" ? ERROR_TEXT : HINT}`}>
+        <div
+          role="status"
+          className={`ui-alert mb-2 ${msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"}`}
+        >
           {msg.text}
-        </p>
+        </div>
       )}
 
       {list.error ? (
-        <div className="rounded-lg border border-danger-line bg-danger-soft p-3">
-          <p role="alert" className={ERROR_TEXT}>社区技能列表加载失败：{list.error}</p>
+        <div className="ui-alert ui-alert-danger flex-col items-stretch">
+          <p role="alert" className="text-body">社区技能列表加载失败：{list.error}</p>
           <button type="button" className="ui-link mt-1" onClick={() => setListRetryTick((n) => n + 1)}>
             重试
           </button>
         </div>
       ) : list.loading && list.items.length === 0 ? (
-        <p role="status" className={HINT}>正在读取社区技能…</p>
+        <ul
+          role="status"
+          aria-label="正在读取社区技能"
+          aria-busy="true"
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          {[0, 1, 2, 3].map((index) => (
+            <li key={index} className="ui-card space-y-2 p-3">
+              <div className="ui-skeleton h-4 w-1/2" />
+              <div className="ui-skeleton h-3 w-full" />
+              <div className="ui-skeleton h-3 w-4/5" />
+            </li>
+          ))}
+        </ul>
       ) : list.items.length === 0 ? (
         <EmptyState
           title={filterActive ? "没有匹配的社区技能" : "社区里还没有技能"}

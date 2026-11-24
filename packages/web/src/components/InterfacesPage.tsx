@@ -559,10 +559,8 @@ export function InterfacesView({
       {msg && (
         <div
           role="status"
-          className={`mb-4 rounded-lg border px-3 py-2 text-ui-sm ${
-            msg.kind === "error"
-              ? "border-danger-line bg-danger-soft text-danger"
-              : "border-success-line bg-success-soft text-success"
+          className={`ui-alert mb-4 ${
+            msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"
           }`}
         >
           {msg.text}

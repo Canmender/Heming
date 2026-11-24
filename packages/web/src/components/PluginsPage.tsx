@@ -563,10 +563,8 @@ export function PluginsPage({
       {msg && (
         <div
           role="status"
-          className={`plugin-rise mb-4 flex items-start gap-2 rounded-xl border px-3 py-2 ${
-            msg.kind === "error"
-              ? "border-danger-line bg-danger-soft"
-              : "border-line-soft bg-subtle-2"
+          className={`ui-alert plugin-rise mb-4 ${
+            msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"
           }`}
         >
           <span
@@ -577,9 +575,7 @@ export function PluginsPage({
           >
             {msg.kind === "error" ? <AlertIcon width={14} height={14} /> : <CheckIcon width={14} height={14} />}
           </span>
-          <p className={`min-w-0 flex-1 ${msg.kind === "error" ? ERROR_TEXT : OK_TEXT}`}>
-            {msg.text}
-          </p>
+          <p className="min-w-0 flex-1 text-body">{msg.text}</p>
           <IconButton
             label="关闭提示"
             icon={<XIcon width={14} height={14} />}
@@ -620,10 +616,10 @@ export function PluginsPage({
             {orphanTotal > 0 && (
               <div
                 role="status"
-                className="mb-3 rounded-lg border border-danger-line bg-danger-soft p-3"
+                className="ui-alert ui-alert-danger mb-3 flex-col items-stretch"
                 aria-label="孤儿记录提示"
               >
-                <p className="ui-body-sm">
+                <p className="ui-body-sm text-body">
                   发现 {orphans.skills.length} 个无主技能 / {orphans.servers.length} 个无主服务
                   （插件记录已丢失），可到技能区/接口区清理。
                 </p>

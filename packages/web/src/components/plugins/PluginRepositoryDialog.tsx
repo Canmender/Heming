@@ -157,7 +157,19 @@ export function PluginRepositoryDialog({
           ) : null}
 
           {loading && items.length === 0 ? (
-            <p role="status" className="ui-caption">正在读取插件仓库…</p>
+            <ul
+              role="status"
+              aria-label="正在读取插件仓库"
+              aria-busy="true"
+              className="grid gap-2 sm:grid-cols-2"
+            >
+              {[0, 1, 2, 3].map((index) => (
+                <li key={index} className="ui-card space-y-2 p-3">
+                  <div className="ui-skeleton h-4 w-2/5" />
+                  <div className="ui-skeleton h-3 w-full" />
+                </li>
+              ))}
+            </ul>
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<PackageIcon width={20} height={20} />}

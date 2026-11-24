@@ -4039,3 +4039,72 @@ describe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT
     expect(skills).toMatch(/className="ui-segment"/);
   });
 });
+
+describe("Editorial Ink 2.5：提示条与加载态统一（UPG-PLG-DESIGN-005）", () => {
+  const readFile = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const sheet = () => {
+    const raw = readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+    return raw.replace(/\/\*[\s\S]*?\*\//g, "");
+  };
+
+  it("提示条统一 13px 地板与 2.5 内边距，不再用 12px", () => {
+    const css = sheet();
+    expect(css).toMatch(
+      /\.ui-alert \{\s*@apply flex items-start gap-2 rounded-lg border px-3 py-2\.5 text-ui-sm leading-5;\s*\}/,
+    );
+    expect(css).not.toMatch(/\.ui-alert \{[^}]*text-ui-xs/);
+  });
+
+  it("五处手写提示条收口成 .ui-alert 语义变体", () => {
+    const plugins = stripComments(readFile("components/PluginsPage.tsx"));
+    expect(plugins).toContain("ui-alert plugin-rise mb-4");
+    expect(plugins).toContain(
+      'msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"',
+    );
+    expect(plugins).toContain(
+      'className="ui-alert ui-alert-danger mb-3 flex-col items-stretch"',
+    );
+    expect(plugins).not.toContain("rounded-xl border px-3 py-2 ${");
+    expect(plugins).not.toContain("border border-danger-line bg-danger-soft p-3");
+
+    const skills = stripComments(readFile("components/SkillsPage.tsx"));
+    expect(skills).toContain(
+      'msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"',
+    );
+
+    const ifaces = stripComments(readFile("components/InterfacesPage.tsx"));
+    expect(ifaces).toContain(
+      'msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"',
+    );
+    // 旧的页面级消息条（三元拼边框色）已收口；工具执行结果的 <pre> 仍保留自己的语义色。
+    expect(ifaces).not.toContain('? "border-danger-line bg-danger-soft text-danger"');
+
+    const hub = stripComments(readFile("components/skills/SkillHubPanel.tsx"));
+    expect(hub).toContain('className="ui-alert ui-alert-danger flex-col items-stretch"');
+    expect(hub).not.toContain("rounded-lg border border-danger-line bg-danger-soft p-3");
+
+    const sys = stripComments(readFile("components/mcp/SystemCapabilityStatus.tsx"));
+    expect(sys).toContain("ui-alert ui-alert-muted mb-3");
+    expect(sys).not.toContain("border-dashed border-line bg-surface px-3 py-2");
+  });
+
+  it("加载态用骨架/转圈，不再是裸文本段落", () => {
+    const hub = stripComments(readFile("components/skills/SkillHubPanel.tsx"));
+    expect(hub).toContain('aria-label="正在连接技能社区"');
+    expect(hub).toContain('aria-label="正在读取社区技能"');
+    expect(hub).toMatch(/ui-skeleton h-4 w-1\/2/);
+    expect(hub).not.toContain('<p role="status" className={HINT}>正在连接技能社区…</p>');
+    expect(hub).not.toContain('<p role="status" className={HINT}>正在读取社区技能…</p>');
+
+    const repo = stripComments(
+      readFile("components/plugins/PluginRepositoryDialog.tsx"),
+    );
+    expect(repo).toContain('aria-label="正在读取插件仓库"');
+    expect(repo).toMatch(/ui-skeleton h-4 w-2\/5/);
+    expect(repo).not.toContain(
+      '<p role="status" className="ui-caption">正在读取插件仓库…</p>',
+    );
+  });
+});
