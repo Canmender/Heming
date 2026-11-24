@@ -1,5 +1,9 @@
+import { useRef, useState } from "react";
 import type { InstalledPlugin } from "../../lib/plugins/index.js";
+import { MoreIcon } from "../icons.js";
 import { Button } from "../ui/Button.js";
+import { IconButton } from "../ui/IconButton.js";
+import { MenuPopover } from "../ui/MenuPopover.js";
 import {
   contributionCountsOf,
   contributionText,
@@ -15,6 +19,10 @@ import {
   Switch,
   formatAt,
 } from "./shared.js";
+
+/** 菜单行（与聊天页 MenuPopover 的菜单项同一套几何：36px 行高、13px 字）。 */
+const MENU_ITEM =
+  "flex min-h-9 w-full items-center rounded-md px-2.5 py-1 text-left text-ui-sm text-body transition-colors duration-fast hover:bg-subtle-2 hover:text-ink motion-reduce:transition-none";
 
 /**
  * 插件卡（d.64 · T2）：在原有安装/更新/停用/卸载/详情之外，
@@ -57,6 +65,9 @@ export function PluginCard({
   const initial = Array.from(manifest.name)[0]?.toUpperCase() ?? "?";
   /** 清单声明的页面（每插件最多 1 个）；没有就没有「打开页面」入口。 */
   const page = manifest.contributions.page;
+  /** UPG-PLG-BUTTON-003：同类动作收进「更多」，卡面上只留主次两颗。 */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   return (
     <section
@@ -143,7 +154,7 @@ export function PluginCard({
               type="button"
               aria-label={`打开插件页面 ${manifest.name}`}
               onClick={onOpenPage}
-              size="sm" variant="ghost"
+              size="sm" variant="primary"
             >
               打开页面
             </Button>
@@ -152,36 +163,68 @@ export function PluginCard({
             type="button"
             aria-label={`查看插件详情 ${manifest.name}`}
             onClick={onDetail}
-            size="sm" variant="ghost"
+            size="sm" variant={page && onOpenPage ? "ghost" : "primary"}
           >
             详情
           </Button>
-          {manifest.contributions.mcpServers.length > 0 && (
-            <Button
-              type="button"
-              aria-label={`查看插件 MCP 服务 ${manifest.name}`}
-              onClick={onGoInterfaces}
-              size="sm" variant="ghost"
-            >
-              查看 MCP 服务
-            </Button>
-          )}
-          <Button
-            type="button"
-            aria-label={`查看插件技能 ${manifest.name}`}
-            onClick={onGoSkills}
-            size="sm" variant="ghost"
-          >
-            查看技能
-          </Button>
-          <Button
-            type="button"
-            aria-label={`卸载插件 ${manifest.name}`}
-            onClick={onRemove}
-            size="sm" variant="ghost" className="text-danger"
-          >
-            卸载
-          </Button>
+          <span className="relative">
+            <IconButton
+              ref={moreTriggerRef}
+              label={`更多操作 ${manifest.name}`}
+              icon={<MoreIcon width={16} height={16} />}
+              aria-expanded={moreOpen}
+              aria-haspopup="menu"
+              onClick={() => setMoreOpen((open) => !open)}
+            />
+            {moreOpen ? (
+              <MenuPopover
+                label={`插件操作 ${manifest.name}`}
+                onClose={() => setMoreOpen(false)}
+                returnFocusTo={moreTriggerRef}
+                align="end"
+                className="w-44"
+                testId="plugin-card-more-menu"
+              >
+                {manifest.contributions.mcpServers.length > 0 && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={MENU_ITEM}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onGoInterfaces();
+                    }}
+                  >
+                    查看 MCP 服务
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={MENU_ITEM}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onGoSkills();
+                  }}
+                >
+                  查看技能
+                </button>
+                <div className="my-1 border-t border-line-soft" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label={`卸载插件 ${manifest.name}`}
+                  className={`${MENU_ITEM} text-danger hover:bg-danger-soft hover:text-danger`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onRemove();
+                  }}
+                >
+                  卸载
+                </button>
+              </MenuPopover>
+            ) : null}
+          </span>
         </div>
       </div>
     </section>

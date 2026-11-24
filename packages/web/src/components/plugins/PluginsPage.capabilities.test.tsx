@@ -565,7 +565,8 @@ describe("插件页 · 技能 Tab（内嵌完整技能视图）", () => {
     // 单一列表：插件技能直接平铺在「已装技能」分组里，不再需要先分配/切技能池
     const card = await screen.findByRole("group", { name: "技能卡 周报" });
     // 插件来源可辨识（插件技能 materialize 后 source 仍是 imported）
-    expect(within(card).getByText("插件")).toBeInTheDocument();
+    // UPG-PLG-BUTTON-002：来源是链接按钮，文案合成「插件：<名>」
+    expect(within(card).getByText("插件：报告工具箱")).toBeInTheDocument();
     const chip = within(card).getByRole("button", { name: "打开插件 报告工具箱" });
     expect(within(card).getByRole("switch", { name: "启用 周报" })).toHaveAttribute(
       "aria-checked",

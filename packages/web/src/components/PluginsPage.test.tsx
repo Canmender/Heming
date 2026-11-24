@@ -286,7 +286,9 @@ describe("PluginsPage 插件", () => {
     renderPage();
     installNow();
 
-    fireEvent.click(screen.getByRole("button", { name: "卸载插件 财务助手包" }));
+    // UPG-PLG-BUTTON-003：同类动作收进「更多」菜单，卡面上只留主次两颗。
+    fireEvent.click(screen.getByRole("button", { name: "更多操作 财务助手包" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "卸载插件 财务助手包" }));
     const confirm = screen.getByRole("dialog", { name: "卸载插件？" });
     expect(confirm).toHaveTextContent("2 个技能");
     fireEvent.click(within(confirm).getByRole("button", { name: "卸载" }));
@@ -356,14 +358,16 @@ describe("PluginsPage 插件", () => {
     expect(card).toHaveTextContent("MCP · 天气服务");
 
     // d.67：接口区已并入本页「MCP」Tab，按钮变成切 Tab，不再跨页
-    fireEvent.click(within(card).getByRole("button", { name: "查看插件 MCP 服务 财务助手包" }));
+    fireEvent.click(within(card).getByRole("button", { name: "更多操作 财务助手包" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "查看 MCP 服务" }));
     expect(useUiStore.getState().page).toBe("home");
     expect(screen.getByRole("tab", { name: "MCP" })).toHaveAttribute("aria-selected", "true");
 
     // 切回「插件」Tab 继续卸载流程（切走即卸载，卡片要重新查）
     fireEvent.click(screen.getByRole("tab", { name: "插件" }));
     const cardAgain = screen.getByRole("region", { name: "插件 财务助手包" });
-    fireEvent.click(within(cardAgain).getByRole("button", { name: "卸载插件 财务助手包" }));
+    fireEvent.click(within(cardAgain).getByRole("button", { name: "更多操作 财务助手包" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "卸载插件 财务助手包" }));
     const confirm = screen.getByRole("dialog", { name: "卸载插件？" });
     expect(confirm).toHaveTextContent("1 台 MCP 服务");
   });

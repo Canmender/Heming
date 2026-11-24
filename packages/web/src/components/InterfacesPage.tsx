@@ -12,7 +12,7 @@ import {
   type McpRegistry,
   type McpServerConfig,
 } from "../lib/mcp/index.js";
-import { PlusIcon, TrashIcon } from "./icons.js";
+import { ChevronIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { RegistryPage } from "./RegistryPage.js";
 import { PageShell } from "./layout/PageShell.js";
@@ -343,10 +343,11 @@ export function InterfacesView({
                 onClick={() => {
                   if (pluginId) openPlugin(pluginId);
                 }}
-                className="ui-chip hover:text-ink"
+                className="ui-link min-h-8 gap-1"
               >
-                <span>插件</span>
-                <span>：{pluginName ?? "未知插件"}</span>
+                <PackageIcon width={12} height={12} aria-hidden="true" />
+                <span>插件：{pluginName ?? "未知插件"}</span>
+                <ChevronIcon width={12} height={12} aria-hidden="true" className="-rotate-90" />
               </button>
             );
           })()}

@@ -81,6 +81,8 @@ export function InstallDialog({
    * 落到关闭按钮上要再 Tab 两三次；不影响键盘可达性，只是少几步。
    */
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  /** UPG-PLG-BUTTON-003：文件选择必须由真按钮触发，label 无法 Tab 也没有焦点环。 */
+  const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     textareaRef.current?.focus();
   }, []);
@@ -306,15 +308,20 @@ export function InstallDialog({
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <input
                   id="plugin-file-input"
+                  ref={fileInputRef}
                   type="file"
                   accept=".json,application/json"
                   aria-label="选择插件文件"
                   onChange={onFile}
                   className="hidden"
                 />
-                <label htmlFor="plugin-file-input" className="cursor-pointer ui-btn ui-btn-sm ui-btn-ghost">
+                <Button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  size="sm" variant="ghost"
+                >
                   选择 plugin.json 文件
-                </label>
+                </Button>
                 <Button
                   type="button"
                   aria-label={catalogOpen ? "收起云端插件目录" : "从云端浏览插件"}

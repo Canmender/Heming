@@ -116,8 +116,8 @@ describe("接口区 · 插件来源徽标", () => {
 
     render(<InterfacesPage registry={registry} plugins={plugins} />);
     const card = screen.getByRole("region", { name: "MCP 服务 天气服务" });
-    // 既有锚点：来源徽标里仍有一个文本恰好是「插件」
-    expect(within(card).getByText("插件")).toBeInTheDocument();
+    // UPG-PLG-BUTTON-002：来源从静态 chip 改成导航链接按钮，文本合成「插件：<名>」
+    expect(within(card).getByText("插件：天气能力包")).toBeInTheDocument();
     // 新增：完整文案带插件名，且不是裸 id
     const chip = within(card).getByRole("button", { name: "打开插件 天气能力包" });
     expect(chip.textContent).toBe("插件：天气能力包");

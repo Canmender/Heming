@@ -27,6 +27,7 @@ import {
 import { MarkdownMessage } from "../MarkdownMessage.js";
 import { useModalA11y } from "../useModalA11y.js";
 import { ChevronIcon, XIcon } from "../icons.js";
+import { IconButton } from "../ui/IconButton.js";
 import { SearchInput } from "../ui/SearchInput.js";
 import { Select } from "../ui/Select.js";
 import { CHIP, ERROR_TEXT, HINT } from "../plugins/shared.js";
@@ -203,14 +204,12 @@ function KeyDialog({
       >
         <div className="flex items-center gap-2">
           <span className="text-ui-md font-semibold">社区 Key（{source.name}）</span>
-          <button
-            type="button"
-            aria-label="关闭社区 Key"
-            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
+          <IconButton
+            label="关闭社区 Key"
+            icon={<XIcon width={16} height={16} />}
+            className="ml-auto"
             onClick={onClose}
-          >
-            <XIcon width={14} height={14} />
-          </button>
+          />
         </div>
         <p className={`mt-1 ${HINT}`}>
           下载需要你自己的社区 API Key；和鸣不代扣、不共享，Key 只保存在本机。
@@ -502,14 +501,12 @@ function InstallPreviewDialog({
       >
         <div className="flex items-center gap-2">
           <span className="text-ui-md font-semibold">安装社区技能</span>
-          <button
-            type="button"
-            aria-label="关闭安装预览"
-            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3"
+          <IconButton
+            label="关闭安装预览"
+            icon={<XIcon width={16} height={16} />}
+            className="ml-auto"
             onClick={onCancel}
-          >
-            <XIcon width={14} height={14} />
-          </button>
+          />
         </div>
         <dl className="mt-2 grid gap-1 ui-body-sm">
           <div>
@@ -606,15 +603,13 @@ function BulkUpdateDialog({
       >
         <div className="flex items-center gap-2 border-b border-line-soft px-4 py-3">
           <span className="text-ui-md font-semibold">批量更新社区技能</span>
-          <button
-            type="button"
-            aria-label="关闭批量更新"
-            className="ui-hit ml-auto rounded-sm p-1 text-muted hover:bg-subtle-3 disabled:cursor-not-allowed disabled:opacity-40"
+          <IconButton
+            label="关闭批量更新"
+            icon={<XIcon width={16} height={16} />}
+            className="ml-auto"
             disabled={running}
             onClick={onClose}
-          >
-            <XIcon width={14} height={14} />
-          </button>
+          />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <p className="ui-body-sm">

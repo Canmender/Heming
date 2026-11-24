@@ -18,6 +18,7 @@ import { Button } from "../components/ui/Button.js";
 import { useRovingTabs } from "../lib/ui/tabs.js";
 import { TabIndicator, useTabIndicator } from "./ui/TabIndicator.js";
 import { SearchInput } from "./ui/SearchInput.js";
+import { ChevronIcon, PackageIcon } from "./icons.js";
 
 /** 技能视图的两个页签（顺序即键盘 ←/→ 顺序）。 */
 type SkillTab = "local" | "hub";
@@ -364,10 +365,11 @@ function PluginSourceChip({
       aria-label={`打开插件 ${pluginName}`}
       title="随插件安装；点开看插件详情"
       onClick={onOpen}
-      className="ui-chip hover:text-ink"
+      className="ui-link min-h-8 gap-1"
     >
-      <span>插件</span>
-      <span>：{pluginName}</span>
+      <PackageIcon width={12} height={12} aria-hidden="true" />
+      <span>插件：{pluginName}</span>
+      <ChevronIcon width={12} height={12} aria-hidden="true" className="-rotate-90" />
     </button>
   );
 }
@@ -712,11 +714,11 @@ export function SkillsView({
             setImportOpen((open) => !open);
             setMsg(null);
           }}
-          size="md" variant="ghost"
+          size="sm" variant="ghost"
         >
           导入 SKILL.md
         </Button>
-        <Button type="button" onClick={onExportAll} size="md" variant="ghost">
+        <Button type="button" onClick={onExportAll} size="sm" variant="ghost">
           导出全部
         </Button>
         <span className={`ml-auto ${hintCls}`}>

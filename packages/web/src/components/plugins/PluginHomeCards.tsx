@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import type { JSX } from "react";
 import { useUiStore, type PageId } from "../../store/ui.js";
-import { FOCUS_RING, FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
+import { FOCUS_RING } from "../../lib/a11y/focus.js";
+import { Button } from "../ui/Button.js";
 import { PluginPageIcon } from "./PluginPageIcon.js";
 import {
   pluginHomeCardsAvailable,
@@ -109,16 +110,16 @@ function PluginHomeCardTile({
       {hasActions ? (
         <div className="flex flex-wrap gap-1.5 px-3 pb-2.5">
           {card.actions.map((action) => (
-            <button
+            <Button
               key={`${action.intent}:${action.label}`}
               type="button"
               onClick={() => onAction(card, action)}
-              // 沿用既有 ui-chip（h-5 / 11px / subtle 底）：小按钮行，不引入新配色。
-              className={`ui-chip transition-colors hover:bg-subtle-2 hover:text-ink ${FOCUS_RING_TIGHT}`}
+              size="sm" variant="ghost"
+              className="rounded-full"
               aria-label={`${action.label}：${card.title}`}
             >
               {action.label}
-            </button>
+            </Button>
           ))}
         </div>
       ) : null}

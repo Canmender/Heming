@@ -109,7 +109,8 @@ describe("InterfacesPage", () => {
     });
     render(<InterfacesPage registry={registry} />);
     const card = screen.getByRole("region", { name: "MCP 服务 天气服务" });
-    expect(within(card).getByText("插件")).toBeInTheDocument();
+    // UPG-PLG-BUTTON-002：来源不再是静态 chip，而是「插件：<名>」的导航链接按钮。
+    expect(within(card).getByRole("button", { name: /打开插件/ })).toHaveTextContent("插件");
   });
 
   it("没有私有服务时只显示私有区引导文案（系统能力已不再在这里出卡片）", () => {

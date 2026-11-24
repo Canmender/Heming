@@ -411,20 +411,20 @@ function PackageDetailBody({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-subtle-2 px-4 py-2.5">
-          <Button type="button" onClick={onGoSkills} size="sm" variant="ghost">
+          <Button type="button" onClick={onGoSkills} size="md" variant="ghost">
             查看技能
           </Button>
           {page && onOpenPage ? (
-            <Button type="button" onClick={onOpenPage} size="sm" variant="ghost">
+            <Button type="button" onClick={onOpenPage} size="md" variant="ghost">
               打开页面
             </Button>
           ) : null}
           {servers.length > 0 && (
-            <Button type="button" onClick={onGoInterfaces} size="sm" variant="ghost">
+            <Button type="button" onClick={onGoInterfaces} size="md" variant="ghost">
               查看 MCP 服务
             </Button>
           )}
-          <Button type="button" onClick={onRemove} size="sm" variant="ghost" className="text-danger">
+          <Button type="button" onClick={onRemove} size="md" variant="ghost" className="text-danger">
             卸载插件
           </Button>
           <Button type="button" onClick={onClose} size="md" variant="ghost">
@@ -451,7 +451,7 @@ function PackageDetailBody({
                   mcp.setToolEnabled(pending.serverId, pending.tool, pending.next);
                   setPending(null);
                 }}
-                size="sm" variant="ghost"
+                size="md" variant="ghost"
               >
                 {pending.next ? "启用" : "停用"}
               </Button>

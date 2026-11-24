@@ -3892,6 +3892,70 @@ describe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005�
   }`);
   });
 });
+describe("Editorial Ink 2.5：插件页按钮层级与几何一致（UPG-PLG-BUTTON-002/003/004）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+
+  it("文件选择由真按钮触发，label 不再冒充按钮（BUTTON-003）", () => {
+    const src = strip(read("components/plugins/InstallDialog.tsx"));
+    expect(src).toContain("const fileInputRef = useRef<HTMLInputElement>(null);");
+    expect(src).toContain("ref={fileInputRef}");
+    expect(src).toContain("onClick={() => fileInputRef.current?.click()}");
+    expect(src).not.toContain('<label htmlFor="plugin-file-input"');
+    // 真按钮才有焦点环与 Tab 停靠点；label 两个都没有。
+    expect(src).toMatch(/<Button\s+type="button"\s+onClick=\{\(\) => fileInputRef\.current\?\.click\(\)\}/s);
+  });
+
+  it("三处手搓关闭键改走 IconButton（36px 视觉 / 44px 命中，BUTTON-003）", () => {
+    const src = strip(read("components/skills/SkillHubPanel.tsx"));
+    expect(src).toContain('import { IconButton } from "../ui/IconButton.js";');
+    for (const label of ["关闭社区 Key", "关闭安装预览", "关闭批量更新"]) {
+      expect(src).toMatch(new RegExp('label="' + label + '"'));
+    }
+    expect((src.match(/<IconButton\b/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    // 旧的 22px 手搓关闭键不再出现
+    expect(src).not.toContain("rounded-sm p-1 text-muted hover:bg-subtle-3");
+  });
+
+  it("插件卡只留主次两颗按钮，同类动作用「更多」菜单承载（BUTTON-003）", () => {
+    const src = strip(read("components/plugins/PluginCard.tsx"));
+    expect(src).toContain('import { MenuPopover } from "../ui/MenuPopover.js";');
+    expect(src).toContain('import { IconButton } from "../ui/IconButton.js";');
+    expect(src).toContain('aria-haspopup="menu"');
+    expect(src).toContain('testId="plugin-card-more-menu"');
+    expect((src.match(/role="menuitem"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    // 卡面上不再有「查看 MCP 服务 / 查看技能 / 卸载」这三颗并列 ghost 键
+    expect(src).not.toMatch(/<Button[\s\S]{0,220}查看 MCP 服务/);
+    expect(src).not.toMatch(/<Button[\s\S]{0,220}查看技能/);
+    expect(src).not.toMatch(/<Button[\s\S]{0,220}卸载/);
+  });
+
+  it("可点的来源 chip 变次级按钮与链接按钮，状态 chip 只读（BUTTON-002）", () => {
+    const home = strip(read("components/plugins/PluginHomeCards.tsx"));
+    expect(home).toContain('import { Button } from "../ui/Button.js";');
+    expect(home).toContain('className="rounded-full"');
+    expect(home).not.toContain("ui-chip transition-colors hover:bg-subtle-2 hover:text-ink");
+
+    for (const rel of ["components/SkillsPage.tsx", "components/InterfacesPage.tsx"]) {
+      const src = strip(read(rel));
+      expect(src).toContain('className="ui-link min-h-8 gap-1"');
+      expect(src).toContain("PackageIcon width={12} height={12}");
+      expect(src).not.toContain('className="ui-chip hover:text-ink"');
+    }
+  });
+
+  it("同一行按钮尺寸一致：工具条统一 sm、弹窗页脚统一 md（BUTTON-004）", () => {
+    const skills = strip(read("components/SkillsPage.tsx"));
+    expect(skills).toMatch(/size="sm" variant="ghost"\s*>\s*导入 SKILL\.md/);
+    expect(skills).toMatch(/size="sm" variant="ghost">\s*导出全部/);
+
+    const detail = strip(read("components/plugins/PluginDetailDialog.tsx"));
+    expect(detail).toMatch(/size="md" variant="ghost">\s*查看技能/);
+    expect(detail).toMatch(/size="md" variant="ghost">\s*打开页面/);
+    expect(detail).toMatch(/size="md" variant="ghost" className="text-danger">\s*卸载插件/);
+  });
+});
+
 describe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT-003/004/005）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
