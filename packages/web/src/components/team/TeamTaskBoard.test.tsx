@@ -122,6 +122,45 @@ describe("TeamTaskBoard 真任务看板", () => {
     );
   });
 
+  it("拖拽有反馈：有效列亮起、已完成列是虚线并提示需组长验收（UPG-TEAM-MOTION-001）", async () => {
+    vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
+      snapshot([task({ id: "k1", title: "写周报初稿", status: "todo", assigneeId: me.id })]),
+    );
+    render(<TeamTaskBoard teamId="t1" members={members} currentUserId={me.id} ownerId={me.id} />);
+    const card = await screen.findByTestId("board-card-k1");
+    const doing = screen.getByRole("region", { name: "进行中" });
+    const done = screen.getByRole("region", { name: "已完成" });
+
+    // 拖动开始后卡片进入拖拽态（半透明），留下落点提示前先 pristine。
+    const data: Record<string, string> = {};
+    const dataTransfer = {
+      setData: (k: string, v: string) => {
+        data[k] = v;
+      },
+      getData: (k: string) => data[k] ?? "",
+      effectAllowed: "move",
+    };
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(card).toHaveAttribute("data-dragging", "true");
+
+    // 有效列：朱砂实线高亮。
+    fireEvent.dragEnter(doing, { dataTransfer });
+    expect(doing).toHaveAttribute("data-drop-armed", "valid");
+    expect(doing.className).toContain("ui-drop-col--armed");
+
+    // 无效列（已完成）：虚线 + 行内「需组长验收」。
+    fireEvent.dragEnter(done, { dataTransfer });
+    expect(done).toHaveAttribute("data-drop-armed", "blocked");
+    expect(done.className).toContain("ui-drop-col--blocked");
+    expect(within(done).getByText("需组长验收")).toBeInTheDocument();
+
+    // 结束后一切复位，且没有发出状态改写请求。
+    fireEvent.dragEnd(card, { dataTransfer });
+    expect(card).not.toHaveAttribute("data-dragging");
+    expect(doing).not.toHaveAttribute("data-drop-armed");
+    expect(done).not.toHaveAttribute("data-drop-armed");
+    expect(updateTeamTask).not.toHaveBeenCalled();
+  });
   it("拖到待验收 = 交活，status 写 done（不直接完成），提示等组长验收", async () => {
     vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
       snapshot([task({ id: "k1", title: "写周报初稿", status: "doing", assigneeId: me.id })]),

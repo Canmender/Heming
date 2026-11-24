@@ -499,7 +499,50 @@
    * 两者都是「确认性光晕」——不是卡片抬起，所以只动 border-color 与 box-shadow，
    * 且 150ms 进 / 300ms 淡出（进要快、退要慢，眼才跟得上）。
    */
-  .ui-locate {
+  /* UPG-TEAM-MOTION-001：看板拖拽反馈——列高亮（有效 case accent、无效 case 虚线）与卡片抬起。 */
+.ui-drop-col {
+  transition:
+    border-color var(--m-in) var(--m-ease),
+    background-color var(--m-in) var(--m-ease);
+}
+.ui-drop-col--armed {
+  border-color: var(--heming-accent);
+  background-color: color-mix(in oklab, var(--heming-accent) 4%, var(--subtle));
+}
+.ui-drop-col--blocked {
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+.ui-drag-card {
+  transition:
+    transform var(--m-out) var(--m-ease),
+    border-color var(--m-out) var(--m-ease),
+    box-shadow var(--m-out) var(--m-ease),
+    opacity var(--m-out) var(--m-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ui-drag-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-interactive);
+    transition-duration: var(--m-in);
+  }
+}
+.ui-drag-card[data-dragging="true"] {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-drop-col {
+    transition: none !important;
+  }
+  .ui-drag-card,
+  .ui-drag-card:hover {
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.ui-locate {
     transition:
       box-shadow 300ms var(--m-ease),
       border-color 300ms var(--m-ease);

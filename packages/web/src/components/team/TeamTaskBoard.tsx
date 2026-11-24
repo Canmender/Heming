@@ -99,6 +99,9 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
   const [query, setQuery] = useState("");
   /** 点卡片打开的只读详情（数据与列表同源，不发新请求、不改服务端）。 */
   const [detailId, setDetailId] = useState<string | null>(null);
+  // UPG-TEAM-MOTION-001：拖拽feedback——正在拖哪张卡、指针压在哪一列。
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<ColumnKey | null>(null);
 
   const load = useCallback(async () => {
     if (!teamId) {
@@ -217,6 +220,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
     }
     event.dataTransfer.setData("text/plain", task.id);
     event.dataTransfer.effectAllowed = "move";
+    setDraggingTaskId(task.id);
   };
 
   return (
@@ -332,10 +336,27 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                     <section
                       key={col.key}
                       aria-label={col.label}
-                      className="flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle/60 p-2"
+                      data-testid={`board-col-${col.key}`}
+                      data-drop-armed={
+                        dragOverColumn === col.key && draggingTaskId ? `${col.key === "done" ? "blocked" : "valid"}` : undefined
+                      }
+                      className={`ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle/60 p-2 ${
+                        dragOverColumn === col.key && draggingTaskId
+                          ? col.key === "done"
+                            ? "ui-drop-col--blocked"
+                            : "ui-drop-col--armed"
+                          : ""
+                      }`}
                       onDragOver={(e) => e.preventDefault()}
+                      onDragEnter={() => setDragOverColumn(col.key)}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                          setDragOverColumn((current) => (current === col.key ? null : current));
+                      }}
                       onDrop={(e) => {
                         e.preventDefault();
+                        setDragOverColumn(null);
+                        setDraggingTaskId(null);
                         const id = e.dataTransfer.getData("text/plain");
                         if (id) void dropOn(id, col.key);
                       }}
@@ -346,6 +367,9 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                         <span className="ui-chip ui-chip--plain">{cards.length}</span>
                       </h2>
                       <p className="mb-2 px-1 ui-caption text-muted">{col.hint}</p>
+                      {col.key === "done" && dragOverColumn === "done" && draggingTaskId ? (
+                        <p className="mb-1 px-1 ui-caption text-muted">需组长验收</p>
+                      ) : null}
                       <div className="flex flex-1 flex-col gap-1.5">
                       {cards.map((task) => {
                         const editable = canEdit(task);
@@ -355,11 +379,16 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                             key={task.id}
                             data-testid={`board-card-${task.id}`}
                             draggable={editable}
+                            data-dragging={movingId === task.id || draggingTaskId === task.id ? "true" : undefined}
                             onDragStart={(e) => onDragStart(e, task)}
+                            onDragEnd={() => {
+                              setDraggingTaskId(null);
+                              setDragOverColumn(null);
+                            }}
                             title={editable ? "拖动改状态" : "别人的任务：只有本人或组长能改"}
-                            className={`rounded-md border border-line-soft bg-surface p-2 ${
+                            className={`ui-drag-card rounded-md border border-line-soft bg-surface p-2 ${
                               editable ? "cursor-grab" : "opacity-70"
-                            } ${movingId === task.id ? "opacity-50" : ""}`}
+                            }`}
                           >
                             <div className="flex items-start gap-1.5">
                               <button

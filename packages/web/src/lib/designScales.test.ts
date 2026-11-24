@@ -4374,3 +4374,32 @@ describe("Editorial Ink 2.5：团队页图标与计数徽标（UPG-TEAM-BADGE-00
     expect(src).toContain('danger: "hover:bg-danger-soft hover:text-danger",');
   });
 });
+
+describe("Editorial Ink 2.5：看板拖拽反馈（UPG-TEAM-MOTION-001）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+
+  it("拖动时有正在拖的卡片与指针所在列两份状态，并带可测的落点语义", () => {
+    const src = read("components/team/TeamTaskBoard.tsx");
+    expect(src).toContain('const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);');
+    expect(src).toContain('const [dragOverColumn, setDragOverColumn] = useState<ColumnKey | null>(null);');
+    expect(src).toContain('data-drop-armed={');
+    expect(src).toContain('ui-drop-col--armed');
+    expect(src).toContain('ui-drop-col--blocked');
+    expect(src).toContain('需组长验收');
+    expect(src).toContain('onDragEnd={() => {');
+    expect(src).toContain('ui-drag-card');
+    expect(src).toContain('data-dragging={' + 'movingId === task.id || draggingTaskId === task.id');
+  });
+
+  it("列高亮与卡片抬起都走令牌，减少动效时只保留颜色、去掉位移", () => {
+    const sheet = css();
+    expect(sheet).toContain('.ui-drop-col {');
+    expect(sheet).toContain('border-color: var(--heming-accent);');
+    expect(sheet).toContain('background-color: color-mix(in oklab, var(--heming-accent) 4%, var(--subtle));');
+    expect(sheet).toContain('border-style: dashed;');
+    expect(sheet).toContain('.ui-drag-card:hover {');
+    expect(sheet).toContain('transform: translateY(-2px);');
+    expect(sheet).toContain('box-shadow: var(--shadow-interactive);');
+  });
+});
