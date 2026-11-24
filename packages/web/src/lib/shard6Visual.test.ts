@@ -770,8 +770,8 @@ describe("Editorial Ink 2.5：开屏动效令牌与减少动效（UPG-SPLASH-MOT
     const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
     const preview = repoText("splash-pipa-workbench/preview/splash-combined.html");
     for (const src of [py, preview]) {
-      expect(src).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\{?\s*\.particle, \.core, \.wordmark\.fading \{\{? transition: none !important; \}\}?/);
-      expect(src).toMatch(/html\.is-reduced-motion \.particle,\s*html\.is-reduced-motion \.core,\s*html\.is-reduced-motion \.wordmark\.fading \{\{? transition: none !important; \}\}?/);
+      expect(src).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\{?\s*\.particle, \.core, \.wordmark\.fading, \.seal-dot \{\{? transition: none !important; \}\}?/);
+      expect(src).toMatch(/html\.is-reduced-motion \.particle,\s*html\.is-reduced-motion \.core,\s*html\.is-reduced-motion \.wordmark\.fading,\s*html\.is-reduced-motion \.seal-dot \{\{? transition: none !important; \}\}?/);
       // 重播必须先取消上一轮 rAF，否则会去改已经被移出文档的粒子
       expect(src).toContain("var particleRaf = 0;");
       expect(src).toContain("cancelAnimationFrame(particleRaf)");
@@ -779,6 +779,47 @@ describe("Editorial Ink 2.5：开屏动效令牌与减少动效（UPG-SPLASH-MOT
       expect(src).toContain("core.style.removeProperty('transition')");
     }
     // 生成物里不能残留双写花括号（f-string 写错的指纹）
+    expect(preview).not.toContain("{{");
+  });
+});
+
+describe("Editorial Ink 2.5：开屏品牌印记（UPG-SPLASH-BADGE-001）", () => {
+  it("焦点盘去掉径向光晕，改为平面圆盘；朱砂句点落在收笔处", () => {
+    const py = repoText("splash-pipa-workbench/scripts/build_preview.py");
+    const preview = repoText("splash-pipa-workbench/preview/splash-combined.html");
+    for (const src of [py, preview]) {
+      // 基准 §5.1 禁用径向光晕：令牌定义与 box-shadow 都要清零
+      expect(src).not.toContain("--ink-shadow");
+      expect(src).not.toContain("0 0 20px");
+      // 32px 纯色平面焦点盘
+      expect(src).toMatch(/\.core \{\{?\s*position: absolute;[\s\S]{0,220}?width: 32px; height: 32px;/);
+      // 落款句点：位置取自 1080p 视频最后一帧的收笔处（0.951 / 0.506）
+      expect(src).toMatch(/\.seal-dot \{\{?[\s\S]{0,300}?left: 96\.2%;/);
+      expect(src).toMatch(/\.seal-dot \{\{?[\s\S]{0,400}?background: var\(--seal\);/);
+      expect(src).toMatch(/\.seal-dot\.visible \{\{? opacity: 1; transform: scale\(1\); \}\}?/);
+      // 手写 SVG 的朱砂句点契约节点（与 packages/desktop/splash.html 同名同坐标）
+      expect(src).toContain('<circle class="wordmark-dot" id="wordmark-dot" cx="371" cy="101" r="4" />');
+      expect(src).toMatch(/\.wordmark-dot \{\{? fill: var\(--seal\); stroke: none; \}\}?/);
+    }
+    // 生产版（覆盖桌面 splash 时）也要带上句点，否则桌面端那句「手写末尾有朱砂点」会丢
+    const handoff = repoText("splash-pipa-workbench/handoff/splash.html");
+    expect(handoff).toContain('id="sealDot"');
+    expect(handoff).toContain('class="wordmark-dot"');
+  });
+
+  it("句点与核心同拍点亮，重播与减少动效都不落空", () => {
+    const preview = repoText("splash-pipa-workbench/preview/splash-combined.html");
+    expect(preview).toContain('<div class="seal-dot" id="sealDot" aria-hidden="true"></div>');
+    // 与核心同一拍点亮
+    expect(preview).toMatch(/getElementById\('core'\)\.classList\.add\('visible'\);[\s\S]{0,120}?getElementById\('sealDot'\)\.classList\.add\('visible'\);/);
+    // 重播复位
+    expect(preview).toContain("sealDot.classList.remove('visible')");
+    expect(preview).toContain("sealDot.style.removeProperty('transition')");
+    // 减少动效分支静态可见
+    expect(preview).toContain("sealDot.style.transition = 'none'");
+    expect(preview).toContain("sealDot.classList.add('visible')");
+    // 减少动效下不做句点过渡
+    expect(preview).toMatch(/\.wordmark\.fading, \.seal-dot \{ transition: none !important; \}/);
     expect(preview).not.toContain("{{");
   });
 });

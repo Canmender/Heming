@@ -25,7 +25,6 @@
     --splash-bg: #fbfaf7;
     --ink: #1a1a1a;
     --ink-soft: rgba(26, 26, 26, 0.22);
-    --ink-shadow: rgba(26, 26, 26, .3);
     --seal: #a63d2e;
     --surface: #ffffff;
     --subtle: #f7f6f2;
@@ -42,7 +41,6 @@
     --splash-bg: #16171a;
     --ink: #f2f4f7;
     --ink-soft: rgba(242, 244, 247, 0.22);
-    --ink-shadow: rgba(242, 244, 247, .3);
     --seal: #e0785f;
     --surface: #1a1b1f;
     --subtle: #111214;
@@ -54,7 +52,6 @@
       --splash-bg: #16171a;
       --ink: #f2f4f7;
       --ink-soft: rgba(242, 244, 247, 0.22);
-      --ink-shadow: rgba(242, 244, 247, .3);
       --seal: #e0785f;
       --surface: #1a1b1f;
       --subtle: #111214;
@@ -120,6 +117,10 @@
     stroke: var(--ink);
   }
   .wordmark.fading { opacity: 0; transition: opacity 200ms var(--m-ease-enter); }
+  /* UPG-SPLASH-BADGE-001：朱砂句点契约节点。手写视觉由 1080p 视频承载、本 SVG 仍隐藏，
+     但句点要留在标记里——handoff 版覆盖 packages/desktop/splash.html 时靠它续命
+     （那个文件已有 .wordmark-dot 的同名规则与 #wordmark-dot 圆点）。 */
+  .wordmark-dot { fill: var(--seal); stroke: none; }
 
   /* ---- 粒子与核心圆点（严格对齐 splash.test.js 断言） ---- */
   .particle {
@@ -129,26 +130,45 @@
     border-radius: 50%;
     transition: transform 1.5s var(--m-ease-enter);
   }
+  /* UPG-SPLASH-BADGE-001：焦点盘去掉径向光晕（基准 §5.1 明令禁用），
+     改成 32px 纯色平面圆盘——视频是高对比墨画，光晕只会把交界糊掉。 */
   .core {
     position: absolute;
     left: 50%; top: 50%;
-    width: 40px; height: 40px;
+    width: 32px; height: 32px;
     background: var(--ink);
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0);
     transition: transform 400ms var(--m-ease-enter);
-    box-shadow: 0 0 20px var(--ink-shadow);
   }
   .core.visible { transform: translate(-50%, -50%) scale(1); }
+
+  /* UPG-SPLASH-BADGE-001：落款朱砂句点。位置取自 1080p 视频最后一帧的收笔处
+     （整幅 1920×1080 里墨迹最右端约 [0.951, 0.506]），以视频舞台百分比定位；
+     与核心同拍点亮，减少动效下静态可见。 */
+  .seal-dot {
+    position: absolute;
+    left: 96.2%;
+    top: 51%;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--seal);
+    opacity: 0;
+    transform: scale(.6);
+    transition: opacity 200ms var(--m-ease-enter), transform 200ms var(--m-ease-enter);
+  }
+  .seal-dot.visible { opacity: 1; transform: scale(1); }
 
   /* UPG-SPLASH-MOTION-001：减少动效下不做位移/缩放过渡，粒子与核心直接落位；
      同时覆盖系统偏好与工坊「减弱动态」开关（html.is-reduced-motion）两条路径。 */
   @media (prefers-reduced-motion: reduce) {
-    .particle, .core, .wordmark.fading { transition: none !important; }
+    .particle, .core, .wordmark.fading, .seal-dot { transition: none !important; }
   }
   html.is-reduced-motion .particle,
   html.is-reduced-motion .core,
-  html.is-reduced-motion .wordmark.fading { transition: none !important; }
+  html.is-reduced-motion .wordmark.fading,
+  html.is-reduced-motion .seal-dot { transition: none !important; }
   /* ---- 预览控制条（生产版已剔除） ----
      UPG-SPLASH-SELECT-001 / BUTTON-001：预览控件也按产品口径做几何与态——
      主题从「单键循环」改成 系统/浅色/深色 分段控件，另加「减弱动态」开关，
@@ -287,6 +307,7 @@
       <source src="../assets/splash-heming-1080p.mp4" type="video/mp4" />
       <source src="../assets/splash-heming-1080p.webm" type="video/webm" />
     </video>
+    <div class="seal-dot" id="sealDot" aria-hidden="true"></div>
   </div>
 
   <!-- 手写「Heming」：path 数据与 packages/web/src/components/wordmarkGlyphs.ts 逐字节一致 -->
@@ -301,6 +322,7 @@
     <path d="M 287 101 L 287 73 C 287 63, 292 59, 297 59 C 302 59, 307 63, 307 73 L 307 101" />
     <path d="M 327 65 C 335 55, 353 57, 354 71 C 355 85, 343 95, 331 93 C 322 91, 320 83, 324 77" />
     <path d="M 354 71 C 356 89, 356 107, 351 119 C 345 131, 329 129, 331 117 C 333 107, 345 105, 353 111" />
+    <circle class="wordmark-dot" id="wordmark-dot" cx="371" cy="101" r="4" />
   </svg>
   <div class="core" id="core"></div>
 </div>
@@ -365,6 +387,7 @@
     });
     timers.push(setTimeout(function () {
       document.getElementById('core').classList.add('visible');
+      document.getElementById('sealDot').classList.add('visible');
     }, DURATION - 100));
   }
 
@@ -436,6 +459,9 @@
     core.classList.remove('visible');
     // 清掉上一轮「减少动效」写的 inline transition，否则切回正常动效后核心永远不做缩放。
     core.style.removeProperty('transition');
+    var sealDot = document.getElementById('sealDot');
+    sealDot.classList.remove('visible');
+    sealDot.style.removeProperty('transition');
 
     // 系统偏好 OR 预览控制条上的「减弱动态」开关（只影响本次预览，不改系统设置）。
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -447,6 +473,8 @@
       }
       core.style.transition = 'none';
       core.classList.add('visible');
+      sealDot.style.transition = 'none';
+      sealDot.classList.add('visible');
       return;
     }
 
