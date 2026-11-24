@@ -2633,3 +2633,40 @@ describe("Editorial Ink 2.5：按钮基础反馈与审批层级不倒退（UPG-C
     expect(modal).not.toContain('<Button ref={denyRef} variant="ghost" onClick={denyAll}>');
   });
 });
+
+describe("Editorial Ink 2.5：文件卡与轨迹行按钮收口不倒退（UPG-CHAT-BUTTON-010、BUTTON-015）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
+      .replace(/^\s*\/\/.*$/gm, "");
+
+  it("FileEditCard：全部清空走 <Button>，待确认态换 danger 变体并有 aria-live 播报", () => {
+    const file = read("components/FileEditCard.tsx");
+    expect(file).toContain('aria-live="polite"');
+    expect(file).toContain('variant={clearArmed ? "danger" : "ghost"}');
+    expect(file).toContain("再点一次确认清空");
+    // 手写小按钮的旧类串清零
+    expect(file).not.toContain("rounded-sm px-2 py-0.5 text-ui-xs ui-hit");
+    // 13px 地板：这个卡片里不再有 12px 可读文案
+    expect(file).not.toContain("text-ui-xs");
+  });
+
+  it("TrajectoryView：唯一展开入口是行内按钮（带 Chevron），行上不再挂 onClick", () => {
+    const view = read("components/chat/TrajectoryView.tsx");
+    // 嵌套可点区域已拆：行级 onClick 与 stopPropagation 都清零
+    expect(view).not.toContain("event.stopPropagation();");
+    expect(view).not.toContain("cursor-pointer border-b border-line-soft align-baseline");
+    const toggle = view.slice(view.indexOf('data-testid="trajectory-row-toggle"'), view.indexOf('data-testid="trajectory-row-toggle"') + 1200);
+    expect(toggle).toContain("ui-hit flex w-full items-center gap-1.5");
+    expect(toggle).toContain("<ChevronIcon");
+    expect(toggle).toContain("rotate-90");
+  });
+
+  it("ArtifactPreviewPanel：复制/下载是带图标与命中区的按钮，不是无边框小字", () => {
+    const panel = read("components/chat/ArtifactPreviewPanel.tsx");
+    expect(panel).toContain("leadingIcon={<CopyIcon width={14} height={14} />}");
+    expect(panel).toContain("leadingIcon={<DownloadIcon width={14} height={14} />}");
+    expect(panel).toContain('aria-label="复制产物源码"');
+    expect(panel).toContain('aria-label="下载产物单文件"');
+  });
+});

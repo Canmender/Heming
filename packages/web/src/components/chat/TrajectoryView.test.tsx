@@ -199,13 +199,15 @@ describe("TrajectoryView · 工具栏（d.351）", () => {
     expect(container.querySelector("table")!.textContent).toContain("先看登录入口");
   });
 
-  it("点一行展开参数与结果全文", () => {
+  it("点行里的展开键展开参数与结果全文（不再是整行可点）", () => {
     useChatStore.setState({ messages: { c1: oneTurn() } });
     const { container } = render(<TrajectoryView progress={progress()} conversationId="c1" />);
     const row = within(screen.getByRole("table"))
       .getAllByRole("row")
       .find((item) => item.textContent?.includes("调用 read_file"))!;
-    fireEvent.click(row);
+    // UPG-CHAT-BUTTON-015：行上不再挂 onClick，唯一的展开入口是行内的按钮
+    const toggle = within(row).getByTestId("trajectory-row-toggle");
+    fireEvent.click(toggle);
     expect(container.textContent).toContain('{ "path": "src/login.ts" }');
     expect(container.textContent).toContain("第 42 行：token 已过期");
   });

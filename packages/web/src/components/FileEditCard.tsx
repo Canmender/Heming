@@ -10,7 +10,6 @@ import {
 } from "../lib/fileEdit/roots.js";
 import { MAX_FILE_BYTES, MAX_FILES_PER_PATCH, MAX_PATCH_BYTES } from "../lib/fileEdit/limits.js";
 import { isFileEditTool } from "../lib/fileEdit/ruleTargets.js";
-import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { HitlPolicyStore } from "../lib/hitl/policy.js";
 import { Button } from "../components/ui/Button.js";
 import { RollbackList } from "./RollbackList.js";
@@ -198,7 +197,7 @@ export function FileEditCard({
                 可写根{config.roots.length ? `（${config.roots.length}/${MAX_FILE_ROOTS}）` : ""}
               </div>
               {config.roots.length > 0 && (
-                <span className="text-ui-xs text-muted">路径只存在本机，不上传</span>
+                <span className="text-ui-sm text-muted">路径只存在本机，不上传</span>
               )}
             </div>
             {config.roots.length === 0 ? (
@@ -349,16 +348,22 @@ export function FileEditCard({
                   已记住的目录授权{rules.length ? `（${rules.length} 条）` : ""}
                 </div>
                 {rules.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={clearAllRules}
-                    className={`rounded-sm px-2 py-0.5 text-ui-xs ui-hit ${FOCUS_RING} ${
-                      clearArmed ? "bg-danger-soft text-danger" : "text-muted hover:text-ink"
-                    }`}
-                    aria-label={clearArmed ? "确认清空全部记住的目录授权" : "清空全部记住的目录授权"}
-                  >
-                    {clearArmed ? "再点一次确认清空" : "全部清空"}
-                  </button>
+                  /* UPG-CHAT-BUTTON-010：这是「清空全部授权」的破坏性动作，原来是
+                     手写 rounded-sm text-ui-xs 小字按钮；改走 <Button>，并在
+                     待确认态直接换成 danger 变体 + aria-live 播报，不靠颜色小字暗示。 */
+                  <span aria-live="polite">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={clearArmed ? "danger" : "ghost"}
+                      onClick={clearAllRules}
+                      aria-label={
+                        clearArmed ? "确认清空全部记住的目录授权" : "清空全部记住的目录授权"
+                      }
+                    >
+                      {clearArmed ? "再点一次确认清空" : "全部清空"}
+                    </Button>
+                  </span>
                 ) : null}
               </div>
               {rules.length === 0 ? (
@@ -393,7 +398,7 @@ export function FileEditCard({
                   ))}
                 </ul>
               )}
-              <div className="mt-1 text-ui-xs text-muted">
+              <div className="mt-1 text-ui-sm text-muted">
                 拒绝优先于允许；文件编辑只能按目录前缀授权，不能放行整个工具。
                 撤销一条只影响那一条目录，其它授权不受影响。
               </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
+import { CopyIcon, DownloadIcon } from "../icons.js";
 import { Button } from "../ui/Button.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { TabIndicator, useTabIndicator } from "../ui/TabIndicator.js";
@@ -448,10 +449,13 @@ export function ArtifactPreviewPanel({
           </button>
         </span>
         <div className="flex items-center gap-1">
+          {/* UPG-CHAT-BUTTON-015：工具栏动作补图标，和「看起来像纯文字」的
+              无边框小按钮区分开；尺寸沿用 sm（视觉 32px、命中区 36px）。 */}
           <Button
             type="button"
             size="sm"
             variant="ghost"
+            leadingIcon={<CopyIcon width={14} height={14} />}
             aria-label="复制产物源码"
             onClick={() => void copy()}
           >
@@ -461,6 +465,7 @@ export function ArtifactPreviewPanel({
             type="button"
             size="sm"
             variant="ghost"
+            leadingIcon={<DownloadIcon width={14} height={14} />}
             aria-label="下载产物单文件"
             onClick={() => downloadArtifact(active)}
           >

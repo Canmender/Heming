@@ -237,6 +237,12 @@ export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M10.5 10.5v6M13.5 10.5v6" />
   </svg>
 );
+export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="9" y="9" width="11" height="11" rx="2.5" />
+    <path d="M15 6.5V5.5A2.5 2.5 0 0 0 12.5 3H5.5A2.5 2.5 0 0 0 3 5.5v7A2.5 2.5 0 0 0 5.5 15h1" />
+  </svg>
+);
 export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M12 4v10.5" />

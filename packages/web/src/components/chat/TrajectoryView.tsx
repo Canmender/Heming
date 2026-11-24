@@ -498,8 +498,7 @@ export function TrajectoryView({
                     return [
                       <tr
                         key={row.id}
-                        className="cursor-pointer border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle"
-                        onClick={() => setOpenRow(expanded ? null : row.id)}
+                        className="border-b border-line-soft align-baseline last:border-b-0 hover:bg-subtle"
                       >
                         <td className="py-1.5 pl-3 text-ui-xs tabular-nums text-muted">#{i + 1}</td>
                         <td className="py-1.5">
@@ -509,18 +508,24 @@ export function TrajectoryView({
                         </td>
                         <td className="min-w-0 py-1.5 pr-2">
                           {expandable ? (
+                            /* UPG-CHAT-BUTTON-015：展开只由这一颗按钮触发——
+                               原来行上还有一层 onClick，按钮里再 stopPropagation，
+                               形成「嵌套可点区域」，键盘与读屏都读不出到底点的是谁。 */
                             <button
                               type="button"
                               aria-expanded={expanded}
                               data-testid="trajectory-row-toggle"
                               title={`${row.label}（回车可展开）`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setOpenRow(expanded ? null : row.id);
-                              }}
-                              className={`block w-full truncate text-left text-ink ${FOCUS_RING_TIGHT}`}
+                              onClick={() => setOpenRow(expanded ? null : row.id)}
+                              className={`ui-hit flex w-full items-center gap-1.5 text-left text-ink ${FOCUS_RING_TIGHT}`}
                             >
-                              {row.label}
+                              <ChevronIcon
+                                width={14}
+                                height={14}
+                                aria-hidden="true"
+                                className={`shrink-0 text-muted transition-transform duration-fast motion-reduce:transition-none ${expanded ? "rotate-90" : ""}`}
+                              />
+                              <span className="min-w-0 flex-1 truncate">{row.label}</span>
                             </button>
                           ) : (
                             <span className="block truncate text-ink" title={row.label}>
