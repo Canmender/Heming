@@ -76,3 +76,57 @@ describe("Editorial Ink 2.5：随手问浮窗品牌与动效（UPG-DESK-BADGE-00
     expect(html).toMatch(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,200}\.hit, \.qa-spin \{ animation: none; \}/);
   });
 });
+
+// 启动闪屏同样是自包含原生页（UPG-DESK-BADGE-002 / DESK-MOTION-002）。
+function splashHtml(): string {
+  const candidates = [
+    join(process.cwd(), "..", "..", "packages", "desktop", "splash.html"),
+    join(process.cwd(), "..", "desktop", "splash.html"),
+  ];
+  for (const path of candidates) {
+    try {
+      const raw = readFileSync(path, "utf8");
+      return raw.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error("找不到 packages/desktop/splash.html");
+}
+
+describe("Editorial Ink 2.5：启动闪屏印章与动效（UPG-DESK-BADGE-002、MOTION-002）", () => {
+  it("标志：去掉发光圆盘，核心墨盘收小 + 发丝环，手写字补朱砂句点", () => {
+    const html = splashHtml();
+    // 基准明令禁止 radial glow：旧的光晕变量与 box-shadow 必须消失
+    expect(html).not.toContain("--ink-shadow");
+    expect(html).not.toContain("box-shadow: 0 0 20px");
+    // 亮/暗两套朱砂
+    expect(html).toContain("--seal: #a63d2e;");
+    expect(html).toContain("--seal: #e0785f;");
+    // 32px 平面墨盘 + 1px 发丝环
+    expect(html).toMatch(/\.core \{[\s\S]{0,220}width: 32px; height: 32px;/);
+    expect(html).toContain("border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent);");
+    // 句点：CSS 用 --seal，SVG 里真的有一枚 4px 圆点
+    expect(html).toContain(".wordmark-dot {");
+    expect(html).toMatch(/\.wordmark-dot \{[\s\S]{0,120}fill: var\(--seal\);/);
+    expect(html).toContain(
+      '<circle class="wordmark-dot" id="wordmark-dot" cx="371" cy="101" r="4" />',
+    );
+    // 写完后点亮句点（与核心圆点同一时刻）
+    expect(html).toContain("document.getElementById('wordmark-dot').classList.add('visible');");
+  });
+
+  it("动效：入场曲线替换通用 ease，逐笔 ease-out，减少动效保留品牌", () => {
+    const html = splashHtml();
+    // 通用 `ease` 换成项目入场曲线
+    expect(html).toContain("transition: opacity 200ms cubic-bezier(.22, 1, .36, 1);");
+    expect(html).toContain("transition: transform 0.4s cubic-bezier(.22, 1, .36, 1);");
+    // 逐笔进度 ease-out（收笔减速）
+    expect(html).toContain("var prog = raw >= 1 ? 1 : 1 - Math.pow(1 - raw, 2.2);");
+    // 减少动效：不再 display:none 抹掉手写字，句点静态可见
+    expect(html).not.toContain("document.getElementById('wordmark').style.display = 'none';");
+    expect(html).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,260}\.wordmark-dot \{ opacity: 1; \}/,
+    );
+  });
+});

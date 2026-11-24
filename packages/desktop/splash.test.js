@@ -38,9 +38,11 @@ test("splash.html 无 preload 依赖（不引用 window.heming）", () => {
 // 于是圆点 2.8s 才开始放大、3.2s 才完成——splash 在 ~1.7s 就被主进程关闭，永远看不到。
 test("splash.html 核心圆点无 transition-delay（否则 2.8s 才起放大，早于关闭）", () => {
   const coreRule = html.slice(html.indexOf(".core {"), html.indexOf(".core.visible"));
+  // UPG-DESK-MOTION-002：缓动从通用 `ease` 换成项目统一的入场曲线，
+  // 但「无 delay」这条不变——这里接受两种写法，下面仍断言时间值只有一个。
   assert.ok(
-    coreRule.includes("transition: transform 0.4s ease;"),
-    "核心圆点过渡应为无 delay 的 `transition: transform 0.4s ease;`"
+    /transition:\s*transform 0\.4s (ease|cubic-bezier\(\.22, 1, \.36, 1\));/.test(coreRule),
+    "核心圆点过渡应为无 delay 的 `transition: transform 0.4s <easing>;`"
   );
   // 过渡简写只允许出现一个时间值（duration）；第二个即 delay
   const shorthand = coreRule.match(/transition:\s*transform[^;]*;/);
