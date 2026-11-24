@@ -1,4 +1,4 @@
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../Avatar.js";
 import { agentName, formatResetIn, relativeTime, windowName } from "../../lib/magpieQuota.js";
 import {
   lineFirstAt,

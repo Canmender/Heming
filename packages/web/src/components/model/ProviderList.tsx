@@ -26,7 +26,7 @@ import { TextAreaField, TextField } from "../ui/Field.js";
 import { ModelUsageView } from "../ModelUsageView.js";
 import { BackupPanel } from "./BackupPanel.js";
 import { CloudSyncCard } from "./CloudSyncCard.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../Avatar.js";
 import { ModelCatalogPanel } from "./ModelCatalogPanel.js";
 import { SubscriptionRow } from "./SubscriptionRow.js";
 import { AccountFilterRow } from "./AccountFilterRow.js";

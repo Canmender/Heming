@@ -3,7 +3,7 @@ import { Button } from "../ui/Button.js";
 import { TextField } from "../ui/Field.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { ChevronIcon } from "../icons.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../Avatar.js";
 import {
   canTestModel,
   filterModelRows,

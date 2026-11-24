@@ -1,38 +1,23 @@
 import { useState } from "react";
+import { ProviderBrandMark } from "./ProviderBrandMark.js";
 
 export interface AvatarUser {
   displayName: string;
   avatar?: string;
 }
 
-/** 彩色首字母头像的色板：亮/暗两套由 index.css 的 --avatar-1..6 提供。 */
-const AVATAR_COLORS = [
-  "var(--avatar-1)",
-  "var(--avatar-2)",
-  "var(--avatar-3)",
-  "var(--avatar-4)",
-  "var(--avatar-5)",
-  "var(--avatar-6)",
-];
-
-/** 同一名字永远落到同一色号：模型页、用量页、链路页共用一套映射。 */
-export function avatarColor(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length]!;
-}
-
 /**
- * 圆形头像（全站统一）：
+ * 头像（全站统一）：
  * - `variant="neutral"`（默认，传 `user`）：有 avatar → 圆形 <img>（object-cover），
- *   加载失败（onError）回退首字；无 avatar → 浅灰圆底首字。
- * - `variant="color"`（传 `name`）：模型 / Agent / 账号的首字母头像，背景走
- *   `--avatar-1..6`，前景走 `text-avatar-on`（亮色白字 / 暗色深字）。这不是
- *   `text-accent-on`：头像底色不随用户主题色变化，前景也不该跟着翻色。
- *   暗色 --avatar-* 是亮色，白字只有 1.6–3.2:1，禁止在这里改回 `text-white`。
+ *   加载失败（onError）回退首字；无 avatar → 浅灰圆底首字。**真人/用户**用这一支。
+ * - `variant="color"`（传 `name`）：模型 / Agent / 厂商 / 工具的身份标记。
+ *   UPG-MODEL-BADGE-001：原先这里是「高饱和实心圆 + 白色大写首字母」
+ *   （`--avatar-1..6` 哈希取色），已知品牌（Claude / ChatGPT / Gemini / DeepSeek…）
+ *   一页并排五六颗彩球，既认不出品牌也吃光「单一朱砂强调色」的预算。
+ *   现在整体交给 `<ProviderBrandMark>`：统一 `.ic-tile` 瓷片，已知品牌显示品牌缩写、
+ *   未知来源显示 `PlugIcon`，底色只留墨色 7%/10% 一档，不再有彩球。
  *
- * 合并自旧的 `components/model/Avatar.tsx` 与 ModelTraceView / ModelUsageView
- * 里各自的本地副本；`model/Avatar.tsx` 现在只是本文件的兼容再导出。
+ * `model/Avatar.tsx` 兼容层已删除（UPG-MODEL-BADGE-001 的清理项），model/* 直接从这里导入。
  */
 export function Avatar({
   user,
@@ -57,21 +42,7 @@ export function Avatar({
 
   if (mode === "color") {
     const label = (name ?? user?.displayName ?? "?").trim() || "?";
-    return (
-      <span
-        aria-hidden="true"
-        title={title}
-        className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-avatar-on ${className}`}
-        style={{
-          width: size,
-          height: size,
-          fontSize: size >= 28 ? 13 : 12,
-          backgroundColor: avatarColor(label),
-        }}
-      >
-        {label.slice(0, 1).toUpperCase()}
-      </span>
-    );
+    return <ProviderBrandMark brand={label} size={size} className={className} title={title} />;
   }
 
   const u = user ?? { displayName: name ?? "?" };

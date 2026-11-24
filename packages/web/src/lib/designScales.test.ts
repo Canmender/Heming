@@ -3206,3 +3206,49 @@ describe("Editorial Ink 2.5：模型页版面与额度条不倒退（UPG-MODEL-D
     expect(cards).toContain('className="py-2.5 first:pt-0 last:pb-0"');
   });
 });
+
+describe("Editorial Ink 2.5：厂商品牌瓷片不倒退（UPG-MODEL-BADGE-001）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("品牌瓷片基元存在：墨色淡底 + 发丝描边，暗色改透明墨", () => {
+    const c = css();
+    expect(c).toContain(".ic-tile {");
+    expect(c).toContain("background-color: color-mix(in oklab, var(--ink) 7%, var(--surface));");
+    expect(c).toContain('[data-theme="dark"] .ic-tile {');
+    expect(c).toContain("background-color: color-mix(in oklab, var(--ink) 10%, transparent);");
+    expect(c).toContain(".ic-tile__mono {");
+  });
+
+  it("头像不再画高饱和彩球：color 分支交给 ProviderBrandMark，无 --avatar-* 内联色", () => {
+    const avatar = strip(read("components/Avatar.tsx"));
+    expect(avatar).toContain("<ProviderBrandMark");
+    expect(avatar).not.toContain("avatarColor(");
+    expect(avatar).not.toContain("text-avatar-on");
+    expect(avatar).not.toContain("--avatar-");
+  });
+
+  it("已知厂商给品牌缩写，未知来源给 PlugIcon，圆角按 size*0.28 推导", () => {
+    const mark = strip(read("components/ProviderBrandMark.tsx"));
+    expect(mark).toContain("const radius = Math.round(size * 0.28);");
+    expect(mark).toContain("isKnownBrand");
+    expect(mark).toContain("monogramOf");
+    expect(mark).toContain("<PlugIcon");
+    expect(mark).toContain('className={`ic-tile shrink-0');
+    expect(mark).toContain('chatgpt: "GPT",');
+    expect(mark).toContain('deepseek: "DS",');
+  });
+
+  it("兼容层已删：model/Avatar.tsx 不存在，model/* 全部从 ../Avatar.js 导入", () => {
+    const modelDir = readdirSync(join(process.cwd(), "src", "components", "model"));
+    expect(modelDir).not.toContain("Avatar.tsx");
+    const stale = modelDir
+      .filter((f) => f.endsWith(".tsx"))
+      .filter((f) => read(join("components", "model", f)).includes('from "./Avatar.js"'));
+    expect(stale).toEqual([]);
+  });
+});

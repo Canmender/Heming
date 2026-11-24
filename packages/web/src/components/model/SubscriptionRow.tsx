@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/Button.js";
 import { ChevronIcon } from "../icons.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../Avatar.js";
 import { WindowBar } from "./WindowBar.js";
 import { AUTO_RESET_LEVELS, autoResetLevelText, type AutoResetLevel } from "../../lib/autoReset.js";
 import { capOptions, capText } from "../../lib/accountCap.js";

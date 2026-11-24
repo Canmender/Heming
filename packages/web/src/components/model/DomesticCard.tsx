@@ -1,5 +1,5 @@
 import { ChevronIcon } from "../icons.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar } from "../Avatar.js";
 import { QUOTA_BADGE } from "./quotaBadge.js";
 import type { DomesticAgent } from "../../lib/magpieDomestic.js";
 import type { AgentQuota } from "../../lib/agentQuota.js";
