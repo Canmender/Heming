@@ -24,7 +24,13 @@ from PySide6.QtWidgets import (
 from .. import llm, wecom_bot
 from ..config import CONFIG_PATH, Config
 from ..push import push as send_push
-from .controls import ChevronComboBox, SealCheckBox, SmoothSpinBox, SmoothTimeEdit
+from .controls import (
+    ChevronComboBox,
+    SealCheckBox,
+    SmoothSpinBox,
+    SmoothTimeEdit,
+    pressable,
+)
 from .motion import ResultPill, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
@@ -104,6 +110,7 @@ class SettingsDialog(QDialog):
 
         foot = QHBoxLayout()
         open_btn = QPushButton("打开 config.json")
+        pressable(open_btn)
         open_btn.setToolTip(str(CONFIG_PATH))
         open_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG_PATH)))
@@ -111,8 +118,10 @@ class SettingsDialog(QDialog):
         foot.addWidget(open_btn)
         foot.addStretch(1)
         cancel = QPushButton("取消")
+        pressable(cancel)
         cancel.clicked.connect(self.reject)
         save = QPushButton("保存")
+        pressable(save)
         save.setObjectName("primary")
         save.setDefault(True)
         save.clicked.connect(self._save)
@@ -175,6 +184,7 @@ class SettingsDialog(QDialog):
         self.bot_state = QLabel("")
         self.bot_state.setObjectName("hint")
         self.bot_restart = QPushButton("重启后台")
+        pressable(self.bot_restart)
         self.bot_restart.setToolTip("用已保存的配置重启本地长连接后台")
         self.bot_restart.clicked.connect(self._restart_bot)
         self.bot_spinner = SpinnerBadge(size=14)
@@ -234,6 +244,7 @@ class SettingsDialog(QDialog):
 
         test_row = QHBoxLayout()
         self.push_test_btn = QPushButton("测试推送")
+        pressable(self.push_test_btn)
         self.push_test_btn.clicked.connect(self._test_push)
         self.push_test_label = ResultPill()
         self.push_spinner = SpinnerBadge(size=14)
@@ -288,6 +299,7 @@ class SettingsDialog(QDialog):
         agent_head.addWidget(QLabel("系统提示词（身份 / 人物 / 群聊语境）"))
         agent_head.addStretch(1)
         self.agent_reset = QPushButton("恢复内置")
+        pressable(self.agent_reset)
         self.agent_reset.setToolTip("用按本机归档整理的内置身份档案覆盖当前内容")
         self.agent_reset.clicked.connect(self._reset_agent_prompt)
         agent_head.addWidget(self.agent_reset)
@@ -318,6 +330,7 @@ class SettingsDialog(QDialog):
 
         test_row = QHBoxLayout()
         self.llm_test_btn = QPushButton("测试连接")
+        pressable(self.llm_test_btn)
         self.llm_test_btn.clicked.connect(self._test_llm)
         self.llm_test_label = ResultPill()
         self.llm_spinner = SpinnerBadge(size=14)

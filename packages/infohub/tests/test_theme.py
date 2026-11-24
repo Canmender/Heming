@@ -228,3 +228,34 @@ def test_selects_checkboxes_and_tabs_use_editorial_styles():
         'QLabel#rowBadge[tone="seal"] { color: #e0785f; border-color: #e0785f; '
         "background: #2a1a16; }"
     ) in QSS_DARK
+
+
+def test_buttons_segment_bar_and_menu_use_editorial_styles():
+    """UPG-INFO-BUTTON-001：36px 主/次按钮、分段控件、菜单按钮与弹出菜单。
+
+    33px 的旧按钮（`padding: 7px 13px`）在小屏上低于 36px 的可点目标，且没有
+    `:focus` 与 `#primary:pressed` 的视觉反馈；这里把几何、焦点环、按压色与
+    分段控件的选中态一起钉死，亮暗两套都要对。
+    """
+    for qss in (QSS, QSS_DARK):
+        button = next(line for line in qss.splitlines() if line.startswith("QPushButton {"))
+        assert "min-height: 36px" in button, button
+        assert "border-radius: 8px" in button, button
+        assert "padding: 0 14px" in button, button
+        assert "font-size: 13px" in button and "font-weight: 500" in button, button
+        assert "QPushButton:focus {" in qss
+        assert "QPushButton#primary:pressed {" in qss
+        assert "QToolButton {" in qss
+        assert next(
+            line for line in qss.splitlines() if line.startswith("QToolButton {")
+        ).count("min-height: 36px") == 1
+        assert "QToolButton::menu-indicator { image: none; width: 0; height: 0; }" in qss
+        assert "#segmentBar {" in qss
+        assert "#segmentBar QPushButton:checked {" in qss
+        assert "QMenu::item:selected {" in qss
+    assert "QPushButton:focus { border: 2px solid #a63d2e; padding: 0 13px; }" in QSS
+    assert "QPushButton:focus { border: 2px solid #e0785f; padding: 0 13px; }" in QSS_DARK
+    assert "QPushButton#primary:pressed { background: #76291e; }" in QSS
+    assert "QPushButton#primary:pressed { background: #b0533c; }" in QSS_DARK
+    assert "#segmentBar { background: #f5f2ea; border-radius: 8px; }" in QSS
+    assert "#segmentBar { background: #111214; border-radius: 8px; }" in QSS_DARK

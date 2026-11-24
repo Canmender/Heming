@@ -11,15 +11,18 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from infohub.ui import theme
 from infohub.ui.controls import (
     CONTROL_MIN_HEIGHT,
     ChevronComboBox,
+    ChevronMenuButton,
     SealCheckBox,
     SmoothSpinBox,
     SmoothTimeEdit,
+    pressable,
 )
 
 APP = QApplication.instance() or QApplication([])
@@ -78,3 +81,25 @@ def test_controls_still_paint_under_the_dark_stylesheet():
     box.show()
     assert not box.grab().isNull()
     APP.setStyleSheet(theme.QSS)
+
+
+def test_menu_button_paints_its_own_chevron_and_uses_pointer_cursor():
+    """UPG-INFO-BUTTON-001：菜单按钮自绘 V 形箭头（系统三角已清空）。"""
+    APP.setStyleSheet(theme.QSS)
+    button = ChevronMenuButton("按来源")
+    button.resize(120, CONTROL_MIN_HEIGHT)
+    button.show()
+    assert button.text() == "按来源"
+    assert not button.grab().isNull()
+    assert button.minimumHeight() >= CONTROL_MIN_HEIGHT
+    assert button.cursor().shape() == Qt.PointingHandCursor
+
+
+def test_pressable_marks_buttons_as_clickable():
+    """`pressable()` 统一补手型光标与 36px 最小高度。"""
+    plain = QPushButton("保存")
+    small = QPushButton("小按钮")
+    small.setMinimumHeight(20)
+    assert pressable(plain).cursor().shape() == Qt.PointingHandCursor
+    assert plain.minimumHeight() >= CONTROL_MIN_HEIGHT
+    assert pressable(small).minimumHeight() == 20

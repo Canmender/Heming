@@ -124,15 +124,31 @@ QLabel#convTitle { font-size: 17px; font-weight: 600; color: @ink; }
 QLabel#convMeta { color: @muted; font-size: 13px; }
 QLineEdit { border: 1px solid @line; border-radius: 7px; padding: 7px 11px; background: @surface; color: @ink; selection-background-color: @seal_soft; selection-color: @ink; }
 QLineEdit:focus { border-color: @seal; }
-QPushButton { border: 1px solid @line; background: @surface; color: @ink; border-radius: 7px; padding: 7px 13px; }
-QPushButton:hover { background: @hover; }
+QPushButton { border: 1px solid @line; background: @surface; color: @ink; border-radius: 8px; padding: 0 14px; min-height: 36px; font-size: 13px; font-weight: 500; }
+QPushButton:hover { background: @hover; border-color: @line_strong; }
 QPushButton:pressed { background: @pressed; }
+QPushButton:focus { border: 2px solid @seal; padding: 0 13px; }
 QPushButton:disabled { color: @disabled_ink; background: @disabled_bg; border-color: @disabled_bg; }
 QPushButton:checked { background: @seal_soft; border-color: @seal; color: @seal; font-weight: 600; }
 QPushButton#primary { background: @seal; border: none; color: @on_seal; font-weight: 600; }
 QPushButton#primary:hover { background: @seal_hover; }
 QPushButton#primary:pressed { background: @seal_pressed; }
+QPushButton#primary:focus { border: 2px solid @ink; padding: 0 13px; }
 QPushButton#primary:disabled { background: @disabled_bg; color: @disabled_ink; }
+#segmentBar { background: @subtle; border-radius: 8px; }
+#segmentBar QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0 12px; min-height: 28px; font-size: 13px; font-weight: 500; color: @muted; }
+#segmentBar QPushButton:hover { background: @hover; color: @ink; }
+#segmentBar QPushButton:pressed { background: @pressed; }
+#segmentBar QPushButton:checked { background: @surface; color: @ink; font-weight: 500; }
+#segmentBar QPushButton:focus { border: 1px solid @seal; padding: 0 11px; }
+QToolButton { border: 1px solid @line; background: @surface; color: @ink; border-radius: 8px; padding: 0 12px; min-height: 36px; font-size: 13px; font-weight: 500; }
+QToolButton:hover { background: @hover; border-color: @line_strong; }
+QToolButton:pressed { background: @pressed; }
+QToolButton:focus { border: 2px solid @seal; padding: 0 11px; }
+QToolButton::menu-indicator { image: none; width: 0; height: 0; }
+QMenu { background: @panel; color: @ink; border: 1px solid @line; border-radius: 8px; padding: 4px; }
+QMenu::item { min-height: 30px; padding: 4px 18px 4px 12px; border-radius: 6px; }
+QMenu::item:selected { background: @seal_soft; color: @seal; }
 QComboBox { border: 1px solid @line; border-radius: 8px; padding: 6px 32px 6px 10px; background: @surface; color: @ink; min-width: 90px; min-height: 36px; }
 QComboBox:hover { border-color: @line_strong; }
 QComboBox:focus { border: 2px solid @seal; padding: 5px 31px 5px 9px; }

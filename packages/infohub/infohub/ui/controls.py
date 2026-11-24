@@ -10,7 +10,16 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QCheckBox, QComboBox, QSpinBox, QStyle, QStyleOptionButton, QTimeEdit
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QPushButton,
+    QSpinBox,
+    QStyle,
+    QStyleOptionButton,
+    QTimeEdit,
+    QToolButton,
+)
 
 from .theme import html_palette, system_prefers_dark
 
@@ -121,3 +130,39 @@ class SmoothTimeEdit(_ChevronSpinMixin, QTimeEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumHeight(CONTROL_MIN_HEIGHT)
+
+
+def pressable(button):
+    """把按钮标成「可点」：手型光标 + 最小高度。
+
+    Qt 默认按钮悬停时是箭头光标，而 Web 侧所有按钮都是 `cursor: pointer`；
+    这里统一补上，避免同一套界面里光标语言不一致。
+    """
+    button.setCursor(Qt.PointingHandCursor)
+    if isinstance(button, QPushButton) and button.minimumHeight() <= 0:
+        button.setMinimumHeight(CONTROL_MIN_HEIGHT)
+    return button
+
+
+class ChevronMenuButton(QToolButton):
+    """带自绘 V 形箭头的菜单按钮（样式表里 `::menu-indicator` 已清空）。
+
+    QToolButton 的 Qt 默认菜单指示器是系统小三角，在高 DPI 下发虚；这里关掉它
+    再自己画一个 1.5px 的 V，和下拉框保持同一套线条。
+    """
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self.setText(text)
+        self.setPopupMode(QToolButton.InstantPopup)
+        self.setMinimumHeight(CONTROL_MIN_HEIGHT)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, event):  # noqa: N802 (Qt 命名)
+        super().paintEvent(event)
+        tokens = _tokens()
+        color = QColor(tokens["ink"] if self.underMouse() else tokens["muted"])
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        _chevron(painter, QPointF(self.width() - 15.0, self.height() / 2.0), 4.0, color)
+        painter.end()

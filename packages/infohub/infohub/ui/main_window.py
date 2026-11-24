@@ -12,6 +12,7 @@ from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QSplitter,
@@ -43,7 +45,7 @@ from ..store import Store
 from ..sync import open_store, sync_all
 from .agent_dialog import AgentDialog
 from .settings import SettingsDialog
-from .controls import ChevronComboBox
+from .controls import ChevronComboBox, ChevronMenuButton, pressable
 from .motion import SmoothProgressBar, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
@@ -461,37 +463,66 @@ class MainWindow(QMainWindow):
         stamp.setAlignment(Qt.AlignCenter)
         top.addWidget(stamp, 0)
 
+        # 同步是一个动作组：`同步全部` 是唯一主 CTA，单独同步微信/QQ 收进下拉菜单，
+        # 不再和视图切换挤在同一排平铺按钮里。
         self.sync_btn = QPushButton("同步全部")
         self.sync_btn.setObjectName("primary")
+        self.sync_btn.setToolTip("同步微信与 QQ（点击后按来源逐个拉取）")
         self.sync_btn.clicked.connect(lambda: self.start_sync(["qq", "wechat"], manual=True))
-        self.wx_btn = QPushButton("同步微信")
-        self.wx_btn.clicked.connect(lambda: self.start_sync(["wechat"], manual=True))
-        self.qq_btn = QPushButton("同步 QQ")
-        self.qq_btn.clicked.connect(lambda: self.start_sync(["qq"], manual=True))
+        pressable(self.sync_btn)
+
+        self.sync_menu = QMenu(self)
+        self.sync_wechat_action = self.sync_menu.addAction("只同步微信")
+        self.sync_wechat_action.triggered.connect(lambda: self.start_sync(["wechat"], manual=True))
+        self.sync_qq_action = self.sync_menu.addAction("只同步 QQ")
+        self.sync_qq_action.triggered.connect(lambda: self.start_sync(["qq"], manual=True))
+        self.sync_menu_btn = ChevronMenuButton("按来源")
+        self.sync_menu_btn.setObjectName("syncMenu")
+        self.sync_menu_btn.setToolTip("只同步某一个来源")
+        self.sync_menu_btn.setMenu(self.sync_menu)
+
+        # 视图切换是一个三段分段控件：会话 / 日程 / 简报，互斥且默认落在「会话」。
+        self.segment_bar = QFrame()
+        self.segment_bar.setObjectName("segmentBar")
+        seg = QHBoxLayout(self.segment_bar)
+        seg.setContentsMargins(2, 2, 2, 2)
+        seg.setSpacing(2)
+        self.conv_btn = QPushButton("会话")
+        self.conv_btn.setCheckable(True)
+        self.conv_btn.setChecked(True)
+        self.conv_btn.setToolTip("回到会话列表")
         self.agenda_btn = QPushButton("日程")
         self.agenda_btn.setCheckable(True)
-        self.agenda_btn.clicked.connect(self._toggle_agenda)
-        top.addWidget(self.sync_btn)
-        top.addWidget(self.wx_btn)
-        top.addWidget(self.qq_btn)
-        top.addWidget(self.agenda_btn)
-
+        self.agenda_btn.setToolTip("按天看日程")
         self.brief_btn = QPushButton("简报")
         self.brief_btn.setCheckable(True)
         self.brief_btn.setToolTip("最近一小时的新消息、@我、新日程和资源")
+        self.view_group = QButtonGroup(self)
+        self.view_group.setExclusive(True)
+        for btn in (self.conv_btn, self.agenda_btn, self.brief_btn):
+            self.view_group.addButton(btn)
+            pressable(btn)
+            seg.addWidget(btn)
+        self.conv_btn.clicked.connect(self._toggle_conversations)
+        self.agenda_btn.clicked.connect(self._toggle_agenda)
         self.brief_btn.clicked.connect(self._toggle_brief)
-        top.addWidget(self.brief_btn)
 
         self.agent_btn = QPushButton("智能体")
         self.agent_btn.setToolTip("整点流水线：同步 → AI 分析 → Obsidian 入库 → 日程 → 企微推送")
         self.agent_btn.clicked.connect(self.open_agent)
-        top.addWidget(self.agent_btn)
+        pressable(self.agent_btn)
 
         self.push_btn = QPushButton("推送到手机")
         self.push_btn.setToolTip("按 config.json 的 push 配置发到企业微信或邮箱")
         self.push_btn.clicked.connect(self.push_current_brief)
         self.push_btn.setVisible(False)
-        top.addWidget(self.push_btn)
+        pressable(self.push_btn)
+
+        top.addSpacing(4)
+        top.addWidget(self.sync_btn)
+        top.addWidget(self.sync_menu_btn)
+        top.addSpacing(10)
+        top.addWidget(self.segment_bar)
 
         top.addStretch(1)
 
@@ -509,9 +540,13 @@ class MainWindow(QMainWindow):
         self.search_edit.textChanged.connect(self._on_search_text)
         top.addWidget(self.search_edit)
 
+        top.addWidget(self.push_btn)
+        top.addWidget(self.agent_btn)
+
         config_btn = QPushButton("设置")
         config_btn.setToolTip("配置大模型、企业微信推送和本地采集")
         config_btn.clicked.connect(self.open_config)
+        pressable(config_btn)
         top.addWidget(config_btn)
 
         outer.addWidget(topbar)
@@ -705,6 +740,19 @@ class MainWindow(QMainWindow):
             self.show_brief()
         else:
             self.reload_conversations()
+
+    def _toggle_conversations(self, checked: bool = True) -> None:
+        """分段控件回到「会话」：清掉日程/简报模式并重载会话列表。"""
+        if not checked:
+            return
+        self.agenda_mode = False
+        self.brief_mode = False
+        self.search_mode = False
+        self.push_btn.setVisible(False)
+        self.search_edit.blockSignals(True)
+        self.search_edit.clear()
+        self.search_edit.blockSignals(False)
+        self.reload_conversations()
 
     def _toggle_agenda(self, checked: bool) -> None:
         self.agenda_mode = bool(checked)

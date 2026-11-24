@@ -14,6 +14,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from infohub.config import Config
@@ -84,6 +85,48 @@ class MainWindowTest(unittest.TestCase):
         finally:
             w.store.close()
             w.close()
+    def test_topbar_uses_one_cta_a_sync_menu_and_a_segment_group(self) -> None:
+        """UPG-INFO-BUTTON-001：顶栏不再是一排七个平铺按钮。
+
+        视图切换（会话 / 日程 / 简报）收进互斥分段控件；同步只留一个主 CTA，
+        单独同步微信/QQ 收进下拉菜单；所有可点控件都是手型光标。
+        """
+        w = self._window()
+        try:
+            self.assertEqual(w.segment_bar.objectName(), "segmentBar")
+            self.assertTrue(w.view_group.exclusive())
+            self.assertEqual([b.text() for b in w.view_group.buttons()], ["会话", "日程", "简报"])
+            self.assertTrue(w.conv_btn.isChecked())
+
+            w.agenda_btn.click()
+            self.assertTrue(w.agenda_btn.isChecked())
+            self.assertFalse(w.conv_btn.isChecked())
+
+            w.conv_btn.click()
+            self.assertTrue(w.conv_btn.isChecked())
+            self.assertFalse(w.agenda_btn.isChecked())
+            self.assertFalse(w.agenda_mode)
+
+            self.assertEqual(w.sync_btn.objectName(), "primary")
+            self.assertEqual(
+                [action.text() for action in w.sync_menu.actions()],
+                ["只同步微信", "只同步 QQ"],
+            )
+            for button in (
+                w.sync_btn,
+                w.sync_menu_btn,
+                w.conv_btn,
+                w.agenda_btn,
+                w.brief_btn,
+                w.agent_btn,
+            ):
+                self.assertEqual(button.cursor().shape(), Qt.PointingHandCursor)
+            self.assertFalse(hasattr(w, "wx_btn"))
+            self.assertFalse(hasattr(w, "qq_btn"))
+        finally:
+            w.store.close()
+            w.close()
+
     def test_search_hit_in_same_second_but_outside_last_page_is_loaded(self) -> None:
         """搜索点开同秒的旧消息：不能因为 ts 相同就以为它已在最后一页里。"""
         probe = Store(self.home / "data" / "archive.db")

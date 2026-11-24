@@ -1181,9 +1181,17 @@ describe("Editorial Ink 2.5：信息中枢选择控件与列表行（UPG-INFO-SE
     expect(main).not.toContain("QComboBox,");
 
     const settings = repoText("packages/infohub/infohub/ui/settings.py");
-    expect(settings).toContain(
-      "from .controls import ChevronComboBox, SealCheckBox, SmoothSpinBox, SmoothTimeEdit",
-    );
+    // 第 114 轮把 import 拆成多行（多了 pressable），断言按新版写法
+    expect(settings).toContain("from .controls import (");
+    for (const cls of [
+      "ChevronComboBox",
+      "SealCheckBox",
+      "SmoothSpinBox",
+      "SmoothTimeEdit",
+      "pressable",
+    ]) {
+      expect(settings).toContain(`    ${cls},`);
+    }
     expect(settings).toContain("self.channel = ChevronComboBox()");
     expect(settings).toContain("self.notice_time = SmoothTimeEdit()");
     expect(settings.split("= SealCheckBox(").length - 1).toBe(6);
@@ -1204,5 +1212,69 @@ describe("Editorial Ink 2.5：信息中枢选择控件与列表行（UPG-INFO-SE
     ]) {
       expect(controlTests).toContain(name);
     }
+  });
+});
+
+describe("Editorial Ink 2.5：信息中枢按钮体系（UPG-INFO-BUTTON-001）", () => {
+  it("按钮几何、焦点环与分段控件都有样式底", () => {
+    const theme = repoText("packages/infohub/infohub/ui/theme.py");
+    expect(theme).toContain(
+      "QPushButton { border: 1px solid @line; background: @surface; color: @ink; border-radius: 8px; padding: 0 14px; min-height: 36px; font-size: 13px; font-weight: 500; }",
+    );
+    expect(theme).toContain("QPushButton:focus { border: 2px solid @seal; padding: 0 13px; }");
+    expect(theme).toContain("QPushButton:checked { background: @seal_soft; border-color: @seal; color: @seal; font-weight: 600; }");
+    expect(theme).toContain("QPushButton#primary:pressed { background: @seal_pressed; }");
+    expect(theme).toContain("#segmentBar { background: @subtle; border-radius: 8px; }");
+    expect(theme).toContain(
+      "#segmentBar QPushButton:checked { background: @surface; color: @ink; font-weight: 500; }",
+    );
+    expect(theme).toContain("QToolButton::menu-indicator { image: none; width: 0; height: 0; }");
+    expect(theme).toContain("QMenu::item:selected { background: @seal_soft; color: @seal; }");
+    // 30px 高、7px 圆角的旧按钮必须清零
+    expect(theme).not.toContain("border-radius: 7px; padding: 7px 13px;");
+  });
+
+  it("顶栏收敛成一个主 CTA + 同步菜单 + 互斥分段控件", () => {
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    expect(main).toContain('self.segment_bar.setObjectName("segmentBar")');
+    expect(main).toContain("self.view_group = QButtonGroup(self)");
+    expect(main).toContain("self.view_group.setExclusive(True)");
+    for (const text of ['QPushButton("会话")', 'QPushButton("日程")', 'QPushButton("简报")']) {
+      expect(main).toContain(text);
+    }
+    expect(main).toContain("self.conv_btn.setChecked(True)");
+    expect(main).toContain("self.sync_menu = QMenu(self)");
+    expect(main).toContain('self.sync_menu.addAction("只同步微信")');
+    expect(main).toContain('self.sync_menu.addAction("只同步 QQ")');
+    expect(main).toContain('self.sync_menu_btn = ChevronMenuButton("按来源")');
+    expect(main).toContain("def _toggle_conversations(self, checked: bool = True) -> None:");
+    expect(main).toContain("from .controls import ChevronComboBox, ChevronMenuButton, pressable");
+    // 七个平铺按钮的老写法清零
+    expect(main).not.toContain('self.wx_btn = QPushButton("同步微信")');
+    expect(main).not.toContain('self.qq_btn = QPushButton("同步 QQ")');
+
+    const controls = repoText("packages/infohub/infohub/ui/controls.py");
+    expect(controls).toContain("def pressable(button):");
+    expect(controls).toContain("class ChevronMenuButton(QToolButton):");
+    expect(controls).toContain("self.setPopupMode(QToolButton.InstantPopup)");
+
+    const settings = repoText("packages/infohub/infohub/ui/settings.py");
+    expect(settings.split("pressable(").length - 1).toBe(7);
+    const agent = repoText("packages/infohub/infohub/ui/agent_dialog.py");
+    expect(agent.split("pressable(").length - 1).toBe(4);
+
+    const mainTests = repoText("packages/infohub/tests/test_main_window.py");
+    expect(mainTests).toContain(
+      "def test_topbar_uses_one_cta_a_sync_menu_and_a_segment_group(self) -> None:",
+    );
+    const controlTests = repoText("packages/infohub/tests/test_controls.py");
+    for (const name of [
+      "def test_menu_button_paints_its_own_chevron_and_uses_pointer_cursor():",
+      "def test_pressable_marks_buttons_as_clickable():",
+    ]) {
+      expect(controlTests).toContain(name);
+    }
+    const themeTests = repoText("packages/infohub/tests/test_theme.py");
+    expect(themeTests).toContain("def test_buttons_segment_bar_and_menu_use_editorial_styles():");
   });
 });

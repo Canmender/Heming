@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from .. import agent, kb
 from ..config import Config
 from .motion import ResultPill, SpinnerBadge, set_busy
+from .controls import pressable
 from .theme import build_qss, html_palette, system_prefers_dark
 
 _STATUS = {
@@ -76,13 +77,17 @@ class AgentDialog(QDialog):
 
         row = QHBoxLayout()
         self.run_btn = QPushButton("立即运行")
+        pressable(self.run_btn)
         self.run_btn.setObjectName("primary")
         self.run_btn.clicked.connect(self.run_requested.emit)
         self.open_btn = QPushButton("打开归档目录")
+        pressable(self.open_btn)
         self.open_btn.clicked.connect(self._open_archive)
         self.log_btn = QPushButton("运行日志")
+        pressable(self.log_btn)
         self.log_btn.clicked.connect(self._open_logs)
         close = QPushButton("关闭")
+        pressable(close)
         close.clicked.connect(self.close)
         self.spinner = SpinnerBadge(size=14)
         row.addWidget(self.spinner)
