@@ -40,6 +40,8 @@ const { createMagpieCli, validateCliArgs, terminalCommand } = require("./magpie-
 const { bundledEnv, bundledPython, runtimeStatus } = require("./bundled-runtime");
 const { planStdioSpawn, probeLocalRuntime } = require("./local-runtime");
 const { helperPath, planPath, buildUpdatePlan, helperEnv } = require("./update-helper");
+const { createIslandBridge } = require("./island-bridge");
+const { ISLAND_CANVAS_WIDTH, ISLAND_CANVAS_HEIGHT } = require("./island-window");
 
 /**
  * 本地开发（未打包）允许使用内置的 dev-* 首方公钥，否则界面插件在 `electron .` 下装不上。
@@ -229,6 +231,11 @@ const TRUSTED_CHANNELS = [
   "quickask:results",
   "quickask:getShortcut",
   "quickask:setShortcut",
+  // 桌面悬浮岛（形态 B，UPG-ISLAND-P2）：主窗 → 主进程推快照/偏好（真源在 web 侧）。
+  // 岛窗 → 主进程的 set-interactive/action/request-focus 走 islandIpc 独立门面，不进这份清单。
+  "island:sync-snapshot",
+  "island:set-preferences",
+  "island:get-preferences",
 ];
 
 // ── 崩溃兜底（d.30 · P0-4）─────────────────────────────────────────────
@@ -911,6 +918,10 @@ if (!gotLock) {
       if (mainWindow === win) mainWindow = null;
     });
 
+    // 桌面悬浮岛（形态 B）：主窗焦点变化决定岛何时接管显示，主窗关闭时销毁岛窗
+    // （否则隐藏的岛窗会让 window-all-closed 永远不触发，非 macOS 退不出去）。
+    attachIslandWindowHooks(win);
+
     // 窗口位置尺寸记忆：resize/move 后 debounce 500ms 落盘，关闭时立即落盘。
     // 用 getNormalBounds() 而非 getBounds()——最大化时 getBounds() 返回屏幕尺寸，
     // 直接存会把用户偏好的窗口尺寸覆盖掉；getNormalBounds() 取还原态尺寸，
@@ -1208,6 +1219,138 @@ if (!gotLock) {
     const ok = registerQuickAskShortcut();
     return { ok, shortcut: next };
   });
+
+  // ── 桌面悬浮岛（形态 B，UPG-ISLAND-P2）────────────────────────────────────
+  // 岛只是「镜像」：真源在 web 侧 store/island.ts，经 preload 把脱敏快照推过来；
+  // 主进程不判断优先级、不攒队列，只做 显示/穿透/多屏定位/置顶（文档 03 §7.3/§7.4）。
+  // 窗口固定 460×360 透明画布：动画不碰 setBounds，避免 DWM 闪烁与混合 DPI 抖动。
+  const ISLAND_HTML = path.join(__dirname, "island.html");
+  const ISLAND_PRELOAD = path.join(__dirname, "island-preload.js");
+  let islandWindow = null;
+
+  function islandWindowOptions() {
+    return {
+      width: ISLAND_CANVAS_WIDTH,
+      height: ISLAND_CANVAS_HEIGHT,
+      transparent: true,
+      frame: false,
+      hasShadow: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      focusable: false,
+      alwaysOnTop: true,
+      show: false,
+      backgroundColor: "#00000000",
+      title: "和鸣 · 灵动岛",
+      webPreferences: {
+        preload: ISLAND_PRELOAD,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: true,
+      },
+    };
+  }
+
+  function createIslandWindow() {
+    const win = new BrowserWindow(islandWindowOptions());
+    try {
+      // screen-saver 层级：全屏应用之上也能看到（文档 03 §7.4-1）。
+      win.setAlwaysOnTop(true, "screen-saver");
+    } catch (error) {
+      console.warn("[heming] 灵动岛置顶失败：", (error && error.message) || error);
+    }
+    try {
+      // 默认整窗穿透；只有指针进入可见胶囊时由 island.html 请求临时放行（§7.4-3）。
+      win.setIgnoreMouseEvents(true, { forward: true });
+    } catch (error) {
+      console.warn("[heming] 灵动岛穿透初始化失败：", (error && error.message) || error);
+    }
+    try {
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    } catch {
+      // 个别平台/窗口状态不支持，保持默认即可
+    }
+    win.once("closed", () => {
+      if (islandWindow === win) islandWindow = null;
+    });
+    islandWindow = win;
+    return win;
+  }
+
+  const islandBridge = createIslandBridge({
+    getMainWindow: () => mainWindow,
+    createIslandWindow,
+    loadWindow: (win) => win.loadFile(ISLAND_HTML),
+    showInactive: (win) => win.showInactive(),
+    hide: (win) => win.hide(),
+    isVisible: (win) => win.isVisible(),
+    setBounds: (win, bounds) => win.setBounds(bounds),
+    setIgnoreMouseEvents: (win, ignore) => win.setIgnoreMouseEvents(ignore, { forward: true }),
+    setFocusable: (win, focusable) => win.setFocusable(focusable),
+    focusWindow: (win) => win.focus(),
+    setContentProtection: (win, enabled) => win.setContentProtection(enabled),
+    sendSnapshot: (win, snapshot) => {
+      if (win.isDestroyed()) return;
+      win.webContents.send("island:snapshot", snapshot);
+    },
+    sendToMain: (channel, payload) => postToMainWindow(channel, payload),
+    getDisplays: () => screen.getAllDisplays(),
+    getCursorPoint: () => screen.getCursorScreenPoint(),
+    setInterval,
+    clearInterval,
+    now: () => Date.now(),
+    log: (...args) => console.warn(...args),
+  });
+
+  // 岛窗侧的三个通道只认岛窗（与 quickAskIpc 同款独立门面，名字不冲突、便于审计）。
+  function isIslandSender(event) {
+    if (!event || !event.sender) return false;
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    return !!senderWindow && !senderWindow.isDestroyed() && senderWindow === islandWindow;
+  }
+
+  const islandIpc = guardIpc(ipcMain, {
+    isTrusted: isIslandSender,
+    channels: ["island:set-interactive", "island:action", "island:request-focus"],
+  });
+
+  islandIpc.on("island:set-interactive", (_event, payload) => {
+    islandBridge.setInteractive(payload === true);
+  });
+  islandIpc.on("island:action", (_event, payload) => {
+    islandBridge.receiveAction(payload);
+  });
+  islandIpc.on("island:request-focus", () => {
+    islandBridge.requestFocus();
+  });
+
+  // 主窗侧的快照/偏好通道走常规受信门面（只认 mainWindow）。
+  secureIpc.on("island:sync-snapshot", (_event, payload) => {
+    islandBridge.syncSnapshot(payload);
+  });
+  secureIpc.on("island:set-preferences", (_event, payload) => {
+    islandBridge.setPreferences(payload);
+  });
+  secureIpc.handle("island:get-preferences", () => islandBridge.getState().preferences);
+
+  /**
+   * 主窗焦点状态机接线：主窗失焦/最小化时岛接管显示，回到前台时收回；
+   * 主窗关闭时销毁岛窗——否则 window-all-closed 永远不触发，非 macOS 退不出去。
+   */
+  function attachIslandWindowHooks(win) {
+    const refresh = () => islandBridge.refresh();
+    win.on("focus", refresh);
+    win.on("blur", refresh);
+    win.on("minimize", refresh);
+    win.on("restore", refresh);
+    win.on("closed", () => islandBridge.destroy());
+    islandBridge.start();
+  }
 
   // —— MCP stdio 传输（桌面端才有）——
   // 渲染进程没有 child_process 权限，故由主进程拉起 MCP 服务子进程并用换行分隔的
@@ -1883,6 +2026,11 @@ app.whenReady().then(() => {
     });
     createWindow();
 
+    // 桌面悬浮岛（形态 B）：多屏/分辨率变化时重新取工作区并钳制画布位置（§7.4-2）。
+    for (const islandDisplayEvent of ["display-metrics-changed", "display-added", "display-removed"]) {
+      screen.on(islandDisplayEvent, () => islandBridge.handleDisplaysChanged());
+    }
+
     // REQ-023：app.ready 之后才能注册全局快捷键；冲突已在注册函数内部吞掉并记日志。
     registerQuickAskShortcut();
 
@@ -2094,6 +2242,9 @@ app.whenReady().then(() => {
       if (pending) pending(payload && payload.config);
       return { ok: true };
     });
+
+    // 兜底：退出前停掉岛的光标轮询（岛窗本身在主窗 closed 时已 destroy）。
+    app.on("before-quit", () => islandBridge.stop());
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

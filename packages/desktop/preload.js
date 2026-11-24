@@ -699,3 +699,26 @@ contextBridge.exposeInMainWorld("__heming_worktrees", {
   /** 列出仍存活的会话（渲染层刷新「待合并」列表）。 */
   list: (payload) => ipcRenderer.invoke("worktree:list", payload),
 });
+
+// ── 桌面悬浮岛（形态 B，UPG-ISLAND-P2）─────────────────────────────────────
+// 主窗是岛的**真源**：把 store 里的脱敏快照推给主进程，再由主进程镜像到独立岛窗；
+// 岛窗里的点按以动作回传，由这里转给 web 侧 handleRemoteAction。
+// 渲染面在岛窗自己的 preload（island-preload.js），本文件不接触岛窗 DOM。
+function islandSubscribe(channel, handler) {
+  if (typeof handler !== "function") return () => {};
+  const listener = (_event, payload) => handler(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+contextBridge.exposeInMainWorld("__heming_island", Object.freeze({
+  /** 主窗 → 主进程：推送当前岛快照（上半屏状态，字段已由 web 侧脱敏）。 */
+  pushSnapshot: (snapshot) =>
+    ipcRenderer.send("island:sync-snapshot", snapshot && typeof snapshot === "object" ? snapshot : {}),
+  /** 主进程 → 主窗：岛窗产生的动作（已在主进程白名单净化）。返回取消订阅函数。 */
+  onRemoteAction: (handler) => islandSubscribe("island:remote-action", handler),
+  /** 主窗 → 主进程：桌面模式/内容保护等偏好（决定何时接管显示）。 */
+  setPreferences: (preferences) =>
+    ipcRenderer.send("island:set-preferences", preferences && typeof preferences === "object" ? preferences : {}),
+  /** 读主进程当前生效的偏好（设置页首次渲染时对齐）。 */
+  getPreferences: () => ipcRenderer.invoke("island:get-preferences"),
+}));
