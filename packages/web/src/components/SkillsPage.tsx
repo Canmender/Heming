@@ -16,6 +16,7 @@ import { Dialog } from "./ui/Dialog.js";
 import { Switch } from "./ui/Switch.js";
 import { Button } from "../components/ui/Button.js";
 import { useRovingTabs } from "../lib/ui/tabs.js";
+import { TabIndicator, useTabIndicator } from "./ui/TabIndicator.js";
 
 /** 技能视图的两个页签（顺序即键盘 ←/→ 顺序）。 */
 type SkillTab = "local" | "hub";
@@ -539,6 +540,9 @@ export function SkillsView({
     activeIndex: SKILL_TAB_ORDER.indexOf(tab),
     onChange: (index) => setTab(SKILL_TAB_ORDER[index]),
   });
+  // UPG-PLG-MOTION-004：视图切换的选中态做成 FLIP 滑块（240ms --m-slide），
+  // 不再靠 primary/ghost 两个变体原地换底色。
+  const { listRef: skillTabListRef, style: skillIndicatorStyle } = useTabIndicator(tab);
   const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
   /** 插件 id → 显示名（「插件：<名>」来源徽标用；插件店可注入便于单测）。 */
@@ -870,13 +874,17 @@ export function SkillsView({
             </span>
           )}
         </div>
+        {/* UPG-PLG-MOTION-004：视图切换走分段控件，选中态由 FLIP 滑块滑动而不是原地换底色。 */}
         <div
+          ref={skillTabListRef}
           role="tablist"
           aria-label="技能视图"
-          className="flex items-center gap-1"
+          data-indicator="pill"
+          className="ui-segment-group relative"
           onKeyDown={skillTabs.onKeyDown}
         >
-          <Button
+          <TabIndicator style={skillIndicatorStyle} variant="pill" />
+          <button
             type="button"
             role="tab"
             id="skill-local-tab"
@@ -885,11 +893,11 @@ export function SkillsView({
             aria-controls={tab === "local" ? "skill-local-panel" : undefined}
             aria-selected={tab === "local"}
             onClick={() => setTab("local")}
-            size="sm" variant={tab === "local" ? "primary" : "ghost"} className={tab === "local" ? undefined : "text-muted"}
+            className="ui-segment relative z-[1]"
           >
             本机技能
-          </Button>
-          <Button
+          </button>
+          <button
             type="button"
             role="tab"
             id="skill-hub-tab"
@@ -898,10 +906,10 @@ export function SkillsView({
             aria-controls={tab === "hub" ? "skill-hub-panel" : undefined}
             aria-selected={tab === "hub"}
             onClick={() => setTab("hub")}
-            size="sm" variant={tab === "hub" ? "primary" : "ghost"} className={tab === "hub" ? undefined : "text-muted"}
+            className="ui-segment relative z-[1]"
           >
             社区
-          </Button>
+          </button>
         </div>
       </div>
 

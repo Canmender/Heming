@@ -3,6 +3,7 @@ import type { CapabilityToolEntry } from "../../lib/plugins/catalog.js";
 import type { CapabilityToolGroup, BlockedToolRow, ToolPackGroup } from "./viewModel.js";
 import { toolRiskLabel } from "./viewModel.js";
 import { CHIP, HINT, Switch } from "./shared.js";
+import { ChevronIcon } from "../icons.js";
 
 /**
  * 工具描述是**写给模型看的**（含 `**加粗**`、行内代码、甚至「不要改写」这类指令），
@@ -168,6 +169,13 @@ export function PluginToolPanel({
                     aria-label={`${isCollapsed ? "展开" : "收起"}分组 ${group.label}`}
                     onClick={() => toggleGroup(group, isCollapsed)}
                   >
+                    {/* UPG-PLG-MOTION-004：折叠方向要有箭头，而不是只换一个动词。 */}
+                    <ChevronIcon
+                      width={14}
+                      height={14}
+                      aria-hidden="true"
+                      className={`shrink-0 transition-transform duration-fast motion-reduce:transition-none ${isCollapsed ? "" : "rotate-90"}`}
+                    />
                     {isCollapsed ? "展开" : "收起"}
                   </button>
                 </div>

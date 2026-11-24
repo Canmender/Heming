@@ -3807,3 +3807,36 @@ describe("Editorial Ink 2.5：异步态有内联加载指示（UPG-PLG-MOTION-00
     expect(src).not.toContain('{verifying ? "校验中…" : signatureStatusLabel(');
   });
 });
+describe("Editorial Ink 2.5：页签滑块与折叠箭头统一（UPG-PLG-MOTION-004）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("技能视图切换是分段控件 + FLIP 滑块，不再靠 primary/ghost 换底色", () => {
+    const src = read("components/SkillsPage.tsx");
+    expect(src).toContain("const { listRef: skillTabListRef, style: skillIndicatorStyle } = useTabIndicator(tab);");
+    expect(src).toContain('data-indicator="pill"');
+    expect(src).toContain("<TabIndicator style={skillIndicatorStyle} variant=\"pill\" />");
+    expect(src).toContain('className="ui-segment-group relative"');
+    expect(src).toContain('<button\n            type="button"\n            role="tab"\n            id="skill-local-tab"');
+    // 旧的「选中 primary / 未选中 ghost」写法清零。
+    expect(src).not.toContain('variant={tab === "local" ? "primary" : "ghost"}');
+    expect(src).not.toContain('variant={tab === "hub" ? "primary" : "ghost"}');
+  });
+
+  it("工具面板的折叠开关带方向箭头，不是只把动词从「展开」换成「收起」", () => {
+    const src = read("components/plugins/PluginToolPanel.tsx");
+    expect(src).toContain("import { ChevronIcon } from \"../icons.js\";");
+    expect(src).toContain("<ChevronIcon");
+    expect(src).toContain("transition-transform duration-fast motion-reduce:transition-none");
+    expect(src).toContain('${isCollapsed ? "" : "rotate-90"}');
+    expect(src).toContain('{isCollapsed ? "展开" : "收起"}');
+  });
+
+  it("社区详情里「查看安全报告」用 .ui-disclosure + 统一箭头，不再显示浏览器原生三角", () => {
+    const src = read("components/skills/SkillHubPanel.tsx");
+    expect(src).toContain('<details className="ui-disclosure mt-2">');
+    expect(src).toContain('className="ui-disclosure-chevron"');
+    expect(src).toContain("查看安全报告");
+    expect(src).not.toContain('<details className="mt-2">');
+    expect(src).not.toContain('<summary className="cursor-pointer ui-caption">查看安全报告</summary>');
+  });
+});

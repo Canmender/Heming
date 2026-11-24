@@ -26,7 +26,7 @@ import {
 } from "../../lib/skills/hubClient.js";
 import { MarkdownMessage } from "../MarkdownMessage.js";
 import { useModalA11y } from "../useModalA11y.js";
-import { XIcon } from "../icons.js";
+import { ChevronIcon, XIcon } from "../icons.js";
 import { CHIP, ERROR_TEXT, HINT } from "../plugins/shared.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { Dialog } from "../ui/Dialog.js";
@@ -454,9 +454,13 @@ function HubDetailDialog({
         ) : (
           <p className={`mt-1 ${HINT}`}>上游未提供安全检测结论，请自行判断内容是否可信。</p>
         )}
+        {/* UPG-PLG-MOTION-004：用 .ui-disclosure 的统一箭头，而不是浏览器自带的三角。 */}
         {detail?.securityReport && (
-          <details className="mt-2">
-            <summary className="cursor-pointer ui-caption">查看安全报告</summary>
+          <details className="ui-disclosure mt-2">
+            <summary className="cursor-pointer ui-caption">
+              <ChevronIcon width={14} height={14} aria-hidden="true" className="ui-disclosure-chevron" />
+              查看安全报告
+            </summary>
             <div className="mt-1 ui-body-sm leading-6">
               <MarkdownMessage text={detail.securityReport} />
             </div>
