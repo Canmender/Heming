@@ -4289,3 +4289,40 @@ describe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-D
     expect(dialog).toContain("closeDisabled?: boolean;");
   });
 });
+
+describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE-001）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("任务与计划的四种状态都是 .ui-chip 语义变体，手画药丸清零", () => {
+    for (const file of ["components/team/TeamTaskPanel.tsx", "components/team/TeamPlanPanel.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain("const STATUS_CHIP: Record<TeamItemStatus, string> = {");
+      expect(src, file).toContain('todo: "ui-chip--plain",');
+      expect(src, file).toContain('doing: "ui-chip--accent",');
+      expect(src, file).toContain('done: "ui-chip--ok",');
+      expect(src, file).toContain('blocked: "ui-chip--warn",');
+      expect(src, file).not.toContain("STATUS_STYLE");
+      expect(src, file).not.toContain("rounded-full border px-1.5 py-0.5 text-ui-xs");
+    }
+  });
+
+  it("整句提醒不再包成巨型药丸，改成 2px 左侧竖线的行内提示", () => {
+    const src = read("components/team/TeamTaskPanel.tsx");
+    expect(src).toContain('data-testid="task-nudged"');
+    expect(src).toContain('data-testid="task-returned"');
+    expect(src.split("w-full border-l-2 border-warn-line py-0.5 pl-2.5 text-ui-sm text-warn").length - 1).toBe(2);
+    expect(src).not.toContain("w-full rounded-full bg-warn-soft px-1.5 text-warn");
+    expect(src).not.toContain("rounded-full bg-warn-soft px-1.5 text-warn");
+  });
+
+  it("高优先级、事件类型与逾期摘要都用同一套 .ui-chip", () => {
+    expect(read("components/team/TeamTaskPanel.tsx")).toContain('className="ui-chip ui-chip--danger shrink-0"');
+    expect(read("components/team/TeamTaskBoard.tsx")).toContain('className="ui-chip ui-chip--danger shrink-0"');
+    expect(read("components/team/TeamSchedulePanel.tsx")).toContain('<span className="ui-chip ui-chip--danger">高</span>');
+    expect(read("components/team/TeamActivityPanel.tsx")).toContain('<span className="ui-chip ui-chip--plain">');
+    expect(read("components/team/TeamActivityPanel.tsx")).not.toContain("rounded-sm bg-subtle-2 px-1 text-ui-xs");
+    const workspace = read("components/team/TeamWorkspace.tsx");
+    expect(workspace).toContain('? "ui-chip ui-chip--danger mt-1"');
+    expect(workspace).not.toContain("rounded-full bg-danger-soft px-2 py-0.5 ui-caption text-danger");
+  });
+});

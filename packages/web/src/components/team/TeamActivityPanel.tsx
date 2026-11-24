@@ -186,7 +186,7 @@ export function TeamActivityPanel({
                     {fmtLocalDateTime(event.createdAt).slice(5, 16)}
                   </span>
                   <span className="shrink-0 text-muted">{nameOf(event.actorId)}</span>
-                  <span className="rounded-sm bg-subtle-2 px-1 text-ui-xs text-muted">
+                  <span className="ui-chip ui-chip--plain">
                     {KIND_LABEL[event.kind]}
                   </span>
                   <span className="min-w-0 flex-1">{event.summary}</span>

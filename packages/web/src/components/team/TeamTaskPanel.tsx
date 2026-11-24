@@ -92,11 +92,12 @@ const STATUS_LABEL: Record<TeamItemStatus, string> = {
   blocked: "有卡点",
 };
 
-const STATUS_STYLE: Record<TeamItemStatus, string> = {
-  todo: "border-line text-muted",
-  doing: "border-info-line bg-info-soft text-info",
-  done: "border-success-line bg-success-soft text-success",
-  blocked: "border-warn-line bg-warn-soft text-warn",
+/** UPG-TEAM-BADGE-001：状态一律走 22px / 6px 圆角 / 13px·500 的 .ui-chip 语义变体，不再手画药丸。 */
+const STATUS_CHIP: Record<TeamItemStatus, string> = {
+  todo: "ui-chip--plain",
+  doing: "ui-chip--accent",
+  done: "ui-chip--ok",
+  blocked: "ui-chip--warn",
 };
 
 /** 任务筛选：默认看未完成的（完成的多起来会淹掉真正要做的）。 */
@@ -905,16 +906,14 @@ export function TeamTaskPanel({
                           ? `前置还没完成：${blockerNotes.get(task.id)!.text}`
                           : "点击切换状态")
                   }
-                  className={`rounded-full border px-1.5 py-0.5 text-ui-xs ${STATUS_STYLE[task.status]} ${
-                    isPending(task.id) ? "opacity-60" : ""
-                  }`}
+                  className={`ui-chip ${STATUS_CHIP[task.status]} ${isPending(task.id) ? "opacity-60" : ""}`}
                 >
                   {STATUS_LABEL[task.status]}
                 </button>
                 {task.priority === "high" ? (
                   <span
                     data-testid="task-priority-high"
-                    className="shrink-0 rounded-full bg-danger-soft px-1.5 py-0.5 text-ui-xs text-danger"
+                    className="ui-chip ui-chip--danger shrink-0"
                     title="高优先级：先做这件"
                   >
                     高
@@ -1107,7 +1106,7 @@ export function TeamTaskPanel({
                     data-open={blockerNotes.get(task.id)!.open ? "true" : "false"}
                     className={
                       blockerNotes.get(task.id)!.open
-                        ? "rounded-full bg-warn-soft px-1.5 text-warn"
+                        ? "ui-chip ui-chip--warn"
                         : "text-muted"
                     }
                   >
@@ -1118,7 +1117,7 @@ export function TeamTaskPanel({
                   <span
                     data-testid="task-age"
                     className={
-                      ageNotes.get(task.id)!.stale ? "rounded-full bg-warn-soft px-1.5 text-warn" : undefined
+                      ageNotes.get(task.id)!.stale ? "ui-chip ui-chip--warn" : undefined
                     }
                   >
                     {ageNotes.get(task.id)!.text}
@@ -1127,7 +1126,7 @@ export function TeamTaskPanel({
                 {nudgeNotes.get(task.id) ? (
                   <span
                     data-testid="task-nudged"
-                    className="w-full rounded-full bg-warn-soft px-1.5 text-warn"
+                    className="w-full border-l-2 border-warn-line py-0.5 pl-2.5 text-ui-sm text-warn"
                   >
                     {nudgeNotes.get(task.id)}
                   </span>
@@ -1135,7 +1134,7 @@ export function TeamTaskPanel({
                 {returnNotes.get(task.id) ? (
                   <span
                     data-testid="task-returned"
-                    className="w-full rounded-full bg-warn-soft px-1.5 text-warn"
+                    className="w-full border-l-2 border-warn-line py-0.5 pl-2.5 text-ui-sm text-warn"
                     title={returnNotes.get(task.id)!.full}
                   >
                     {returnNotes.get(task.id)!.text}

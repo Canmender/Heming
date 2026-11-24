@@ -93,7 +93,7 @@ export function TeamSchedulePanel({
                     className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-ui-sm"
                   >
                     <span className="min-w-0 truncate">{task.title}</span>
-                    {task.priority === "high" ? <span className="ui-caption text-danger">高</span> : null}
+                    {task.priority === "high" ? <span className="ui-chip ui-chip--danger">高</span> : null}
                     <span className="ui-caption text-muted">
                       {task.assigneeId ? nameOf.get(task.assigneeId) ?? task.assigneeId : "待认领"}
                     </span>

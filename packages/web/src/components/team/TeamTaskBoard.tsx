@@ -371,7 +371,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                                 {task.title}
                               </button>
                               {task.priority === "high" ? (
-                                <span className="shrink-0 rounded-full bg-danger-soft px-1.5 text-ui-xs text-danger">
+                                <span className="ui-chip ui-chip--danger shrink-0">
                                   高
                                 </span>
                               ) : null}

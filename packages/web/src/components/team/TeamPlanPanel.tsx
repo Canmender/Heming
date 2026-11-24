@@ -25,11 +25,12 @@ export const NEXT_STATUS: Record<TeamItemStatus, TeamItemStatus> = {
   blocked: "doing",
 };
 
-const STATUS_STYLE: Record<TeamItemStatus, string> = {
-  todo: "border-line text-muted",
-  doing: "border-info-line bg-info-soft text-info",
-  done: "border-success-line bg-success-soft text-success",
-  blocked: "border-warn-line bg-warn-soft text-warn",
+/** UPG-TEAM-BADGE-001：与 TeamTaskPanel 同一套 .ui-chip 状态变体。 */
+const STATUS_CHIP: Record<TeamItemStatus, string> = {
+  todo: "ui-chip--plain",
+  doing: "ui-chip--accent",
+  done: "ui-chip--ok",
+  blocked: "ui-chip--warn",
 };
 
 /**
@@ -262,9 +263,7 @@ export function TeamPlanPanel({
                     onClick={() => void cycle(plan)}
                     disabled={isPending(plan.id)}
                     title="点击切换状态"
-                    className={`rounded-full border px-1.5 py-0.5 text-ui-xs ${STATUS_STYLE[plan.status]} ${
-                      isPending(plan.id) ? "opacity-60" : ""
-                    }`}
+                    className={`ui-chip ${STATUS_CHIP[plan.status]} ${isPending(plan.id) ? "opacity-60" : ""}`}
                   >
                     {PLAN_STATUS_LABEL[plan.status]}
                   </button>

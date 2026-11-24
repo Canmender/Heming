@@ -719,7 +719,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
                     data-overdue={summary.overdue > 0 ? "true" : "false"}
                     className={
                       summary.overdue > 0
-                        ? "mt-1 inline-flex rounded-full bg-danger-soft px-2 py-0.5 ui-caption text-danger"
+                        ? "ui-chip ui-chip--danger mt-1"
                         : "mt-1 ui-caption"
                     }
                   >
