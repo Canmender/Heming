@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const { WRITE_MS, SPLASH_MS, GAP_MS, WAVE_MS, BOOT_TOTAL_MS } = require("./splash-config");
+
 const html = fs.readFileSync(path.join(__dirname, "splash.html"), "utf8");
 
 test("splash.html 包含粒子容器", () => {
@@ -25,8 +27,19 @@ test("splash.html 包含 prefers-reduced-motion 检测", () => {
   assert.ok(html.includes("prefers-reduced-motion"));
 });
 
-test("splash.html 动画时长 1500ms", () => {
-  assert.ok(html.includes("1500"));
+test("splash.html 粒子段与手写段时长与 splash-config 保持一致", () => {
+  assert.ok(html.includes(`var DURATION = ${SPLASH_MS};`), "粒子段时长必须等于 SPLASH_MS");
+  assert.ok(html.includes(`var WRITE_SEGMENT_MS = ${WRITE_MS};`), "手写段时长必须等于 WRITE_MS");
+});
+
+// ── UPG-DESK-MOTION-002：时间轴从 4.5s 压到 1.9s（启动不该让人等半分钟）──
+test("启动时间轴压缩到 1.9s", () => {
+  assert.equal(WRITE_MS, 620);
+  assert.equal(SPLASH_MS, 640);
+  assert.equal(GAP_MS, 90);
+  assert.equal(WAVE_MS, 550);
+  assert.equal(BOOT_TOTAL_MS, 1900);
+  assert.equal(BOOT_TOTAL_MS, WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS);
 });
 
 test("splash.html 无 preload 依赖（不引用 window.heming）", () => {
@@ -34,8 +47,8 @@ test("splash.html 无 preload 依赖（不引用 window.heming）", () => {
 });
 
 // ── 核心圆点必须在 splash 存活期内出现 ──
-// 回归：`.core` 曾带 `transition ... 1.4s` 延迟，而 .visible 在 DURATION-100=1400ms 才加上，
-// 于是圆点 2.8s 才开始放大、3.2s 才完成——splash 在 ~1.7s 就被主进程关闭，永远看不到。
+// 回归：`.core` 曾带 `transition ... 1.4s` 延迟，而 .visible 在 DURATION-100ms 才加上，
+// 于是圆点要到最后才开始放大——splash 在 ~1.35s 就被主进程关闭，永远看不到。
 test("splash.html 核心圆点无 transition-delay（否则 2.8s 才起放大，早于关闭）", () => {
   const coreRule = html.slice(html.indexOf(".core {"), html.indexOf(".core.visible"));
   // UPG-DESK-MOTION-002：缓动从通用 `ease` 换成项目统一的入场曲线，
@@ -57,8 +70,8 @@ test("splash.html 核心圆点无 transition-delay（否则 2.8s 才起放大，
 test("splash.html 核心圆点在动画结束前被点亮（早于 splash 关闭窗口）", () => {
   const m = html.match(/setTimeout\([\s\S]*?DURATION\s*-\s*(\d+)/);
   assert.ok(m, "未找到点亮核心圆点的定时器");
-  const shownAt = 1500 - Number(m[1]);
-  assert.ok(shownAt <= 1400, `点亮时刻 ${shownAt}ms 应在第一段动画内`);
+  const shownAt = SPLASH_MS - Number(m[1]);
+  assert.ok(shownAt <= SPLASH_MS - 100, `点亮时刻 ${shownAt}ms 应在粒子段动画内`);
 });
 
 // ── 粒子沿四边真正铺满 ──

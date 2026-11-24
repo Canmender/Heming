@@ -116,9 +116,10 @@ describe("WordmarkWrite", () => {
     const onDone = vi.fn();
     const { container } = render(<WordmarkWrite onDone={onDone} />);
 
-    // 余量 200ms：rAF 以 ~16ms 为一帧，收尾时刻会比 WRITE_DRAW_MS 晚一两帧
+    // 压缩后整段只有 770ms（500 运笔 + 120 停顿 + 150 淡出）：推进到「运笔结束 + 停顿内」，
+    // 赶在淡出定时器（draw + hold + fade）之前——旧版 1600ms 用 +200 余量已经不适用。
     act(() => {
-      vi.advanceTimersByTime(WRITE_DRAW_MS + WRITE_HOLD_MS + 200);
+      vi.advanceTimersByTime(WRITE_DRAW_MS + 180);
     });
     expect(container.querySelector(".wordmark-write")?.className).toContain("fading");
     expect(onDone).not.toHaveBeenCalled();

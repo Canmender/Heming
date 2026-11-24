@@ -156,7 +156,7 @@ function setup(opts = {}) {
   return { clock, mainWin, splash, lifecycle };
 }
 
-// 手写 1500 + 粒子 1500 + 静默 200 = 3200ms（splash 的可见地板）
+// 手写 620 + 粒子 640 + 静默 90 = 1350ms（splash 的可见地板）
 const SPLASH_VISIBLE_MS = WRITE_MS + SPLASH_MS + GAP_MS;
 
 // ── 正常路径：首次加载 ──

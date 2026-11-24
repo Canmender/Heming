@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WordmarkWrite } from "./WordmarkWrite.js";
 
 /** 声波扩散段时长；与 packages/desktop/splash-config.js 的 WAVE_MS 保持一致。 */
-const WAVE_MS = 1300;
+const WAVE_MS = 550;
 
 /**
  * 保证完成的余量：定时器比动画时长多等 80ms，让最后一帧 rAF 有机会先落地
@@ -15,11 +15,11 @@ const COMPLETE_SLACK_MS = 80;
  * 所以兜底只覆盖「信号永远不会来」（主进程异常），必须放得足够宽：
  * 定得太小会让波纹在 splash 还开着的时候就播完（用户只看到白屏）。
  *
- * 取 7000ms：splash 覆盖前两段 + 静默（WRITE 1500 + SPLASH 1500 + GAP 200 = 3200ms），
- * 正常路径信号在 ~3200ms 到达；7000 给了一倍余量。真正的「信号永不到来」只在主进程
+ * 取 4000ms：splash 覆盖前两段 + 静默（WRITE 620 + SPLASH 640 + GAP 90 = 1350ms），
+ * 正常路径信号在 ~1350ms 到达；4000 给了约三倍余量。真正的「信号永不到来」只在主进程
  * 出 bug 时发生，那时多等几秒也胜过把主界面永久挡在白遮罩后。
  */
-const FALLBACK_MS = 7000;
+const FALLBACK_MS = 4000;
 
 /**
  * 启动动画的硬上限（2026-11-14 审计 D4）。
@@ -27,11 +27,14 @@ const FALLBACK_MS = 7000;
  * 旧版规格写的是「动画不可跳过、不响应点击/键盘」，理由是「动画期间点界面会点到还没挂载的
  * 东西」。但代价是：splash 慢一点、主进程信号晚一点，用户就被一块白板钉住最多 7s，且
  * 关不掉启动音。现在仍然不允许「穿透」到底下的界面（遮罩照旧吞掉指针事件、App 照旧 inert），
- * 但**允许把动画本身跳过去**：任意点击 / Esc / Enter / 3s 封顶都等于 finish()，
+ * 但**允许把动画本身跳过去**：任意点击 / Esc / Enter / 1.5s 封顶都等于 finish()，
  * finish() 只是立刻揭开遮罩并回调 onDone，不会把点击传给主界面。
  */
 /** 信号迟迟不来时的等待上限：超过就直接揭开，不补播动画（2026-11-14 审计 D4）。 */
-export const SKIP_AFTER_MS = 3000;
+export const SKIP_AFTER_MS = 1500;
+
+/** 「可以跳过」提示的延迟：声波刚立住时提示，而不是动画快结束时闪一下。 */
+const SKIP_HINT_DELAY_MS = 300;
 
 /** 启动音的用户开关（localStorage，缺省开启）。设置页的可见开关见 P2 路线图。 */
 export const BOOT_SOUND_KEY = "heming.boot.sound.v1";
@@ -190,7 +193,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const fallbackRef = useRef<number | null>(null);
-  /** 3s 封顶与「跳过提示」的两个定时器（随卸载/换轮清空）。 */
+  /** 1.5s 封顶与「跳过提示」的两个定时器（随卸载/换轮清空）。 */
   const capRef = useRef<number | null>(null);
   const hintRef = useRef<number | null>(null);
   /** 跳过提示：延迟出现，避免一开始就跟手写段抢视觉重心。 */
@@ -249,7 +252,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
       window.clearTimeout(fallbackRef.current);
       fallbackRef.current = null;
     }
-    // 3s 封顶只约束「信号迟迟不来」的等待期；一旦开播，节奏交给 WAVE_MS + rAF，
+    // 1.5s 封顶只约束「信号迟迟不来」的等待期；一旦开播，节奏交给 WAVE_MS + rAF，
     // 否则晚到的信号（2s+）会让动画被半路掐断，看起来像卡了一下直接跳完。
     if (capRef.current !== null) {
       window.clearTimeout(capRef.current);
@@ -308,11 +311,11 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
      * 跳过入口（2026-11-14 审计 D4）：
      * 1) 键盘：Esc / Enter / 空格——遮罩本身 aria-hidden，但 Esc 是所有「等待/开场」的
      *    通用出口，键盘用户不该被一段装饰动画扣住；
-     * 2) 3s 封顶：splash 慢或信号迟到时自动 finish（旧版只有 7s 兜底，
+     * 2) 1.5s 封顶：splash 慢或信号迟到时自动 finish（旧版只有 7s 兜底，
      *    且那 7s 是「信号永不到来」才触发，不解决「动画太长」）；
-     * 3) 提示延迟 600ms 出现：手写段/波纹已经立住之后再提示「可以跳过」。
+     * 3) 提示延迟 300ms 出现：手写段/波纹已经立住之后再提示「可以跳过」。
      */
-    hintRef.current = window.setTimeout(() => setHintVisible(true), 600);
+    hintRef.current = window.setTimeout(() => setHintVisible(true), SKIP_HINT_DELAY_MS);
     capRef.current = window.setTimeout(finish, SKIP_AFTER_MS);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {

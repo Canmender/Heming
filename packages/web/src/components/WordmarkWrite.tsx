@@ -8,14 +8,15 @@ import { WORDMARK_STROKES, WORDMARK_VIEWBOX } from "./wordmarkGlyphs.js";
  * 自己也要能把「一笔一笔写出 Heming」演出来 —— 否则浏览器里只剩声波揭示，
  * 用户会以为写字动画丢了（2026-10-18 用户反馈）。
  */
-export const WRITE_DRAW_MS = 1250;
-export const WRITE_HOLD_MS = 150;
-export const WRITE_FADE_MS = 200;
+// UPG-DESK-MOTION-002：启动时间轴压缩到 1.9s，手写段同步从 1.25s 运笔收到 0.5s。
+export const WRITE_DRAW_MS = 500;
+export const WRITE_HOLD_MS = 120;
+export const WRITE_FADE_MS = 150;
 /** 写完 + 停顿 + 淡出，之后才交棒声波段。 */
 export const WRITE_TOTAL_MS = WRITE_DRAW_MS + WRITE_HOLD_MS + WRITE_FADE_MS;
 
 /** 字母之间的「抬手」间隔。 */
-export const LETTER_GAP_MS = 55;
+export const LETTER_GAP_MS = 45;
 
 export interface StrokeTiming {
   /** 该笔开始时刻（ms，相对手写段起点）。 */

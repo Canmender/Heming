@@ -66,7 +66,7 @@
     width: 2px; height: 2px;
     background: var(--ink);
     border-radius: 50%;
-    transition: transform 1.5s cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition: transform 640ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
   .core {
     position: absolute;
@@ -75,8 +75,8 @@
     background: var(--ink);
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0);
-    /* 无 transition-delay：.visible 在 DURATION-100ms 才加上，若再叠 1.4s 延迟，
-       核心圆点要到 2.8s 才起放大，而 splash 在 ~3.2s 就被主进程关闭——看不见。 */
+    /* 无 transition-delay：.visible 在 DURATION-100ms 才加上，若再叠 1s 延迟，
+       核心圆点要到最后才起放大，而 splash 在 ~1.35s 就被主进程关闭——看不见。 */
     transition: transform 0.4s cubic-bezier(.22, 1, .36, 1);
     /* UPG-DESK-BADGE-002：发光圆盘是基准明令禁止的 radial glow；
        改成平面墨盘 + 一圈 1px 发丝环，收笔更利落。 */
@@ -140,17 +140,17 @@
 </div>
 <script>
   var PARTICLE_COUNT = 24;
-  var DURATION = 1500;      // 粒子聚拢段时长（与 splash-config.js 的 SPLASH_MS 一致）
+  var DURATION = 640;       // 粒子聚拢段时长（与 splash-config.js 的 SPLASH_MS 一致）
   var SKIP_HINT_DELAY_MS = 400; // 跳过提示淡入时刻（手写段先让出安静的 400ms）
 
   /* ---- 手写段时序 ----
      WRITE_SEGMENT_MS 是留给手写段的整段（与 splash-config.js 的 WRITE_MS 一致）；
      其中 DRAW_MS 用于真正运笔，其余用于写完后的停顿与淡出。
      运笔时间里再扣掉字母间的抬手间隔，剩下的按笔画长度分配 → 笔尖速度均匀。 */
-  var WRITE_SEGMENT_MS = 1500;
-  var DRAW_MS = 1250;       // 写完的时刻
-  var HOLD_MS = 150;        // 写完停顿
-  var LETTER_GAP_MS = 55;   // 字母之间抬手
+  var WRITE_SEGMENT_MS = 620;
+  var DRAW_MS = 500;        // 写完的时刻
+  var HOLD_MS = 80;         // 写完停顿
+  var LETTER_GAP_MS = 45;   // 字母之间抬手
 
   /* ---- 字形：按书写顺序，与 wordmark.ts 一致 ---- */
   var STROKE_LETTERS = [

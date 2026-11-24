@@ -5,8 +5,8 @@ import { BootWave, SKIP_AFTER_MS, easeOutCubic, revealMaskImage } from "./BootWa
 import { WRITE_DRAW_MS, WRITE_TOTAL_MS } from "./WordmarkWrite.js";
 
 /** 与 splash-config.js 的 WAVE_MS / FALLBACK_MS 语义对齐的测试常量。 */
-const WAVE_MS = 1300;
-const FALLBACK_MS = 7000;
+const WAVE_MS = 550;
+const FALLBACK_MS = 4000;
 
 /**
  * rAF 揭示循环需要 requestAnimationFrame + 时钟一起被伪造才能确定性推进：
