@@ -86,13 +86,13 @@ export function ChangeDiffDialog({
             {result.identical ? "（可能新建后又改回了原样）" : null}
           </p>
           {state.beforeTruncated ? (
-            <p className="text-ui-xs text-warn">改动前的备份只读了前 256KB，下面只是其中一部分。</p>
+            <p className="text-ui-sm text-warn">改动前的备份只读了前 256KB，下面只是其中一部分。</p>
           ) : null}
           {state.afterTruncated ? (
-            <p className="text-ui-xs text-warn">当前文件太大，只读了前 2MB，下面只是其中一部分。</p>
+            <p className="text-ui-sm text-warn">当前文件太大，只读了前 2MB，下面只是其中一部分。</p>
           ) : null}
           {result.truncated ? (
-            <p className="text-ui-xs text-warn">对照太长，这里只显示前面一部分（统计仍按全量算）。</p>
+            <p className="text-ui-sm text-warn">对照太长，这里只显示前面一部分（统计仍按全量算）。</p>
           ) : null}
           {result.identical ? null : (
             <>
@@ -106,16 +106,14 @@ export function ChangeDiffDialog({
                   >
                     {onlyChanges ? "显示上下文" : "只看改动"}
                   </Button>
-                  <span className="text-ui-xs text-muted" data-testid="diff-row-count">
+                  <span className="text-ui-sm text-muted" data-testid="diff-row-count">
                     {onlyChanges ? `已隐藏未改动的行（共 ${result.rows.length} 行）` : `共 ${result.rows.length} 行（含上下文）`}
                   </span>
                 </div>
               ) : null}
             <div
               data-testid="diff-scroll"
-              className={`overflow-auto rounded-md border border-line-soft bg-panel font-mono text-ui-xs ${
-                pickable ? "max-h-[52vh]" : "max-h-[60vh]"
-              }`}
+              className={`ui-diff ${pickable ? "max-h-[52vh]" : "max-h-[60vh]"}`}
             >
               {rows.map((row, index) => {
                 const rowClass =
@@ -131,12 +129,12 @@ export function ChangeDiffDialog({
                   <div
                     key={`${row.kind}-${index}`}
                     data-testid={`diff-row-${row.kind}`}
-                    className={`flex items-start gap-2 px-2 py-[1px] ${rowClass}`}
+                    className={`ui-diff-row ${rowClass}`}
                   >
-                    <span className="w-8 shrink-0 select-none text-right opacity-60">{oldNo}</span>
-                    <span className="w-8 shrink-0 select-none text-right opacity-60">{newNo}</span>
-                    <span className="w-3 shrink-0 select-none">{sign}</span>
-                    <span className="min-w-0 whitespace-pre-wrap break-all">{row.text || " "}</span>
+                    <span className="ui-diff-no">{oldNo}</span>
+                    <span className="ui-diff-no ui-diff-no--new">{newNo}</span>
+                    <span className="ui-diff-sign">{sign}</span>
+                    <span className="ui-diff-text">{row.text || " "}</span>
                   </div>
                 );
               })}

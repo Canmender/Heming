@@ -135,4 +135,18 @@ describe("只看改动（d.239）", () => {
     expect(screen.getByRole("button", { name: "只看改动" })).toBeInTheDocument();
     expect(screen.getAllByTestId("diff-row-same").length).toBeGreaterThan(0);
   });
+
+  it("差异槽线收口到 .ui-diff：13px mono、行号列有发丝分隔、窄容器单槽（UPG-CHAT-DESIGN-018）", () => {
+    render(<ChangeDiffDialog state={state()} onClose={() => {}} />);
+    const box = screen.getByTestId("diff-scroll");
+    expect(box).toHaveClass("ui-diff");
+    // 老的 12px 字号 + 手写行距类串已经下线
+    expect(box.className).not.toContain("text-ui-xs");
+    expect(box.className).not.toContain("py-[1px]");
+    const added = screen.getByTestId("diff-row-add");
+    expect(added).toHaveClass("ui-diff-row");
+    expect(added.querySelector(".ui-diff-no--new")).not.toBeNull();
+    expect(added.querySelector(".ui-diff-text")).not.toBeNull();
+    expect(added.querySelector(".w-8")).toBeNull();
+  });
 });

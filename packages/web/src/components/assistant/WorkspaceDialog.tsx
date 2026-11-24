@@ -145,7 +145,7 @@ function WorkspaceDialogBody({
                 submit();
               }
             }}
-            className="ui-input h-8 min-w-0 flex-1 font-mono text-ui-sm"
+            className="ui-input h-10 min-w-0 flex-1 font-mono text-ui-sm"
           />
           {pickDirectory ? (
             <Button type="button" size="md" variant="ghost" disabled={busy} onClick={() => void choose()}>

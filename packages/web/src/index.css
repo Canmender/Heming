@@ -1164,6 +1164,67 @@ samp {
     box-shadow: var(--shadow-overlay), inset 0 1px 0 oklch(1 0 0 / 0.06);
   }
 
+  /* Editorial Ink 2.5（UPG-CHAT-DESIGN-018）：diff 槽线。
+   * 原先每个 diff 各自手写 text-ui-xs（12px）+ py-[1px] 行距，行号列没有分隔线，
+   * 窄屏时两侧行号把正文挤成一条缝。统一到 .ui-diff：13px/20px mono、行号列右侧
+   * 1px 发丝分隔、@container <440px 折成单槽悬挂缩进（行号与 +/- 标记隐藏）。 */
+  .ui-diff {
+    container-type: inline-size;
+    overflow: auto;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r-sm);
+    background-color: var(--panel);
+    font-family: var(--heming-font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--text-ui-sm);
+    line-height: 1.55;
+  }
+
+  .ui-diff-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding-inline: 0.5rem;
+    padding-block: 1px;
+  }
+
+  .ui-diff-no {
+    width: 2rem;
+    flex-shrink: 0;
+    user-select: none;
+    text-align: right;
+    opacity: 0.55;
+  }
+
+  .ui-diff-no--new {
+    border-right: 1px solid var(--line-soft);
+    padding-right: 0.375rem;
+    margin-right: 0.125rem;
+  }
+
+  .ui-diff-sign {
+    width: 0.75rem;
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  .ui-diff-text {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @container (max-width: 440px) {
+    .ui-diff-no,
+    .ui-diff-sign {
+      display: none;
+    }
+
+    .ui-diff-row {
+      padding-left: 1.25rem;
+      text-indent: -0.75rem;
+    }
+  }
+
   /* Editorial Ink 2.5（UPG-KNOW-DESIGN-003）：抽屉遮罩必须走语义 --scrim。
    * 原先用 bg-ink/30：亮色下 --ink 是近黑、看着没问题；暗色下 --ink 变成近白，
    * 30% 白雾糊在深色 UI 上，抽屉反而更亮。--scrim 已按主题给好两套（0.20 / 0.55）。 */

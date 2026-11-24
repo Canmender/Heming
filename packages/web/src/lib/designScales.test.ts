@@ -2956,3 +2956,48 @@ describe("Editorial Ink 2.5：浮层地面与窄屏抽屉不倒退（UPG-CHAT-DE
     expect(src).toContain("cursor-col-resize touch-none select-none max-md:hidden");
   });
 });
+
+describe("Editorial Ink 2.5：对话框差异槽线与输入高度不倒退（UPG-CHAT-DESIGN-018）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+      .replace(/\r\n/g, "\n")
+      .replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+
+  it("差异槽线基元：13px mono、行号列 1px 发丝分隔、<440px 折单槽", () => {
+    const c = css();
+    const at = c.indexOf(".ui-diff {");
+    expect(at).toBeGreaterThan(0);
+    const block = c.slice(at, at + 520);
+    expect(block).toContain("container-type: inline-size");
+    expect(block).toContain("font-size: var(--text-ui-sm)");
+    expect(block).toContain("border: 1px solid var(--line-soft)");
+    expect(block).toContain("background-color: var(--panel)");
+    const gutter = c.slice(c.indexOf(".ui-diff-no--new {"), c.indexOf(".ui-diff-no--new {") + 160);
+    expect(gutter).toContain("border-right: 1px solid var(--line-soft)");
+    const narrow = c.slice(c.indexOf("@container (max-width: 440px) {"));
+    expect(narrow).toContain(".ui-diff-no,");
+    expect(narrow).toContain("text-indent: -0.75rem");
+  });
+
+  it("改动对照弹窗用基元，不再手写 12px 行距", () => {
+    const src = read("components/ChangeDiffDialog.tsx");
+    expect(src).toContain("ui-diff ");
+    expect(src).toContain("ui-diff-row");
+    expect(src).toContain("ui-diff-no--new");
+    expect(src).toContain("ui-diff-text");
+    // 12px 文案与手写行距清零（13px 地板）
+    expect(src).not.toContain("text-ui-xs");
+    expect(src).not.toContain("py-[1px]");
+    expect(src).not.toContain("whitespace-pre-wrap break-all");
+  });
+
+  it("弹窗里的输入框抬到 40px，统一走 .ui-input", () => {
+    expect(read("components/assistant/WorkspaceDialog.tsx")).toContain("ui-input h-10 min-w-0 flex-1 font-mono text-ui-sm");
+    const picker = read("components/FileRefPicker.tsx");
+    expect(picker).toContain('className="ui-input h-10 w-full text-ui-sm"');
+    // 手写的边框输入壳清零
+    expect(picker).not.toContain("rounded-md border border-line bg-surface px-2 py-1.5 text-ui-sm text-ink");
+  });
+});
