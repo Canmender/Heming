@@ -23,10 +23,21 @@ export interface IconButtonProps
   icon: ReactNode;
   /** 追加的布局类（如 `ml-auto`）；不要用它改颜色。 */
   className?: string;
+  /**
+   * 语义色调：`default` 走 `--muted` → `--ink`；`danger` 走 `--muted` → `--danger` +
+   * `--danger-soft` 底（移除成员、解绑这类破坏性动作）。颜色必须由基元给，
+   * 否则调用方各自写 `hover:text-danger` 又会绕回「每个页面一套 hover」。
+   */
+  tone?: "default" | "danger";
 }
 
+const TONE_CLASS: Record<NonNullable<IconButtonProps["tone"]>, string> = {
+  default: "hover:bg-subtle-2 hover:text-ink",
+  danger: "hover:bg-danger-soft hover:text-danger",
+};
+
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { label, icon, className = "", type = "button", ...rest },
+  { label, icon, className = "", tone = "default", type = "button", ...rest },
   ref,
 ) {
   return (
@@ -36,7 +47,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-label={label}
       // title 只作鼠标悬停提示；名字来自 aria-label（title 在触屏与部分读屏上不可靠）。
       title={label}
-      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-subtle-2 hover:text-ink disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none ${FOCUS_RING}${className ? ` ${className}` : ""}`}
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none ${TONE_CLASS[tone]} ${FOCUS_RING}${className ? ` ${className}` : ""}`}
       {...rest}
     >
       <span aria-hidden="true" className="inline-flex items-center justify-center">

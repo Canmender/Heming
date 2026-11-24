@@ -27,6 +27,9 @@ import { useSessionStringValue } from "../../lib/sessionState.js";
 import { TEAM_SELECTION_KEY } from "../../lib/team/selection.js";
 import { describeTeamSummary, summarizeTeamTasks } from "../../lib/team/teamSummary.js";
 import { EmptyState } from "../ui/EmptyState.js";
+import { Avatar } from "../Avatar.js";
+import { IconButton } from "../ui/IconButton.js";
+import { ArrowUpIcon, XIcon } from "../icons.js";
 import { TeamPlanPanel } from "./TeamPlanPanel.js";
 import { TeamTaskPanel } from "./TeamTaskPanel.js";
 import { TeamSchedulePanel } from "./TeamSchedulePanel.js";
@@ -575,7 +578,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
       <aside className="flex w-[252px] shrink-0 flex-col border-r border-line-soft bg-subtle/40 max-[900px]:max-h-[200px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
         <div className="flex items-center gap-2 border-b border-line-soft px-3 py-2.5">
           <span className="ui-section-title">我的团队</span>
-          <span className="ui-micro">{teams.length}</span>
+          <span className="ui-chip ui-chip--plain">{teams.length}</span>
           <button
             type="button"
             className="ui-link"
@@ -815,30 +818,34 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
               <div className="mt-4">
                 <div className="mb-1.5 flex flex-wrap items-center gap-2">
                   <span className="text-ui-sm font-semibold text-muted">成员</span>
+                  {/* UPG-TEAM-BADGE-003：成员是「一行信息」不是徽标——头像 + 名字 + 队长标记，
+                      转让/移除升成 32×32 图标按钮并把 × 字符换成 XIcon，不再是徽标里嵌迷你控件。 */}
                   {snapshot.members.map((m) => (
-                    <span key={m.user.id} className="ui-chip">
-                      <span data-testid={`team-member-${m.role === "owner" ? "leader" : "member"}`}>
+                    <span
+                      key={m.user.id}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line-soft bg-surface py-1 pl-1.5 pr-1"
+                    >
+                      <Avatar user={m.user} size={24} />
+                      <span
+                        data-testid={`team-member-${m.role === "owner" ? "leader" : "member"}`}
+                        className="text-ui-sm text-ink"
+                      >
                         {m.user.displayName}
-                        {m.role === "owner" ? " · 队长" : ""}
                       </span>
+                      {m.role === "owner" ? <span className="ui-chip ui-chip--accent">队长</span> : null}
                       {isOwner && m.role !== "owner" && (
                         <>
-                          <button
-                            type="button"
-                            aria-label={`转让队长给 ${m.user.displayName}`}
-                            className="ml-1.5 text-muted hover:text-accent"
+                          <IconButton
+                            label={`转让队长给 ${m.user.displayName}`}
+                            icon={<ArrowUpIcon width={14} height={14} />}
                             onClick={() => setPendingTransferTo(m)}
-                          >
-                            转让
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`移除成员 ${m.user.displayName}`}
-                            className="ml-1 text-muted hover:text-danger"
+                          />
+                          <IconButton
+                            label={`移除成员 ${m.user.displayName}`}
+                            tone="danger"
+                            icon={<XIcon width={14} height={14} />}
                             onClick={() => setPendingRemoveMember(m)}
-                          >
-                            ×
-                          </button>
+                          />
                         </>
                       )}
                     </span>

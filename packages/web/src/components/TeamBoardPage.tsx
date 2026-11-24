@@ -255,7 +255,7 @@ export function TeamBoardView({
               <h2 className="mb-2 flex items-center gap-1.5 ui-section-title">
                 <TaskIcon width={14} height={14} />
                 任务
-                <span className="ui-micro font-normal">{tasks.length}</span>
+                <span className="ui-chip ui-chip--plain">{tasks.length}</span>
               </h2>
               {tasks.length === 0 ? (
                 <EmptyState
@@ -282,7 +282,7 @@ export function TeamBoardView({
               <h2 className="mb-2 flex items-center gap-1.5 ui-section-title">
                 <span className="h-2 w-2 rounded-full bg-line-strong" aria-hidden="true" />
                 日程
-                <span className="ui-micro font-normal">{agenda.length}</span>
+                <span className="ui-chip ui-chip--plain">{agenda.length}</span>
               </h2>
               {agenda.length === 0 ? (
                 <EmptyState

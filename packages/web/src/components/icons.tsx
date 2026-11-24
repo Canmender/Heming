@@ -34,6 +34,15 @@ export const ChatIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5.1A8 8 0 1 1 21 12z" />
   </svg>
 );
+/** 共享：三个节点 + 两条连线——「与同队成员共享」的提示图标（UPG-TEAM-BADGE-002）。 */
+export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="18" cy="5" r="2.4" />
+    <circle cx="6" cy="12" r="2.4" />
+    <circle cx="18" cy="19" r="2.4" />
+    <path d="m8.1 10.9 7.8-4.5M8.1 13.1l7.8 4.5" />
+  </svg>
+);
 /** 团队：两个人并排——名册与动向。 */
 export const TeamIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>

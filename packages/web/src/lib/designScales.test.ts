@@ -4326,3 +4326,51 @@ describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE
     expect(workspace).not.toContain("rounded-full bg-danger-soft px-2 py-0.5 ui-caption text-danger");
   });
 });
+
+describe("Editorial Ink 2.5：团队页图标与计数徽标（UPG-TEAM-BADGE-002 / 003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("共享提示图标回到 icons.tsx，36px 图标砖里放 18px / 1.5px 描边", () => {
+    expect(read("components/icons.tsx")).toContain("export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (");
+    const page = read("components/TeamPage.tsx");
+    expect(page).not.toContain("function ShareGlyph()");
+    expect(page).not.toContain('strokeWidth="1.6"');
+    expect(page).toContain('<span aria-hidden="true" className="ui-icon-tile h-9 w-9 shrink-0">');
+    expect(page).toContain("<ShareIcon width={18} height={18} />");
+  });
+
+  it("六处栏目计数都走 22px 的 .ui-chip--plain，不再用 12px 裸数字", () => {
+    const counts: Array<[string, string]> = [
+      ["components/TeamPage.tsx", "ui-chip ui-chip--plain align-middle"],
+      ["components/TeamBoardPage.tsx", "ui-chip ui-chip--plain"],
+      ["components/team/TeamTaskBoard.tsx", "ui-chip ui-chip--plain"],
+      ["components/team/TeamPlanPanel.tsx", "ui-chip ui-chip--plain"],
+      ["components/team/TeamTaskPanel.tsx", "ui-chip ui-chip--plain"],
+      ["components/team/TeamWorkspace.tsx", "ui-chip ui-chip--plain"],
+    ];
+    for (const [file, needle] of counts) {
+      const src = read(file);
+      expect(src, file).toContain(needle);
+      expect(src, file).not.toContain("ui-micro font-normal");
+    }
+  });
+
+  it("成员不再把迷你按钮塞进徽标：头像 + 名字 + 队长标记 + 两个 32px 图标按钮", () => {
+    const src = read("components/team/TeamWorkspace.tsx");
+    expect(src).toContain("<Avatar user={m.user} size={24} />");
+    expect(src).toContain('{m.role === "owner" ? <span className="ui-chip ui-chip--accent">队长</span> : null}');
+    expect(src).toContain("转让队长给 ${m.user.displayName}");
+    expect(src).toContain("移除成员 ${m.user.displayName}");
+    expect(src).toContain('tone="danger"');
+    expect(src).toContain("<XIcon width={14} height={14} />");
+    expect(src).not.toContain("text-muted hover:text-accent");
+    expect(src).not.toContain('{m.role === "owner" ? " · 队长" : ""}');
+  });
+
+  it("图标按钮基元自带 tone，颜色不再由调用方手写", () => {
+    const src = read("components/ui/IconButton.tsx");
+    expect(src).toContain('tone?: "default" | "danger";');
+    expect(src).toContain("const TONE_CLASS: Record<NonNullable<IconButtonProps[");
+    expect(src).toContain('danger: "hover:bg-danger-soft hover:text-danger",');
+  });
+});

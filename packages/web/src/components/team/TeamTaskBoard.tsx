@@ -343,7 +343,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                       <h2 className="mb-1 flex items-center gap-2 px-1 ui-section-title">
                         <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${col.accent}`} />
                         <span className="min-w-0 flex-1 truncate">{col.label}</span>
-                        <span className="ui-micro font-normal text-muted">{cards.length}</span>
+                        <span className="ui-chip ui-chip--plain">{cards.length}</span>
                       </h2>
                       <p className="mb-2 px-1 ui-caption text-muted">{col.hint}</p>
                       <div className="flex flex-1 flex-col gap-1.5">

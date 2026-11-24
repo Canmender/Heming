@@ -635,7 +635,7 @@ export function TeamTaskPanel({
     <section aria-label="团队任务" className="ui-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="ui-block-title">任务</h2>
-        <span className="ui-micro">{tasks.length}</span>
+        <span className="ui-chip ui-chip--plain">{tasks.length}</span>
         <div className="ui-segment-group ml-auto" role="group" aria-label="任务筛选">
           {(
             [

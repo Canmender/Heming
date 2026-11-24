@@ -182,7 +182,7 @@ export function TeamPlanPanel({
     <section aria-label="团队方案" className="ui-card p-4">
       <div className="flex items-center gap-2">
         <h2 className="ui-block-title">方案</h2>
-        <span className="ui-micro">{plans.length}</span>
+        <span className="ui-chip ui-chip--plain">{plans.length}</span>
         <button
           type="button"
           className="ui-link ml-auto"

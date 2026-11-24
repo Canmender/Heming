@@ -19,7 +19,7 @@ import { useUiStore } from "../store/ui.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { PageShell } from "./layout/PageShell.js";
 import { PageTabs } from "./layout/PageTabs.js";
-import { HomeIcon, SessionsIcon, TaskIcon } from "./icons.js";
+import { HomeIcon, SessionsIcon, ShareIcon, TaskIcon } from "./icons.js";
 import { Avatar } from "./Avatar.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { TeamTaskBoard } from "./team/TeamTaskBoard.js";
@@ -105,28 +105,6 @@ const TEAM_TAB_ICONS: Record<TeamTab, ReactNode> = {
   feed: <SessionsIcon width={14} height={14} />,
   board: <TaskIcon width={14} height={14} />,
 };
-
-/** 共享提示用的小图标：与其它页签同一套 1.6px 线性描边，不引入新图库。 */
-function ShareGlyph() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="18" cy="5" r="2.4" />
-      <circle cx="6" cy="12" r="2.4" />
-      <circle cx="18" cy="19" r="2.4" />
-      <path d="m8.1 10.9 7.8-4.5M8.1 13.1l7.8 4.5" />
-    </svg>
-  );
-}
 
 export function TeamPage() {
   const me = useAuthStore((s) => s.user);
@@ -518,11 +496,8 @@ export function TeamPage() {
           <div className="bg-subtle/70 px-6 py-2.5 max-[1199px]:px-4">
             {/* 提示条与页签同宽：图标 + 一句话 + 状态 + 撤回操作，次要说明降为 caption。 */}
             <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line-soft bg-surface text-muted"
-              >
-                <ShareGlyph />
+              <span aria-hidden="true" className="ui-icon-tile h-9 w-9 shrink-0">
+                <ShareIcon width={18} height={18} />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
@@ -578,7 +553,7 @@ export function TeamPage() {
               <div className="flex items-center justify-between gap-2">
                 <h2 className="ui-section-title">
                   成员
-                  <span className="ml-1.5 ui-chip align-middle">{members.length}</span>
+                  <span className="ml-1.5 ui-chip ui-chip--plain align-middle">{members.length}</span>
                 </h2>
                 {/* 名册是只读摘要，真正的加人/派活在团队列表。
                     这里给一步入口，避免用户对着名册找不到「怎么加人」。 */}
