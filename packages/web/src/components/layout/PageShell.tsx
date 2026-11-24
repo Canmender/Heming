@@ -22,12 +22,16 @@
  */
 import type { ReactNode } from "react";
 
-export type PageWidth = "full" | "wide" | "readable" | "form" | "prose" | "narrow";
+export type PageWidth = "full" | "wideFull" | "wide" | "readable" | "form" | "prose" | "narrow";
 
 /** 宽度档：只用这几档，页面内不要再写 max-w-[…]。
  *  d.140 新增 form(760) / prose(680)：设置页、文档型说明、单列表单此前各自写 760/720/680/440 四套。 */
 export const WIDTH_CLASS: Record<PageWidth, string> = {
   full: "",
+  /** UPG-MODEL-DESIGN-008：双栏工作台（模型页这类「左列表 + 右详情」）的上限。
+   *  1200px 时两栏各 580px 上下、正文行宽偏短；通栏又会把说明文字拉成一行 2000px。
+   *  1280px 是「62ch 正文 + 两个 600px 面板」的最小合理上限。 */
+  wideFull: "max-w-[1280px]",
   wide: "max-w-[1200px]",
   readable: "max-w-[960px]",
   form: "max-w-[760px]",

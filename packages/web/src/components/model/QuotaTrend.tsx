@@ -8,6 +8,7 @@ import {
   paceText,
   quotaPace,
   resetAt,
+  sparkEndPoint,
   sparkPath,
   type QuotaHistoryRow,
   type QuotaLine,
@@ -46,7 +47,9 @@ function Spark({ line, now }: { line: QuotaLine; now: number }) {
   const reset = resetAt(line);
   const last = lineLastAt(line);
   const until = reset !== null && last !== null && reset > last ? reset : null;
-  const path = sparkPath(line.points, 100, 24, until);
+  // UPG-MODEL-DESIGN-006：24px 压成一条缝，抬到 36px 才看得出走势；末端补 2.5px 圆点。
+  const path = sparkPath(line.points, 100, 36, until);
+  const end = sparkEndPoint(line.points, 100, 36, until);
   const first = line.points[0];
   const tail = line.points[line.points.length - 1];
   const resetText = until !== null ? formatResetIn(new Date(until).toISOString(), now) : "";
@@ -60,8 +63,8 @@ function Spark({ line, now }: { line: QuotaLine; now: number }) {
   return (
     <>
       <svg
-        className={`h-6 w-full ${tone.stroke}`}
-        viewBox="0 0 100 24"
+        className={`h-9 w-full ${tone.stroke}`}
+        viewBox="0 0 100 36"
         preserveAspectRatio="none"
         role="img"
         aria-label={label}
@@ -72,7 +75,7 @@ function Spark({ line, now }: { line: QuotaLine; now: number }) {
             x1={99}
             y1={0}
             x2={99}
-            y2={24}
+            y2={36}
             stroke="currentColor"
             strokeWidth={1}
             strokeDasharray="2 2"
@@ -81,6 +84,7 @@ function Spark({ line, now }: { line: QuotaLine; now: number }) {
           />
         )}
         <path d={path} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        {end ? <circle cx={end.x} cy={end.y} r={1.6} fill="currentColor" /> : null}
       </svg>
       {axis && (
         <span className="mt-0.5 flex justify-between ui-caption">
@@ -104,12 +108,14 @@ export function QuotaTrend({ rows, now }: QuotaTrendProps) {
       </p>
     );
   }
+  // UPG-MODEL-DESIGN-006：条目原先是「卡片里再套一张带边框的卡」（3 层嵌套），
+  // 改成父卡内的发丝分隔行，层级只剩「分区卡 → 行」。
   return (
-    <ul className="mt-3 space-y-2" aria-label="额度走向">
+    <ul className="mt-3 divide-y divide-line-soft" aria-label="额度走向">
       {rows.map((row) => (
         <li
           key={`${row.provider}-${row.user ?? ""}`}
-          className="rounded-xl border border-line bg-subtle px-3 py-2.5"
+          className="py-2.5 first:pt-0 last:pb-0"
         >
           <div className="flex items-center gap-2">
             <Avatar name={row.provider} />

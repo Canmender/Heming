@@ -10,6 +10,7 @@ import {
   parseQuotaHistory,
   quotaPace,
   resetAt,
+  sparkEndPoint,
   sparkPath,
   trendHeadline,
   type QuotaHistoryRow,
@@ -336,5 +337,39 @@ describe("trendHeadline", () => {
     ];
     expect(trendHeadline(rows, NOW)).toEqual({ text: "", tone: "muted" });
     expect(trendHeadline([], NOW)).toEqual({ text: "", tone: "muted" });
+  });
+});
+
+describe("sparkEndPoint", () => {
+  it("末端坐标与 sparkPath 同一套映射（末值 0% 落在底边）", () => {
+    const end = sparkEndPoint(
+      [
+        { at: "2026-11-18T10:00:00Z", left: 100 },
+        { at: "2026-11-18T12:00:00Z", left: 0 },
+      ],
+      100,
+      36,
+    );
+    expect(end).toEqual({ x: 100, y: 36 });
+  });
+
+  it("给了重置时刻时端点停在最后一个读数上，不跟着 x 轴延到右边", () => {
+    const end = sparkEndPoint(
+      [
+        { at: "2026-11-18T10:00:00Z", left: 100 },
+        { at: "2026-11-18T12:00:00Z", left: 50 },
+      ],
+      100,
+      36,
+      Date.parse("2026-11-18T22:00:00Z"),
+    );
+    expect(end?.y).toBe(18);
+    // 12 小时读数 / (12 小时 + 10 小时到重置) ≈ 16.7% 的画布宽度
+    expect(end!.x).toBeGreaterThan(16);
+    expect(end!.x).toBeLessThan(17.5);
+  });
+
+  it("不足两个点或时间读不懂时不给端点", () => {
+    expect(sparkEndPoint([{ at: "2026-11-18T10:00:00Z", left: 50 }], 100, 36)).toBeNull();
   });
 });

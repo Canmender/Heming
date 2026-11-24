@@ -35,8 +35,9 @@ const DOT_TONE: Record<"ok" | "warn" | "danger", string> = {
 
 export function QuotaCards({ cards, now }: QuotaCardsProps) {
   if (cards.length === 0) return null;
+  // UPG-MODEL-DESIGN-006：父级已是 .ui-card，条目不再各自套一张带边框的小卡。
   return (
-    <ul className="mt-3 space-y-2" aria-label="其余来源的额度">
+    <ul className="mt-3 divide-y divide-line-soft" aria-label="其余来源的额度">
       {cards.map((card, index) => {
         const summary = cardSummary(card, now);
         const readLine = formatReadAt(card.readAt, card.asOf, now);
@@ -45,7 +46,7 @@ export function QuotaCards({ cards, now }: QuotaCardsProps) {
         return (
           <li
             key={`${card.provider}-${card.kind}-${index}`}
-            className="rounded-xl border border-line bg-subtle px-3 py-2.5"
+            className="py-2.5 first:pt-0 last:pb-0"
           >
             <div className="flex items-center gap-2">
               <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_TONE[cardTone(card)]}`} />

@@ -145,6 +145,43 @@ export function sparkPath(
   return times.map((at, index) => `${index === 0 ? "M" : "L"}${x(at).toFixed(1)} ${y(values[index]).toFixed(1)}`).join(" ");
 }
 
+export interface SparkPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * UPG-MODEL-DESIGN-006：折线末端的坐标（与 `sparkPath` 同一套映射）。
+ *
+ * 原先迷你曲线只有一条线、没有端点标记，读者分不清「线到这儿就没了」和
+ * 「最后一个读数还更高」；补一个 2.5px 端点圆点，一眼能看出末值落点。
+ */
+export function sparkEndPoint(
+  points: readonly QuotaPoint[],
+  width: number,
+  height: number,
+  until?: number | null,
+): SparkPoint | null {
+  const times: number[] = [];
+  const values: number[] = [];
+  for (const point of points) {
+    const at = Date.parse(point.at);
+    if (!Number.isFinite(at) || !Number.isFinite(point.left)) continue;
+    times.push(at);
+    values.push(point.left);
+  }
+  if (times.length < 2) return null;
+  const minAt = Math.min(...times);
+  const lastAt = Math.max(...times);
+  const maxAt = Number.isFinite(until) && (until as number) > lastAt ? (until as number) : lastAt;
+  const span = maxAt - minAt;
+  const lastIndex = times.length - 1;
+  const x = span > 0 ? ((times[lastIndex] - minAt) / span) * width : width / 2;
+  const clamped = Math.min(100, Math.max(0, values[lastIndex]));
+  const y = height - (clamped / 100) * height;
+  return { x, y };
+}
+
 /** 这条线记录的重置时刻（毫秒）；没有或读不懂就是 null。 */
 export function resetAt(line: QuotaLine): number | null {
   const value = lineResetsAt(line);

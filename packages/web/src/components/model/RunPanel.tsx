@@ -279,15 +279,21 @@ export function RunPanel({ model }: { model: ModelPageModel }) {
             </nav>
         <ModelTracePanel model={model} />
         <AgentPanel model={model} />
+        {/* UPG-MODEL-DESIGN-008：修掉 lg 网格的孤儿格——
+            用量是整页最宽的可视化，跨两栏；路由与「备份/同步」并排；更多设置再跨两栏收尾。 */}
         <div className="grid items-start gap-3 lg:grid-cols-2">
+          <div className="lg:col-span-2">
+            <ModelUsagePanel model={model} />
+          </div>
           <RoutingPanel model={model} />
-          <ModelUsagePanel model={model} />
-            <div id="run-backup" className="space-y-4">
-              <BackupPanel />
+          <div id="run-backup" className="space-y-4">
+            <BackupPanel />
 
-              <CloudSyncCard />
-            </div>
-          <MorePanel model={model} />
+            <CloudSyncCard />
+          </div>
+          <div className="lg:col-span-2">
+            <MorePanel model={model} />
+          </div>
         </div>
       </section>
   );

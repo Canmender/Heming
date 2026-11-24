@@ -68,7 +68,7 @@ export function ModelPage() {
     <PageShell
       title="模型"
       subtitle="所有模型在一个地方：在「来源」里加，在「运行」里看它怎么跑。"
-      width="full"
+      width="wideFull"
       actions={
         <Button
           type="button"

@@ -3154,3 +3154,55 @@ describe("Editorial Ink 2.5：分区卡单一来源与用量页刻度不倒退�
     expect(usage).toContain('className="font-mono text-ui-sm"');
   });
 });
+
+describe("Editorial Ink 2.5：模型页版面与额度条不倒退（UPG-MODEL-DESIGN-008/006）", () => {
+  const read = (rel: string) =>
+    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
+  const strip = (src: string) =>
+    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+  const css = () =>
+    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+
+  it("模型页用 1280px 档，不再通栏；说明文字有 62ch 量尺", () => {
+    const shell = strip(read("components/layout/PageShell.tsx"));
+    expect(shell).toContain('wideFull: "max-w-[1280px]"');
+    expect(shell).toContain('"full" | "wideFull" | "wide"');
+    expect(strip(read("components/ModelPage.tsx"))).toContain('width="wideFull"');
+    expect(css()).toContain(".ui-measure {");
+    expect(css()).toContain("max-width: 62ch;");
+    expect(strip(read("components/ui/SectionCard.tsx"))).toContain("ui-measure");
+  });
+
+  it("运行页网格不留孤儿格：用量与更多设置各跨两栏", () => {
+    const run = strip(read("components/model/RunPanel.tsx"));
+    expect(run).toContain('<div className="lg:col-span-2">');
+    expect(run.match(/lg:col-span-2/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    // 用量可视化在最上、跨两栏；更多设置收尾也跨两栏
+    const usage = run.indexOf("<ModelUsagePanel model={model} />");
+    const more = run.indexOf("<MorePanel model={model} />");
+    expect(usage).toBeGreaterThan(0);
+    expect(more).toBeGreaterThan(usage);
+  });
+
+  it("额度条 ok 档不再与轨道同色，名字列可截断且不裁掉长窗口名", () => {
+    const bar = strip(read("components/model/WindowBar.tsx"));
+    expect(bar).toContain('ok: "bg-ink",');
+    expect(bar).not.toContain('ok: "bg-muted",');
+    expect(bar).toContain('w-[4.5rem] shrink-0 truncate ui-caption');
+    expect(bar).toContain('pl-[4.5rem] ui-caption');
+    expect(bar).toContain("title={name}");
+  });
+
+  it("额度曲线 36px 高并有末端圆点；配额条目不再套小卡", () => {
+    const trend = strip(read("components/model/QuotaTrend.tsx"));
+    expect(trend).toContain("h-9 w-full");
+    expect(trend).toContain('viewBox="0 0 100 36"');
+    expect(trend).toContain("sparkEndPoint(line.points, 100, 36, until)");
+    expect(trend).toContain("<circle cx={end.x} cy={end.y} r={1.6} fill=\"currentColor\" />");
+    expect(trend).toContain('className="mt-3 divide-y divide-line-soft"');
+    expect(trend).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
+    const cards = strip(read("components/model/QuotaCards.tsx"));
+    expect(cards).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
+    expect(cards).toContain('className="py-2.5 first:pt-0 last:pb-0"');
+  });
+});

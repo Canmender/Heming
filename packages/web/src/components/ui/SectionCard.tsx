@@ -43,7 +43,8 @@ export function SectionCard({
             {icon ? <span className="shrink-0 text-muted">{icon}</span> : null}
             <div className="text-ui-body font-medium text-ink">{title}</div>
           </div>
-          {description ? <p className="mt-1 text-ui-sm text-muted">{description}</p> : null}
+          {/* UPG-MODEL-DESIGN-008：说明文字按 62ch 量尺折行，1280px 页面里不再拉成一整行。 */}
+          {description ? <p className="mt-1 ui-measure text-ui-sm text-muted">{description}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>

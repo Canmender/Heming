@@ -19,8 +19,13 @@ import {
  * 时间由调用方传 `now`：倒计时随时变，组件不取时，单测就不用跟真实时钟赛跑。
  */
 
+/**
+ * UPG-MODEL-DESIGN-006：ok 档原先是 `bg-muted`，与轨道 `bg-subtle-3` 几乎同色，
+ * 正常的额度条看起来像一条空轨。改成墨色实心（暗色下自动反白），
+ * 与 warn/danger 构成「墨 → 琥珀 → 朱砂」的三档，不靠颜色也能靠深浅辨认。
+ */
 const BAR_TONE: Record<QuotaTone, string> = {
-  ok: "bg-muted",
+  ok: "bg-ink",
   warn: "bg-warn",
   danger: "bg-danger",
 };
@@ -44,7 +49,9 @@ export function WindowBar({ window, now }: WindowBarProps) {
   return (
     <li>
       <div className="flex items-center gap-2">
-        <span className="w-14 shrink-0 ui-caption">{name}</span>
+        <span className="w-[4.5rem] shrink-0 truncate ui-caption" title={name}>
+          {name}
+        </span>
         {window.unlimited || window.text ? (
           <span className="min-w-0 flex-1" />
         ) : (
@@ -65,7 +72,7 @@ export function WindowBar({ window, now }: WindowBarProps) {
         )}
         <span className={`shrink-0 ui-numeric text-ui-sm font-medium ${TEXT_TONE[tone]}`}>{left}</span>
       </div>
-      {detail && <p className="pl-16 ui-caption">{detail}</p>}
+      {detail && <p className="pl-[4.5rem] ui-caption">{detail}</p>}
     </li>
   );
 }
