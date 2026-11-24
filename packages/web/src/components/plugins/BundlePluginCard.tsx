@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { UNIT_SOURCE_LABELS, type UnitStatus } from "@heming/shared";
 import type { WidgetRecord } from "../../types/widgets.js";
 import { setWidgetEnabled, uninstallWidget } from "../../lib/widgets/store.js";
@@ -27,6 +27,8 @@ export interface BundlePluginCardProps {
   onNotify: (kind: "ok" | "error", text: string) => void;
   /** 启停/卸载成功后让宿主重算投影（`bump()`）。 */
   onChanged?: (() => void) | undefined;
+  /** 统一单元列表的状态元信息（UPG-PLG-DESIGN-003），渲染在卡头这一行。 */
+  meta?: ReactNode;
 }
 
 export function BundlePluginCard({
@@ -35,6 +37,7 @@ export function BundlePluginCard({
   onOpenPage,
   onNotify,
   onChanged,
+  meta,
 }: BundlePluginCardProps) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -95,6 +98,7 @@ export function BundlePluginCard({
               <span aria-hidden="true" className="ic-state__dot" />
               {record.enabled ? "已启用" : "已停用"}
             </span>
+            {meta}
           </div>
           <div className={`mt-0.5 ${HINT}`}>{record.id}</div>
           <p className="mt-1 ui-body-sm text-muted">{unit.description || "暂无描述"}</p>

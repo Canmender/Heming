@@ -651,9 +651,10 @@ export function PluginsPage({
               healthByUnitId={healthByUnitId}
               onRepair={onRepair}
               repairingPluginId={repairingId}
-              renderUnit={(status) => {
+              renderUnit={(status, meta) => {
                 const unit = status.unit;
-                if (unit.source === "system") return <SystemPluginCard system={system} />;
+                if (unit.source === "system")
+                  return <SystemPluginCard system={system} meta={meta} />;
                 // d.141：界面插件（bundle）的管理动作在 d.135 合并 UI 时丢了（WidgetsView 被删），
                 // 这里补回启停/卸载；数据仍由主进程持有，卡片只调 store。
                 if (unit.source === "bundle") {
@@ -669,6 +670,7 @@ export function PluginsPage({
                       }
                       onNotify={(kind, text) => setMsg({ kind, text })}
                       onChanged={bump}
+                      meta={meta}
                     />
                   );
                 }
@@ -689,6 +691,7 @@ export function PluginsPage({
                     onOpenPage={
                       pageEntry?.available ? () => setPage(pageEntry.pageId) : undefined
                     }
+                    meta={meta}
                   />
                 );
               }}

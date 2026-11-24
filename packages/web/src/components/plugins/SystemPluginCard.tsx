@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SystemPlugin } from "../../lib/plugins/index.js";
 import { ShieldIcon } from "../icons.js";
 import { CHIP } from "./shared.js";
@@ -10,7 +11,14 @@ import { CHIP } from "./shared.js";
  * - 不写 `heming.plugins.v1`、不计入 `MAX_PLUGINS`；
  * - 卡片只展示「它贡献了什么」，深度管理仍去技能区/接口区。
  */
-export function SystemPluginCard({ system }: { system: SystemPlugin }) {
+export function SystemPluginCard({
+  system,
+  meta,
+}: {
+  system: SystemPlugin;
+  /** 统一单元列表的状态元信息（UPG-PLG-DESIGN-003），渲染在卡头这一行。 */
+  meta?: ReactNode;
+}) {
   return (
     <section
       aria-label="系统能力"
@@ -24,6 +32,7 @@ export function SystemPluginCard({ system }: { system: SystemPlugin }) {
         <span className="text-ui-md font-semibold">{system.name}</span>
         <span className={CHIP}>内置</span>
         <span className={CHIP}>v{system.version}</span>
+        {meta}
         {/* 只留「内置 + 版本」两枚：原来还有「置顶」「随应用内置」，四个胶囊里两个在说同一件事，
             而卡片底部那句已经写清「不可停用或卸载」。 */}
       </div>

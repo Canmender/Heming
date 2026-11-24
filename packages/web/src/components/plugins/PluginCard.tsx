@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { InstalledPlugin } from "../../lib/plugins/index.js";
 import { MoreIcon } from "../icons.js";
 import { Button } from "../ui/Button.js";
@@ -43,6 +43,7 @@ export function PluginCard({
   onGoSkills,
   onGoInterfaces,
   onOpenPage,
+  meta,
 }: {
   plugin: InstalledPlugin;
   highlighted: boolean;
@@ -56,6 +57,11 @@ export function PluginCard({
    * 跳转由调用方（插件页）按注册表投影执行，卡片只负责一个按钮。
    */
   onOpenPage?: () => void;
+  /**
+   * 统一单元列表的状态元信息（UPG-PLG-DESIGN-003）：来源 / 健康度 / 修复 / 只读。
+   * 由 `UnitListView` 按来源裁剪后传入，渲染在卡头这一行，不再在卡片上方单独挂浮条。
+   */
+  meta?: ReactNode;
 }) {
   const manifest = plugin.manifest;
   const counts = contributionCountsOf(plugin);
@@ -94,6 +100,7 @@ export function PluginCard({
                 部分停用
               </span>
             )}
+            {meta}
           </div>
           <div className={`mt-0.5 ${HINT}`}>
             {manifest.id}

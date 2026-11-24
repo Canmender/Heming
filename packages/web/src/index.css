@@ -2890,18 +2890,6 @@ samp {
   height: 1px;
   background-color: var(--editorial-rule);
 }
-/* 插件页「已安装能力单元」的搜索条：去外框，只留一条底部分隔线。
-   这段 DOM 在 components/plugins/UnitListView.tsx（本轮非可编辑文件），
-   所以按可访问名在这里定点收口；布局仍沿用组件自带的 flex/gap 工具类。 */
-[aria-label="已安装能力单元"] > div:first-child {
-  margin-bottom: 0.75rem;
-  padding: 0 0 0.625rem;
-  border: 0;
-  border-bottom: 1px solid var(--line-soft);
-  border-radius: 0;
-  background: transparent;
-}
-
 /* 数字落位：只做一次，transform + opacity 收住，像里程表拨到位；不改布局、不触发滤镜重绘。 */
 .ui-counter {
   display: inline-block;

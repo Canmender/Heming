@@ -112,6 +112,73 @@ export function HealthBadge({ health }: { health: PluginHealth }) {
   );
 }
 
+/**
+ * 单元状态元信息（UPG-PLG-DESIGN-003）：来源 / 状态 / 健康度 / 修复 / 只读五枚胶囊。
+ *
+ * 以前这段是 `UnitListView` 在卡片**上方**补的一行浮条，与卡片自带的版本/状态/内置徽标
+ * 重复；现在按单元来源裁剪（卡片已经展示的就不再重复），由宿主把结果塞进卡片头部，
+ * 每张单元卡只有一个可扫读的头部。
+ */
+export interface UnitMetaOmit {
+  source?: boolean;
+  status?: boolean;
+  readonly?: boolean;
+}
+
+export function UnitMetaChips({
+  status,
+  health,
+  repair,
+  omit,
+}: {
+  status: UnitStatus;
+  health?: PluginHealth;
+  repair?: ReactNode;
+  omit?: UnitMetaOmit;
+}) {
+  const unit = status.unit;
+  const label = unitStatusLabel(status);
+  const reason = status.reason ? blockReasonText(status.reason) : "";
+  const chips: ReactNode[] = [];
+  if (!omit?.source) {
+    chips.push(
+      <span key="source" className={CHIP}>
+        {UNIT_SOURCE_LABELS[unit.source]}
+      </span>,
+    );
+  }
+  if (!omit?.status) {
+    chips.push(
+      <span
+        key="status"
+        className={`ui-chip ${STATUS_CHIP[label] ?? "ui-chip--plain"}`}
+        title={reason || label}
+      >
+        {label}
+      </span>,
+    );
+  }
+  if (health) chips.push(<HealthBadge key="health" health={health} />);
+  if (repair) chips.push(<span key="repair">{repair}</span>);
+  if (!omit?.readonly && unit.readonly) {
+    chips.push(
+      <span key="readonly" className={CHIP}>
+        只读
+      </span>,
+    );
+  }
+  if (chips.length === 0) return null;
+  return <>{chips}</>;
+}
+
+/** 各来源卡片自带哪些徽标：自带的就从元信息里剔掉，避免一个头部说两遍。 */
+function metaOmitFor(source: UnitStatus["unit"]["source"]): UnitMetaOmit {
+  if (source === "system") return { source: true, readonly: true };
+  if (source === "bundle") return { source: true, status: true };
+  if (source === "package") return { status: true };
+  return {};
+}
+
 /** 「修复记录」按钮（仅 broken 单元显示；只修记录，不删技能/服务）。 */
 export function RepairRecordButton({
   pluginName,
@@ -230,8 +297,9 @@ export interface UnitListViewProps {
   /**
    * 自定义单行渲染：返回 `null` 时回落到默认行。
    * 插件页用它复用既有 `PluginCard` / `SystemPluginCard`（保留详情与启停入口）。
+   * 第二个参数是该单元的状态元信息（已按来源裁剪），宿主把它塞进卡片头部即可。
    */
-  renderUnit?: (status: UnitStatus) => ReactNode | null;
+  renderUnit?: (status: UnitStatus, meta: ReactNode) => ReactNode | null;
   /**
    * 外部定位某个单元（d.108 命令 `target=unit`）：清空筛选、滚动到该行并短暂高亮。
    * `seq` 由投递方的意图 token 提供——同一条命令连点两次也能重新定位。
@@ -339,7 +407,7 @@ export function UnitListView({
 
   return (
     <div aria-label="已安装能力单元">
-      <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line-soft bg-surface p-2.5">
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-line-soft pb-3">
         <SearchInput
           label="搜索插件"
           value={query}
@@ -409,8 +477,6 @@ export function UnitListView({
       ) : (
         <ul className="grid gap-3">
           {visible.map((status) => {
-            const custom = renderUnit?.(status) ?? null;
-            const label = unitStatusLabel(status);
             const health = healthByUnitId?.[status.unit.id];
             const repair =
               health?.level === "broken" && onRepair ? (
@@ -420,6 +486,16 @@ export function UnitListView({
                   onRepair={() => onRepair(status.unit.id)}
                 />
               ) : null;
+            const custom =
+              renderUnit?.(
+                status,
+                <UnitMetaChips
+                  status={status}
+                  health={health}
+                  repair={repair}
+                  omit={metaOmitFor(status.unit.source)}
+                />,
+              ) ?? null;
             return (
               <li
                 key={`${status.unit.source}:${status.unit.id}`}
@@ -428,27 +504,7 @@ export function UnitListView({
                   highlightUnitId === status.unit.id ? "ui-locate--on" : ""
                 }`}
               >
-                {custom ? (
-                  <>
-                    {/* 卡片自带的头部不统一（插件卡无来源徽标、系统卡写「内置」），
-                        统一列表在卡片上方补一行来源/状态/健康度，扫读时四类来源才一致。 */}
-                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-1">
-                      <span className={CHIP}>{UNIT_SOURCE_LABELS[status.unit.source]}</span>
-                      <span
-                        className={`ui-chip ${STATUS_CHIP[label] ?? "ui-chip--plain"}`}
-                        title={status.reason ? blockReasonText(status.reason) : label}
-                      >
-                        {label}
-                      </span>
-                      {health && <HealthBadge health={health} />}
-                      {repair}
-                      {status.unit.readonly && <span className={CHIP}>只读</span>}
-                    </div>
-                    {custom}
-                  </>
-                ) : (
-                  <UnitRow status={status} health={health} repair={repair} />
-                )}
+                {custom ?? <UnitRow status={status} health={health} repair={repair} />}
               </li>
             );
           })}

@@ -4144,3 +4144,50 @@ describe("Editorial Ink 2.5：声明式表格与 MCP 工具表（UPG-PLG-DESIGN-
     expect(css()).toContain('.ui-tool-table .ui-table td[data-col="desc"]');
   });
 });
+
+describe("Editorial Ink 2.5：单元卡单一头部（UPG-PLG-DESIGN-003）", () => {
+  const readFile = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+  const css = () =>
+    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+
+  it("工具栏不再用属性选择器外部补丁，改为组件内透明底 + 底部分隔线", () => {
+    const sheet = css();
+    expect(sheet).not.toContain('[aria-label="已安装能力单元"] > div:first-child');
+    // 边界内联进组件：透明底 + 一条底部分隔线，不再自带外框。
+    const units = stripComments(readFile("components/plugins/UnitListView.tsx"));
+    expect(units).toContain(
+      'className="mb-4 flex flex-wrap items-center gap-2 border-b border-line-soft pb-3"',
+    );
+    expect(units).not.toContain(
+      "rounded-xl border border-line-soft bg-surface p-2.5",
+    );
+  });
+
+  it("来源/状态/健康度并进卡片头部，不再在卡片上方另起一条浮条", () => {
+    const units = stripComments(readFile("components/plugins/UnitListView.tsx"));
+    expect(units).toContain("export function UnitMetaChips(");
+    expect(units).toContain("function metaOmitFor(");
+    expect(units).toContain("renderUnit?: (status: UnitStatus, meta: ReactNode) => ReactNode | null;");
+    // 旧的「卡片上方补一行来源/状态」浮条已删。
+    expect(units).not.toContain("mb-1.5 flex flex-wrap items-center gap-1.5 px-1");
+
+    const cards = [
+      "components/plugins/PluginCard.tsx",
+      "components/plugins/SystemPluginCard.tsx",
+      "components/plugins/BundlePluginCard.tsx",
+    ];
+    for (const file of cards) {
+      const src = stripComments(readFile(file));
+      expect(src, file).toContain("meta?: ReactNode");
+      expect(src, file).toContain("{meta}");
+    }
+    const page = stripComments(readFile("components/PluginsPage.tsx"));
+    expect(page).toContain("renderUnit={(status, meta) => {");
+    expect(page).toContain("meta={meta}");
+  });
+});
