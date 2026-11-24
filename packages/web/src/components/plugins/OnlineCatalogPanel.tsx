@@ -68,7 +68,7 @@ export function OnlineCatalogPanel({
   return (
     <section
       aria-label="云端插件目录"
-      className="mt-2 rounded-lg border border-line bg-subtle p-3"
+      className="mt-3 border-t border-line-soft pt-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div>

@@ -17,7 +17,7 @@ export function PluginPermissionList({
 }) {
   const network = hostPreview(view);
   return (
-    <div aria-label="插件权限" className="mt-2 rounded-lg border border-line-soft bg-surface p-2.5">
+    <div aria-label="插件权限" className="mt-3 border-t border-line-soft pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="ui-section-title">权限</span>
         {view.legacy ? (
@@ -51,7 +51,7 @@ export function PluginPermissionList({
           {view.files.length > 0 ? (
             <>
               {view.files.join("、")}
-              <span className="ui-micro block text-muted">预留字段：当前不生效（插件不带文件工具）</span>
+              <span className="block text-ui-sm text-muted">预留字段：当前不生效（插件不带文件工具）</span>
             </>
           ) : (
             "未声明（预留字段，当前不生效）"

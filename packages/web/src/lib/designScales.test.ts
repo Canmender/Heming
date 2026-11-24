@@ -4191,3 +4191,42 @@ describe("Editorial Ink 2.5：单元卡单一头部（UPG-PLG-DESIGN-003）", ()
     expect(page).toContain("meta={meta}");
   });
 });
+
+describe("Editorial Ink 2.5：插件与技能页嵌套盒扁平化（UPG-PLG-DESIGN-001）", () => {
+  const readFile = (rel: string) =>
+    readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
+
+  it("技能分组从卡里套卡改为开放分区，技能卡本身是唯一卡片层级", () => {
+    const skills = stripComments(readFile("components/SkillsPage.tsx"));
+    expect(skills).toContain('const cardInnerCls = "ui-card p-4";');
+    expect(skills).toContain("mt-5 border-t border-line-soft pt-4 first:mt-3");
+    // 分组区不再套一层 .ui-card。
+    expect(skills).not.toContain(
+      '<section key={group.key} className={`${cardCls} mt-3`}',
+    );
+    expect(skills).not.toContain('"rounded-lg border border-line p-3"');
+  });
+
+  it("安装预览的信任摘要与权限清单改成发丝分隔子区", () => {
+    const dialog = stripComments(readFile("components/plugins/InstallDialog.tsx"));
+    expect(dialog).not.toContain(
+      'rounded-lg border border-line-soft bg-subtle-2 px-3 py-2',
+    );
+    expect(dialog).toContain('className="mt-3 border-t border-line-soft pt-3"');
+
+    const perms = stripComments(readFile("components/plugins/PluginPermissionList.tsx"));
+    expect(perms).toContain(
+      '<div aria-label="插件权限" className="mt-3 border-t border-line-soft pt-3">',
+    );
+    expect(perms).not.toContain("rounded-lg border border-line-soft bg-surface p-2.5");
+    expect(perms).not.toContain("ui-micro");
+  });
+
+  it("云端目录外层容器改开放分区，条目自身保留唯一卡片层级", () => {
+    const catalog = stripComments(readFile("components/plugins/OnlineCatalogPanel.tsx"));
+    expect(catalog).toContain('className="mt-3 border-t border-line-soft pt-3"');
+    expect(catalog).not.toContain("rounded-lg border border-line bg-subtle p-3");
+    expect(catalog).toContain('className="rounded-lg border border-line bg-surface p-2.5"');
+  });
+});

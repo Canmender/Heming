@@ -393,7 +393,7 @@ export function InstallDialog({
                 </p>
 
                 {/* 校验摘要：内容指纹 + 签名 + 发布者；只展示结论，不在此处二次判定 */}
-                <div className="mt-2 rounded-lg border border-line-soft bg-subtle-2 px-3 py-2">
+                <div className="mt-3 border-t border-line-soft pt-3">
                   <div className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
                       <ShieldIcon width={14} height={14} />

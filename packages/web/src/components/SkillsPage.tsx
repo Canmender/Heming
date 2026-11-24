@@ -92,7 +92,7 @@ const GROUPS: readonly GroupMeta[] = [
 /* ------------------------------------------------------------------ 样式 */
 
 const cardCls = "ui-card p-4";
-const cardInnerCls = "rounded-lg border border-line p-3";
+const cardInnerCls = "ui-card p-4";
 const chipCls = "ui-chip";
 const badgeCls = "ui-chip";
 const inputSmCls = "ui-input";
@@ -733,7 +733,7 @@ export function SkillsView({
       {GROUPS.map((group) => {
         const items = byCategory(group.key);
         return (
-          <section key={group.key} className={`${cardCls} mt-3`} role="region" aria-label={group.title}>
+          <section key={group.key} className="mt-5 border-t border-line-soft pt-4 first:mt-3 first:border-t-0 first:pt-0" role="region" aria-label={group.title}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-ui-sm font-semibold text-muted">{group.title}</span>
               <span className={badgeCls}>{items.length}</span>
