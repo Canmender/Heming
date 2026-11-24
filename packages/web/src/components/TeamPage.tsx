@@ -505,9 +505,14 @@ export function TeamPage() {
                     与同队成员共享任务 / 日程摘要
                   </span>
                   <span className="ui-caption text-muted">
-                    {share.lastSyncAt
-                      ? `上次同步 ${fmtTime(new Date(share.lastSyncAt).toISOString())}`
-                      : "正在首次同步…"}
+                    {share.lastSyncAt ? (
+                      `上次同步 ${fmtTime(new Date(share.lastSyncAt).toISOString())}`
+                    ) : (
+                      <span className="ui-loading" aria-busy="true">
+                        <span className="ui-spin" aria-hidden="true" />
+                        正在首次同步…
+                      </span>
+                    )}
                   </span>
                 </div>
                 <p className="mt-0.5 ui-caption leading-5 text-muted">
@@ -911,9 +916,10 @@ export function TeamPage() {
                 type="button"
                 disabled={clearing}
                 size="md" variant="danger"
+                busy={clearing}
                 onClick={() => void onClearMine()}
               >
-                {clearing ? "清除中…" : "清除"}
+                清除
               </Button>
             </>
           }

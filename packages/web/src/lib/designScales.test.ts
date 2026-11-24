@@ -4446,3 +4446,45 @@ describe("Editorial Ink 2.5：团队页入场与进度条（UPG-TEAM-MOTION-002�
     }
   });
 });
+
+describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+
+  it("保存 / 发布 / 清除不再靠换文案，改为按钮 busy 态（宽度不抖）", () => {
+    const page = read("components/TeamPage.tsx");
+    expect(page).toContain('busy={clearing}');
+    expect(page).not.toContain('清除中…');
+    const plan = read("components/team/TeamPlanPanel.tsx");
+    expect(plan).toContain('busy={saving}');
+    expect(plan).not.toContain('保存中…');
+    const task = read("components/team/TeamTaskPanel.tsx");
+    expect(task).toContain('busy={saving}');
+    expect(task).not.toContain('发布中…');
+  });
+
+  it("首次同步、拉动态、加载团队与搜索团队都有 12px 转圈", () => {
+    const page = read("components/TeamPage.tsx");
+    expect(page).toContain('正在首次同步…');
+    expect(page).toContain('ui-spin');
+    const activity = read("components/team/TeamActivityPanel.tsx");
+    expect(activity).toContain('正在拉动态…');
+    expect(activity).toContain('busy={loading}');
+    expect(activity.split('ui-spin').length - 1).toBeGreaterThanOrEqual(1);
+    const workspace = read("components/team/TeamWorkspace.tsx");
+    expect(workspace).toContain('正在加载团队…');
+    expect(workspace).toContain('正在搜索…');
+    expect(workspace.split('ui-spin').length - 1).toBeGreaterThanOrEqual(2);
+  });
+
+  it("加载态都用 ui-loading 包裹并标 aria-busy", () => {
+    for (const file of [
+      "components/TeamPage.tsx",
+      "components/team/TeamActivityPanel.tsx",
+      "components/team/TeamWorkspace.tsx",
+    ]) {
+      const src = read(file);
+      expect(src, file).toContain('ui-loading');
+      expect(src, file).toContain('aria-busy=');
+    }
+  });
+});

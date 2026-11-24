@@ -235,8 +235,9 @@ export function TeamPlanPanel({
             type="submit"
             size="sm" variant="primary" className="mt-2"
             disabled={busy || saving}
+            busy={saving}
           >
-            {saving ? "保存中…" : "保存"}
+            保存
           </Button>
         </form>
       )}

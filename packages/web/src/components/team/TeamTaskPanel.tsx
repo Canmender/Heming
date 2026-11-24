@@ -875,8 +875,13 @@ export function TeamTaskPanel({
               {LEADER_ASSIGN_HINT}
             </p>
           )}
-          <Button type="submit" size="sm" variant="primary" className="self-start" disabled={busy || uploading || saving}>
-            {saving ? "发布中…" : "发布任务"}
+          <Button
+            type="submit"
+            size="sm" variant="primary" className="self-start"
+            disabled={busy || uploading || saving}
+            busy={saving}
+          >
+            发布任务
           </Button>
         </form>
       )}

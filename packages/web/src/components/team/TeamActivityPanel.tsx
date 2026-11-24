@@ -141,7 +141,12 @@ export function TeamActivityPanel({
 
       {open ? (
         <div id={eventsPanelId} className="ui-panel-enter mt-2" data-testid="team-events">
-          {loading ? <p className="ui-caption">正在拉动态…</p> : null}
+          {loading ? (
+            <p className="ui-loading ui-caption" aria-busy="true">
+              <span className="ui-spin" aria-hidden="true" />
+              正在拉动态…
+            </p>
+          ) : null}
           {error ? (
             <div className="flex items-center gap-2">
               <p className="ui-caption text-danger">{error}</p>
@@ -201,12 +206,14 @@ export function TeamActivityPanel({
               ))}
             </ul>
           ) : null}
-          {!loading && canLoadMore ? (
+          {canLoadMore ? (
             <Button
               type="button"
               size="sm"
               variant="ghost"
               className="mt-2"
+              busy={loading}
+              disabled={loading}
               onClick={() => void load(teamId, Math.min(limit + ACTIVITY_LIMIT, MAX_LIMIT))}
             >
               加载更早（已显示 {events.length} 条）

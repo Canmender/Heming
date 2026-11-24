@@ -677,7 +677,8 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
         )}
 
         {loading ? (
-          <p role="status" className="ui-caption">
+          <p role="status" className="ui-loading ui-caption" aria-busy="true">
+            <span className="ui-spin" aria-hidden="true" />
             正在加载团队…
           </p>
         ) : !snapshot ? (
@@ -1206,7 +1207,10 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
           ) : (
             <div className="mt-3 flex max-h-[40vh] flex-col gap-1.5 overflow-y-auto">
               {discoverLoading ? (
-                <p className="ui-caption">正在搜索…</p>
+                <p className="ui-loading ui-caption" aria-busy="true">
+                  <span className="ui-spin" aria-hidden="true" />
+                  正在搜索…
+                </p>
               ) : discoverResults.length === 0 ? (
                 <p className="ui-caption">没有找到匹配的团队，换个词试试。</p>
               ) : (
