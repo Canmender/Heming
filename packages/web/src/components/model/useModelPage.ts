@@ -132,24 +132,20 @@ import {
   SOURCE_TUNE_FIELDS,
   sourceTuneCommands,
   sourceTuneRejected,
-  type SourceTuneKey,
 } from "../../lib/magpieSourceTune.js";
 import {
   SOURCE_MODELS_FIELDS,
   sourceModelsCommands,
   sourceModelsSummary,
-  type SourceModelsKey,
 } from "../../lib/magpieSourceModels.js";
 import {
   SOURCE_PROFILE_FIELDS,
   sourceProfileCommand,
   sourceProfileRejected,
-  type SourceProfileKey,
 } from "../../lib/magpieSourceProfile.js";
 import {
   SOURCE_WIRE_FIELDS,
   sourceWireCommand,
-  type SourceWireKey,
 } from "../../lib/magpieSourceWire.js";
 import { describeProxy, parseProxy, proxyArgs, proxyProblem, type ProxyMode } from "../../lib/magpieProxy.js";
 import { parseSearchRoute, type SearchRoute } from "../../lib/magpieSearch.js";
@@ -200,6 +196,15 @@ import {
   normalizeProviderUrl,
   providerTestVerdict,
 } from "../../lib/settings/providerForm.js";
+import {
+  EMPTY_PROVIDER_FORM,
+  SOURCE_MODELS_KEYS,
+  SOURCE_PROFILE_KEYS,
+  SOURCE_TUNE_KEYS,
+  SOURCE_WIRE_KEYS,
+  createFieldSetters,
+  type ProviderFormState,
+} from "./providerFormSetters.js";
 import {
   MAGPIE_PRESETS,
   defaultPlanOption,
@@ -464,57 +469,15 @@ export function useModelPage() {
   const [groupSettings, setGroupSettings] = useState<Record<string, string>>({});
   /** 来源高级设置（只在展开某个来源时显示）。 */
   const [advancedProvider, setAdvancedProvider] = useState<string | null>(null);
-  const [providerForm, setProviderForm] = useState({
-    key: "",
-    routing: "",
-    fallback: "",
-    modelsUrl: "",
-    headerText: "",
-    patience: "",
-    errors: "",
-    atOnce: "",
-    rpm: "",
-    queue: "",
-    quotaRest: "",
-    restCap: "",
-    listed: "",
-    refreshEvery: "",
-    autoInclude: "",
-    free: "",
-    context: "",
-    family: "",
-    unmasked: "",
-    userAgent: "",
-    search: "",
-    compaction: "",
-  });
+  const [providerForm, setProviderForm] = useState<ProviderFormState>(() => ({ ...EMPTY_PROVIDER_FORM }));
   /** 调流那几格各写各的：留空就是「这次不改」，不是「改回默认」。 */
-  const tuneSetters: Record<SourceTuneKey, (value: string) => void> = {
-    atOnce: (value) => setProviderForm({ ...providerForm, atOnce: value }),
-    rpm: (value) => setProviderForm({ ...providerForm, rpm: value }),
-    queue: (value) => setProviderForm({ ...providerForm, queue: value }),
-    quotaRest: (value) => setProviderForm({ ...providerForm, quotaRest: value }),
-    restCap: (value) => setProviderForm({ ...providerForm, restCap: value }),
-  };
+  const tuneSetters = createFieldSetters(SOURCE_TUNE_KEYS, setProviderForm);
   /** 模型清单那几格同理：不选就是这次不改。 */
-  const modelsSetters: Record<SourceModelsKey, (value: string) => void> = {
-    listed: (value) => setProviderForm({ ...providerForm, listed: value }),
-    refreshEvery: (value) => setProviderForm({ ...providerForm, refreshEvery: value }),
-    autoInclude: (value) => setProviderForm({ ...providerForm, autoInclude: value }),
-  };
+  const modelsSetters = createFieldSetters(SOURCE_MODELS_KEYS, setProviderForm);
   /** 「它是什么」那几格：算不算免费、上下文多大、族标签、原文发不发。 */
-  const profileSetters: Record<SourceProfileKey, (value: string) => void> = {
-    free: (value) => setProviderForm({ ...providerForm, free: value }),
-    context: (value) => setProviderForm({ ...providerForm, context: value }),
-    family: (value) => setProviderForm({ ...providerForm, family: value }),
-    unmasked: (value) => setProviderForm({ ...providerForm, unmasked: value }),
-  };
+  const profileSetters = createFieldSetters(SOURCE_PROFILE_KEYS, setProviderForm);
   /** 端的小开关：搜索、压缩、User-Agent，同样是「不选就不改」。 */
-  const wireSetters: Record<SourceWireKey, (value: string) => void> = {
-    userAgent: (value) => setProviderForm({ ...providerForm, userAgent: value }),
-    search: (value) => setProviderForm({ ...providerForm, search: value }),
-    compaction: (value) => setProviderForm({ ...providerForm, compaction: value }),
-  };
+  const wireSetters = createFieldSetters(SOURCE_WIRE_KEYS, setProviderForm);
   /** 每个来源「添加模型」输入框里的内容。 */
   const [modelAdd, setModelAdd] = useState<Record<string, string>>({});
   /** 路由分组规则（可选）：把某一类请求先交给组里指定模型。 */
