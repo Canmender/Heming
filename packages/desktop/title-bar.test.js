@@ -51,12 +51,12 @@ test("未知平台回退 Windows 分支（不抛错）", () => {
 
 test("配色常量与设计规格一致（浅色 + 暗色）", () => {
   assert.equal(TITLE_BAR_HEIGHT, 40);
-  assert.equal(TITLE_BAR_COLOR, "#fafafa");
-  assert.equal(TITLE_BAR_SYMBOL_COLOR, "#666666");
-  assert.equal(WINDOW_BACKGROUND, "#fafafa");
+  assert.equal(TITLE_BAR_COLOR, "#fbfaf7");
+  assert.equal(TITLE_BAR_SYMBOL_COLOR, "#6f6f6f");
+  assert.equal(WINDOW_BACKGROUND, "#f7f6f2");
   assert.equal(TITLE_BAR_COLOR_DARK, "#16171a");
-  assert.equal(TITLE_BAR_SYMBOL_COLOR_DARK, "#e8eaed");
-  assert.equal(WINDOW_BACKGROUND_DARK, "#16171a");
+  assert.equal(TITLE_BAR_SYMBOL_COLOR_DARK, "#f2f4f7");
+  assert.equal(WINDOW_BACKGROUND_DARK, "#111214");
 });
 
 test("标题栏高度与前端 CSS 兜底值一致（两处写死就必须互相盯住）", () => {
@@ -102,18 +102,18 @@ test("Windows overlay 随主题切换成暗色底 + 浅色控件符号", () => {
   const dark = titleBarOptions("win32", "dark");
   assert.deepEqual(dark.titleBarOverlay, {
     color: "#16171a",
-    symbolColor: "#e8eaed",
+    symbolColor: "#f2f4f7",
     height: TITLE_BAR_HEIGHT,
   });
   const systemDark = titleBarOptions("win32", "system", true);
   assert.deepEqual(systemDark.titleBarOverlay, dark.titleBarOverlay);
 });
 
-test("窗口与 splash 底色随主题切换，splash 浅色保持纯白", () => {
+test("窗口与 splash 底色随主题切换，splash 浅色跟随暖纸", () => {
   assert.equal(windowBackgroundColor("light"), WINDOW_BACKGROUND);
   assert.equal(windowBackgroundColor("dark"), WINDOW_BACKGROUND_DARK);
   assert.equal(windowBackgroundColor("system", true), WINDOW_BACKGROUND_DARK);
-  assert.equal(splashBackgroundColor("light"), "#ffffff");
+  assert.equal(splashBackgroundColor("light"), "#fbfaf7");
   assert.equal(splashBackgroundColor("dark"), "#16171a");
   assert.equal(splashBackgroundColor("system", true), "#16171a");
 });
@@ -122,21 +122,21 @@ test("applyTitleBarTheme 实时下发 setTitleBarOverlay（浅/深/系统）", (
   const calls = [];
   const win = { setTitleBarOverlay: (overlay) => calls.push(overlay) };
   assert.deepEqual(applyTitleBarTheme(win, "light"), {
-    color: "#fafafa",
-    symbolColor: "#666666",
+    color: "#fbfaf7",
+    symbolColor: "#6f6f6f",
   });
   assert.deepEqual(applyTitleBarTheme(win, "dark"), {
     color: "#16171a",
-    symbolColor: "#e8eaed",
+    symbolColor: "#f2f4f7",
   });
   assert.deepEqual(applyTitleBarTheme(win, "system", true), {
     color: "#16171a",
-    symbolColor: "#e8eaed",
+    symbolColor: "#f2f4f7",
   });
   assert.deepEqual(calls, [
-    { color: "#fafafa", symbolColor: "#666666", height: 40 },
-    { color: "#16171a", symbolColor: "#e8eaed", height: 40 },
-    { color: "#16171a", symbolColor: "#e8eaed", height: 40 },
+    { color: "#fbfaf7", symbolColor: "#6f6f6f", height: 40 },
+    { color: "#16171a", symbolColor: "#f2f4f7", height: 40 },
+    { color: "#16171a", symbolColor: "#f2f4f7", height: 40 },
   ]);
 });
 

@@ -420,3 +420,64 @@ describe("Editorial Ink 2.5：安装器动效（UPG-SETUP-MOTION-001）", () => 
     expect(js).toContain("} else if (pausedByPreference) {");
   });
 });
+
+// ── Shard 6 · 桌面标题栏与闪屏纸面（UPG-DESK-DESIGN-002 / DESIGN-003）──
+// title-bar.js 是纯 Node 模块（不 require electron），闪屏是自包含 HTML，同样直接读文件断言。
+function desktopText(rel: string): string {
+  const candidates = [
+    join(process.cwd(), "..", "..", "packages", "desktop", rel),
+    join(process.cwd(), "..", "desktop", rel),
+  ];
+  for (const path of candidates) {
+    try {
+      return readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    } catch {
+      // 继续尝试下一个候选路径
+    }
+  }
+  throw new Error(`找不到 packages/desktop/${rel}`);
+}
+
+describe("Editorial Ink 2.5：桌面标题栏令牌与闪屏纸面（UPG-DESK-DESIGN-002、DESIGN-003）", () => {
+  it("标题栏：暖纸三档 + 墨色符号，旧冷灰 #fafafa/#666666/#e8eaed 清零", () => {
+    const js = desktopText("title-bar.js");
+    // 浅色：标题栏取 --panel、窗口取 --subtle、符号取 --muted
+    expect(js).toContain('const TITLE_BAR_COLOR = "#fbfaf7";');
+    expect(js).toContain('const WINDOW_BACKGROUND = "#f7f6f2";');
+    expect(js).toContain('const TITLE_BAR_SYMBOL_COLOR = "#6f6f6f";');
+    // 暗色：标题栏取 --surface、窗口取 --subtle、符号取 --ink（不再是偏蓝的 #e8eaed）
+    expect(js).toContain('const TITLE_BAR_COLOR_DARK = "#16171a";');
+    expect(js).toContain('const WINDOW_BACKGROUND_DARK = "#111214";');
+    expect(js).toContain('const TITLE_BAR_SYMBOL_COLOR_DARK = "#f2f4f7";');
+    // 旧 Tailwind 遗留中性灰不再作为取值出现（注释里可以提到旧值，但不能出现在引号里被使用）
+    expect(js).not.toMatch(/"(?:#fafafa|#666666|#e8eaed)"/);
+  });
+
+  it("闪屏：纯白底换成暖纸，补 13px 跳过提示（400ms 淡入，减少动效静态可见）", () => {
+    const js = desktopText("title-bar.js");
+    const html = splashHtml();
+
+    // 首帧底色与网页 --panel 对齐，冷白 #ffffff 清零
+    expect(js).toContain('const SPLASH_BACKGROUND_LIGHT = "#fbfaf7";');
+    expect(html).not.toContain("#ffffff");
+    expect(html).toContain("--splash-bg: #fbfaf7;");
+    expect(html).toContain("--muted: #6f6f6f;");
+    // 暗色：地面 --surface、墨色 --ink、弱化 --muted
+    expect(html).toContain("--splash-bg: #16171a;");
+    expect(html).toContain("--ink: #f2f4f7;");
+    expect(html).toContain("--muted: #9aa0a8;");
+
+    // 跳过提示：13px 地板、底部居中、200ms 入场曲线、400ms 后淡入
+    expect(html).toContain('<div class="skip-hint" id="skip-hint">点击或按 Esc 跳过</div>');
+    expect(html).toMatch(/\.skip-hint \{[\s\S]{0,420}font-size: 13px;/);
+    expect(html).toMatch(
+      /\.skip-hint \{[\s\S]{0,540}transition: opacity 200ms cubic-bezier\(\.2, \.8, \.2, 1\);/,
+    );
+    expect(html).toContain("var SKIP_HINT_DELAY_MS = 400;");
+    expect(html).toContain("document.getElementById('skip-hint').classList.add('visible');");
+    // 减少动效：提示静态可见（不依赖 400ms 定时器）
+    expect(html).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[\s\S]{0,500}\.skip-hint \{ opacity: 1; transition: none !important; \}/,
+    );
+  });
+});

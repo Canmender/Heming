@@ -18,18 +18,22 @@
  * 改这里要同步 `packages/web/src/index.css` 的兜底值，title-bar.test.js 会核对。 */
 const TITLE_BAR_HEIGHT = 40;
 
-/** 浅色配色：标题栏与左侧导航轨同色（bg-[#fafafa]），视觉上连成一片；控件符号色与导航图标 text-[#666] 一致。 */
-const TITLE_BAR_COLOR = "#fafafa";
-const TITLE_BAR_SYMBOL_COLOR = "#666666";
-/** 浅色窗口底色：替代纯白，消除启动白闪（与标题栏/导航轨同色）。 */
-const WINDOW_BACKGROUND = "#fafafa";
+/** 浅色配色（UPG-DESK-DESIGN-003）：与 web 的 Editorial Ink 令牌对齐——
+ * 标题栏取 `--panel`（#fbfaf7，与 TopBar/导航轨同色）、控件符号取 `--muted`（#6f6f6f，5.0:1）；
+ * 旧的 #fafafa / #666666 是 Tailwind 时代的遗留中性灰，在 #fbfaf7 纸面上会露出一条冷色接缝。 */
+const TITLE_BAR_COLOR = "#fbfaf7";
+const TITLE_BAR_SYMBOL_COLOR = "#6f6f6f";
+/** 浅色窗口底色：取 `--subtle`（#f7f6f2），比标题栏低一档，消除启动白闪又不与标题带同色糊成一片。 */
+const WINDOW_BACKGROUND = "#f7f6f2";
 
-/** 暗色配色：与 web 暗色 `--surface` / `--ink` 对齐，原生控件不再是一块亮灰补丁。 */
+/** 暗色配色（UPG-DESK-DESIGN-003）：标题栏 `--surface` #16171a、窗口 `--subtle` #111214、
+ * 控件符号 `--ink` #f2f4f7——此前符号色 #e8eaed 是偏蓝的强调色，与纸面墨色不是一个体系。 */
 const TITLE_BAR_COLOR_DARK = "#16171a";
-const TITLE_BAR_SYMBOL_COLOR_DARK = "#e8eaed";
-const WINDOW_BACKGROUND_DARK = "#16171a";
-/** splash 浅色底保持纯白（冷启动第一帧），暗色底与主窗一致。 */
-const SPLASH_BACKGROUND_LIGHT = "#ffffff";
+const TITLE_BAR_SYMBOL_COLOR_DARK = "#f2f4f7";
+const WINDOW_BACKGROUND_DARK = "#111214";
+/** splash 浅色底取 `--panel`（#fbfaf7）：冷启动第一帧原来是纯白 #ffffff，
+ * 与安装器暖纸 #f5f2ea、主窗 #f7f6f2 之间会闪一下冷白（UPG-DESK-DESIGN-002）。 */
+const SPLASH_BACKGROUND_LIGHT = "#fbfaf7";
 const SPLASH_BACKGROUND_DARK = "#16171a";
 
 /** 主题同步 IPC 的严格枚举（与 widgetTheme.ts 发布的 theme 对齐）。 */
@@ -73,7 +77,7 @@ function themeColors(theme, systemDark = false) {
   return THEME_COLORS[resolveTheme(theme, systemDark)];
 }
 
-/** 主窗 BrowserWindow.backgroundColor（浅色 #fafafa / 暗色 #16171a）。 */
+/** 主窗 BrowserWindow.backgroundColor（浅色 #f7f6f2 / 暗色 #111214）。 */
 function windowBackgroundColor(theme, systemDark = false) {
   return themeColors(theme, systemDark).background;
 }
