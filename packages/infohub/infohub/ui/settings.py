@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 from .. import llm, wecom_bot
 from ..config import CONFIG_PATH, Config
 from ..push import push as send_push
+from .motion import ResultPill, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
 CHANNEL_ITEMS = (
@@ -179,8 +180,10 @@ class SettingsDialog(QDialog):
         self.bot_restart = QPushButton("重启后台")
         self.bot_restart.setToolTip("用已保存的配置重启本地长连接后台")
         self.bot_restart.clicked.connect(self._restart_bot)
+        self.bot_spinner = SpinnerBadge(size=14)
         state_row = QHBoxLayout()
         state_row.addWidget(self.bot_state, 1)
+        state_row.addWidget(self.bot_spinner)
         state_row.addWidget(self.bot_restart)
         bf.addRow("Bot ID", self.bot_id)
         bf.addRow("Secret", self.bot_secret)
@@ -235,9 +238,10 @@ class SettingsDialog(QDialog):
         test_row = QHBoxLayout()
         self.push_test_btn = QPushButton("测试推送")
         self.push_test_btn.clicked.connect(self._test_push)
-        self.push_test_label = QLabel("")
-        self.push_test_label.setWordWrap(True)
+        self.push_test_label = ResultPill()
+        self.push_spinner = SpinnerBadge(size=14)
         test_row.addWidget(self.push_test_btn)
+        test_row.addWidget(self.push_spinner)
         test_row.addWidget(self.push_test_label, 1)
         lay.addLayout(test_row)
         lay.addWidget(
@@ -318,9 +322,10 @@ class SettingsDialog(QDialog):
         test_row = QHBoxLayout()
         self.llm_test_btn = QPushButton("测试连接")
         self.llm_test_btn.clicked.connect(self._test_llm)
-        self.llm_test_label = QLabel("")
-        self.llm_test_label.setWordWrap(True)
+        self.llm_test_label = ResultPill()
+        self.llm_spinner = SpinnerBadge(size=14)
         test_row.addWidget(self.llm_test_btn)
+        test_row.addWidget(self.llm_spinner)
         test_row.addWidget(self.llm_test_label, 1)
         lay.addLayout(test_row)
         lay.addWidget(_hint("测试使用当前表单里的值，不会保存，也不需要先勾选启用。"))
@@ -511,9 +516,8 @@ class SettingsDialog(QDialog):
         """给状态标签着色：颜色取自当前主题调色板，调用点不再散落十六进制。"""
         widget.setStyleSheet(f"color:{self._palette.get(name, self._palette['muted'])};")
 
-    def _set_result(self, label: QLabel, ok: bool, text: str) -> None:
-        label.setText(("成功：" if ok else "失败：") + (text or ""))
-        self._tone(label, "success" if ok else "danger")
+    def _set_result(self, label: ResultPill, ok: bool, text: str) -> None:
+        label.show_result(("成功：" if ok else "失败：") + (text or ""), "success" if ok else "danger")
 
     def _commit(self) -> bool:
         push = dict(self.cfg.raw.get("push") or {})
@@ -563,12 +567,14 @@ class SettingsDialog(QDialog):
         if not self._validate():
             return
         self._commit()
-        self.bot_restart.setEnabled(False)
+        set_busy(self.bot_restart, True)
+        self.bot_spinner.set_running(True)
         self.bot_state.setText("正在重启后台…")
         self._run(lambda: self._sync_bot(True), self._on_restarted)
 
     def _on_restarted(self, ok: bool, detail: str) -> None:
-        self.bot_restart.setEnabled(True)
+        set_busy(self.bot_restart, False)
+        self.bot_spinner.set_running(False)
         self.synced.emit(ok, detail)
         QTimer.singleShot(400, self._refresh_bot_state)
 
@@ -592,9 +598,9 @@ class SettingsDialog(QDialog):
             f"**InfoHub 推送测试**\n> 时间：{stamp}\n> 通道：{label}\n"
             "> 收到说明投递链路已经打通。"
         )
-        self.push_test_btn.setEnabled(False)
-        self._tone(self.push_test_label, "muted")
-        self.push_test_label.setText("测试中…")
+        set_busy(self.push_test_btn, True)
+        self.push_spinner.set_running(True)
+        self.push_test_label.show_result("测试中…", "muted")
         self._run(
             lambda: self._push_job(draft, subject, text, wecom),
             self._on_push_tested,
@@ -606,21 +612,27 @@ class SettingsDialog(QDialog):
         return bool(result.ok), result.detail
 
     def _on_push_tested(self, ok: bool, detail: str) -> None:
+        set_busy(self.push_test_btn, False)
         self.push_test_btn.setEnabled(self.channel.currentData() != "none")
+        self.push_spinner.set_running(False)
         self._set_result(self.push_test_label, ok, detail)
         QTimer.singleShot(300, self._refresh_bot_state)
 
     def _test_llm(self) -> None:
         draft = self._draft()
         draft.raw["llm"]["enabled"] = True
-        self.llm_test_btn.setEnabled(False)
-        self._tone(self.llm_test_label, "muted")
-        self.llm_test_label.setText("测试中…")
+        set_busy(self.llm_test_btn, True)
+        self.llm_spinner.set_running(True)
+        self.llm_test_label.show_result("测试中…", "muted")
         self._run(lambda: llm.test(draft), self._on_llm_tested)
 
     def _on_llm_tested(self, ok: bool, detail: str) -> None:
-        self.llm_test_btn.setEnabled(True)
-        self._set_result(self.llm_test_label, ok, detail)
+        set_busy(self.llm_test_btn, False)
+        self.llm_spinner.set_running(False)
+        self.llm_test_label.show_result(
+            ("已连接：" if ok else "失败：") + (detail or ""),
+            "success" if ok else "danger",
+        )
 
     # ---------- 机器人状态 ----------
 

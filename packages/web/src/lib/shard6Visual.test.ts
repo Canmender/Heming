@@ -1036,3 +1036,75 @@ describe("Editorial Ink 2.5：信息中枢状态徽标与品牌茶标（UPG-INFO
     expect(tests).toContain("def test_semantic_soft_surfaces_keep_badge_text_readable():");
   });
 });
+
+describe("Editorial Ink 2.5：信息中枢动效基元（UPG-INFO-MOTION-001）", () => {
+  it("动效基元自带减少动效开关，进度条走插值而不是系统跑马灯", () => {
+    const motion = repoText("packages/infohub/infohub/ui/motion.py");
+    expect(motion).toContain("SPI_GETCLIENTAREAANIMATION = 0x1042");
+    expect(motion).toContain("SPIN_PERIOD_MS = 700");
+    expect(motion).toContain("PROGRESS_EASE_MS = 240");
+    expect(motion).toContain("def system_reduce_motion() -> bool:");
+    expect(motion).toContain("class SpinnerBadge(QWidget):");
+    expect(motion).toContain("class SmoothProgressBar(QProgressBar):");
+    expect(motion).toContain("class ResultPill(QLabel):");
+    expect(motion).toContain("def set_busy(widget: QWidget, busy: bool) -> None:");
+    expect(motion).toContain("QEasingCurve.OutCubic");
+    // 减少动效时冻结成静态环：不再启动计时器
+    expect(motion).toMatch(/if running and not self\._reduced:\s*\n\s*self\._timer\.start\(\)/);
+    expect(motion).toMatch(/start = -90\.0 if self\._reduced else -self\._angle/);
+
+    const main = repoText("packages/infohub/infohub/ui/main_window.py");
+    expect(main).toContain("from .motion import SmoothProgressBar, SpinnerBadge, set_busy");
+    expect(main).toContain("self.progress = SmoothProgressBar()");
+    expect(main).toContain("self.spinner = SpinnerBadge(size=16)");
+    expect(main).toContain("self.progress.animate_to(current, total)");
+    expect(main).toContain("self.progress.setVisible(False)");
+    // 系统 indeterminate 跑马灯必须清零
+    expect(main).not.toContain("setRange(0, 0)");
+    expect(main).not.toContain("QProgressBar()");
+  });
+
+  it("测试/运行按钮有 rest→busy→done 状态机与语义胶囊", () => {
+    const settings = repoText("packages/infohub/infohub/ui/settings.py");
+    expect(settings).toContain("self.push_test_label = ResultPill()");
+    expect(settings).toContain("self.llm_test_label = ResultPill()");
+    expect(settings).toContain("self.push_spinner = SpinnerBadge(size=14)");
+    expect(settings).toContain("self.llm_spinner = SpinnerBadge(size=14)");
+    expect(settings).toContain("self.bot_spinner = SpinnerBadge(size=14)");
+    expect(settings).toContain("set_busy(self.push_test_btn, True)");
+    expect(settings).toContain("set_busy(self.llm_test_btn, True)");
+    expect(settings).toContain("set_busy(self.bot_restart, True)");
+    expect(settings).toContain('show_result("测试中…", "muted")');
+    expect(settings).toContain('("已连接：" if ok else "失败：")');
+    expect(settings).not.toContain("push_test_label.setText(");
+    expect(settings).not.toContain("llm_test_label.setText(");
+
+    const agent = repoText("packages/infohub/infohub/ui/agent_dialog.py");
+    expect(agent).toContain("self.spinner = SpinnerBadge(size=14)");
+    expect(agent).toContain("self.result_pill = ResultPill()");
+    expect(agent).toContain("set_busy(self.run_btn, running)");
+    expect(agent).toContain('"全部完成" if ok else "有用例失败"');
+
+    const theme = repoText("packages/infohub/infohub/ui/theme.py");
+    expect(theme).toContain("max-height: 3px; min-height: 3px");
+    expect(theme).toContain("QLabel#resultPill {");
+    expect(theme).toContain('QPushButton[busy="true"]');
+    // 前缀坑：长令牌优先替换，否则 @success_soft 会被 @success 截断
+    expect(theme).toContain("for key in sorted(colors, key=len, reverse=True):");
+
+    const motionTests = repoText("packages/infohub/tests/test_motion.py");
+    for (const name of [
+      "def test_spinner_freezes_to_a_static_ring_when_reduced() -> None:",
+      "def test_spinner_rotates_when_motion_is_allowed() -> None:",
+      "def test_smooth_progress_interpolates_then_snaps_under_reduced_motion() -> None:",
+      "def test_result_pill_carries_semantic_tone() -> None:",
+      "def test_set_busy_drives_button_property_and_enabled_state() -> None:",
+    ]) {
+      expect(motionTests).toContain(name);
+    }
+    const themeTests = repoText("packages/infohub/tests/test_theme.py");
+    expect(themeTests).toContain(
+      "def test_motion_primitives_are_styled_and_tokens_fill_in_longest_first():",
+    );
+  });
+});

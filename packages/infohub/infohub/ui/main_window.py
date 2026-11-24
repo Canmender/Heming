@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSplitter,
     QSystemTrayIcon,
@@ -45,6 +44,7 @@ from ..store import Store
 from ..sync import open_store, sync_all
 from .agent_dialog import AgentDialog
 from .settings import SettingsDialog
+from .motion import SmoothProgressBar, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
 WEEK = "一二三四五六日"
@@ -594,11 +594,12 @@ class MainWindow(QMainWindow):
         self.source_label = QLabel("")
         self.source_label.setTextFormat(Qt.RichText)
         self.bot_label = QLabel("")
-        self.progress = QProgressBar()
+        self.progress = SmoothProgressBar()
         self.progress.setFixedWidth(180)
-        self.progress.setTextVisible(False)
         self.progress.setVisible(False)
+        self.spinner = SpinnerBadge(size=16)
         status.addWidget(self.stats_label)
+        status.addPermanentWidget(self.spinner)
         status.addPermanentWidget(self.bot_label)
         status.addPermanentWidget(self.source_label)
         status.addPermanentWidget(self.progress)
@@ -1470,15 +1471,16 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         for btn in (self.sync_btn, self.wx_btn, self.qq_btn, self.agenda_btn):
-            btn.setEnabled(not busy)
-        self.progress.setVisible(busy)
-        if busy:
-            self.progress.setRange(0, 0)
+            set_busy(btn, busy)
+        self.spinner.set_running(busy)
+        # 不确定进度交给旋转徽章；确定进度由 on_progress 切成 3px 发丝线进度条
+        self.progress.setVisible(False)
 
     def on_progress(self, stage: str, current: int, total: int) -> None:
         if total > 0:
-            self.progress.setRange(0, total)
-            self.progress.setValue(min(current, total))
+            self.spinner.set_running(False)
+            self.progress.setVisible(True)
+            self.progress.animate_to(current, total)
         self.statusBar().showMessage(stage, 5000)
 
     def on_agenda_done(self, stats) -> None:

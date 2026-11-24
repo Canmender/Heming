@@ -153,3 +153,21 @@ def test_semantic_soft_surfaces_keep_badge_text_readable():
             assert re.fullmatch(r"#[0-9a-f]{6}", colors[key]), (dark, key)
         for fg, bg in rows:
             assert _contrast(fg, bg) >= 4.5, f"{fg} on {bg} = {_contrast(fg, bg):.2f}:1"
+
+
+def test_motion_primitives_are_styled_and_tokens_fill_in_longest_first():
+    """UPG-INFO-MOTION-001：3px 发丝线进度条、语义结果胶囊、忙碌按钮。
+
+    顺带守住 `_fill` 的前缀坑：`@success_soft` 必须整体命中，
+    不能被 `@success` 先替换成 `#1d6b3a_soft`。
+    """
+    for qss in (QSS, QSS_DARK):
+        bar = next(line for line in qss.splitlines() if line.startswith("QProgressBar {"))
+        assert "max-height: 3px" in bar and "min-height: 3px" in bar, bar
+        assert "QLabel#resultPill {" in qss
+        for tone in ("success", "warn", "danger", "seal", "muted"):
+            assert f'QLabel#resultPill[tone="{tone}"]' in qss
+        assert 'QPushButton[busy="true"]' in qss
+    assert "_soft" not in QSS and "_soft" not in QSS_DARK
+    assert "color: #1d6b3a; background: #eaf5ee;" in QSS
+    assert "color: #6bd08a; background: #132a1c;" in QSS_DARK

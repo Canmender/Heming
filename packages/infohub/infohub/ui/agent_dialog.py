@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 from .. import agent, kb
 from ..config import Config
+from .motion import ResultPill, SpinnerBadge, set_busy
 from .theme import build_qss, html_palette, system_prefers_dark
 
 _STATUS = {
@@ -62,6 +63,9 @@ class AgentDialog(QDialog):
         self.state.setStyleSheet(f"color:{html_palette(self._dark)['ink']};")
         lay.addWidget(self.state)
 
+        self.result_pill = ResultPill()
+        lay.addWidget(self.result_pill)
+
         self.browser = QTextBrowser()
         self.browser.setOpenExternalLinks(False)
         _p = html_palette(self._dark)
@@ -80,6 +84,8 @@ class AgentDialog(QDialog):
         self.log_btn.clicked.connect(self._open_logs)
         close = QPushButton("关闭")
         close.clicked.connect(self.close)
+        self.spinner = SpinnerBadge(size=14)
+        row.addWidget(self.spinner)
         row.addWidget(self.run_btn)
         row.addWidget(self.open_btn)
         row.addWidget(self.log_btn)
@@ -94,6 +100,7 @@ class AgentDialog(QDialog):
         if data is None:
             data = agent.latest_run(self.cfg)
         if not data:
+            self.result_pill.clear()
             self.state.setText("还没有运行记录。整点会自动跑一次，也可以点「立即运行」。")
             self.browser.setHtml(
                 f"<p style='color:{html_palette(self._dark)['muted']}'>暂无步骤</p>"
@@ -103,8 +110,11 @@ class AgentDialog(QDialog):
         when = datetime.fromtimestamp(started).strftime("%m-%d %H:%M:%S") if started else "—"
         ok = data.get("ok")
         self.state.setText(
-            f"最近一次 {when} · {'完成' if ok else '有失败'} · {data.get('summary') or ''}"
+            f"最近一次 {when} · {data.get('summary') or ''}"
             + (f" · {data.get('headline')}" if data.get("headline") else "")
+        )
+        self.result_pill.show_result(
+            "全部完成" if ok else "有用例失败", "success" if ok else "danger"
         )
         colors = html_palette(self._dark)
         rows = []
@@ -124,9 +134,11 @@ class AgentDialog(QDialog):
         )
 
     def set_running(self, running: bool) -> None:
-        self.run_btn.setEnabled(not running)
+        set_busy(self.run_btn, running)
+        self.spinner.set_running(running)
         self.run_btn.setText("运行中…" if running else "立即运行")
         if running:
+            self.result_pill.clear()
             self.state.setText("正在执行：同步 → AI 分析 → Obsidian → 日程 → 推送…")
 
     def _open_archive(self) -> None:

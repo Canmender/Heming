@@ -98,8 +98,9 @@ def palette(dark: bool = False) -> dict[str, str]:
 def _fill(template: str, colors: dict[str, str]) -> str:
     """把 `@token` 替换成实际色值；剩一个未替换的令牌就说明模板写漏了，直接报错。"""
     out = template
-    for key, value in colors.items():
-        out = out.replace("@" + key, value)
+    # 长键优先：`@success_soft` 必须整体命中，不能被 `@success` 先替换成 `#1d6b3a_soft`
+    for key in sorted(colors, key=len, reverse=True):
+        out = out.replace("@" + key, colors[key])
     if "@" in out:
         raise ValueError("QSS 模板里存在未定义的 @令牌：" + out[out.index("@") : out.index("@") + 32])
     return out
@@ -134,8 +135,19 @@ QListWidget::item:hover { background: @hover; }
 QTextBrowser { border: none; background: @surface; color: @ink; }
 QStatusBar { background: @surface; border-top: 1px solid @line; }
 QStatusBar QLabel { color: @muted; font-size: 13px; }
-QProgressBar { border: none; background: @line; border-radius: 3px; max-height: 6px; min-height: 6px; }
-QProgressBar::chunk { background: @seal; border-radius: 3px; }
+QProgressBar { border: none; background: @line; border-radius: 2px; max-height: 3px; min-height: 3px; }
+QProgressBar::chunk { background: @seal; border-radius: 2px; }
+
+/* 语义结果胶囊：背景是软底，文字是正色；内容与色调由 motion.ResultPill 驱动 */
+QLabel#resultPill { border: none; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+QLabel#resultPill[tone="success"] { color: @success; background: @success_soft; }
+QLabel#resultPill[tone="warn"] { color: @warn; background: @warn_soft; }
+QLabel#resultPill[tone="danger"] { color: @danger; background: @danger_soft; }
+QLabel#resultPill[tone="seal"] { color: @seal; background: @seal_soft; }
+QLabel#resultPill[tone="muted"] { color: @muted; background: @muted_soft; }
+
+/* 后台任务在跑的按钮：文字降一档、底色降一档，避免「禁用」看着像坏掉 */
+QPushButton[busy="true"] { color: @muted; background: @subtle; border-color: @line; }
 QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
 QScrollBar::handle:vertical { background: @line_strong; border-radius: 5px; min-height: 30px; }
 QScrollBar::handle:vertical:hover { background: @seal; }
