@@ -576,7 +576,7 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
 
   return (
     <div className="flex min-h-0 flex-1 max-[900px]:flex-col">
-      <aside className="flex w-[252px] shrink-0 flex-col border-r border-line-soft bg-subtle/40 max-[900px]:max-h-[200px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-line-soft bg-subtle max-[900px]:max-h-[200px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
         <div className="flex items-center gap-2 border-b border-line-soft px-3 py-2.5">
           <span className="ui-section-title">我的团队</span>
           <span className="ui-chip ui-chip--plain">{teams.length}</span>

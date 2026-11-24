@@ -4723,3 +4723,43 @@ describe("Editorial Ink 2.5：团队任务平面版面（UPG-TEAM-DESIGN-001）"
     expect(plan).toContain("border-t border-line-soft pt-3");
   });
 });
+describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIGN-002）", () => {
+  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
+  const TEAM_SURFACES = [
+    "components/TeamPage.tsx",
+    "components/TeamBoardPage.tsx",
+    "components/team/TeamWorkspace.tsx",
+    "components/team/TeamTaskBoard.tsx",
+    "components/team/TeamPlanPanel.tsx",
+    "components/team/TeamTaskPanel.tsx",
+    "components/team/TeamActivityPanel.tsx",
+  ];
+
+  it("团队页不再用 /40 /50 /60 /70 之类的半透明洗色当地面", () => {
+    for (const rel of TEAM_SURFACES) {
+      const body = src(rel);
+      const wash = body.match(/bg-subtle\/(?:[2-9]\d?|0)/g);
+      expect(wash, `${rel} 仍有半透明地面：${wash?.join(", ")}`).toBeNull();
+    }
+  });
+
+  it("两个侧栏都收到 256px 实色地面", () => {
+    const page = src("components/TeamPage.tsx");
+    const ws = src("components/team/TeamWorkspace.tsx");
+    for (const [name, body] of [
+      ["TeamPage", page],
+      ["TeamWorkspace", ws],
+    ] as const) {
+      expect(body, `${name} 侧栏应为 w-64`).toContain("flex w-64 shrink-0 flex-col border-r border-line-soft bg-subtle");
+      expect(body, `${name} 不应再写死像素宽`).not.toContain("w-[256px]");
+      expect(body, `${name} 不应再写死像素宽`).not.toContain("w-[252px]");
+    }
+  });
+
+  it("看板列轨道落在 --subtle 实色上", () => {
+    const board = src("components/team/TeamTaskBoard.tsx");
+    expect(board).toContain("ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle p-2");
+    expect(board).not.toContain("bg-subtle/60");
+  });
+});

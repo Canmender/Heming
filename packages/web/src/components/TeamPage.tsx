@@ -490,7 +490,8 @@ export function TeamPage() {
       }
       headerExtra={
         tab === "feed" ? (
-          <div className="bg-subtle/70 px-6 py-2.5 max-[1199px]:px-4">
+          // UPG-TEAM-DESIGN-002：地面只用三档实色（--subtle / --panel / --subtle-2），不再用 /70 之类的半透明洗色。
+          <div className="bg-subtle px-6 py-2.5 max-[1199px]:px-4">
             {/* 提示条与页签同宽：图标 + 一句话 + 状态 + 撤回操作，次要说明降为 caption。 */}
             <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
               <span aria-hidden="true" className="ui-icon-tile h-9 w-9 shrink-0">
@@ -550,7 +551,7 @@ export function TeamPage() {
         {/* 看板自带成员筛选条与两列卡片，再叠一栏名册会把两列挤窄；
             动向视图仍用名册 + 右栏的结构。 */}
         {tab !== "board" && tab !== "workspace" && (
-          <aside className="flex w-[256px] shrink-0 flex-col border-r border-line-soft bg-subtle/40 max-[900px]:max-h-[224px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
+          <aside className="flex w-64 shrink-0 flex-col border-r border-line-soft bg-subtle max-[900px]:max-h-[224px] max-[900px]:w-full max-[900px]:border-b max-[900px]:border-r-0">
             <div className="border-b border-line-soft px-6 py-3 max-[1199px]:px-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="ui-section-title">
@@ -695,7 +696,7 @@ export function TeamPage() {
                 </div>
                 {/* 成员详情：近 3 条做成可点的胶囊，点了在下方动向里高亮并滚过去。 */}
                 {selectedMemberStats && (
-                  <div className="rounded-lg border border-line-soft bg-subtle/60 px-3 py-2">
+                  <div className="rounded-lg border border-line-soft bg-panel px-3 py-2">
                     <span className="ui-caption text-muted">最近动向</span>
                     {selectedMemberStats.recentThree.length === 0 ? (
                       <p className="mt-0.5 ui-caption text-muted">该成员还没有可显示的动向。</p>
@@ -830,7 +831,7 @@ export function TeamPage() {
                           <li
                             key={a.id}
                             data-activity-id={a.id}
-                            className={`relative rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 transition-colors hover:border-line hover:bg-subtle/50 ${
+                            className={`relative rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 transition-colors hover:border-line hover:bg-subtle-2 ${
                               highlightActivityId === a.id ? "bg-subtle-3 ring-1 ring-line-strong" : ""
                             }`}
                           >

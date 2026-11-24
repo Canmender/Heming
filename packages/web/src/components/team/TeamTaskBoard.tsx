@@ -339,7 +339,7 @@ export function TeamTaskBoard({ teamId, members, currentUserId, ownerId, onOpenT
                       data-drop-armed={
                         dragOverColumn === col.key && draggingTaskId ? `${col.key === "done" ? "blocked" : "valid"}` : undefined
                       }
-                      className={`ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle/60 p-2 ${
+                      className={`ui-drop-col flex w-[232px] shrink-0 flex-col rounded-xl border border-line-soft bg-subtle p-2 ${
                         dragOverColumn === col.key && draggingTaskId
                           ? col.key === "done"
                             ? "ui-drop-col--blocked"
