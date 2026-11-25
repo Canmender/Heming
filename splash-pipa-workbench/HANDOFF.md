@@ -1,8 +1,8 @@
-﻿# 和鸣（Heming）桌面端开屏动画 —— 最终技术交接文档（1080p 60fps 原速 4.75 秒版）
+# 和鸣（Heming）桌面端开屏动画 —— 最终技术交接文档（1080p 60fps 原速 4.75 秒版）
 
 > **版本边界（先读这三条，再看后面的步骤）**
-> 1. **生产版**是 `packages/desktop/splash.html`：**6.25 秒**（4.75 秒画面 + 0.2 秒静默 + 1.3 秒揭示）、纯 CSS 绘制（手写 path + 朱砂句点 + 粒子），**不加载任何视频**。时间轴令牌在 `packages/desktop/splash-config.js`：`WRITE_MS = 3250`、`SPLASH_MS = 1500`、`GAP_MS = 200`、`WAVE_MS = 1300`、`BOOT_TOTAL_MS = 6250`。
-> 2. **本工作台的 `handoff/splash.html` 是 4.75 秒的 1080p 视频参考版**，与生产版共用同一组时间轴数值（`3250 / 1500 / 200 / 1300`），区别只在手写段用视频播放而不是 SVG 描边；它用来对照动效节奏与调色，**不是**可以直接覆盖生产文件的产物。它已经通过主仓库 `splash.test.js` 与 `wordmark-drift.test.js` 的契约校验，但那两套测试只守「标记与函数契约」，不守时长。
+> 1. **生产版**是 `packages/desktop/splash.html`：**6.25 秒**（4.75 秒画面 + 0.2 秒静默 + 1.3 秒揭示），画面就是这一支 1080p 视频——`assets/splash-heming-1080p.mp4` 以 `1.0x` 原速播完手写与起势，再叠 DOM 粒子与朱砂句点。内嵌的 SVG 字形改作**契约节点 + 解码失败兜底**（默认 `opacity: 0`）。时间轴令牌在 `packages/desktop/splash-config.js`：`WRITE_MS = 3250`、`SPLASH_MS = 1500`、`GAP_MS = 200`、`WAVE_MS = 1300`、`BOOT_TOTAL_MS = 6250`。
+> 2. **本工作台的 `handoff/splash.html` 是同一版画面的参考件**，与生产版共用同一组时间轴数值（`3250 / 1500 / 200 / 1300`）与同一套标记，区别只有：没有「点击或按 Esc 跳过」提示、没有主进程的 `?theme=` 注入、保留工坊控制条之外的调试痕迹。它用来对照动效节奏与调色，**已通过**主仓库 `splash.test.js` 与 `wordmark-drift.test.js` 的契约校验，但那两套测试只守「标记与函数契约」，不守时长。
 > 3. 两版共享同一套 Editorial Ink 令牌与同一个「减少动效」门闩；改令牌要两处一起改（本目录产物由 `scripts/build_preview.py` 生成，改生成器而不是改产物）。
 
 ---
@@ -32,12 +32,12 @@ D:\Heming\splash-pipa-workbench\
 
 ## 2. 两条时间轴（不要混用）
 
-### 2.1 生产版（随桌面端发布，6.25 秒，无视频）
+### 2.1 生产版（随桌面端发布，6.25 秒，1080p 视频驱动）
 
 | 时间段 | 常量 | 画面与声音 |
 | :--- | :--- | :--- |
-| `0 ~ 3250ms` | `WRITE_MS = 3250` | SVG 手写「Heming」逐笔描出（`DRAW_MS = 3000`，收笔 ease-out）+ 起笔音 `playWriteSound()`（1.2s） |
-| `3250 ~ 4750ms` | `SPLASH_MS = 1500` | 粒子从屏幕四边聚拢、朱砂句点与核心圆点同拍点亮 + 聚集音 `playGatherSound()`（1.2s） |
+| `0 ~ 3250ms` | `WRITE_MS = 3250` | 1080p 60fps 视频以 **`1.0x` 原速**播出（琵琶少女 + `Heming` 一笔一划）+ 起笔音 `playWriteSound()`（1.2s） |
+| `3250 ~ 4750ms` | `SPLASH_MS = 1500` | 视频落笔定格；24 颗粒子从四边聚拢、朱砂句点与核心圆点同拍点亮（`4650ms`）+ 聚集音 `playGatherSound()`（1.2s） |
 | `4750 ~ 4950ms` | `GAP_MS = 200` | 静默停顿（splash 可见总时长 `4950ms`） |
 | `4950 ~ 6250ms` | `WAVE_MS = 1300` | 主进程关窗并触发 Web 端 `BootWave` 波纹揭示主界面（`BOOT_TOTAL_MS = 6250`） |
 
@@ -68,8 +68,8 @@ D:\Heming\splash-pipa-workbench\
 2. **朱砂句点的位置依赖这版视频。** `.seal-dot` 的 `left: 96.2% / top: 51%` 是从当前 1080p 视频**最后一帧**量出来的（手写墨迹收笔处在整幅画面的 `[0.951, 0.506]`，用 ffmpeg 抽帧 + Pillow 像素包围盒算得）。**视频一旦重新生成，这两个百分比必须重测**，否则句点会飘到空白处。
 3. **减少动效有两条路径，都要覆盖。** 系统 `prefers-reduced-motion: reduce` 与工坊控制条上的「减弱动态」开关（`html.is-reduced-motion`）都会走同一条门闩：视频 `pause()` + 跳到 `duration` 定格在完成态、粒子与核心盘静态可见、句点静态可见、所有过渡关闭、音频立即静音。不是「把动画删掉」，而是「直接给完成态」。
 4. **主题滤镜只作用在 `<video>` 上。** 深色模式靠 `filter: invert(1) brightness(0.92); mix-blend-mode: screen` 把白底墨画反相融合，这个滤镜**不能**提到 `.video-stage` 上——提上去会把 `.seal-dot`（朱砂）和 `.core`（墨盘）一起反色，句点会变成青色。
-5. **打包体积要有交代。** 主视频 mp4 4.13 MB、备源 webm 8.67 MB；`packages/desktop/package.json` 的 `files` 必须放行 `.mp4`/`.webm`（以及 `assets/fonts/*.woff2`）。生产版当前**不用视频**，所以这两份只在想切回视频版时才进包；只想控制体积就只发 mp4（H.264 `yuv420p` + `faststart` 已就绪）。
-6. **旧版描述已全部失效。** 规范文档与更早的交接稿里提到的 `PipaFramePlayer`、`ATLAS_DATA_URI`、3 MB base64 图集、WebGL 失败兜底、`.pluck-ring` 无限动画——视频版里**这些代码都不存在**；本文件早期版本里「用 `handoff/splash.html` 覆盖生产文件」的步骤同样失效（生产版是纯 CSS 绘制，覆盖会把视频参考版塞进 Electron 闪屏）。生产版与参考版现在共用 `3250 / 1500 / 200 / 1300` 同一组时间轴数值，真正要守的只有「动效曲线散落」「减少动效只认系统偏好」「重播遗留 rAF」三条，已在 `UPG-SPLASH-MOTION-001` / `UPG-SPLASH-BADGE-001` 里处理完。
+5. **打包体积与 asar 解包都要交代。** 主视频 mp4 4.13 MB、备源 webm 8.67 MB；`packages/desktop/package.json` 的 `files` 放行 `assets/**/*`（含 `.mp4`/`.webm` 与 `assets/fonts/*.woff2`），并且**必须**在 `build.asarUnpack` 里加上 `assets/**/*`：Chromium 的 media 栈要在文件里做 range 请求，而 asar 不支持 seek，视频留在 asar 内会静默只剩最后一帧（`splash.test.js` 的「视频必须解包在 asar 外」就是守这条）。只想控制体积就只发 mp4（H.264 `yuv420p` + `faststart` 已就绪），但 webm 是缺少 H.264 解码器机器上的兜底。
+6. **旧版描述已全部失效。** 规范文档与更早的交接稿里提到的 `PipaFramePlayer`、`ATLAS_DATA_URI`、3 MB base64 图集、WebGL 失败兜底、`.pluck-ring` 无限动画——生产版里**这些代码都不存在**；本文件早期版本里「生产版是纯 CSS 绘制、handoff 不能覆盖」的说法同样失效：现在两版画面同源，差别只在跳过提示与调试痕迹。真正要守的只有「动效曲线散落」「减少动效只认系统偏好」「重播遗留 rAF」「视频进了 asar」四条，已在 `UPG-SPLASH-MOTION-001` / `UPG-SPLASH-BADGE-001` / `UPG-SPLASH-VIDEO-001` 里处理完。
 
 ---
 

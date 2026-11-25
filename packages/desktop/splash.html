@@ -60,19 +60,56 @@
   }
   .scene { position: relative; width: 100%; height: 100%; }
 
-  /* 手写段：居中，宽度自适应但不超 46vw */
+  /* ---- 手写段：1080p 60fps 视频舞台（与工作台 preview/handoff 同一份素材） ----
+     UPG-SPLASH-VIDEO-001：此前这里是用 SVG 一笔一笔「画」出 Heming，字形对但笔意对不上
+     工作台里那版真迹。现在由 splash-heming-1080p.mp4（4.75s，0~3.25s 书写、3.25~4.75s
+     粒子起势）承载手写，SVG 只留作契约节点与视频解码失败时的兜底。 */
+  .video-stage {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94vw, calc(94vh * 16 / 9), 1520px);
+    aspect-ratio: 16 / 9;
+    pointer-events: none;
+  }
+  .splash-video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    /* 浅色模式：纯白底正片叠底完全透明，保留锐利墨黑线稿 */
+    mix-blend-mode: multiply;
+  }
+  /* 深色模式：反相 + 滤色混合，原纯白底变为纯黑后在 #16171a 上 100% 隐形，墨线化为月白线 */
+  html[data-theme="dark"] .splash-video {
+    filter: invert(1) brightness(0.92);
+    mix-blend-mode: screen;
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme]) .splash-video {
+      filter: invert(1) brightness(0.92);
+      mix-blend-mode: screen;
+    }
+  }
+
+  /* 手写「Heming」：path 数据与 packages/web/src/components/wordmarkGlyphs.ts 逐字节一致
+     （wordmark-drift.test.js 断言）。视觉已交给视频，这里默认不可见；
+     视频加载/解码失败时加 .is-fallback 才显形，退回纯 SVG 运笔。 */
   .wordmark {
     position: absolute; left: 50%; top: 50%;
     transform: translate(-50%, -50%);
-    width: min(420px, 46vw);
-    height: auto;
-    opacity: 1;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
     fill: none;
     stroke: var(--ink);
     stroke-width: 3;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .wordmark.is-fallback { width: min(420px, 46vw); height: auto; opacity: 1; }
   .wordmark.fading { opacity: 0; transition: opacity 200ms cubic-bezier(.22, 1, .36, 1); }
 
   .particle {
@@ -90,7 +127,7 @@
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0);
     /* 无 transition-delay：.visible 在 DURATION-100ms 才加上，若再叠 1s 延迟，
-       核心圆点要到最后才起放大，而 splash 在 ~1.35s 就被主进程关闭——看不见。 */
+       核心圆点要到最后才起放大，而 splash 在 ~4.95s 就被主进程关闭——看不见。 */
     transition: transform 0.4s cubic-bezier(.22, 1, .36, 1);
     /* UPG-DESK-BADGE-002：发光圆盘是基准明令禁止的 radial glow；
        改成平面墨盘 + 一圈 1px 发丝环，收笔更利落。 */
@@ -106,6 +143,23 @@
     transition: opacity 260ms var(--m-ease-enter);
   }
   .wordmark-dot.visible { opacity: 1; }
+
+  /* UPG-SPLASH-BADGE-001：落款朱砂句点。位置取自 1080p 视频最后一帧的收笔处
+     （整幅 1920×1080 里墨迹最右端约 [0.951, 0.506]），以视频舞台百分比定位；
+     与核心同拍点亮，减少动效下静态可见。 */
+  .seal-dot {
+    position: absolute;
+    left: 96.2%;
+    top: 51%;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    background: var(--seal);
+    opacity: 0;
+    transform: scale(.6);
+    transition: opacity 200ms var(--m-ease-enter), transform 200ms var(--m-ease-enter);
+  }
+  .seal-dot.visible { opacity: 1; transform: scale(1); }
 
   /* UPG-DESK-DESIGN-002：点击 / Esc / Space / Enter 都能跳过闪屏（main.js 已实现），
      但此前没有任何视觉提示——用户只能干等。底部居中的 13px 弱化提示，400ms 后淡入。 */
@@ -127,6 +181,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .wordmark, .wordmark-dot, .core, .particle { transition: none !important; animation: none !important; }
+    .particle, .core, .wordmark.fading, .seal-dot { transition: none !important; }
     .wordmark-dot { opacity: 1; }
     .skip-hint { opacity: 1; transition: none !important; }
   }
@@ -135,15 +190,28 @@
   html.is-reduced-motion .wordmark,
   html.is-reduced-motion .wordmark-dot,
   html.is-reduced-motion .core,
-  html.is-reduced-motion .particle { transition: none !important; animation: none !important; }
+  html.is-reduced-motion .particle,
+  html.is-reduced-motion .seal-dot { transition: none !important; animation: none !important; }
   html.is-reduced-motion .particle { opacity: 0; }
   html.is-reduced-motion .wordmark-dot { opacity: 1; }
 </style>
 </head>
 <body>
 <div class="scene" id="scene">
+  <!-- 手写视觉：1080p 视频，与 splash-pipa-workbench 的 preview / handoff 同一份素材。
+       视频必须解包在 asar 外（package.json 的 asarUnpack），Chromium 的 media 栈
+       无法在 asar 里做 range 请求，否则会静默只剩最后一帧。 -->
+  <div class="video-stage" id="videoStage">
+    <video class="splash-video" id="splashVideo" muted playsinline preload="auto">
+      <source src="./assets/splash-heming-1080p.mp4" type="video/mp4" />
+      <source src="./assets/splash-heming-1080p.webm" type="video/webm" />
+    </video>
+    <div class="seal-dot" id="sealDot" aria-hidden="true"></div>
+  </div>
+
   <!-- 手写「Heming」：path 数据与 packages/web/src/components/wordmarkGlyphs.ts 逐字节一致
-       （wordmark-drift.test.js 断言）。桌面端原生页要求自包含，故内嵌一份。 -->
+       （wordmark-drift.test.js 断言）。桌面端原生页要求自包含，故内嵌一份。
+       默认不可见（视频承载视觉），视频失败时才作为兜底显形。 -->
   <svg class="wordmark" id="wordmark" viewBox="0 0 400 150" aria-hidden="true">
     <path d="M 55 23 C 53 47, 48 75, 44 99" />
     <path d="M 109 23 C 107 47, 102 75, 98 99" />
@@ -166,15 +234,15 @@
   var SKIP_HINT_DELAY_MS = 400; // 跳过提示淡入时刻（手写段先让出安静的 400ms）
 
   /* ---- 手写段时序 ----
-     WRITE_SEGMENT_MS 是留给手写段的整段（与 splash-config.js 的 WRITE_MS 一致）；
-     其中 DRAW_MS 用于真正运笔，其余用于写完后的停顿与淡出。
-     运笔时间里再扣掉字母间的抬手间隔，剩下的按笔画长度分配 → 笔尖速度均匀。 */
+     WRITE_SEGMENT_MS 是留给手写段的整段（与 splash-config.js 的 WRITE_MS 一致）。
+     正常情况下这段时间由 1080p 视频 1.0x 原速播放；只有视频解码失败时，才退回
+     SVG 运笔，此时 DRAW_MS 用于真正运笔，其余用于写完后的停顿与淡出。 */
   var WRITE_SEGMENT_MS = 3250;
-  var DRAW_MS = 3000;       // 写完的时刻
+  var DRAW_MS = 3000;       // 兜底运笔写完的时刻
   var HOLD_MS = 150;        // 写完停顿
   var LETTER_GAP_MS = 55;   // 字母之间抬手
 
-  /* ---- 字形：按书写顺序，与 wordmark.ts 一致 ---- */
+  /* ---- 字形：按书写顺序，与 wordmark.ts 一致（兜底运笔用） ---- */
   var STROKE_LETTERS = [
     'H', 'H', 'H',
     'e',
@@ -218,7 +286,7 @@
       for (var i = 0; i < paths.length; i++) {
         var s = schedule[i];
         var raw = t <= s.start ? 0 : t >= s.end ? 1 : (t - s.start) / (s.end - s.start);
-        // UPG-DESK-MOTION-002：线性插值改成 ease-out（收笔减速），同一小块里只改这一处。
+        // 收笔减速：线性插值改成 ease-out（视频正常情况下走不到这里）
         var prog = raw >= 1 ? 1 : 1 - Math.pow(1 - raw, 2.2);
         paths[i].style.strokeDashoffset = String(s.len * (1 - prog));
       }
@@ -279,6 +347,7 @@
     setTimeout(function () {
       document.getElementById('core').classList.add('visible');
       document.getElementById('wordmark-dot').classList.add('visible');
+      document.getElementById('sealDot').classList.add('visible');
     }, DURATION - 100);
   }
 
@@ -366,38 +435,70 @@
 
   /* ---- 编排 ---- */
 
+  var videoEl = document.getElementById('splashVideo');
   var reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   var reduced = reducedQuery.matches;
+  var usedFallback = false;
 
-  /** 减少动效：不播任何一段，直接给终态（核心圆点 + 手写字 + 朱砂句点 + 跳过提示）。 */
+  /** 视频解不出来时的兜底：藏起视频舞台，让内嵌 SVG 显形并运笔。 */
+  function useWordmarkFallback() {
+    if (usedFallback) return;
+    usedFallback = true;
+    document.getElementById('videoStage').style.display = 'none';
+    var wordmark = document.getElementById('wordmark');
+    // 减少动效下不运笔，直接给终态
+    if (reduced) {
+      wordmark.classList.add('is-fallback');
+      var paths = wordmark.querySelectorAll('path');
+      for (var i = 0; i < paths.length; i++) paths[i].style.strokeDashoffset = '0';
+      return;
+    }
+    wordmark.classList.add('is-fallback');
+    runWrite(fadeOutWordmark);
+  }
+
+  /** 减少动效：不播任何一段，直接给终态（核心圆点 + 朱砂句点 + 跳过提示）。 */
   function applyReducedMotion() {
     document.documentElement.classList.add('is-reduced-motion');
+    closeAudioContext();
+    videoEl.pause();
+    // 停在最后一帧：视频收笔处就是终态，不必再运笔
+    if (isFinite(videoEl.duration) && videoEl.duration > 0) {
+      videoEl.currentTime = Math.max(0, videoEl.duration - 0.05);
+    }
     var core = document.getElementById('core');
     core.style.transition = 'none';
     core.classList.add('visible');
-    // UPG-DESK-BADGE-002：静态保留手写字与朱砂句点，不再抹掉品牌（基准要求减少动效仍可见）。
     document.getElementById('wordmark-dot').classList.add('visible');
+    document.getElementById('sealDot').classList.add('visible');
     document.getElementById('skip-hint').classList.add('visible');
   }
+
+  videoEl.addEventListener('error', useWordmarkFallback);
 
   if (reduced) {
     applyReducedMotion();
   } else {
-    // 手写段：起笔音 → 运笔（DRAW_MS）→ 停顿 → 淡出 → 粒子段
+    // 手写段：起笔音 → 1080p 视频 1.0x 原速播完前 4.75s 的前半段 → 粒子段
     playWriteSound();
-    runWrite(function () {
-      fadeOutWordmark();
-      // 粒子段从 WRITE_SEGMENT_MS 起（与 splash-config.js 的 WRITE_MS 对齐）
-      setTimeout(function () {
-        playGatherSound();
-        animateParticles(createParticles());
-      }, Math.max(0, WRITE_SEGMENT_MS - DRAW_MS));
-    });
+    videoEl.currentTime = 0;
+    videoEl.playbackRate = 1.0;
+    var playPromise = videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      // 自动播放被拒或解码失败都走兜底，绝不留一帧空画面
+      playPromise.catch(useWordmarkFallback);
+    }
+    // 粒子段从 WRITE_SEGMENT_MS 起（与 splash-config.js 的 WRITE_MS 对齐）
+    setTimeout(function () {
+      playGatherSound();
+      animateParticles(createParticles());
+    }, WRITE_SEGMENT_MS);
   }
 
   // 运行中打开「减少动效」：媒体查询不会重算已开始的过渡与动画，必须显式收口一次。
   if (typeof reducedQuery.addEventListener === 'function') {
     reducedQuery.addEventListener('change', function (event) {
+      reduced = event.matches;
       if (event.matches) applyReducedMotion();
     });
   }

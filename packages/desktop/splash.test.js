@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -176,6 +176,55 @@ test("两段音效共用一个 AudioContext，并在 pagehide 关闭", () => {
   assert.ok(html.includes("linearRampToValueAtTime(0.06, now + 0.08)"));
   assert.ok(html.includes("linearRampToValueAtTime(440, now + 1.2)"));
   assert.ok(html.includes("osc.stop(now + 1.2);"));
+});
+
+// ── UPG-SPLASH-VIDEO-001：手写视觉由 1080p 视频承载（与工作台 preview 同一份素材）──
+test("splash.html 用手写视频舞台承载「Heming」，素材真实存在", () => {
+  assert.ok(html.includes('class="video-stage"'), "缺少视频舞台容器");
+  assert.ok(html.includes('<video class="splash-video" id="splashVideo"'), "缺少视频节点");
+  assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'));
+  assert.ok(html.includes('src="./assets/splash-heming-1080p.webm"'));
+  // 素材必须随桌面包分发，否则打包后是黑屏而不是「稍后再播」
+  for (const name of ["splash-heming-1080p.mp4", "splash-heming-1080p.webm"]) {
+    const file = path.join(__dirname, "assets", name);
+    assert.ok(fs.existsSync(file), "视频素材缺失：" + file);
+    assert.ok(fs.statSync(file).size > 1024 * 1024, `视频素材过小，可能被占位文件顶替：${name}`);
+  }
+});
+
+test("视频必须解包在 asar 外（Chromium 的 media 栈无法在 asar 里 seek）", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf8"));
+  const unpack = pkg.build.asarUnpack || [];
+  assert.ok(
+    unpack.some((pattern) => pattern.startsWith("assets/")),
+    "build.asarUnpack 必须包含 assets/**，否则视频在 asar 内只剩最后一帧"
+  );
+});
+
+test("浅色正片叠底、暗色反相滤色——两套主题都不许出现白底方块", () => {
+  assert.ok(html.includes("mix-blend-mode: multiply"));
+  assert.ok(html.includes("filter: invert(1) brightness(0.92);"));
+  assert.ok(html.includes("mix-blend-mode: screen;"));
+  // 深色用户走的是 data-theme 与系统偏好两条路径，两条都要覆盖
+  assert.ok(html.includes('html[data-theme="dark"] .splash-video'));
+  assert.ok(html.includes("html:not([data-theme]) .splash-video"));
+});
+
+test("视频起不来时退回内嵌 SVG 运笔（不留一帧空画面）", () => {
+  assert.ok(html.includes("videoEl.addEventListener('error', useWordmarkFallback);"));
+  assert.ok(html.includes("playPromise.catch(useWordmarkFallback);"));
+  assert.ok(html.includes("function useWordmarkFallback()"));
+  assert.ok(html.includes("wordmark.classList.add('is-fallback')"));
+  // 默认不可见：视觉交给视频，SVG 只是契约节点 + 兜底
+  assert.match(html, /\.wordmark \{[\s\S]{0,300}opacity: 0;/);
+  assert.ok(html.includes(".wordmark.is-fallback {"));
+});
+
+test("减少动效停在视频最后一帧，而不是黑场或空白", () => {
+  const fn = html.slice(html.indexOf("function applyReducedMotion"));
+  assert.ok(fn.includes("videoEl.pause();"));
+  assert.ok(fn.includes("videoEl.currentTime = Math.max(0, videoEl.duration - 0.05);"));
+  assert.ok(fn.includes("document.getElementById('sealDot').classList.add('visible');"));
 });
 
 test("减少动效也覆盖粒子，并支持运行中切换", () => {

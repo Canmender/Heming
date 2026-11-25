@@ -30,7 +30,7 @@
       "electron"
     ]
   },
-  "hemingVersion": "d.416.4.198.14",
+  "hemingVersion": "d.416.4.198.15",
   "devDependencies": {
     "js-yaml": "^5.5.0",
     "tsx": "^4.23.15"

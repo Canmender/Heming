@@ -25,6 +25,9 @@
     "appId": "com.heming.app",
     "productName": "和鸣",
     "compression": "maximum",
+    "asarUnpack": [
+      "assets/**/*"
+    ],
     "electronLanguages": [
       "zh-CN",
       "en-US"
@@ -170,7 +173,7 @@
       "uninstallerSidebar": "uninstallerSidebar.bmp"
     }
   },
-  "hemingVersion": "d.416.4.198.14",
-  "shortVersion": "416.4.198.14",
-  "shortVersionWindows": "416.4.198.14"
+  "hemingVersion": "d.416.4.198.15",
+  "shortVersion": "416.4.198.15",
+  "shortVersionWindows": "416.4.198.15"
 }

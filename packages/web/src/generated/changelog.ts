@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.416.4.198.15",
+    "date": "2026-11-25",
+    "title": "开屏改用工作台那支 1080p 动画",
+    "bullets": [
+      "**生产版闪屏改为视频驱动**：`packages/desktop/splash.html` 新增 `.video-stage` / `.splash-video`，`<video muted playsinline preload=\"auto\">` 以 `playbackRate = 1.0` 原速播出 `assets/splash-heming-1080p.mp4`（H.264），`.webm` 作备源；浅色主题 `mix-blend-mode: multiply`、深色主题 `filter: invert(1) brightness(0.92) + screen`，与工作台预览同一套混色公式。",
+      "**原 SVG 字形降级为契约节点 + 兜底**：`.wordmark` 默认 `1px` 透明（`shard6Visual` 的标记契约仍需它存在），仅 `.wordmark.is-fallback` 时显形；视频 `error` 或 `play()` 被拒时调用 `useWordmarkFallback()` 退回原来的 10 段运笔，招牌不会开天窗。",
+      "**朱砂句点与核心圆点同拍点亮**：粒子段结束时同时点亮 `.core`、`#wordmark-dot`、`#sealDot`，与工作台 `DURATION - 100` 的时序一致。",
+      "**减少动效直达成态**：`applyReducedMotion()` 追加 `closeAudioContext()`、`videoEl.pause()`、`currentTime = duration - 0.05`（停在最后一帧）与 `sealDot` 可见。",
+      "**打包必须解包视频**：`packages/desktop/package.json` 的 `build.asarUnpack` 增加 `assets/**/*`——Chromium media 栈要对文件做 range 请求，asar 不支持 seek，视频留在 asar 内会静默只剩最后一帧。",
+      "`splash.test.js` 追加 5 条守卫（素材存在且 >1 MB、`asarUnpack` 覆盖 assets、浅/深两条混色路径、双重兜底、减少动效停帧）；`splash-pipa-workbench/HANDOFF.md` 的版本边界、2.1 时间轴表与第 5/6 条坑同步改写。",
+      "`node splash-pipa-workbench/scripts/verify_handoff.js` PASS；`pnpm --filter @heming/desktop test` exit 0（`splash.test.js` 20 条全绿）；desktop / web `typecheck` 均 exit 0；web `shard6Visual` + `designScales` + `BootWave` + `WordmarkWrite` **440 pass / 0 fail**。",
+      "Electron 实机逐点比对：视频 `readyState = 4`、`duration 4.733s`、`1920×1080`、1.5s 时 `currentTime 1.5` 且在播；3.91s 时 24 颗粒子已聚到中心；`capturePage` 取点与 `preview/splash-combined.html` 在浅/深两种主题下完全一致（浅 `#fbfaf7` / 深 `#16171a`，视频区浅 `255` / 深 `0`）。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "d.416 把开屏时间轴恢复成了 6.25 秒，但画面仍是纯 CSS/SVG 描边——与用户在开屏工作台（`splash-pipa-workbench/preview`）里点名要的那支 1080p 琵琶动画（书写 + 起势 + 粒子收拢）不是同一个东西。帧率、笔触质感与画幅都不一致，观感上「还是老版本」。本版把生产版画面整体换成交付的那支视频。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.416.4.198.14",
     "date": "2026-11-25",
     "title": "四路并行施工合流：视觉 3.0、主画布融合、引擎下沉与开屏恢复全长度",
