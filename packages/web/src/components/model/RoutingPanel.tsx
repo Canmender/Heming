@@ -69,7 +69,7 @@ import {
 import { readCache, writeCache } from "../../lib/pageCache.js";
 import { readFailureDetail, readFailureText, readFailuresText, setReadError, type ReadErrors, type ReadSection } from "../../lib/readErrors.js";
 import { bulkModelTargets, bulkModelText, bulkWriteText, siblingTargets, type BulkModelOutcome } from "../../lib/bulkModel.js";
-import { useLlmStore } from "../../store/llm.js";
+import { useLlmStore, type RouteStrategy } from "../../store/llm.js";
 import { fetchGatewayImageModels } from "../../lib/magpieClient.js";
 import { useUiStore } from "../../store/ui.js";
 import { ensureDesktopGateway } from "../../lib/magpieHost.js";
@@ -214,6 +214,47 @@ import {
 import type { ModelPageModel } from "./useModelPage.js";
 import { TABS, SOURCE_ANCHORS, RUN_ANCHORS, jumpTo, AGENT_CUSTOM, SUBSCRIPTIONS, PLAN_BADGE, AgentQuotaChip, ROUTING_LABEL, RANK_TONE, GROUP_ROUTING, type TabKey } from "./modelPageBits.js";
 
+/**
+ * P2-3：三张一键路由模板卡，取代原「6 字段手工规则表」成为主界面。
+ *
+ * TODO(Agent3 合流)：`lib/modelAutoPilot.ts` 与 `AutoPilotPreset` 落盘后，
+ * 把这里的本地等价映射换成真正的 AutoPilotPreset（frugal / balanced / resilient），
+ * 并删除本文件内的 `LocalRouteTemplate` / `ROUTE_TEMPLATES`。在那之前先复用
+ * `store/llm.ts` 的 RouteStrategy 与内核 `group template <kind>`，协议与命令不变。
+ */
+type LocalRouteTemplate = {
+  id: "frugal" | "balanced" | "resilient";
+  label: string;
+  desc: string;
+  /** 本地等价映射：合流后由 AutoPilotPreset 提供。 */
+  strategy: RouteStrategy;
+  /** 内核认的模板 kind（见 lib/magpieGroups.ts），不改协议。 */
+  kernelKind: "thrifty" | "smart" | "steady";
+};
+
+const ROUTE_TEMPLATES: readonly LocalRouteTemplate[] = [
+  {
+    id: "frugal",
+    label: "省钱优先",
+    desc: "便宜的先用，答不了再换强模型",
+    strategy: "usage",
+    kernelKind: "thrifty",
+  },
+  {
+    id: "balanced",
+    label: "难易均衡",
+    desc: "先判断难度，再决定用谁（推荐）",
+    strategy: "smart",
+    kernelKind: "smart",
+  },
+  {
+    id: "resilient",
+    label: "稳健兜底",
+    desc: "多家依次顶上，一个卡住换下一个",
+    strategy: "order",
+    kernelKind: "steady",
+  },
+];
 
 // REQ-024: extracted verbatim from ModelPage.tsx (identical DOM + handlers).
 export function RoutingPanel({ model }: { model: ModelPageModel }) {
@@ -224,6 +265,46 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
   return (
             <details id="run-groups" className="ui-disclosure ui-card p-4 lg:col-span-2">
               <summary className="cursor-pointer text-ui-md font-semibold"><ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />路由分组（可选）</summary>
+              {/* P2-3：主界面只留三张一键卡。选卡即落策略 + 建内核模板组，
+                  不再让用户先想「token 阈值 / 时段 / 意图」这些命令行参数。 */}
+              <div className="mt-3">
+                <div className="text-ui-sm font-semibold">一键路由（推荐）</div>
+                <p className="ui-caption mt-1">
+                  点一下就按模板建组。名字留空时内核自己起，不会覆盖已有分组。
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                  {ROUTE_TEMPLATES.map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      aria-pressed={groupForm.routing === template.strategy}
+                      className={`ui-card p-3 text-left transition-colors ${
+                        groupForm.routing === template.strategy
+                          ? "border-accent bg-accent-soft"
+                          : "hover:bg-subtle-2"
+                      }`}
+                      disabled={!cli}
+                      onClick={() => {
+                        setGroupForm({ ...groupForm, routing: template.strategy });
+                        void run(
+                          `一键路由 ${template.label}`,
+                          groupTemplateArgs(template.kernelKind, groupForm.name.trim() || undefined),
+                        );
+                      }}
+                    >
+                      <span className="block text-ui-sm font-semibold text-ink">{template.label}</span>
+                      <span className="mt-1 block ui-caption">{template.desc}</span>
+                      {template.id === "balanced" ? (
+                        <span className="mt-1 block ui-caption">默认</span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 border-t border-line pt-3">
+                <div className="text-ui-sm font-semibold">手动分组（可选）</div>
+              </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
                 <TextField
                   label="分组名称"
@@ -416,8 +497,12 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                 </div>
               </div>
 
-              <div className="mt-3 border-t border-line pt-3">
-                <div className="text-ui-sm font-semibold">规则（可选）：把某类请求先交给组里的指定模型</div>
+              {/* P2-3：6 字段手工规则表折进开发者抽屉，默认收起；命令行协议与字段一个不动。 */}
+              <details className="ui-disclosure mt-3 border-t border-line pt-3">
+                <summary className="cursor-pointer text-ui-sm font-semibold">
+                  <ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
+                  自定义规则（开发者）：把某类请求先交给组里的指定模型
+                </summary>
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
                   <TextField
                     label="规则分组"
@@ -487,7 +572,7 @@ export function RoutingPanel({ model }: { model: ModelPageModel }) {
                     查看规则
                   </Button>
                 </div>
-              </div>
+              </details>
             </details>
   );
 }

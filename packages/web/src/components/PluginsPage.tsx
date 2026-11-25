@@ -558,6 +558,37 @@ export function PluginsPage({
         />
       }
     >
+      {/* P2-3 能力收口：插件 / 技能 / MCP 三页已合为这一页的三个页签；
+          这里再给一张按需展开的「我的能力」总开关清单，不必在表格里逐项找开关。 */}
+      <details className="ui-disclosure ui-card mt-4 p-4">
+        <summary className="cursor-pointer text-ui-sm font-semibold">
+          我的能力 · 开关总览（{list.length}）
+        </summary>
+        <p className="ui-caption mt-1">
+          只读能力静默可用；有副作用的工具由安全确认在调用时把关。技能与 MCP 请到下方对应页签查看。
+        </p>
+        <div className="mt-3 flex flex-col gap-2">
+          {list.length === 0 ? (
+            <p className="text-ui-sm text-muted">还没有安装能力包。</p>
+          ) : (
+            list.map((plugin) => (
+              <label key={plugin.manifest.id} className="flex items-center gap-2 text-ui-sm">
+                <input
+                  type="checkbox"
+                  aria-label={`总览开关：${plugin.manifest.name ?? plugin.manifest.id}`}
+                  checked={plugin.enabled}
+                  onChange={(e) => onToggle(plugin, e.target.checked)}
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {plugin.manifest.name ?? plugin.manifest.id}
+                </span>
+                <span className="ui-caption">{plugin.enabled ? "已启用" : "已停用"}</span>
+              </label>
+            ))
+          )}
+        </div>
+      </details>
+
       <PluginStats stats={stats} />
 
       {msg && (

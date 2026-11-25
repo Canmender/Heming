@@ -83,3 +83,56 @@ export const DESIGN_TOKENS = {
   accent: ACCENT.light,
   accentDark: ACCENT.dark,
 } as const;
+
+/**
+ * Editorial Ink 3.0 表面阶梯（与 index.css `:root` / `[data-theme="dark"]` 同源）。
+ *
+ * 2.5 的三级灰是冷灰 hex，落在暖纸底上会读出一层灰绿；3.0 改到 OKLCH 同色相轴
+ * （浅 85 / 暗 255），明度递减而色相不跳。这里保留 hex 版 `subtle` 作为「与
+ * GROUNDS.main 同名同值」的锚点，新增 `topHighlight` 供英雄浮层的内高光取用。
+ */
+export const SUBTLE_TONES_3 = {
+  light: {
+    subtle: "#f7f6f2",
+    subtle2: "oklch(0.958 0.006 85)",
+    subtle3: "oklch(0.941 0.007 85)",
+    subtle4: "oklch(0.922 0.008 85)",
+    topHighlight: "oklch(1 0 0 / 0.72)",
+  },
+  dark: {
+    subtle: "#111214",
+    subtle2: "oklch(0.222 0.007 255)",
+    subtle3: "oklch(0.258 0.008 255)",
+    subtle4: "oklch(0.294 0.009 255)",
+    topHighlight: "oklch(1 0 0 / 0.07)",
+  },
+} as const;
+
+/**
+ * Motion 3.0：三条 linear() 弹簧 + 3.0 时长（与 index.css 同源，改一侧必须改另一侧）。
+ *
+ * 为什么是 linear() 而不是 cubic-bezier：临界阻尼的弹簧响应没有解析解，
+ * cubic-bezier 只能近似出一段「看起来还行」的曲线；linear() 把逐帧采样点直接写进
+ * 曲线，Electron 45 的 Chromium 原生插值，JS 不需要参与（也就不会掉帧）。
+ */
+export const MOTION_3 = {
+  duration: {
+    pageEnterMs: 110,
+    streamFadeMs: 140,
+    popoverInMs: 180,
+    popoverOutMs: 130,
+    collapseMs: 220,
+    islandMorphMs: 280,
+  },
+  easing: {
+    /** ζ=1.0，零回弹：高频按钮/开关/页签滑块。 */
+    springSnappy:
+      "linear(0, 0.012 3.2%, 0.048 6.5%, 0.19 13.5%, 0.415 21.5%, 0.642 30.5%, 0.818 40.5%, 0.926 52%, 0.978 66%, 0.996 82%, 1)",
+    /** ζ=0.96，极微收尾（<0.3%）：弹窗/菜单进场与全页轻切。 */
+    springSmooth:
+      "linear(0, 0.009 2.8%, 0.036 5.8%, 0.148 12%, 0.342 19.5%, 0.568 28%, 0.764 37.5%, 0.902 48.5%, 0.974 61%, 0.998 76%, 1.003 88%, 1)",
+    /** ζ=0.92，舒缓：灵动岛形变与折叠容器展开。 */
+    springGentle:
+      "linear(0, 0.008 2.6%, 0.031 5.4%, 0.128 11.2%, 0.304 18.2%, 0.518 26.4%, 0.724 35.8%, 0.878 46.8%, 0.968 59.5%, 1.005 74%, 1.008 86%, 1)",
+  },
+} as const;

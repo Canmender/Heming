@@ -92,7 +92,12 @@ export function TopBar({
             所以 Wordmark 与 topbar-actions 的位置和宽度都不受影响。 */}
         <DynamicIslandHost />
 
-        <div data-testid="topbar-actions" className="app-no-drag ml-auto flex items-center gap-1">
+        {/* 3.0：顶栏动作区默认 75% 不抢视线，hover/focus 才升到 100%；
+          键盘用户靠 focus-within 亮起，不是只服务鼠标。 */}
+      <div
+        data-testid="topbar-actions"
+        className="app-no-drag ml-auto flex items-center gap-1 opacity-75 transition-opacity duration-fast hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
+      >
           {/* REQ-019：侧栏宽度开关。图标用菜单（不是浏览器常见的粗体 B），
               文案随状态翻转，读屏与 title 都能说清当前是收起还是展开。 */}
           <IconButton

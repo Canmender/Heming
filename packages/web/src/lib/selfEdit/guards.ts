@@ -12,47 +12,22 @@
  */
 
 import type { StorageLike } from "../memory/types.js";
+import { SENSITIVE_PATTERNS, containsSensitive } from "@heming/agent-core";
 
 /** 重导出：本模块对外的 API 都要用到它，调用方不必再去 memory/types 单独 import。 */
 export type { StorageLike };
+
+/**
+ * 敏感形状的**真源在 `@heming/agent-core`**（G7 / SPEC §3.4.1）：
+ * HITL 分类（`hitl/classify.ts`）与自我修改护栏必须同一套判据，
+ * 下沉后两边都从 core 取，不再各自维护一份会漂移的正则。
+ */
+export { SENSITIVE_PATTERNS, containsSensitive };
 
 /** 按码点截断（带省略号），避免按 UTF-16 码元切在 emoji 代理对中间。 */
 function clipCodePoints(text: string, max: number): string {
   const chars = [...text];
   return chars.length <= max ? text : `${chars.slice(0, max).join("")}…`;
-}
-
-/**
- * 敏感信息模式：密钥、口令、令牌、私钥。
- *
- * 这些**永不落盘**——不是「怕被自己读到」，而是它们一旦进了技能/记忆/日志，
- * 就会跟着每一次模型调用被复制到别处，清不干净。
- */
-export const SENSITIVE_PATTERNS: RegExp[] = [
-  /(sk-[A-Za-z0-9]{12,})/,
-  /(ghp_[A-Za-z0-9]{20,})/,
-  /(AKIA[0-9A-Z]{12,})/,
-  /(-----BEGIN [A-Z ]*PRIVATE KEY-----)/,
-  // ★ 必须带 `i` 标志：`Bearer` 是 HTTP 认证头的标准写法（首字母大写），
-  //   小写匹配漏掉的恰恰是**最常见的那种**。
-  //   本轮实测：`Bearer abcdefghijklmnopqrst` 原本漏检（只匹配全小写）。
-  //   这条在 HITL 的参数摘要里是**泄露路径**——摘要要显示参数，不掩码就等于
-  //   把用户的 token 摆在确认弹窗上。
-  /(bearer\s+[A-Za-z0-9._-]{16,})/i,
-  /((?:api[_ -]?key|token|secret|password|passwd|密码|口令|密钥)\s*[:=：]\s*\S{6,})/i,
-  // 中文里密钥与取值之间常不用「:=」而用「是/为」，例如「我的密码是 hunter2000」。
-  // 少了这条，最常见的中文写法反而漏检——而这恰恰是本项目主要的使用语言。
-  //
-  // 取值必须**以 ≥6 个 ASCII 字符（数字/字母/符号）开头**：
-  // JS 的 `\S` 也匹配汉字，写`\S{6,}` 会把「密码是重要的，别写进记忆」这种
-  // 正常句子当成口令；而真正的口令/密钥一定是字母数字混合的。
-  /(?:密码|口令|密钥|passwd|password)\s*(?:是|为|\bis\b|\bare\b)\s*(?=[A-Za-z0-9!@#$%^&*()_+\-=./?]{6,})/i,
-];
-
-/** 文本是否疑似含密钥/口令。多个字段时传数组，任一命中即整条拒绝。 */
-export function containsSensitive(text: unknown): boolean {
-  const raw = typeof text === "string" ? text : String(text ?? "");
-  return SENSITIVE_PATTERNS.some((re) => re.test(raw));
 }
 
 /**

@@ -2175,9 +2175,11 @@ describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SE
     const src = runtime();
     expect(src).toContain('role="menuitemradio"');
     expect(src).toContain("aria-checked={safetyScope === scope}");
-    // 菜单行高统一到 36px（min-h-9），旧 py-1.5 单行 32px 不再单独出现
+    // 菜单行高统一到 36px（min-h-9），旧 py-1.5 单行 32px 不再单独出现。
+    // d.02 §3.5 把「+」菜单从 7 项收到 3 项（上传 / 工作区文件 / 语音），
+    // 这里剩下的 5 行 = 语音双选项 2 行 + 安全范围三档 3 行。
     const rows = src.match(/min-h-9 w-full items-center gap-2 rounded-lg px-2\.5/g)?.length ?? 0;
-    expect(rows).toBeGreaterThanOrEqual(6);
+    expect(rows).toBeGreaterThanOrEqual(5);
   });
 
   it("计划模式是二态开关药丸：关闭态发丝边、开启态朱砂淡底 + 内环 + 实心点（SELECT-003）", () => {

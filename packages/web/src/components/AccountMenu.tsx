@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuthStore } from "../store/auth.js";
-import { useUiStore } from "../store/ui.js";
 import { Button } from "./ui/Button.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 
@@ -17,7 +16,6 @@ import { ConfirmDialog } from "./ConfirmDialog.js";
 export function AccountMenu() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const setPage = useUiStore((s) => s.setPage);
   const displayName = user?.displayName?.trim() || "我";
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -64,19 +62,10 @@ export function AccountMenu() {
         <div
           role="menu"
           aria-label="账户菜单"
-          className="absolute bottom-full left-0 right-0 z-50 mb-1 ui-float rounded-lg p-1 text-ui-sm"
+          data-placement="up"
+          data-align="start"
+          className="ui-popover-surface absolute bottom-full left-0 right-0 z-50 mb-1 ui-float rounded-lg p-1 text-ui-sm"
         >
-          <button
-            type="button"
-            role="menuitem"
-            className="block w-full rounded-sm px-2 py-1.5 text-left text-body hover:bg-subtle-3 hover:text-ink"
-            onClick={() => {
-              setMenuOpen(false);
-              setPage("settings");
-            }}
-          >
-            设置
-          </button>
           <button
             type="button"
             role="menuitem"

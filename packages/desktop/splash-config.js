@@ -2,16 +2,17 @@
 
 const { splashBackgroundColor } = require("./title-bar");
 
-// 启动动画时间轴（不可跳过，总长 1.9s——UPG-DESK-MOTION-002 从 4.5s 压缩而来）：
-//   0 ──620ms──> 手写段「Heming」（splash.html 自播）
-//   620 ──640ms──> 粒子聚拢段（splash.html 自播）
-//   1260 ──90ms──> 静默间隔
-//   1350 ──550ms──> 声波扩散段（web 端 BootWave 揭示主界面）
-//                      1900ms
-const WRITE_MS = 620;
-const SPLASH_MS = 640;
-const GAP_MS = 90;
-const WAVE_MS = 550;
+// 启动动画时间轴（不可跳过，总长 6.25s——与工作台 1080p 原速版 1:1 对齐，不再压缩）：
+//   0 ──3250ms──> 手写段「Heming」（splash.html 自播；工作台视频的 0~3250ms）
+//   3250 ──1500ms──> 粒子聚拢段（splash.html 自播；工作台的 3250~4750ms）
+//   4750 ──200ms──> 静默间隔
+//   4950 ──1300ms──> 声波扩散段（web 端 BootWave 揭示主界面）
+//                      6250ms
+// 画面本身仍是工作台那支 4.75s（3250 + 1500）的完整长度，另加静默与揭示两段。
+const WRITE_MS = 3250;
+const SPLASH_MS = 1500;
+const GAP_MS = 200;
+const WAVE_MS = 1300;
 const BOOT_TOTAL_MS = WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS;
 
 // 主窗口 did-finish-load 之后还需等多久才关闭 splash。
@@ -24,9 +25,9 @@ function splashCloseDelayMs(elapsedMs) {
   return Math.max(SPLASH_CLOSE_MIN_MS, BOOT_TOTAL_MS - WAVE_MS - elapsed);
 }
 
-// REQ-013：非首次启动（或用户开了减弱动态）不播完整的 1.9s 时间轴。
+// REQ-013：非首次启动（或用户开了减弱动态）不播完整的 6.25s 时间轴。
 // 主窗口 did-finish-load 后只留一段最短过渡；上限 600ms，实际基准 500ms。
-// 首次启动仍走上面的 splashCloseDelayMs()（1.26s 手写+粒子段完整保留）。
+// 首次启动仍走上面的 splashCloseDelayMs()（4.95s 手写+粒子段完整保留）。
 const FAST_SPLASH_CLOSE_MS = 500;
 const FAST_SPLASH_MAX_MS = 600;
 function fastSplashCloseDelayMs(elapsedMs) {

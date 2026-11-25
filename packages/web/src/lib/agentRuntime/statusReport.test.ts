@@ -60,10 +60,10 @@ describe("环境自检 `/status`（d.193）", () => {
     expect(text).toContain("桌面端：未连接");
   });
 
-  it("上下文接近上限时提示可以 /compact", () => {
-    expect(buildStatusReport({ context: { used: 900, budget: 1000 } })).toContain("可以发 /compact");
+  it("上下文接近上限时说明后台会自动整理，不再催促 /compact", () => {
+    expect(buildStatusReport({ context: { used: 900, budget: 1000 } })).toContain("后台会自动整理早期记忆");
     // 不到 80% 就不啰嗦
-    expect(buildStatusReport({ context: { used: 500, budget: 1000 } })).not.toContain("/compact");
+    expect(buildStatusReport({ context: { used: 500, budget: 1000 } })).not.toContain("后台会自动整理早期记忆");
   });
 
   it("长路径中间省略，不让一行被一条路径撑爆", () => {

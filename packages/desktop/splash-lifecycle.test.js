@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -156,7 +156,7 @@ function setup(opts = {}) {
   return { clock, mainWin, splash, lifecycle };
 }
 
-// 手写 620 + 粒子 640 + 静默 90 = 1350ms（splash 的可见地板）
+// 手写 3250 + 粒子 1500 + 静默 200 = 4950ms（splash 的可见地板）
 const SPLASH_VISIBLE_MS = WRITE_MS + SPLASH_MS + GAP_MS;
 
 // ── 正常路径：首次加载 ──
@@ -170,7 +170,7 @@ test("首次 did-finish-load：不立即发信号，等满粒子段后关 splash
   assert.equal(splash.destroyed, false);
 
   clock.advance(SPLASH_VISIBLE_MS - 1);
-  assert.equal(splash.destroyed, false, "splash 必须完整播满 3.2s");
+  assert.equal(splash.destroyed, false, "splash 必须完整播满 4.95s");
 
   clock.advance(1);
   assert.equal(splash.destroyed, true);
@@ -178,7 +178,7 @@ test("首次 did-finish-load：不立即发信号，等满粒子段后关 splash
   assert.deepEqual(mainWin.webContents.jsCalls, [BOOT_WAVE_SNIPPET]);
 });
 
-test("云端极快加载（86ms）仍播满 3.2s：不截断手写段与粒子段", () => {
+test("云端极快加载（86ms）仍播满 4.95s：不截断手写段与粒子段", () => {
   const { clock, mainWin, splash } = setup();
   clock.advance(86); // 远端页面 86ms 就加载完
   mainWin.webContents.emit("did-finish-load");
@@ -190,7 +190,7 @@ test("云端极快加载（86ms）仍播满 3.2s：不截断手写段与粒子�
   assert.equal(mainWin.webContents.jsCalls.length, 1);
 });
 
-test("加载已超过 3.2s：保底 200ms 静默仍保留", () => {
+test("加载已超过 4.95s：保底 200ms 静默仍保留", () => {
   const { clock, mainWin, splash } = setup();
   clock.advance(5000);
   mainWin.webContents.emit("did-finish-load");
@@ -388,10 +388,10 @@ test("abort() 幂等：重复调用只收尾一次且不抛", () => {
 });
 
 // ── 减弱动态（prefers-reduced-motion） ──
-// 开启时 splash.html 不播任何动画（只留一个静止墨点），3.2s 可见地板失去意义；
+// 开启时 splash.html 不播任何动画（只留一个静止墨点），4.95s 可见地板失去意义；
 // 不让这类用户对着静止画面干等。
 
-test("减弱动态：did-finish-load 后立刻收尾，不等 3.2s 地板", () => {
+test("减弱动态：did-finish-load 后立刻收尾，不等 4.95s 地板", () => {
   const { clock, mainWin, splash } = setup({ reducedMotion: true });
   mainWin.webContents.emit("did-finish-load");
 
@@ -405,7 +405,7 @@ test("减弱动态：偏好查询晚于 did-finish-load 到达时就地提前收
   const { clock, mainWin, splash, lifecycle } = setup();
   mainWin.webContents.emit("did-finish-load");
 
-  // 已按常规排上 3.2s 定时器
+  // 已按常规排上 4.95s 定时器
   clock.advance(100);
   assert.equal(splash.destroyed, false, "此刻还没到常规关闭时刻");
 
@@ -439,7 +439,7 @@ test("减弱动态：重复调用幂等（查询结果多次回填不会重复�
 
 // ── REQ-013：非首次启动的最短视频 + 主动跳过 + 恢复后台节流 ──
 
-test("fast 模式：did-finish-load 后 ≤600ms 关 splash（不再等满 4.5s）", () => {
+test("fast 模式：did-finish-load 后 ≤600ms 关 splash（不再等满 6.25s）", () => {
   const { clock, mainWin, splash } = setup({ fast: true });
   mainWin.webContents.emit("did-finish-load");
   clock.advance(499);
@@ -499,7 +499,7 @@ test("onBootDone：跳过与加载失败路径同样恢复节流，回调抛错�
   assert.equal(mainWin.visible, true);
 });
 
-test("首次启动（fast=false）仍播满 3.2s，默认时序不被 REQ-013 改动", () => {
+test("首次启动（fast=false）仍播满 4.95s，默认时序不被 REQ-013 改动", () => {
   const { clock, mainWin, splash } = setup();
   mainWin.webContents.emit("did-finish-load");
   clock.advance(SPLASH_VISIBLE_MS - 1);

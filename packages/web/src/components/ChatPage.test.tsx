@@ -41,10 +41,6 @@ import {
 import { GOALS_KEY, getGoal, resetGoalStore } from "../lib/agentRuntime/goal.js";
 // d.242：安全范围的「完全」是进程内开关，用例之间必须复位
 import { resetDangerAuto } from "../lib/hitl/safetyScope.js";
-import {
-  isSubagentWriteEnabled,
-  resetSubagentWriteStore,
-} from "../lib/agentRuntime/subagentWrite.js";
 // d.173：计划模式的接线用例（存储 + 提示词 + 按钮 aria 同源）
 import { PLAN_MODE_KEY, loadPlanMode, resetPlanMode } from "../lib/agentRuntime/planMode.js";
 import { PLAN_EXECUTE_PROMPT } from "../lib/agentRuntime/planMode.js";
@@ -846,8 +842,9 @@ describe("ChatPage", () => {
     expect(
       screen.queryByText("连接已断开，正在自动重连…消息会排队，恢复后自动补发"),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("通道已恢复")).toBeInTheDocument();
-    expect(screen.getByText("通道已连接")).toBeInTheDocument();
+    expect(screen.getByTestId("channel-recovered-toast")).toBeInTheDocument();
+    // d.02 §3.1：正常态顶栏不再常驻「通道已连接」
+    expect(screen.queryByText("通道已连接")).toBeNull();
   });
 
   it("首次连接不显示「通道已恢复」", async () => {
@@ -858,8 +855,8 @@ describe("ChatPage", () => {
     act(() => {
       lastHandlers().onOpen?.();
     });
-    expect(screen.getByText("通道已连接")).toBeInTheDocument();
-    expect(screen.queryByText("通道已恢复")).not.toBeInTheDocument();
+    expect(screen.queryByText("通道已连接")).toBeNull();
+    expect(screen.queryByTestId("channel-recovered-toast")).toBeNull();
   });
 
   it("恢复提示出现后再断线：提示立刻收起，断线横幅出现", async () => {
@@ -908,8 +905,8 @@ describe("ChatPage", () => {
     act(() => {
       lastHandlers().onOpen?.();
     });
-    expect(screen.getByText("通道已连接")).toBeInTheDocument();
-    expect(screen.queryByText("通道已恢复")).not.toBeInTheDocument();
+    expect(screen.queryByText("通道已连接")).toBeNull();
+    expect(screen.queryByTestId("channel-recovered-toast")).toBeNull();
   });
 
   it("「通道已恢复」3 秒后自动消失", async () => {
@@ -1775,7 +1772,7 @@ describe("ChatPage", () => {
     return screen.getByRole("menu", { name: "更多操作菜单" });
   }
 
-  /** 点「更多操作」菜单里的某一项（表情 / 图片（≤6MB） / 文件（≤6MB） / 语音输入）。 */
+  /** 点「更多操作」菜单里的某一项（d.02 §3.5：上传图片或文件 / 工作区文件 / 语音输入）。 */
   function clickAttachItem(name: string | RegExp): void {
     fireEvent.click(within(openAttachMenu()).getByRole("menuitem", { name }));
   }
@@ -1811,7 +1808,7 @@ describe("ChatPage", () => {
     expect(box).toContainElement(screen.getByRole("button", { name: "发送" }));
   });
 
-  it("「更多操作」菜单：aria-expanded 同步、七项齐全，Escape 收起且焦点回到触发器", async () => {
+  it("「更多操作」菜单：aria-expanded 同步、三项齐全，Escape 收起且焦点回到触发器", async () => {
     mockMessagesFetch([]);
     render(<ChatPage />);
     await act(async () => {});
@@ -1820,16 +1817,12 @@ describe("ChatPage", () => {
     expect(more).toHaveAttribute("aria-expanded", "false");
     const menu = openAttachMenu();
     expect(more).toHaveAttribute("aria-expanded", "true");
+    // d.02 §3.5：7 → 3 项——图片/文件合并，表情与会话导出下线。
     expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent?.trim())).toEqual([
-      "表情",
-      "图片（≤6MB）",
-      "文件（≤6MB）",
+      "上传图片或文件（≤6MB）",
       // d.175：引用工作区文件（读内容，不是上传）。
       "工作区文件（引用内容，不上传）",
       "语音输入",
-      // d.356：整段对话导成 Markdown（正文 + 收起来的过程）。
-      "导出这段对话（Markdown）",
-      "导出这段对话（JSON）",
     ]);
 
     // UPG-CHAT-SELECT-001：全屏隐形遮罩已删除，关闭改由 Escape/外部点击负责。
@@ -1839,72 +1832,14 @@ describe("ChatPage", () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it("更多操作 → 导出这段对话：下载 Markdown，正文与过程都在（d.356）", async () => {
+  it("d.02 §3.5：会话导出已下线，「+」里不再有导出入口", async () => {
     bindAssistant();
-    const blobs: Blob[] = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((value: Blob | MediaSource) => {
-      blobs.push(value as Blob);
-      return "blob:export";
-    });
-    const downloads: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      downloads.push(this.download);
-    });
-
-    // 转录（思考/工具）挂在消息上，`transcriptOf` 按 TranscriptMessage 读；Message 本身不带这两个字段。
-    const agent = {
-      ...agentMsg("m2", "入口在 app.ts", "2026-11-19T04:01:00.000Z"),
-      tools: [
-        { id: "t1", name: "file_read", args: "core/app.ts", status: "ok", startedAt: 0, endedAt: 500 },
-      ],
-      steps: [{ kind: "tool", toolId: "t1" }],
-    } as unknown as Message;
-    mockMessagesFetch([msg("m1", "登录挂了", "2026-11-19T04:00:00.000Z"), agent]);
+    mockMessagesFetch([msg("m1", "登录挂了", "2026-11-19T04:00:00.000Z")]);
     render(<ChatPage />);
     await act(async () => {});
-    await screen.findByText("入口在 app.ts");
-
-    clickAttachItem("导出这段对话（Markdown）");
-
-    expect(blobs).toHaveLength(1);
-    expect(downloads).toHaveLength(1);
-    expect(downloads[0]).toMatch(/^和鸣-.*\.md$/);
-    const markdown = await blobs[0]!.text();
-    expect(markdown).toContain("登录挂了");
-    expect(markdown).toContain("入口在 app.ts");
-    expect(markdown).toContain("<summary>过程（1 步）</summary>");
-    expect(markdown).toContain("file_read");
-    expect(screen.getByText(/已导出这段对话：2 条消息/)).toBeInTheDocument();
-  });
-
-  it("更多操作 → 导出这段对话（JSON）：同一个内容，给程序看（d.365）", async () => {
-    bindAssistant();
-    const blobs: Blob[] = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((value: Blob | MediaSource) => {
-      blobs.push(value as Blob);
-      return "blob:export-json";
-    });
-    const downloads: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      downloads.push(this.download);
-    });
-    mockMessagesFetch([
-      msg("m1", "登录挂了", "2026-11-19T04:00:00.000Z"),
-      agentMsg("m2", "入口在 app.ts", "2026-11-19T04:01:00.000Z"),
-    ]);
-    render(<ChatPage />);
-    await act(async () => {});
-    await screen.findByText("入口在 app.ts");
-
-    clickAttachItem("导出这段对话（JSON）");
-
-    expect(blobs).toHaveLength(1);
-    expect(downloads).toHaveLength(1);
-    expect(downloads[0]).toMatch(/^和鸣-.*\.json$/);
-    const doc = JSON.parse(await blobs[0]!.text()) as { version: number; messages: { text: string }[] };
-    expect(doc.version).toBe(1);
-    expect(doc.messages.map((m) => m.text)).toEqual(["登录挂了", "入口在 app.ts"]);
-    expect(screen.getByText(/已导出这段对话：2 条消息（JSON）/)).toBeInTheDocument();
+    const menu = openAttachMenu();
+    expect(within(menu).queryByRole("menuitem", { name: /导出这段对话/ })).toBeNull();
+    // 文件格式化的口径仍有 lib/export/conversation.test.ts 单独守着，这里只管入口收口。
   });
   it("压缩过历史后，列表最上面留一条可展开的说明（d.375）", async () => {
     bindAssistant();
@@ -2355,11 +2290,12 @@ describe("ChatPage", () => {
     );
     return {
       pick(accept: string | undefined, file: File | Partial<File>) {
-        clickAttachItem(accept ? /^图片/ : /^文件/);
+        // d.02 §3.5：图片/文件已合并为一项，accept 参数只表意。
+        clickAttachItem(/^上传图片或文件/);
         const input = created[0];
         expect(input).toBeDefined();
         expect(input.type).toBe("file");
-        expect(input.accept).toBe(accept ?? "");
+        expect(input.accept).toBe("");
         Object.defineProperty(input, "files", { value: [file], configurable: true });
         // onchange 是直接调用的（不是 fireEvent），要自己包 act，否则 React 19 的
         // 状态更新会拖到下一次 act 才 flush——E1 的「选中即入待发列表」断言会读到旧 DOM。
@@ -4190,7 +4126,7 @@ describe("ChatPage", () => {
     const more = screen.getByRole("button", { name: "更多操作" });
     expect(more).toBeDisabled(); // 图片/文件/语音都收在它里面，一个入口挡住三条路
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
-    expect(more.getAttribute("title")).toBe("表情、图片、文件、语音");
+    expect(more.getAttribute("title")).toBe("上传图片或文件、引用工作区文件、语音输入");
     await waitFor(() => expect(releaseUpload).not.toBeNull()); // 等加密/上传真正发起
 
     act(() =>
@@ -4510,33 +4446,6 @@ describe("ChatPage", () => {
     expect(screen.queryByText(/先点停止/)).not.toBeInTheDocument();
     await waitFor(() => expect(input).toHaveValue(""));
   });
-
-  /**
-   * d.225：按了停止就得停住。
-   *
-   * d.199 里收口后无条件 `shift()` 再 `startRun`：用户点停止（aborted）时，界面会自己
-   * 又开一轮——「停止」按了没停住，还会在错误之上再叠一次大概率仍失败的请求。
-   * 这一例锁：停止后不再自动开新轮；但「没发出去」必须说出来（不能静默吞掉）。
-   */
-  it("I4g /status 里能看到这个会话累计花了多少（d.230）", async () => {
-    await setupAgentChat();
-    bindAssistant();
-    // 用量账本是模块级内存 + localStorage：先清干净，这一例只认自己写的那条
-    useTokenUsageStore.getState().reset();
-    useTokenUsageStore.getState().record("m", 1_200, undefined, {
-      conversationId: "c1",
-      input: 900,
-      output: 300,
-    });
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/status" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    const line = await screen.findByText(/本会话用量：1 轮/, undefined, { timeout: 8000 });
-    expect(line.textContent).toContain("输入 900");
-    expect(line.textContent).toContain("输出 300");
-    expect(streamChat).not.toHaveBeenCalled();
-  }, 30_000);
 
   it("I4h 点「定位」在资源管理器里选中本轮写出的文件（d.234）", async () => {
     await setupAgentChat();
@@ -5758,8 +5667,8 @@ describe("UX-A 未绑定模型与对话空态", () => {
     act(() => {
       lastHandlers().onOpen?.();
     });
-    // 通道连上是事实，但措辞必须点明是「通道」，不能被读成「智能体已连上模型」
-    expect(screen.getByText("通道已连接")).toBeInTheDocument();
+    // d.02 §3.1：连上属正常态，顶栏不再显示「通道已连接」；异常态才出现告警胶囊。
+    expect(screen.queryByText("通道已连接")).toBeNull();
     // 旧文案「已连接」（裸说法）不再出现，避免与模型就绪混淆
     expect(screen.queryByText("已连接")).not.toBeInTheDocument();
   });
@@ -6012,13 +5921,14 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     expect(within(context).getByRole("list", { name: "上下文明细" })).toBeInTheDocument();
   });
 
-  it("chips 反映真实计数；没有模式 chip，也没有协作页入口", async () => {
+  it("chips 常态不渲染 0 值；没有模式 chip，也没有协作页入口", async () => {
     await setup();
     const orchestration = await screen.findByTestId("chat-orchestration");
     expect(within(orchestration).getByRole("heading", { level: 2, name: "周会纪要" }))
       .toBeInTheDocument();
-    expect(document.querySelector('[data-chip="tools"]')!.textContent).toMatch(/^\d+ 个工具调用$/);
-    expect(document.querySelector('[data-chip="tasks"]')!.textContent).toMatch(/^\d+ 个后台任务$/);
+    // d.02 §3.1：本会话没有真实工具调用/后台任务时，两个 chip 整块不渲染。
+    expect(document.querySelector('[data-chip="tools"]')).toBeNull();
+    expect(document.querySelector('[data-chip="tasks"]')).toBeNull();
     // d.346：没有模式区分（标准/其他），「标准模式」chip 已删除。
     expect(document.querySelector('[data-chip="mode"]')).toBeNull();
     expect(screen.queryByText("标准模式")).not.toBeInTheDocument();
@@ -6401,52 +6311,27 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     localStorage.removeItem("heming.fileEdit.roots.v1");
   });
 
-  it("I3k `/compact` 本地压缩历史：不产生用户消息，结果写成提示（d.183）", async () => {
-    const long = "……".repeat(300);
-    await setupAgentChat([
-      msg("c1", `第一轮 ${long}`, "2026-10-14T01:00:00.000Z"),
-      { ...msg("c2", `第一段回答 ${long}`, "2026-10-14T01:01:00.000Z"), senderType: "agent", senderId: "system-assistant" },
-      msg("c3", `第二轮 ${long}`, "2026-10-14T01:02:00.000Z"),
-      { ...msg("c4", `第二段回答 ${long}`, "2026-10-14T01:03:00.000Z"), senderType: "agent", senderId: "system-assistant" },
-    ]);
-    bindAssistant();
-    vi.mocked(streamChat).mockResolvedValue("意图：压缩历史；结论：早期内容已归档；待办：无");
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/compact" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    expect(await screen.findByText(/已压缩 \d+ 条早期消息/, undefined, { timeout: 8000 })).toBeInTheDocument();
-    // 命令本身不落库：界面上不该出现「/compact」这条用户消息
-    expect(screen.queryByText("/compact")).toBeNull();
-    // 摘要写进手动键，下一次真正发请求时一次性生效（不是依赖缓存命中）
-    const saved = JSON.parse(localStorage.getItem("heming.contextManual.v1") ?? "{}") as Record<string, unknown>;
-    expect(Object.keys(saved)).toContain("c1");
-  }, 30_000);
-
   it("I3l 输入 `/` 弹出命令面板；补全后执行，且不把命令当消息发出去（d.184）", async () => {
-    const long = "……".repeat(300);
-    await setupAgentChat([
-      msg("d1", `第一轮 ${long}`, "2026-10-14T01:00:00.000Z"),
-      { ...msg("d2", `回答 ${long}`, "2026-10-14T01:01:00.000Z"), senderType: "agent", senderId: "system-assistant" },
-      msg("d3", `第二轮 ${long}`, "2026-10-14T01:02:00.000Z"),
-      { ...msg("d4", `回答 ${long}`, "2026-10-14T01:03:00.000Z"), senderType: "agent", senderId: "system-assistant" },
-    ]);
+    await setupAgentChat();
     bindAssistant();
-    vi.mocked(streamChat).mockResolvedValue("意图：压缩；结论：归档；待办：无");
+    vi.mocked(streamChat).mockClear();
 
     const input = screen.getByPlaceholderText("输入消息…");
     fireEvent.change(input, { target: { value: "/" } });
     expect(await screen.findByRole("listbox", { name: "可用命令" })).toBeInTheDocument();
 
-    // 第一次 Enter：补全成完整命令，面板收起（此时还没执行）
+    // 第一次 Enter：补全成面板第一项（/plan），面板收起（此时还没执行）
     fireEvent.keyDown(input, { key: "Enter" });
-    expect((input as HTMLTextAreaElement).value).toBe("/compact");
+    expect((input as HTMLTextAreaElement).value).toBe("/plan");
     expect(screen.queryByRole("listbox", { name: "可用命令" })).toBeNull();
 
     // 第二次 Enter：执行本地命令，结果写进提示位，不产生用户消息
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByText(/已压缩 \d+ 条早期消息/, undefined, { timeout: 15_000 })).toBeInTheDocument();
-    expect(screen.queryByText("/compact")).toBeNull();
+    expect(await screen.findByText(/已开启计划模式/, undefined, { timeout: 15_000 })).toBeInTheDocument();
+    expect(screen.queryByText("/plan")).toBeNull();
+    expect(streamChat).not.toHaveBeenCalled();
+    // /plan 写的是进程内 + localStorage 开关：不清会让后面的用例莫名进入只读模式
+    resetPlanMode();
   }, 30_000);
 
   it("I3m 展开清单后可以只撤一个文件，其余保留（d.185）", async () => {
@@ -6545,74 +6430,6 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
 
     localStorage.removeItem(TODOS_KEY);
     resetTodoStore();
-  }, 30_000);
-
-  it("I3o `/status` 本地自检：不发请求、命令不落库，结果列清环境（d.193）", async () => {
-    await setupAgentChat();
-    bindAssistant();
-    vi.mocked(streamChat).mockClear();
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/status" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    expect(await screen.findByText(/环境自检/, undefined, { timeout: 8000 })).toBeInTheDocument();
-    // 自检是本地命令：不发给模型，也不在历史里留一条「/status」
-    expect(streamChat).not.toHaveBeenCalled();
-    expect(screen.queryByText("/status")).toBeNull();
-    expect(screen.getByText(/计划模式：/)).toBeInTheDocument();
-    expect(screen.getByText(/可撤回改动：/)).toBeInTheDocument();
-  }, 30_000);
-
-  /**
-   * d.287：`/status` 也要报「工作区定义了几个自定义子代理」。
-   *
-   * 定义文件躺在仓库里，用户不打开 `/status` 就没有别的入口知道「可以让子代理按
-   * 某份专门要求干活」；这一例把「effect 读定义 → 计数进自检」这条线钉住。
-   */
-  it("I3z `/status` 报工作区自定义子代理个数（d.287）", async () => {
-    await setupAgentChat();
-    bindAssistant();
-    vi.mocked(streamChat).mockClear();
-
-    const roots = { roots: [{ name: "评测区", path: "D:/评测区", mode: "write" }], outOfRoot: "ask" };
-    localStorage.setItem("heming.fileEdit.roots.v1", JSON.stringify(roots));
-    let agentsRead = 0;
-    (window as unknown as { __heming_files?: unknown }).__heming_files = {
-      glob: async ({ pattern }: { pattern: string }) =>
-        pattern.includes(".heming/agents")
-          ? { ok: true as const, paths: [".heming/agents/review.md"] }
-          : { ok: true as const, paths: [] },
-      read: async ({ path }: { path: string }) => {
-        if (path.includes("review.md")) {
-          agentsRead += 1;
-          return {
-            ok: true as const,
-            content: "# 安全审查\n> 只挑能被利用的问题\n按威胁模型逐条对入口、权限、数据落点。",
-            bytes: 30,
-          };
-        }
-        return { ok: false as const, code: "not-found" as const, error: "没有这个文件" };
-      },
-      write: async () => ({ ok: true as const, results: [], written: 0 }),
-      pickRoot: async () => null,
-    };
-
-    // 先打个字触发重渲染（根目录键变了，读定义的 effect 才会跑），等它真读完再自检——
-    // 否则 /status 会比定义先算出来，淘汰掉的就成了「功能没生效」的假红。
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/" } });
-    await waitFor(() => expect(agentsRead).toBeGreaterThan(0), { timeout: 8000 });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/status" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    expect(await screen.findByText(/另有 1 个自定义子代理/, undefined, { timeout: 8000 })).toBeInTheDocument();
-    expect(screen.getByText(/\.heming\/agents\/\*\.md/)).toBeInTheDocument();
-
-    delete (window as unknown as { __heming_files?: unknown }).__heming_files;
-    localStorage.removeItem("heming.fileEdit.roots.v1");
   }, 30_000);
 
   /**
@@ -6909,7 +6726,7 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
   /**
    * d.219：`/init` 与其它 `/` 命令不是一类东西。
    *
-   * `/status`、`/goal` 是本地动作（不发模型、不落库）；`/init` 要模型真去读仓库再写
+   * `/goal`、`/plan` 是本地动作（不发模型、不落库）；`/init` 要模型真去读仓库再写
    * AGENTS.md，所以它必须换成任务描述后**照常发出去**。这一例锁的就是这条分界：
    * 如果哪天有人把它当本地命令处理，模型一行代码都没看就「生成了约定」，那才是灾难。
    */
@@ -6921,7 +6738,7 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/init" } });
     fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
 
-    // 真任务：确实调了模型（与 /status、/goal 这类本地命令相反）
+    // 真任务：确实调了模型（与 /goal、/plan 这类本地命令相反）
     await waitFor(() => expect(vi.mocked(streamChat)).toHaveBeenCalled(), { timeout: 8000 });
     const rows = vi.mocked(streamChat).mock.calls.at(-1)![1];
     const outbound = rows.map((r) => String(r.content ?? "")).join("\n");
@@ -6934,14 +6751,13 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
   }, 30_000);
 
   /**
-   * d.221：失败归因。
+   * d.221：失败归因的记账部分。
    *
-   * 单次失败提示只看得到「这一次」；真正难诊断的是**反复卡在同一件事**上。
-   * 这一例跑一次失败的 file_read（文件不存在），再发 `/status`，要求它把
-   * 「这个会话失败几次、哪个错误码、哪个工具」数出来——而且错误码来自
-   * `toolError.ts` 契约里的英文 kebab-case，不是我另编的分类。
+   * 03-§3.5 收掉 `/status` 入口后，这里只验证失败确实按错误码记到账本里
+   * （错误码来自 `toolError.ts` 契约里的英文 kebab-case，不是另编的分类）；
+   * 「怎么展示」由 statusReport.test.ts 的纯单测覆盖。
    */
-  it("I3z 工具失败在 /status 里按错误码归因：几次、什么错、哪个工具（d.221）", async () => {
+  it("I3z 工具失败按错误码记进账本（d.221）", async () => {
     await setupAgentChat();
     bindAssistant();
 
@@ -6982,16 +6798,7 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     expect(await screen.findByText(/读不到。/, undefined, { timeout: 8000 })).toBeInTheDocument();
     // 工具确实走的是失败路径（假桥明确回了 not-found）
     expect(read).toHaveBeenCalled();
-    // 先确认「记账」这一步确实发生，再验它出现在 /status 里（分开断言，红在哪一步一目了然）
     expect(getToolFailureStats("c1")?.codes).toContainEqual({ code: "not-found", count: 1 });
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/status" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    // 全量跑时前一个用例的迟到事件可能也记进 c1，所以只认「有这一项」而不是精确总数；
-    // 「次数/前三条/最多」的排版细节由 statusReport.test.ts 单测覆盖。
-    const line = await screen.findByText(/工具失败：本会话 \d+ 次/, undefined, { timeout: 8000 });
-    expect(line.textContent).toContain("not-found ×1");
 
     delete (window as unknown as { __heming_files?: unknown }).__heming_files;
     localStorage.removeItem("heming.fileEdit.roots.v1");
@@ -7020,34 +6827,6 @@ describe("ChatPage · 编排条与视图页签（T32）", () => {
     fireEvent.click(screen.getByRole("button", { name: "完成" }));
     expect(getGoal("c1")).toBeNull();
     await waitFor(() => expect(screen.queryByTestId("goal-bar")).toBeNull());
-  }, 30_000);
-
-  it("I3t `/subagent write on` 授权子代理写盘：本地生效、命令不落库（d.202）", async () => {
-    localStorage.removeItem("heming.subagentWrite.v1");
-    resetSubagentWriteStore();
-    await setupAgentChat();
-    bindAssistant();
-    vi.mocked(streamChat).mockClear();
-    expect(isSubagentWriteEnabled("c1")).toBe(false);
-
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), {
-      target: { value: "/subagent write on" },
-    });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-
-    expect(await screen.findByText(/已允许子代理改文件/, undefined, { timeout: 8000 })).toBeInTheDocument();
-    // 本地命令：不发模型、也不在历史里留一条命令
-    expect(streamChat).not.toHaveBeenCalled();
-    expect(screen.queryByText("/subagent write on")).toBeNull();
-    expect(isSubagentWriteEnabled("c1")).toBe(true);
-
-    // 再发 write off 收回：提示如实说恢复只读
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), {
-      target: { value: "/subagent write off" },
-    });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-    expect(await screen.findByText(/已收回子代理写盘授权/, undefined, { timeout: 8000 })).toBeInTheDocument();
-    expect(isSubagentWriteEnabled("c1")).toBe(false);
   }, 30_000);
 
   it("I3q 点模型名就地换模型：绑定写回、提示生效时机，且不跳设置页（d.195）", async () => {
@@ -7246,7 +7025,7 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
     expect(screen.queryByRole("status", { name: "继续上次的任务" })).toBeNull();
     localStorage.removeItem("heming.resumePoint.v1");
   }, 20_000);
-  it("I3v 窗口在后台时，一轮跑完弹系统通知；/notify off 之后开关落库（d.208）", async () => {
+  it("I3v 窗口在后台时，一轮跑完弹系统通知（d.208）", async () => {
     await setupAgentChat();
     bindAssistant();
     const message = vi.fn();
@@ -7266,16 +7045,8 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
       expect.objectContaining({ title: "和小鸣 这一轮做完了", conversationId: "c1" }),
     );
 
-    // /notify off：本地生效、命令不落库、开关真的写进存储
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/notify off" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-    await screen.findByText(/已关闭系统通知/);
-    expect(localStorage.getItem("heming.desktopNotify.v1")).toBe("0");
-    // 关掉之后同一轮再收口也不弹（这里的重跑由单元测试覆盖，界面只验开关落库）
-
     focus.mockRestore();
     delete (window as unknown as { __heming_notify?: unknown }).__heming_notify;
-    localStorage.removeItem("heming.desktopNotify.v1");
   }, 20_000);
   it("I3w 会话改动有台账：跑完出现「查看改动」，点开能逐个文件对照（d.210）", async () => {
     await setupAgentChat();
@@ -7582,13 +7353,10 @@ describe("ChatPage 中断/关闭后接着做（d.189）", () => {
     await waitFor(() => expect(screen.getByTestId("safety-scope-label").textContent).toBe("自动"));
     expect(screen.queryByTestId("safety-full-banner")).toBeNull();
 
-    // 切到「手动」后 /status 如实写出当前档位
+    // 切到「手动」后左下角标签如实写出当前档位
     fireEvent.click(screen.getByRole("button", { name: "安全范围：自动" }));
     fireEvent.click(await screen.findByTestId("safety-scope-manual"));
     await waitFor(() => expect(screen.getByTestId("safety-scope-label").textContent).toBe("手动"));
-    fireEvent.change(screen.getByPlaceholderText("输入消息…"), { target: { value: "/status" } });
-    fireEvent.keyDown(screen.getByPlaceholderText("输入消息…"), { key: "Enter" });
-    await waitFor(() => expect(screen.getByText(/安全范围：手动/)).toBeTruthy());
 
     // 收尾：恢复「自动」，避免影响同文件后续用例（档位是模块级存储）
     fireEvent.click(screen.getByRole("button", { name: "安全范围：手动" }));

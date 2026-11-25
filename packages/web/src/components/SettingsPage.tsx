@@ -45,6 +45,15 @@ import { BOOT_SOUND_KEY } from "./BootWave.js";
  */
 const MAX_AVATAR_BYTES = 449_000;
 
+/** P2-3：收在「高级诊断」里的卡片；搜索命中时先展开再滚动，避免「搜到了却看不见」。 */
+const ADVANCED_CARD_IDS = new Set([
+  "local-safety",
+  "context-budget",
+  "background-model",
+  "file-edit",
+  "net-policy",
+]);
+
 /** 行内标记渲染：`**粗体**` 加粗、`` `代码` `` 等宽（无 markdown 依赖）。 */
 function InlineText({ text }: { text: string }) {
   return (
@@ -212,6 +221,8 @@ export function SettingsPage() {
   const [query, setQuery] = useState("");
   /** 命中后要滚动/高亮的卡片 id（滚动完立刻消费，避免下次进设置页又被拽走）。 */
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  /** P2-3：高级诊断默认收起；搜索命中其中的卡时自动展开，保证「搜得到也看得见」。 */
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const highlightTimer = useRef<number | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -230,6 +241,7 @@ export function SettingsPage() {
   // 点搜索结果：切分组 → 等那一帧渲染完 → 滚动到卡片 + 高亮 2 秒。
   useEffect(() => {
     if (!focusTarget) return;
+    if (ADVANCED_CARD_IDS.has(focusTarget)) setAdvancedOpen(true);
     let cancelled = false;
     const raf = window.requestAnimationFrame(() => {
       if (cancelled) return;
@@ -416,74 +428,100 @@ export function SettingsPage() {
             )}
             {tab === "model" && (
               <>
-                {/* 审计 F8：六张卡原来一路平铺，成本设置（Key / 上下文 / 后台模型）与
-                    安全设置（工具确认 / 文件可写根 / 存储水位）混在一列里，读完不知道
-                    「哪些是花钱的、哪些是本机的边界」。按三组分开，组标题统一 .ui-block-title。 */}
-                <h2 className="ui-block-title">智能体</h2>
+                {/* P2-3 核心面③：15 张设置卡收成 4 项常用 + 1 组高级诊断。
+                    原来「人设 / 记忆 / 密钥 / 存储 / 工具确认 / 文件边界」混成六段，
+                    用户读完仍不知道该改哪个。现在第一屏只有「和鸣记住的偏好」与
+                    「工具确认」两件事——前者管它记不记得你，后者管它能不能动手。 */}
+                <h2 className="ui-block-title">常用</h2>
                 <div
-                  data-settings-id="agent-persona"
-                  className={anchorClass(highlightId === "agent-persona")}
+                  data-settings-id="preferences"
+                  className={anchorClass(highlightId === "preferences")}
                 >
-                  <PersonaCard />
+                  <h3 className="ui-card-title">和鸣记住的偏好</h3>
+                  <p className="ui-caption mt-1">
+                    你写下的偏好和它记住的经历都在这里，不需要再切三个学术分类。
+                  </p>
+                  <div className="mt-3">
+                    <PersonaCard />
+                  </div>
+                  {/* REQ-017：记忆管理并入这张卡，不新增顶层导航。 */}
+                  <div className="mt-4">
+                    <MemorySettingsPanel />
+                  </div>
                 </div>
-
-                <h2 className="ui-block-title mt-5">模型与上下文</h2>
-                <div
-                  data-settings-id="key-storage"
-                  className={anchorClass(highlightId === "key-storage")}
-                >
-                  <KeyStorageCard />
-                </div>
-                <div
-                  data-settings-id="context-budget"
-                  className={anchorClass(highlightId === "context-budget")}
-                >
-                  <ContextSettingsCard />
-                </div>
-                <div
-                  data-settings-id="background-model"
-                  className={anchorClass(highlightId === "background-model")}
-                >
-                  <BackgroundModelCard />
-                </div>
-
-                <h2 className="ui-block-title mt-5">写操作边界</h2>
-                {/* 工具调用确认 / 文件编辑：一个管「智能体会做什么」，一个管「能改哪些文件」，
-                    两者一起构成本机的写操作边界。 */}
-                <div
-                  data-settings-id="hitl-policy"
-                  className={anchorClass(highlightId === "hitl-policy")}
-                >
-                  <HitlPolicyCard />
-                </div>
-                <div
-                  data-settings-id="file-edit"
-                  className={anchorClass(highlightId === "file-edit")}
-                >
-                  <FileEditCard />
-                </div>
-                <div
-                  data-settings-id="net-policy"
-                  className={anchorClass(highlightId === "net-policy")}
-                >
-                  <NetworkPolicyCard />
-                </div>
-
-                <h2 className="ui-block-title mt-5">本机存储与记忆</h2>
-                <div
-                  data-settings-id="storage-usage"
-                  className={anchorClass(highlightId === "storage-usage")}
-                >
-                  <StorageUsageCard />
-                </div>
-                {/* REQ-017：记忆管理作为高级区的一张卡，不新增顶层导航。 */}
                 <div className="mt-4">
-                  <MemorySettingsPanel />
+                  <div
+                    data-settings-id="hitl-policy"
+                    className={anchorClass(highlightId === "hitl-policy")}
+                  >
+                    <HitlPolicyCard />
+                  </div>
                 </div>
-                {/* REQ-023：全局随手问快捷键设置（桌面桥缺失时只读）。 */}
-                <div className="mt-4">
-                  <QuickAskShortcutCard />
-                </div>
+
+                {/* 下面这些是排障时才用的旋钮：默认收起，搜索命中时会自动展开。 */}
+                <details
+                  open={advancedOpen || undefined}
+                  onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+                  className="ui-card mt-5"
+                >
+                  <summary className="cursor-pointer ui-card-title">高级诊断</summary>
+                  <p className="ui-caption mt-1">
+                    密钥存储、上下文预算、可写目录、网络策略与存储水位。改完记得回到常用项。
+                  </p>
+
+                  <div className="mt-4">
+                    <h3 className="ui-block-title">本机空间与安全</h3>
+                    {/* P2-3：明文降级告警与一键清理都在下面两张卡里，合并为一个可达目标，
+                        不丢任何回滚网与未保存保护。 */}
+                    <div
+                      data-settings-id="local-safety"
+                      className={`${anchorClass(highlightId === "local-safety")} mt-2`}
+                    >
+                      <KeyStorageCard />
+                      <div className="mt-4">
+                        <StorageUsageCard />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <h3 className="ui-block-title">模型与上下文</h3>
+                    <div
+                      data-settings-id="context-budget"
+                      className={anchorClass(highlightId === "context-budget")}
+                    >
+                      <ContextSettingsCard />
+                    </div>
+                    <div
+                      data-settings-id="background-model"
+                      className={anchorClass(highlightId === "background-model")}
+                    >
+                      <BackgroundModelCard />
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    <h3 className="ui-block-title">写操作边界</h3>
+                    {/* 工具调用确认 / 文件编辑：一个管「智能体会做什么」，一个管「能改哪些文件」。 */}
+                    <div
+                      data-settings-id="file-edit"
+                      className={anchorClass(highlightId === "file-edit")}
+                    >
+                      <FileEditCard />
+                    </div>
+                    <div
+                      data-settings-id="net-policy"
+                      className={anchorClass(highlightId === "net-policy")}
+                    >
+                      <NetworkPolicyCard />
+                    </div>
+                  </div>
+
+                  {/* REQ-023：全局随手问快捷键设置（桌面桥缺失时只读）。 */}
+                  <div className="mt-4">
+                    <QuickAskShortcutCard />
+                  </div>
+                </details>
               </>
             )}
             {tab === "appearance" && <AppearanceTab highlightedId={highlightId} />}

@@ -218,43 +218,70 @@ import { RoutingPanel } from "./RoutingPanel.js";
 import { ModelUsagePanel } from "./ModelUsagePanel.js";
 import { MorePanel } from "./MorePanel.js";
 
-// REQ-024: extracted verbatim from ModelPage.tsx (identical DOM + handlers).
+/**
+ * P2-3：运行页只留「轨迹 / 用量 / 一键路由」三件事。
+ * 智能体、备份同步、更多设置（5 子页签）、全局/搜索/图片模型设置都折入
+ * 「故障排查 / 开发者高级」抽屉；点顶部锚点会自动展开对应抽屉。
+ */
+const ADVANCED_ANCHORS = new Set(["run-agents", "run-backup", "run-more"]);
+
 export function RunPanel({ model }: { model: ModelPageModel }) {
-  
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const jump = (id: string) => {
+    if (ADVANCED_ANCHORS.has(id)) setAdvancedOpen(true);
+    jumpTo(id);
+  };
+
   return (
           <section aria-label="运行" className="space-y-4">
-            {/* 运行页已经把轨迹、智能体、路由分组、用量、备份与同步都放在一页上（d.398）：
-                内容够长之后，先给一排「跳到哪一块」，省得一路滚。 */}
             <nav aria-label="跳到运行页的某一块" className="flex flex-wrap items-center gap-2">
               {RUN_ANCHORS.map((anchor) => (
                 <button
                   key={anchor.id}
                   type="button"
                   className="ui-filter-chip"
-                  onClick={() => jumpTo(anchor.id)}
+                  onClick={() => jump(anchor.id)}
                 >
                   {anchor.label}
                 </button>
               ))}
             </nav>
         <ModelTracePanel model={model} />
-        <AgentPanel model={model} />
-        {/* UPG-MODEL-DESIGN-008：修掉 lg 网格的孤儿格——
-            用量是整页最宽的可视化，跨两栏；路由与「备份/同步」并排；更多设置再跨两栏收尾。 */}
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <div className="lg:col-span-2">
             <ModelUsagePanel model={model} />
           </div>
-          <RoutingPanel model={model} />
-          <div id="run-backup" className="space-y-4">
-            <BackupPanel />
-
-            <CloudSyncCard />
-          </div>
           <div className="lg:col-span-2">
-            <MorePanel model={model} />
+            <RoutingPanel model={model} />
           </div>
         </div>
+
+        <details
+          className="ui-disclosure ui-card p-4"
+          open={advancedOpen || undefined}
+          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+        >
+          <summary className="cursor-pointer text-ui-md font-semibold">
+            <ChevronIcon width={14} height={14} className="ui-disclosure-chevron" />
+            故障排查 / 开发者高级（可选）
+          </summary>
+          <p className="ui-caption mt-1">
+            一键路由够用时不用进来。这里放智能体模型、备份同步、全局设置与五个命令行页签。
+          </p>
+          <div id="run-agents" className="mt-3">
+            <AgentPanel model={model} />
+          </div>
+          <div className="mt-3 grid items-start gap-3 lg:grid-cols-2">
+            <div id="run-backup" className="space-y-4">
+              <BackupPanel />
+              <CloudSyncCard />
+            </div>
+            <div id="run-more" className="lg:col-span-2">
+              <MorePanel model={model} />
+            </div>
+          </div>
+        </details>
       </section>
   );
 }

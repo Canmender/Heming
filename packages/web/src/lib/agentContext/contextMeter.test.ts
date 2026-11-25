@@ -49,10 +49,11 @@ describe("上下文用量指示（d.187）", () => {
     expect(meter.ratio).toBeCloseTo(0.4788, 3);
   });
 
-  it("到 80% 提醒可以 /compact，但不说「下一轮会压缩」", () => {
+  it("到 80% 只说后台会自动整理，不再催促 /compact", () => {
     const meter = contextMeter(20_000, 25_000);
     expect(meter.level).toBe("warn");
-    expect(meter.text).toContain("可以发 /compact 压一次");
+    expect(meter.text).toContain("将在后台自动整理早期记忆");
+    expect(meter.text).not.toContain("/compact");
     expect(meter.text).not.toContain("下一轮会压缩");
     expect(contextMeter(25_000 * CONTEXT_METER_WARN_RATIO, 25_000).level).toBe("warn");
   });

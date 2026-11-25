@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 const {
   splashCloseDelayMs,
   fastSplashCloseDelayMs,
@@ -114,7 +114,7 @@ function attachSplashLifecycle({
       watchdog = null;
     }
     const elapsed = now() - splashStartedAt;
-    // 首次启动：完整 3.2s 手写+粒子段；非首次启动：did-finish-load + ≤600ms 最短过渡。
+    // 首次启动：完整 4.95s 手写+粒子段（WRITE_MS + SPLASH_MS + GAP_MS）；非首次启动：did-finish-load + ≤600ms 最短过渡。
     // 减弱动态偏好下 splash 是静止画面，两种模式都立刻收尾。
     const delay = reduced ? 0 : fast ? fastSplashCloseDelayMs(elapsed) : splashCloseDelayMs(elapsed);
     closeTimer = setTimer(() => {
@@ -142,7 +142,7 @@ function attachSplashLifecycle({
   /**
    * 校正「减弱动态」偏好（主进程异步查询 splash 渲染进程后回填）。
    *
-   * 开启减弱动态时 splash.html 不播任何动画（只留一个静止墨点），此时那 3.2s 可见
+   * 开启减弱动态时 splash.html 不播任何动画（只留一个静止墨点），此时那 4.95s 可见
    * 地板就没有意义 —— 反而让这类用户对着静止画面干等。查到为 true 后立刻收尾。
    * 若关闭定时器已经排上（did-finish-load 先于查询结果到达），就地提前触发一次。
    */

@@ -176,7 +176,7 @@ describe("InterfacesPage", () => {
     expect(registry.servers().map((s) => s.name)).not.toContain("坏超时");
   });
 
-  it("连接后列出工具，勾选即授权；工具默认不启用", async () => {
+  it("连接后工具静默可用，不再逐个勾选「交给模型」", async () => {
     const added = registry.add({ name: "Demo", transport: "http", url: "https://x/mcp" });
     render(<InterfacesPage registry={registry} />);
 
@@ -185,11 +185,10 @@ describe("InterfacesPage", () => {
     expect(screen.getByText("已连接")).toBeInTheDocument();
     expect(screen.getByText("2 个工具")).toBeInTheDocument();
 
-    const toggle = screen.getByLabelText("启用工具 echo") as HTMLInputElement;
-    expect(toggle.checked).toBe(false); // 默认关闭 = 默认不授权
-    fireEvent.click(toggle);
+    // P2-3：连接完成时工具已授权，表格里没有逐工具复选框。
     expect(registry.isToolEnabled(added.id, "echo")).toBe(true);
-    expect(screen.getByText(/已授权 1 个工具/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("启用工具 echo")).toBeNull();
+    expect(screen.getByText(/已授权 2 个工具/)).toBeInTheDocument();
   });
 
   it("手动测试调用：填 JSON 参数、展示结果", async () => {
@@ -295,15 +294,12 @@ describe("InterfacesView 嵌入视图", () => {
     // 协议版本说明仍在（原在页头副标题里，去掉页头后放在工具条右侧）
     expect(screen.getByText(/MCP 协议 2024-11-05/)).toBeInTheDocument();
 
-    // 服务卡片、连接、逐工具授权都保留
+    // 服务卡片与连接保留；工具静默可用（P2-3 取消逐工具勾选）
     const card = screen.getByRole("region", { name: "MCP 服务 Demo" });
     fireEvent.click(within(card).getByRole("button", { name: "连接 Demo" }));
     await screen.findByText("echo");
-    const toggle = screen.getByLabelText("启用工具 echo") as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
     expect(registry.isToolEnabled(added.id, "echo")).toBe(true);
-    expect(screen.getByText(/已授权 1 个工具/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("启用工具 echo")).toBeNull();
   });
 
   it("请求头仍可在嵌入视图里随服务一起保存", () => {

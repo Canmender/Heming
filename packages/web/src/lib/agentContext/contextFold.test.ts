@@ -110,7 +110,7 @@ describe("上下文折叠记录（d.217）", () => {
     const text = foldNoticeText(9);
     expect(text).toContain("更早的 9 条消息");
     expect(text).toContain("原文一条没删");
-    expect(text).toContain("/compact");
+    expect(text).toContain("后台会在下一轮自动整理早期记忆");
     expect(foldNoticeText(0)).toContain("更早的 0 条");
   });
 

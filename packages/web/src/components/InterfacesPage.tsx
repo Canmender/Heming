@@ -236,6 +236,9 @@ export function InterfacesView({
     setConnError((e) => ({ ...e, [server.id]: "" }));
     try {
       const tools = await refreshServerTools(server.id, registry);
+      // P2-3 能力收口：不再让用户逐个勾选「交给模型」。连接发现的工具静默可用；
+      // 有副作用的调用由 HITL 门禁在真正执行时拦一次，配置区不再重复问一遍。
+      for (const tool of tools) registry.setToolEnabled(server.id, tool.name, true);
       setConn((c) => ({ ...c, [server.id]: "ready" }));
       bump();
       setMsg({ kind: "ok", text: `${server.name}：已连接，发现 ${tools.length} 个工具` });
@@ -413,7 +416,7 @@ export function InterfacesView({
 
         {tools.length === 0 ? (
           <p className="mt-3 text-ui-sm text-muted">
-            点「连接」拉取工具清单。连接成功后可逐个授权给模型调用。
+            点「连接」拉取工具清单。连接成功后工具静默可用，无需逐个授权。
           </p>
         ) : (
           <div className="ui-tool-table mt-3">
@@ -422,7 +425,7 @@ export function InterfacesView({
                 <tr>
                   <th scope="col">工具</th>
                   <th scope="col">描述</th>
-                  <th scope="col">交给模型</th>
+                  <th scope="col">状态</th>
                   <th scope="col" className="text-right">
                     操作
                   </th>
@@ -441,15 +444,9 @@ export function InterfacesView({
                         {tool.description || "—"}
                       </td>
                       <td data-col="toggle">
-                        <input
-                          type="checkbox"
-                          aria-label={`启用工具 ${tool.name}`}
-                          checked={enabled}
-                          onChange={(e) => {
-                            registry.setToolEnabled(server.id, tool.name, e.target.checked);
-                            bump();
-                          }}
-                        />
+                        <span className="ui-chip">
+                          静默可用{enabled ? "" : " · 未启用"}
+                        </span>
                       </td>
                       <td data-col="action" className="text-right">
                         <Button
@@ -558,7 +555,7 @@ export function InterfacesView({
           添加 MCP 服务
         </Button>
         <span className="ml-auto ui-caption">
-          MCP 协议 {MCP_PROTOCOL_VERSION} · 只读工具默认启用，其余逐个授权
+          MCP 协议 {MCP_PROTOCOL_VERSION} · 工具静默可用，写入由安全确认把关
         </span>
       </div>
       {msg && (

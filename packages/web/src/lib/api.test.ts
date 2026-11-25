@@ -26,8 +26,13 @@ import {
   updateTeamTask,
   deleteTeamTask,
   searchConversationContent,
+  clearApiGetCacheForTests,
+  setApiGetCacheEnabledForTests,
 } from "./api.js";
 import { hasSubtle, fromB64, toB64 } from "./e2eCrypto.js";
+
+// P2-2：GET 短缓存按用例隔离，避免测试间共享 500ms 命中
+beforeEach(() => clearApiGetCacheForTests());
 
 // E2E Task 5：hasSubtle 可翻转（附件加密/解密的无 subtle 拦截面），其余导出保持真身
 vi.mock("./e2eCrypto.js", async (importOriginal) => {
@@ -820,5 +825,77 @@ describe("searchConversationContent（d.197 左栏内容搜索）", () => {
     await searchConversationContent("key");
     const [url] = fetchSpy.mock.calls[0]!;
     expect(new URL(String(url), "http://localhost").searchParams.has("limit")).toBe(false);
+  });
+});
+
+/** P2-2：500ms GET 去重（在途复用 + TTL 短缓存 + 写请求失效）。 */
+describe("api GET 短缓存与在途去重（P2-2）", () => {
+  const json = (v: unknown) =>
+    new Response(JSON.stringify(v), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  beforeEach(() => {
+    setToken("t1");
+    setApiGetCacheEnabledForTests(true); // 测试环境默认关缓存，本组显式打开
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setToken(null);
+    setApiGetCacheEnabledForTests(false);
+  });
+
+  it("并发同路径 GET 只发一次请求，两个调用方拿到同一结果", async () => {
+    let release!: (r: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockReturnValue(pending);
+    const a = api("/api/p2p-dedup");
+    const b = api("/api/p2p-dedup");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    release(json({ v: 1 }));
+    expect(await a).toEqual({ v: 1 });
+    expect(await b).toEqual({ v: 1 });
+  });
+
+  it("500ms TTL：窗口内复用，过期后重新请求", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ n: 1 }));
+    expect(await api("/api/p2p-ttl")).toEqual({ n: 1 });
+    expect(await api("/api/p2p-ttl")).toEqual({ n: 1 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 520));
+    fetchSpy.mockResolvedValueOnce(json({ n: 2 }));
+    expect(await api("/api/p2p-ttl")).toEqual({ n: 2 });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("任意写请求立即清空短缓存：写后读拿到新值", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ v: "old" }));
+    expect(await api("/api/p2p-write-read")).toEqual({ v: "old" });
+    expect(await api("/api/p2p-write-read")).toEqual({ v: "old" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fetchSpy.mockResolvedValueOnce(json({ ok: true }));
+    await api("/api/p2p-write", { method: "POST", body: "{}" });
+    fetchSpy.mockResolvedValueOnce(json({ v: "new" }));
+    expect(await api("/api/p2p-write-read")).toEqual({ v: "new" });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("带自定义 signal / headers 的请求不走缓存", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ok: true }));
+    const ac = new AbortController();
+    await api("/api/p2p-signal", {}, { signal: ac.signal });
+    await api("/api/p2p-signal", {}, { signal: ac.signal });
+    await api("/api/p2p-headers", { headers: { "X-Test": "1" } });
+    await api("/api/p2p-headers", { headers: { "X-Test": "1" } });
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+  });
+
+  it("缓存键包含 token：换账号不复用旧用户的响应", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ ok: true }));
+    await api("/api/p2p-token");
+    setToken("t2");
+    await api("/api/p2p-token");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });

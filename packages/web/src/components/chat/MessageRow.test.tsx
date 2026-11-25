@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useState } from "react";
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Message } from "@heming/shared";
 
 // REQ-010(c)：用 MarkdownMessage 的渲染次数当作 MessageRow 是否真的重渲染的探针。
@@ -113,5 +113,42 @@ describe("MessageRow (REQ-010)", () => {
       />,
     );
     expect(markdownRenders).toBe(2);
+  });
+});
+
+describe("MessageRow P1-4：降噪", () => {
+  const base = {
+    showSeparator: false,
+    regenPlan: null,
+    highlighted: false,
+    regenBusy: false,
+    canRegenerate: true,
+    copied: false,
+    regenConfirmPlan: null,
+    undecryptable: false,
+    onAskRegenerate: () => {},
+    onCopyMessage: () => {},
+    onRegenerateFrom: () => {},
+    onCancelRegenerate: () => {},
+    AttachmentPreview: NoAttachment,
+    AudioBubble: NoAttachment,
+  };
+
+  it("用户气泡不再占一整行独立时间，时间退到 title 里供悬停查看", () => {
+    const { container } = render(<MessageRow {...base} message={message} mine={true} />);
+    expect(container.querySelector("time")).toBeNull();
+    const bubble = container.querySelector("[data-message-bubble] > div");
+    expect(bubble).toHaveAttribute("title");
+    expect(bubble?.className).toContain("rounded-2xl border border-line-soft bg-subtle-3");
+  });
+
+  it("助手重答/复制收成消息底部水平 ui-reveal 微操作条（不再是右侧竖列）", () => {
+    const { container } = render(<MessageRow {...base} message={message} mine={false} />);
+    const copy = screen.getByLabelText("复制消息");
+    const bar = copy.parentElement;
+    expect(bar?.className).toContain("ui-reveal");
+    expect(bar?.className).toContain("flex items-center gap-1");
+    expect(bar?.className).not.toContain("flex-col");
+    expect(container.querySelector("[data-message-bubble] [aria-label='复制消息']")).not.toBeNull();
   });
 });

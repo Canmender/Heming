@@ -47,10 +47,13 @@ const KIND_LABEL: Record<AppNotification["kind"], string> = {
 };
 
 /**
- * 类型筛选（d.61 · UX 第二轮 F 轨）：全部 / 任务 / 待确认 / 幕僚 / 记忆。
+ * 类型筛选（d.61 · UX 第二轮 F 轨 / 3.0 去噪）：全部 / 任务 / 待确认 / 团队。
  *
  * 筛选只影响**列表展示**：铃铛未读数与「全部已读」始终按全部通知算——
  * 筛选是「看哪一类」，不是「哪些算未读」。筛选状态只存组件内（不持久化）。
+ *
+ * 3.0 删掉「幕僚」这一档：团队页已经把幕僚类信号收成「团队」，两个入口只差一个词，
+ * 并列摆着反而让用户猜该点哪个。（KIND_LABEL.staff 与 jump() 仍保留，历史通知照常可读。）
  */
 type NotificationFilter = "all" | AppNotification["kind"];
 
@@ -58,7 +61,6 @@ const FILTERS: { id: NotificationFilter; label: string }[] = [
   { id: "all", label: "全部" },
   { id: "task", label: "任务" },
   { id: "approval", label: "待确认" },
-  { id: "staff", label: "幕僚" },
   { id: "team", label: "团队" },
 ];
 

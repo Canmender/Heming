@@ -78,7 +78,7 @@ export function describeTurnEnd(
   if (result.budgetStop) {
     return {
       title: `${name} 的上下文满了，先停了`,
-      body: "这一轮被预算截断：打开会话点「继续」，或者先发 /compact 压一下历史。",
+      body: "这一轮被预算截断：打开会话点「继续」，后台会自动整理早期记忆。",
     };
   }
   const head = firstLine(result.finalText, TURN_NOTIFY_BODY_MAX);

@@ -26,6 +26,105 @@ export interface UsageMatch {
   hits: string[];
 }
 
+/* ------------------------------------------------------------------ 结构化溯源 */
+
+/**
+ * 一条结构化溯源角标（G6 / SPEC §3.4）。
+ *
+ * 与 d.350 的取舍一致：**绝不把来源拼成正文末尾的纯文本脚注**。脚注会污染答案本身
+ * （用户复制出来就是一堆「来源：…」），还会让模型自己写好的出处与系统追加的重复。
+ * 这里只产结构化数据，由界面在气泡外侧渲染角标，模型正文一个字都不动。
+ */
+export interface TurnAttributionSource {
+  /** 归属类别：注入的记忆条目，还是本轮工具带回的来源。 */
+  kind: "memory" | "tool";
+  /** 稳定标识（记忆条目 id / 工具来源 id）。 */
+  id: string;
+  /** 展示标题（记忆用注入文本首行截断；工具用来源自带 title）。 */
+  title: string;
+  /** 记忆层（`kind === "memory"` 时给出）。 */
+  layer?: MemoryLayer;
+  /** 工具来源类型（`kind === "tool"` 时给出；缺省按 wiki 处理，与 ToolSource 同口径）。 */
+  source?: "wiki" | "archive";
+  /** 补充定位信息：记忆为命中的词，工具为来源自带的 detail。 */
+  detail?: string;
+}
+
+/** 工具来源的最小结构契约（与 `agentStream.ToolSource` 结构兼容，避免反向依赖）。 */
+export interface ToolAttributionItem {
+  id: string;
+  title: string;
+  detail?: string;
+  kind?: "wiki" | "archive";
+}
+
+/** 结构化溯源最多列几条：与答案角标的展示上限同一口径，多了没人看。 */
+export const ATTRIBUTION_MAX_SOURCES = 8;
+/** 记忆标题只留首行前 48 字：角标是「让我认出来是哪条」，不是正文预览。 */
+const ATTRIBUTION_TITLE_MAX = 48;
+
+/** 首行 + 截断：记忆注入行可能很长，角标里只留能认出条目的那半句。 */
+function titleOf(content: string, fallback: string): string {
+  const line = String(content ?? "").split("\n")[0]!.trim();
+  if (!line) return fallback;
+  // 按码点截断，避免把 emoji / 中文代理对切成半个。
+  const points = [...line];
+  return points.length > ATTRIBUTION_TITLE_MAX ? `${points.slice(0, ATTRIBUTION_TITLE_MAX).join("")}…` : line;
+}
+
+/**
+ * 聚合一回合的结构化溯源（G6 / SPEC §3.4）：确定性、零额外模型调用。
+ *
+ * 两路来源：
+ * 1. **记忆**：复用 {@link matchUsage} 的保守判据，只收「疑似被引用」的注入项；
+ *    没被引用的记忆不进角标——否则每条都挂上「来源」等于没有信息量。
+ * 2. **工具**：本轮真实成功的工具调用带回的 `sources[]`（被拒/失败的根本没读到内容）。
+ *
+ * 顺序：先记忆后工具，各自保持输入顺序（工具侧已按调用顺序收集，顺序才可复现）；
+ * 同 id 只留第一次出现；总量按 {@link ATTRIBUTION_MAX_SOURCES} 截断。
+ */
+export function buildTurnAttribution(input: {
+  assistantText: string;
+  injected?: readonly InjectedItem[];
+  toolSources?: readonly ToolAttributionItem[];
+}): TurnAttributionSource[] {
+  const out: TurnAttributionSource[] = [];
+  const seen = new Set<string>();
+  const push = (source: TurnAttributionSource) => {
+    if (out.length >= ATTRIBUTION_MAX_SOURCES) return;
+    const key = `${source.kind}:${source.id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(source);
+  };
+  const injected = input.injected ?? [];
+  if (injected.length) {
+    const byId = new Map<string, InjectedItem>();
+    for (const item of injected) if (!byId.has(item.id)) byId.set(item.id, item);
+    for (const match of matchUsage(input.assistantText ?? "", [...injected])) {
+      const item = byId.get(match.id);
+      push({
+        kind: "memory",
+        id: match.id,
+        title: titleOf(item?.content ?? "", match.id),
+        layer: match.layer,
+        detail: match.hits.join("、"),
+      });
+    }
+  }
+  for (const source of input.toolSources ?? []) {
+    if (!source || typeof source.id !== "string" || !source.id) continue;
+    push({
+      kind: "tool",
+      id: source.id,
+      title: source.title || source.id,
+      source: source.kind ?? "wiki",
+      ...(source.detail ? { detail: source.detail } : {}),
+    });
+  }
+  return out;
+}
+
 /** 情景注入行的日期前缀（`2026-10-16：…`）是排版产物，不是记忆内容。 */
 const EPISODIC_DATE_PREFIX = /^\d{4}-\d{2}-\d{2}：/;
 

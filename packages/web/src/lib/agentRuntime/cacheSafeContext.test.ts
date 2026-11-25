@@ -6,6 +6,8 @@ import {
   CONTEXT_UPDATE_END,
   CONTEXT_UPDATE_START,
 } from "./cacheSafeContext.js";
+import { fingerprintSnapshot } from "./snapshotPin.js";
+import { fingerprintOf, observeFingerprint, resetFingerprints } from "../promptCache/breakDetection.js";
 
 function built(overrides: Partial<BuiltContext> = {}): BuiltContext {
   const base: BuiltContext = {
@@ -72,6 +74,37 @@ describe("buildCacheSafeContext", () => {
       );
       expect(next.systemPrompt).toBe(first.systemPrompt);
       expect(next.dynamicUpdate).toContain(`现在 ${turn}:00`);
+    }
+  });
+
+  it("多轮工具循环 + 动态 runtimeSection/localRules：systemHash / toolsHash 零漂移（G4）", () => {
+    resetFingerprints();
+    // tools 数组按 G4 在本回合内冻结：这里直接用同一份声明模拟整条工具循环。
+    const tools = [
+      { type: "function", function: { name: "tool_search" } },
+      { type: "function", function: { name: "file_read", description: "读文件" } },
+    ];
+    const first = buildCacheSafeContext(built({ rulesSection: "## 项目约定\n用 pnpm" }));
+    const pin = fingerprintSnapshot({
+      systemPrompt: first.systemPrompt,
+      toolsJson: JSON.stringify(tools),
+    });
+
+    for (let round = 0; round < 8; round += 1) {
+      // 每一轮 now / todos / 本地规则 / 记忆都在变（这些是拆到 user 尾部的动态段）
+      const next = buildCacheSafeContext(
+        built({
+          rulesSection: "## 项目约定\n用 pnpm",
+          runtimeSection: `## 运行环境\n现在 ${round}:00\n待办 ${round} 项\n本地规则 ${round}`,
+          memorySection: `记忆 ${round}`,
+          skillsSection: round % 2 ? "## 技能\ncode-review" : "",
+        }),
+      );
+      expect(fingerprintSnapshot({ systemPrompt: next.systemPrompt, toolsJson: JSON.stringify(tools) })).toEqual(pin);
+      expect(observeFingerprint("c-g4", fingerprintOf([next.systemPrompt], tools)).detected).toBe(false);
+      const user = appendContextUpdate({ role: "user", content: "继续" }, next.dynamicUpdate);
+      expect(user.content).toContain(`现在 ${round}:00`);
+      expect(user.content).toContain(`本地规则 ${round}`);
     }
   });
 

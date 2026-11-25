@@ -18,8 +18,8 @@ import {
 const SETTINGS_TAB_IDS = new Set(["profile", "model", "appearance", "about"]);
 
 describe("registry 完整性", () => {
-  it("15 张卡（d.136 撤「桌面小组件」、d.147 撤三张导航卡、d.156 加「智能体人设」、d.238 加「网络访问」、REQ-026 加「启动动画与提示音」、灵动岛加「灵动岛」）、id 唯一、分区合法、标题与关键词非空", () => {
-    expect(SETTINGS_CARDS).toHaveLength(15);
+  it("P2-3 收成 14 张卡（人设+记忆 → preferences、密钥+存储 → local-safety；d.136 撤「桌面小组件」、d.147 撤三张导航卡）、id 唯一、分区合法、标题与关键词非空", () => {
+    expect(SETTINGS_CARDS).toHaveLength(14);
     const ids = SETTINGS_CARDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const card of SETTINGS_CARDS) {
@@ -51,6 +51,12 @@ describe("registry 完整性", () => {
     expect(settingsCardById("nav-mode")).toBeUndefined();
     expect(settingsCardById("nav-order")).toBeUndefined();
     expect(settingsCardById("memory-vault")).toBeUndefined();
+    // P2-3：合并掉的旧锚点必须一起撤掉，否则搜到了会跳到不存在的卡
+    expect(settingsCardById("agent-persona")).toBeUndefined();
+    expect(settingsCardById("key-storage")).toBeUndefined();
+    expect(settingsCardById("storage-usage")).toBeUndefined();
+    expect(settingsCardById("preferences")?.title).toBe("和鸣记住的偏好");
+    expect(settingsCardById("local-safety")?.title).toBe("本机空间与安全");
   });
 });
 
@@ -77,8 +83,8 @@ describe("matchSettingsCards（跨分区匹配）", () => {
     expect(ids).toEqual(["theme-mode", "accent-color", "boot-sound", "island"]);
   });
 
-  it("大小写不敏感、空格分词为 AND：搜「key 存储」→ 密钥存储", () => {
-    expect(matchSettingsCards("KEY 存储").map((c) => c.id)).toEqual(["key-storage"]);
+  it("大小写不敏感、空格分词为 AND：搜「key 存储」→ 本机空间与安全", () => {
+    expect(matchSettingsCards("KEY 存储").map((c) => c.id)).toEqual(["local-safety"]);
     // 两个词分布在标题与关键词里也能命中
     expect(matchSettingsCards("文件 只读").map((c) => c.id)).toEqual(["file-edit"]);
   });

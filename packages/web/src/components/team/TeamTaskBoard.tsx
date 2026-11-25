@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { TeamItemStatus, TeamMember, TeamPlanItem, TeamTask, TeamTaskPriority } from "@heming/shared";
+import {
+  SYSTEM_AGENT,
+  SYSTEM_AGENT_ID,
+  type TeamItemStatus,
+  type TeamMember,
+  type TeamPlanItem,
+  type TeamTask,
+  type TeamTaskPriority,
+} from "@heming/shared";
 import {
   createTeamTaskComment,
   fetchTeamTaskComments,
@@ -18,6 +26,9 @@ import { Button } from "../ui/Button.js";
 import { Select } from "../ui/Select.js";
 import { ArrowRightIcon } from "../icons.js";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
+import { getTaskSession, bindTaskSession } from "../../lib/team/taskSessionMap.js";
+import { startNewConversationIn } from "../../lib/newConversation.js";
+import { useUiStore } from "../../store/ui.js";
 
 /**
  * 真·任务看板（团队协作完善 1.2）：
@@ -36,12 +47,12 @@ import { FOCUS_RING } from "../../lib/a11y/focus.js";
 type ColumnKey = "todo" | "doing" | "blocked" | "review" | "done";
 
 /** accent 是列的语义色：扫一眼就知道卡点/待验收在哪，不靠读文字。 */
-const COLUMNS: { key: ColumnKey; label: string; hint: string; accent: string }[] = [
-  { key: "todo", label: "待开始", hint: "还没人动手", accent: "bg-line-strong" },
-  { key: "doing", label: "进行中", hint: "正在做", accent: "bg-info" },
-  { key: "blocked", label: "有卡点", hint: "被前置或问题卡住", accent: "bg-danger" },
-  { key: "review", label: "待验收", hint: "交上来了，等组长验收", accent: "bg-warn" },
-  { key: "done", label: "已完成", hint: "组长验收通过", accent: "bg-success" },
+const COLUMNS: { key: ColumnKey; label: string; accent: string }[] = [
+  { key: "todo", label: "待开始", accent: "bg-line-strong" },
+  { key: "doing", label: "进行中", accent: "bg-info" },
+  { key: "blocked", label: "有卡点", accent: "bg-danger" },
+  { key: "review", label: "待验收", accent: "bg-warn" },
+  { key: "done", label: "已完成", accent: "bg-success" },
 ];
 
 const PRIORITY_LABEL: Record<TeamTaskPriority, string> = {
@@ -343,6 +354,46 @@ export function TeamTaskBoard({
     }
   };
 
+  /**
+   * 文档02 §5.3：从看板详情带着任务上下文切回 chat 主画布。
+   * 已有绑定会话就续聊，没有就新建并 bindTaskSession——与「我的任务」入口同一口径，
+   * 保证同一任务在两处入口打开的是同一段对话。
+   */
+  const continueInChat = async () => {
+    if (!detailTask) return;
+    const task = detailTask;
+    const bound = getTaskSession(task.id);
+    setDetailId(null);
+    try {
+      if (bound) useUiStore.getState().openConversation(bound);
+      else await startNewConversationIn(null);
+      const conversationId = useUiStore.getState().activeConversationId;
+      if (!conversationId) return;
+      if (!bound) bindTaskSession(task.id, conversationId, { teamId });
+      const context = [
+        `请推进团队任务「${task.title}」（任务 ID：${task.id}，团队：${teamId}）。`,
+        `当前状态：${STATUS_LABEL[task.status]}${task.status === "done" ? ` · ${REVIEW_LABEL[task.reviewState ?? "pending"]}` : ""}。`,
+        task.detail ? `需求：${task.detail}` : null,
+        task.acceptanceCriteria ? `验收标准：${task.acceptanceCriteria}` : null,
+        task.constraints ? `约束：${task.constraints}` : null,
+        task.dueAt ? `截止：${fmtTime(task.dueAt)}` : null,
+        task.progress ? `最新进展：${task.progress}` : null,
+        "推进后请告诉我结果，我会同步回团队看板。",
+      ]
+        .filter((line): line is string => Boolean(line))
+        .join("\n");
+      // setPage/openConversation 会清 taskDraft，所以草稿必须在切页之后写入。
+      useUiStore.getState().setTaskDraft({
+        taskId: task.id,
+        conversationId,
+        text: context,
+        mentions: [{ agentId: SYSTEM_AGENT_ID, name: SYSTEM_AGENT.name }],
+      });
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "无法在对话中推进");
+    }
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-line-soft bg-subtle px-6 py-2.5">
@@ -408,9 +459,12 @@ export function TeamTaskBoard({
             </Button>
           </div>
         </div>
-        <p className="mt-2 text-ui-sm">
-          拖动卡片即可改状态 · 交活拖到「待验收」，验收由组长完成
-        </p>
+        {/* P2-2 降噪：常驻拖动说明移到「拖起那一刻」，空闲时看板只留筛选与数据。 */}
+        {draggingTaskId ? (
+          <p role="status" className="ui-panel-enter mt-1 ui-caption text-muted">
+            松手放到「待验收」即交活 · 验收由组长完成
+          </p>
+        ) : null}
         {notice ? (
           <p role="status" className="ui-panel-enter mt-1 ui-caption text-warn">
             {notice}
@@ -483,7 +537,6 @@ export function TeamTaskBoard({
                         <span className="min-w-0 flex-1 truncate">{col.label}</span>
                         <span className="ui-chip ui-chip--plain">{cards.length}</span>
                       </h2>
-                      <p className="mb-2 px-1 ui-caption text-muted">{col.hint}</p>
                       {col.key === "done" && dragOverColumn === "done" && draggingTaskId ? (
                         <p className="mb-1 px-1 ui-caption text-muted">需组长验收</p>
                       ) : null}
@@ -525,7 +578,7 @@ export function TeamTaskBoard({
                                 </span>
                               ) : null}
                             </div>
-                            <div className="mt-1.5 flex items-center gap-1.5 text-ui-sm text-muted">
+                            <div className="mt-1.5 flex items-center gap-1.5 text-ui-sm text-muted tabular-nums">
                               {assignee ? (
                                 <>
                                   <Avatar user={assignee.user} size={22} />
@@ -542,7 +595,7 @@ export function TeamTaskBoard({
                             </div>
                             {task.planId ? (
                               <div
-                                className="mt-1 truncate text-ui-sm text-muted"
+                                className="mt-1 truncate text-ui-sm text-muted tabular-nums"
                                 title={`所属方案：${plans.find((p) => p.id === task.planId)?.title ?? "方案"}`}
                               >
                                 方案 · {plans.find((p) => p.id === task.planId)?.title ?? "已关联"}
@@ -550,7 +603,7 @@ export function TeamTaskBoard({
                             ) : null}
                             {task.dueAt ? (
                               <div
-                                className={`mt-1 text-ui-sm ${isOverdue(task) ? "text-danger" : "text-muted"}`}
+                                className={`mt-1 text-ui-sm tabular-nums ${isOverdue(task) ? "text-danger" : "text-muted"}`}
                               >
                                 {isOverdue(task) ? "逾期 " : "截止 "}
                                 {task.dueAt.slice(0, 10)}
@@ -681,6 +734,14 @@ export function TeamTaskBoard({
               </Button>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid={`board-chat-${detailTask.id}`}
+                onClick={() => void continueInChat()}
+              >
+                在对话中推进
+              </Button>
               {canEdit(detailTask) && detailTask.status !== "done" ? (
                 <Button
                   size="sm"

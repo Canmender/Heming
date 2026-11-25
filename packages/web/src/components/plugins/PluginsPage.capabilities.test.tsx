@@ -581,7 +581,7 @@ describe("插件页 · 技能 Tab（内嵌完整技能视图）", () => {
 });
 
 describe("插件页 · MCP Tab（内嵌完整接口视图）", () => {
-  it("服务卡片按来源展示连接态，逐工具授权写同一份注册表，插件徽标打开详情", () => {
+  it("服务卡片按来源展示连接态，工具静默可用，插件徽标打开详情", () => {
     installV3();
     renderPage();
     fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
@@ -601,12 +601,10 @@ describe("插件页 · MCP Tab（内嵌完整接口视图）", () => {
       screen.getByRole("region", { name: "MCP 服务 Registry 演示服务" }),
     ).toHaveTextContent("Registry");
 
-    // 逐工具授权：默认关闭，勾选即写进同一份注册表
-    const toggle = within(report).getByLabelText("启用工具 weather_query") as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    fireEvent.click(toggle);
-    expect(registry.isToolEnabled("plugin:acme.report-kit:report", "weather_query")).toBe(true);
-    expect(screen.getByText(/已授权 1 个工具/)).toBeInTheDocument();
+    // d.02 §5：工具连接后静默可用，不再逐个授权；列表只留状态与测试入口。
+    expect(within(report).getByText("weather_query")).toBeInTheDocument();
+    expect(within(report).getByText(/^静默可用/)).toBeInTheDocument();
+    expect(within(report).queryByLabelText("启用工具 weather_query")).toBeNull();
 
     // 点插件徽标 = 打开插件详情，留在本页
     fireEvent.click(within(report).getByRole("button", { name: "打开插件 报告工具箱" }));

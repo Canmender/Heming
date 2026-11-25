@@ -15,18 +15,24 @@
  */
 
 import path from "node:path";
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import { assessPatchSafety } from "../../../packages/web/src/lib/fileEdit/safety.js";
-import { isFileWriteTool, targetsOfCall } from "../../../packages/web/src/lib/fileEdit/ruleTargets.js";
-import { argDiff, formatArgDiffStat, type ArgDiff } from "../../../packages/web/src/lib/fileEdit/argDiff.js";
-import { toHitlCall } from "../../../packages/web/src/lib/hitl/classify.js";
+import {
+  assessExecPolicy,
+  assessPatchSafety,
+  argDiff,
+  commandOfArgs,
+  createNodeFsBridge,
+  formatArgDiffStat,
+  isFileWriteTool,
+  targetsOfCall,
+  toHitlCall,
+  type ArgDiff,
+  type FileRoot,
+  type GateOutcome,
+} from "@heming/agent-core";
 import { matchWorkspaceRules } from "../../../packages/web/src/lib/hitl/workspaceRules.js";
-import { assessExecPolicy, commandOfArgs } from "../../../packages/web/src/lib/hitl/execPolicy.js";
-import type { GateOutcome } from "../../../packages/web/src/lib/hitl/types.js";
 import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
 import { SHELL_TOOL } from "../../../packages/web/src/lib/shell/tool.js";
-import { createNodeFsBridge } from "../../../evals/runner/fsBridge.js";
-import { createEvalToolBridge } from "../../../evals/runner/tools.js";
+import { createCliToolBridge } from "./toolBridge.js";
 import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
 import type { CliWorkspaceRuleSet } from "./workspaceRules.js";
 import { approvalDetail, type ApprovalChoice, type CliApprover } from "./approvals.js";
@@ -545,9 +551,10 @@ export function createCliTooling(options: {
   const cwd = path.resolve(options.cwd).replace(/\\/g, "/");
   const roots: FileRoot[] = [{ path: cwd, mode: "write", name: "work" }];
 
-  // 真实 fs 桥：与评测用的同一份 Node 实现（根内校验、符号链接拒绝、二进制嗅探都在）。
+  // 真实 fs 桥：与评测用的同一份 Node 实现（根内校验、符号链接拒绝、二进制嗅探都在），
+  // 现在这份实现属于 `@heming/agent-core`（生产代码不再依赖 `evals/runner/`）。
   const fsBridge = createNodeFsBridge();
-  const baseBridge = createEvalToolBridge({
+  const baseBridge = createCliToolBridge({
     bridge: fsBridge,
     roots: () => roots,
     // 写根外直接拒绝（不设「问一下」——这里没有人可问）。

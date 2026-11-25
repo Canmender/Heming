@@ -146,6 +146,52 @@ export function isApiTimeout(e: unknown): boolean {
   return e instanceof ApiError && e.status === API_TIMEOUT_STATUS;
 }
 
+/**
+ * 纯 GET 短缓存（文档02 §5.2）：同一 token + path 在 500ms 内的并发/连续请求
+ * 复用同一个 Promise，命中短缓存直接返回，避免「首页 5ms 并发双请求」。
+ *
+ * 只覆盖**没有自定义 signal / headers / timeout** 的纯 GET：带这些控制的调用
+ * 各有自己的取消与超时语义，不能被别的调用方复用。任何非 GET 写请求一到就
+ * 清空全部缓存，保证「写完立刻读」拿到服务端最新值。
+ */
+const API_GET_TTL_MS = 500;
+const inflightGet = new Map<string, Promise<unknown>>();
+const getCache = new Map<string, { value: unknown; expiresAt: number }>();
+/** 写请求递增的代数：写请求发出后才落地的旧 GET 响应不能再填回缓存。 */
+let getCacheGeneration = 0;
+/**
+ * 测试环境默认关 TTL 缓存：单测常对同一路径先后挂不同 fetch mock，500ms 窗口内
+ * 的跨用例命中会读到上一个用例的响应。生产（含 dev）默认开启；缓存专项测试
+ * 用 `setApiGetCacheEnabledForTests(true)` 显式打开。
+ */
+let getCacheEnabled = import.meta.env.MODE !== "test";
+
+/** 单测隔离用：清掉在途复用与短缓存（生产代码不要调用）。 */
+export function clearApiGetCacheForTests(): void {
+  getCacheGeneration += 1;
+  inflightGet.clear();
+  getCache.clear();
+}
+
+/** 缓存专项测试用：打开/关闭 TTL 缓存（关闭时顺带清干净）。 */
+export function setApiGetCacheEnabledForTests(enabled: boolean): void {
+  getCacheEnabled = enabled;
+  if (!enabled) clearApiGetCacheForTests();
+}
+
+function cacheableGetKey(
+  path: string,
+  t: string | null,
+  init: RequestInit,
+  options: ApiRequestOptions,
+): string | null {
+  if ((init.method ?? "GET").toUpperCase() !== "GET") return null;
+  if (options.signal || init.signal) return null;
+  if (options.timeoutMs !== undefined && options.timeoutMs > 0) return null;
+  if (init.headers !== undefined && [...new Headers(init.headers).keys()].length > 0) return null;
+  return `${t ?? ""}::${path}`;
+}
+
 export async function api<T>(
   path: string,
   init: RequestInit = {},
@@ -157,43 +203,73 @@ export async function api<T>(
   const t = token ?? localStorage.getItem("heming.token");
   if (t) headers.set("Authorization", `Bearer ${t}`);
 
-  // 中断与超时都在这一层收口：任一触发都走同一个 controller，fetch 抛出的 AbortError
-  // 在这里被翻译成可读的 ApiError（不把 DOMException / "signal is aborted" 丢给上层）。
-  const controller = new AbortController();
-  const linked = [options.signal, init.signal].filter((s): s is AbortSignal => Boolean(s));
-  const onAbort = () => controller.abort();
-  for (const s of linked) {
-    if (s.aborted) controller.abort();
-    else s.addEventListener("abort", onAbort, { once: true });
-  }
-  let timedOut = false;
-  const timer =
-    options.timeoutMs !== undefined && options.timeoutMs > 0
-      ? setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, options.timeoutMs)
-      : undefined;
+  // 任意写请求一到就清空短缓存：写后读必须看到服务端最新值。
+  if ((init.method ?? "GET").toUpperCase() !== "GET") clearApiGetCacheForTests();
 
+  const cacheKey = getCacheEnabled ? cacheableGetKey(path, t, init, options) : null;
+  if (cacheKey) {
+    const hit = getCache.get(cacheKey);
+    if (hit) {
+      if (hit.expiresAt > Date.now()) return hit.value as T;
+      getCache.delete(cacheKey);
+    }
+    const pending = inflightGet.get(cacheKey);
+    if (pending) return pending as Promise<T>;
+  }
+  // 写请求清空缓存后发起的旧 GET 不应再把旧值填回去。
+  const generation = getCacheGeneration;
+
+  const request = (async () => {
+    // 中断与超时都在这一层收口：任一触发都走同一个 controller，fetch 抛出的 AbortError
+    // 在这里被翻译成可读的 ApiError（不把 DOMException / "signal is aborted" 丢给上层）。
+    const controller = new AbortController();
+    const linked = [options.signal, init.signal].filter((s): s is AbortSignal => Boolean(s));
+    const onAbort = () => controller.abort();
+    for (const s of linked) {
+      if (s.aborted) controller.abort();
+      else s.addEventListener("abort", onAbort, { once: true });
+    }
+    let timedOut = false;
+    const timer =
+      options.timeoutMs !== undefined && options.timeoutMs > 0
+        ? setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, options.timeoutMs)
+        : undefined;
+
+    try {
+      const res = await fetch(resolveUrl(path), { ...init, headers, signal: controller.signal });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        if (res.status === 401 && onUnauthorized) onUnauthorized();
+        throw new ApiError(res.status, body.error ?? `http ${res.status}`);
+      }
+      return body as T;
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      if (controller.signal.aborted) {
+        throw timedOut && options.timeoutMs !== undefined
+          ? new ApiError(API_TIMEOUT_STATUS, apiTimeoutMessage(options.timeoutMs))
+          : new ApiError(API_CANCELLED_STATUS, API_CANCELLED_MESSAGE);
+      }
+      throw e;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      for (const s of linked) s.removeEventListener("abort", onAbort);
+    }
+  })();
+
+  if (!cacheKey) return request;
+  inflightGet.set(cacheKey, request);
   try {
-    const res = await fetch(resolveUrl(path), { ...init, headers, signal: controller.signal });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      if (res.status === 401 && onUnauthorized) onUnauthorized();
-      throw new ApiError(res.status, body.error ?? `http ${res.status}`);
+    const value = await request;
+    if (generation === getCacheGeneration) {
+      getCache.set(cacheKey, { value, expiresAt: Date.now() + API_GET_TTL_MS });
     }
-    return body as T;
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    if (controller.signal.aborted) {
-      throw timedOut && options.timeoutMs !== undefined
-        ? new ApiError(API_TIMEOUT_STATUS, apiTimeoutMessage(options.timeoutMs))
-        : new ApiError(API_CANCELLED_STATUS, API_CANCELLED_MESSAGE);
-    }
-    throw e;
+    return value;
   } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    for (const s of linked) s.removeEventListener("abort", onAbort);
+    inflightGet.delete(cacheKey);
   }
 }
 

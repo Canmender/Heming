@@ -14,7 +14,10 @@ import {
 import { collectCurrentTeamActivities, useTeamShareStore } from "../lib/team/share.js";
 import { useSelectedTeamId } from "../lib/team/selection.js";
 import { activitySummaryLine, activityTitle } from "../lib/team/labels.js";
-import { subscribeTeamSignals } from "../lib/team/teamSignals.js";
+import {
+  subscribeTeamSignals,
+  subscribeTeamWsReconnect,
+} from "../lib/team/teamSignals.js";
 import { useAuthStore } from "../store/auth.js";
 import { useUiStore } from "../store/ui.js";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
@@ -40,14 +43,11 @@ import { Select } from "./ui/Select.js";
  */
 
 /**
- * 轮询是 WS 不可用时的兜底：文档02 上线 team_signal 后，名册/动向都由
- * `subscribeTeamSignals` 即时刷新，轮询间隔因此放大 3 倍（无效轮询 -66%，KPI ≥60%）。
- * 只在信号丢失时慢一拍，不会让正常路径变慢。
+ * 文档02 §5.1：名册/动向/同步全部改由 `subscribeTeamSignals` + 页面重新可见
+ * + WS 重连补偿驱动，不再有定时轮询。仅在「距上次校准 > 30s 且页面可见」时
+ * 静默补一次，既覆盖信号丢失，也不再产生 60s/180s 的无效请求。
  */
-const ROSTER_POLL_MS = 60_000;
-const FEED_POLL_MS = 180_000;
-/** 本机动向同步沿用原节奏，与信号驱动的页面刷新无关。 */
-const SYNC_POLL_MS = 60_000;
+const RECALIBRATE_THROTTLE_MS = 30_000;
 const PAGE_SIZE = 50;
 
 const KIND_LABEL: Record<TeamActivityKind, string> = {
@@ -183,6 +183,11 @@ export function TeamPage() {
    * 的条目混进去。每次请求自增，await 回来后只认最新那一次。
    */
   const feedSeq = useRef(0);
+  /**
+   * 上次静默校准的时间戳（文档02 §5.1）：信号、页面重新可见、WS 重连都靠它
+   * 判断要不要再打一轮快照请求，30s 内的重复触发直接吞掉。
+   */
+  const lastRefreshRef = useRef(0);
 
   /** 拉「我加入/拥有的团队」列表：页头切换器与团队列表共用这份数据。 */
   const loadTeams = useCallback(async () => {
@@ -261,16 +266,14 @@ export function TeamPage() {
     [selectedId, activeTeamId],
   );
 
+  // 首次挂载（或切团队）拉一次；后续刷新完全交给 WS 信号 / 可见性 / 重连补偿。
   useEffect(() => {
+    lastRefreshRef.current = Date.now();
     void loadRoster();
-    const timer = window.setInterval(() => void loadRoster(), ROSTER_POLL_MS);
-    return () => window.clearInterval(timer);
   }, [loadRoster]);
 
   useEffect(() => {
     void loadFeed(true);
-    const timer = window.setInterval(() => void loadFeed(true), FEED_POLL_MS);
-    return () => window.clearInterval(timer);
   }, [loadFeed]);
 
   // 命令面板「搜索成员 → 选中」的一次性投递
@@ -297,12 +300,13 @@ export function TeamPage() {
     setTab("board");
   }, [teamSignalFocus, setSelectedTeamId, setTab]);
 
-  // WS 团队信号到达即刷新名册/动向（p2 静默信号也走这里），
-  // 取代单纯靠 20s/60s 定时轮询的旧口径。
+  // WS 团队信号到达即刷新名册/动向（p2 静默信号也走这里）：这是主刷新路径。
+  // 同时记下时间戳，让之后 30s 内的 visibilitychange 不再重复拉同一份快照。
   useEffect(
     () =>
       subscribeTeamSignals((signal) => {
         if (!activeTeamId || signal.teamId !== activeTeamId) return;
+        lastRefreshRef.current = Date.now();
         void loadRoster();
         void loadFeed(true);
       }),
@@ -339,20 +343,44 @@ export function TeamPage() {
     }
   }, [loadFeed]);
 
-  useEffect(() => {
-    void sync();
-    const timer = window.setInterval(() => void sync(), SYNC_POLL_MS);
-    const onFocus = () => {
+  /**
+   * 静默校准（文档02 §5.1）：原来暴力 `window.focus` 三连拉改成「距上次刷新
+   * > 30s 且页面可见」才做一次，信号刚来过就不重复打请求。
+   */
+  const recalibrate = useCallback(
+    (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastRefreshRef.current <= RECALIBRATE_THROTTLE_MS) return;
+      lastRefreshRef.current = now;
       void loadRoster();
       void loadFeed(true);
       void sync();
+    },
+    [loadRoster, loadFeed, sync],
+  );
+
+  useEffect(() => {
+    void sync();
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      recalibrate();
     };
-    window.addEventListener("focus", onFocus);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [sync, loadRoster, loadFeed]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [sync, recalibrate]);
+
+  /**
+   * WS 重连同步补偿（文档02 §5.1）：全局在场 WS 断线重连后，断线期间可能漏掉信号，
+   * 这里补一次快照校准。WS 层通过 `notifyTeamWsReconnect()` 广播；浏览器从离线
+   * 恢复也会经 `window online` 触发同一钩子。
+   */
+  useEffect(
+    () =>
+      subscribeTeamWsReconnect(() => {
+        recalibrate();
+      }),
+    [recalibrate],
+  );
 
   const selectedMember = useMemo(
     () => members.find((m) => m.user.id === selectedId) ?? null,

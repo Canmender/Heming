@@ -8,7 +8,6 @@
  * 不新增 IPC、不引依赖：动作全部走已有能力。
  */
 export type PaletteActionId =
-  | "new-task"
   | "new-chat"
   | "notifications"
   | "settings"
@@ -32,12 +31,6 @@ export interface PaletteAction {
 }
 
 export const PALETTE_ACTIONS: PaletteAction[] = [
-  {
-    id: "new-task",
-    label: "新建任务",
-    description: "在对话里描述目标，交给智能体带工具执行",
-    keywords: ["任务", "派活", "运行", "task"],
-  },
   {
     id: "new-chat",
     label: "新建会话",

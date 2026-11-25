@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { runAgentMentions, newStreamId, classifyTurnFailure, MAX_PARALLEL_READS, TOOL_CALL_TIMEOUT_MS } from "./agentStream.js";
 import { LlmHttpError } from "./llmClient.js";
 import type { ChatMessage, StreamChatOpts } from "./llmClient.js";
+import { SELF_MANAGED_RETRY } from "./agentRuntime/upstreamRetry.js";
 import type { LlmProfile } from "../store/llm.js";
 import { toHitlCall } from "./hitl/classify.js";
 import { resetTodoStore, setTodos } from "./todo/store.js";
@@ -1148,6 +1149,151 @@ describe("runAgentMentions 不再拼来源脚注", () => {
       .map(([e]) => e as { type: string; text?: string })
       .find((e) => e.type === "agent_finish");
     expect(finish?.text).toBe("我先查一下答案是 42");
+  });
+});
+
+/**
+ * 结构化溯源（G6 / SPEC §3.4）：流正常收口时派发「记忆疑似引用 + 工具来源」的角标数据。
+ *
+ * 与 d.350 的口径必须同时成立：**有数据、没脚注**。数据交给界面画角标，
+ * 正文仍然只有模型自己说的话——这两件事在该 describe 里逐条断言。
+ */
+describe("runAgentMentions 结构化溯源（G6）", () => {
+  const call = (id: string, name: string) => ({
+    id,
+    type: "function" as const,
+    function: { name, arguments: "{}" },
+  });
+
+  /** 第一轮要工具、第二轮给答案（与脚注用例同一节奏）。 */
+  function twoRounds(finalText: string, calls: unknown[]) {
+    const rounds = [{ text: "我先查一下", calls }, { text: finalText, calls: [] as never[] }];
+    let round = 0;
+    return vi.fn(async (_p: unknown, _m: ChatMessage[], o: {
+      onDelta: (t: string) => void;
+      onToolCalls?: (c: unknown[]) => void;
+    }) => {
+      const r = rounds[round++];
+      if (r.calls.length) o.onToolCalls?.(r.calls);
+      if (r.text) o.onDelta(r.text);
+      return r.text;
+    });
+  }
+
+  const injected = [
+    { id: "s1", layer: "semantic" as const, content: "部署端口：默认 8787，发布前确认", truncated: false },
+  ];
+
+  it("记忆疑似引用 + 工具来源一并派发，正文仍不含任何脚注", async () => {
+    const onAttribution = vi.fn();
+    const { send, deps } = makeDeps({
+      streamChat: twoRounds("部署端口默认 8787 就行", [call("c1", "wiki_search")]) as never,
+      buildContextProjection: async () => ({
+        systemPrompt: "你是和鸣",
+        dynamicUpdate: "",
+        recallInjected: injected,
+      }),
+      getTools: () => ({
+        tools: [{ type: "function", function: { name: "wiki_search" } }],
+        execute: async () => ({
+          text: "找到页面",
+          ok: true,
+          sources: [{ id: "wiki/entities/heming.md", title: "和鸣" }],
+        }),
+      }),
+      onAttribution,
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "端口是多少", deps);
+
+    expect(onAttribution).toHaveBeenCalledTimes(1);
+    const [streamId, sources] = onAttribution.mock.calls[0] as [string, { kind: string; id: string }[]];
+    expect(typeof streamId).toBe("string");
+    expect(streamId.length).toBeGreaterThan(0);
+    expect(sources.map((s) => `${s.kind}:${s.id}`)).toEqual([
+      "memory:s1",
+      "tool:wiki/entities/heming.md",
+    ]);
+    // 只派发数据：正文不含「来源」字样，也不含来源标题。
+    const chunks = send.mock.calls
+      .map((c) => c[0] as { type: string; text?: string })
+      .filter((e) => e.type === "agent_chunk")
+      .map((e) => String(e.text ?? ""))
+      .join("");
+    expect(chunks).toBe("我先查一下部署端口默认 8787 就行");
+    expect(chunks).not.toContain("来源");
+    expect(chunks).not.toContain("和鸣");
+  });
+
+  it("缺省 recallInjected 时只给工具来源（记忆侧不参与，不报错）", async () => {
+    const onAttribution = vi.fn();
+    const { deps } = makeDeps({
+      streamChat: twoRounds("好了", [call("c1", "wiki_search")]) as never,
+      getTools: () => ({
+        tools: [{ type: "function", function: { name: "wiki_search" } }],
+        execute: async () => ({
+          text: "读到",
+          ok: true,
+          sources: [{ id: "wiki/a", title: "A", kind: "wiki" as const }],
+        }),
+      }),
+      onAttribution,
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(onAttribution).toHaveBeenCalledTimes(1);
+    const [, sources] = onAttribution.mock.calls[0] as [string, { kind: string; id: string }[]];
+    expect(sources.map((s) => `${s.kind}:${s.id}`)).toEqual(["tool:wiki/a"]);
+  });
+
+  it("两路都空时不派发（不让界面画出空角标）", async () => {
+    const onAttribution = vi.fn();
+    const { deps } = makeDeps({ onAttribution });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(onAttribution).not.toHaveBeenCalled();
+  });
+
+  it("溯源回调抛错不影响收口（旁路口径）", async () => {
+    const onAttribution = vi.fn(() => {
+      throw new Error("界面角标渲染失败");
+    });
+    const { send, deps } = makeDeps({
+      streamChat: twoRounds("好了", [call("c1", "wiki_search")]) as never,
+      getTools: () => ({
+        tools: [{ type: "function", function: { name: "wiki_search" } }],
+        execute: async () => ({ text: "读到", ok: true, sources: [{ id: "wiki/a", title: "A" }] }),
+      }),
+      onAttribution,
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(onAttribution).toHaveBeenCalledTimes(1);
+    const frames = send.mock.calls.map((c) => c[0] as { type: string });
+    expect(frames.some((f) => f.type === "agent_finish")).toBe(true);
+    expect(frames.filter((f) => f.type === "agent_error")).toHaveLength(0);
+  });
+
+  it("失败收口不派发溯源（那半轮没有结论可归属）", async () => {
+    const onAttribution = vi.fn();
+    const { deps } = makeDeps({
+      streamChat: vi.fn(async () => {
+        throw new Error("上游 400");
+      }) as never,
+      buildContextProjection: async () => ({
+        systemPrompt: "你是和鸣",
+        dynamicUpdate: "",
+        recallInjected: injected,
+      }),
+      onAttribution,
+    });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(onAttribution).not.toHaveBeenCalled();
   });
 });
 
@@ -2742,6 +2888,22 @@ describe("上游瞬时错误自动重试（d.203.4.108）", () => {
     const streamChat = vi.fn(async () => {
       throw new LlmHttpError(400, "invalid request: bad tool schema");
     });
+    const onUpstreamRetry = vi.fn();
+    const { send, deps } = makeDeps({ streamChat, onUpstreamRetry });
+
+    await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
+
+    expect(streamChat).toHaveBeenCalledTimes(1);
+    expect(onUpstreamRetry).not.toHaveBeenCalled();
+    expect(frames(send, "agent_error")).toHaveLength(1);
+  });
+
+  it("G1：带自托管重试标记的 streamChat 只问一次，外层不再放大（3×6 → 6）", async () => {
+    const streamChat = vi.fn(async () => {
+      throw new LlmHttpError(429, "Too Many Requests", 1);
+    });
+    // 模拟 streamChatRouted / modelAutoPilot：内部已有 MAX_ASKS=6 的路由状态机。
+    Object.defineProperty(streamChat, SELF_MANAGED_RETRY, { value: true });
     const onUpstreamRetry = vi.fn();
     const { send, deps } = makeDeps({ streamChat, onUpstreamRetry });
 

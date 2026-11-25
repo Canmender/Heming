@@ -2,7 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { TeamMember, TeamTask, TeamWorkspaceSnapshot } from "@heming/shared";
 import { fetchWorkspaceTeam, updateTeamTask } from "../../lib/api.js";
+import { getTaskSession, bindTaskSession } from "../../lib/team/taskSessionMap.js";
+import { startNewConversationIn } from "../../lib/newConversation.js";
+import { useUiStore } from "../../store/ui.js";
 import { TeamTaskBoard } from "./TeamTaskBoard.js";
+
+vi.mock("../../lib/team/taskSessionMap.js", () => ({
+  getTaskSession: vi.fn(() => null),
+  bindTaskSession: vi.fn(),
+}));
+// 新会话入口真跑会打 /api/conversations：单测里只模拟「切页并选中新会话」的落点。
+vi.mock("../../lib/newConversation.js", async () => {
+  const { useUiStore } = await import("../../store/ui.js");
+  return {
+    startNewConversationIn: vi.fn(async () => {
+      useUiStore.setState({ page: "chat", activeConversationId: "c-new" });
+    }),
+  };
+});
 
 vi.mock("../../lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api.js")>();
@@ -86,6 +103,10 @@ function dragCardTo(card: HTMLElement, targetColumn: HTMLElement) {
 beforeEach(() => {
   vi.mocked(fetchWorkspaceTeam).mockReset().mockResolvedValue(snapshot([]));
   vi.mocked(updateTeamTask).mockReset();
+  vi.mocked(getTaskSession).mockReset().mockReturnValue(null);
+  vi.mocked(bindTaskSession).mockReset();
+  vi.mocked(startNewConversationIn).mockReset();
+  useUiStore.setState({ page: "team", activeConversationId: null, taskDraft: null });
 });
 
 describe("TeamTaskBoard 真任务看板", () => {
@@ -399,5 +420,48 @@ describe("TeamTaskBoard 真任务看板", () => {
     expect(screen.getByText("逾期未做")).toBeInTheDocument();
     expect(screen.queryByText("没到期")).not.toBeInTheDocument();
     expect(screen.queryByText("逾期已完成")).not.toBeInTheDocument();
+  });
+
+  it("降噪：空闲时不铺常驻拖动提示 / 每列解释，拖起时才给轻提示", async () => {
+    vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
+      snapshot([task({ id: "k1", title: "写周报初稿", status: "todo", assigneeId: me.id })]),
+    );
+    render(<TeamTaskBoard teamId="t1" members={members} currentUserId={me.id} ownerId={me.id} />);
+    const card = await screen.findByTestId("board-card-k1");
+
+    expect(screen.queryByText(/拖动卡片即可改状态/)).not.toBeInTheDocument();
+    expect(screen.queryByText("还没人动手")).not.toBeInTheDocument();
+    fireEvent.dragStart(card, { dataTransfer: { setData: vi.fn(), effectAllowed: "move" } });
+    expect(screen.getByRole("status")).toHaveTextContent("松手放到「待验收」即交活");
+  });
+
+  it("详情「在对话中推进」复用已绑定会话并带回任务上下文（P2-2）", async () => {
+    vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
+      snapshot([task({ id: "k1", title: "写周报初稿", detail: "列出本周重点" })]),
+    );
+    vi.mocked(getTaskSession).mockReturnValue("c-bound");
+    render(<TeamTaskBoard teamId="t1" members={members} currentUserId={me.id} ownerId={me.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "查看任务详情 写周报初稿" }));
+    fireEvent.click(screen.getByTestId("board-chat-k1"));
+
+    await waitFor(() => expect(useUiStore.getState().taskDraft?.taskId).toBe("k1"));
+    expect(startNewConversationIn).not.toHaveBeenCalled();
+    expect(useUiStore.getState().activeConversationId).toBe("c-bound");
+    expect(useUiStore.getState().taskDraft?.text).toContain("写周报初稿");
+    expect(useUiStore.getState().taskDraft?.text).toContain("列出本周重点");
+  });
+
+  it("详情「在对话中推进」无绑定时新建会话并 bindTaskSession（P2-2）", async () => {
+    vi.mocked(fetchWorkspaceTeam).mockResolvedValue(
+      snapshot([task({ id: "k1", title: "写周报初稿" })]),
+    );
+    render(<TeamTaskBoard teamId="t1" members={members} currentUserId={me.id} ownerId={me.id} />);
+    fireEvent.click(await screen.findByRole("button", { name: "查看任务详情 写周报初稿" }));
+    fireEvent.click(screen.getByTestId("board-chat-k1"));
+
+    await waitFor(() => expect(startNewConversationIn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(useUiStore.getState().taskDraft?.taskId).toBe("k1"));
+    expect(bindTaskSession).toHaveBeenCalledWith("k1", "c-new", { teamId: "t1" });
+    expect(useUiStore.getState().taskDraft?.conversationId).toBe("c-new");
   });
 });

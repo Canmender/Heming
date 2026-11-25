@@ -3,10 +3,20 @@ import { SYSTEM_AGENT, SYSTEM_AGENT_ID } from "@heming/shared";
 import { FOCUS_RING } from "../lib/a11y/focus.js";
 import { setDraft } from "../lib/drafts.js";
 import { startNewConversationIn } from "../lib/newConversation.js";
-import { chatExamplesFor } from "../lib/onboarding.js";
+import { useTaskStore } from "../lib/tasks/store.js";
+import {
+  chatExamplesFor,
+  deriveOnboardingSteps,
+  shouldShowOnboarding,
+  useOnboardingStore,
+} from "../lib/onboarding.js";
+import { useHitlStore } from "../store/hitl.js";
+import { useLlmStore } from "../store/llm.js";
+import { useNotificationStore } from "../store/notifications.js";
 import { useChatStore } from "../store/chat.js";
 import { useUiStore } from "../store/ui.js";
 import { ChatPage } from "./ChatPage.js";
+import { conversationTitle } from "./assistant/conversationTitle.js";
 import { ArrowUpIcon, RefreshIcon } from "./icons.js";
 import { Button } from "./ui/Button.js";
 import { ChatEmptyState } from "./ux/ChatEmptyState.js";
@@ -33,6 +43,67 @@ export function AssistantPage() {
   const [sendError, setSendError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const examples = useMemo(() => chatExamplesFor(), []);
+
+  // d.02 §4.1：原主页的有效价值收进空态输入框上方的一条轻胶囊（最多一条）。
+  // 优先级：待确认 → 未读通知 → 首跑引导 → 最近会话；都不满足就整块不渲染。
+  const hitlPending = useHitlStore((s) => s.pending);
+  const notifications = useNotificationStore((s) => s.items);
+  const llmProfiles = useLlmStore((s) => s.profiles);
+  const taskRecords = useTaskStore((s) => s.tasks);
+  const onboardingDismissedAt = useOnboardingStore((s) => s.dismissedAt);
+  const capsule = useMemo(() => {
+    if (hitlPending) {
+      return {
+        text: `待你确认 · ${hitlPending.agentName || "智能体"}`,
+        action: "去处理",
+        onClick: () => useUiStore.getState().openConversation(hitlPending.conversationId),
+      };
+    }
+    const unread = notifications.filter((n) => !n.read && n.kind !== "approval");
+    if (unread.length > 0) {
+      const first = unread[0]!;
+      return {
+        text: `${unread.length} 条未读消息`,
+        action: "查看",
+        onClick: () => {
+          const ui = useUiStore.getState();
+          if (first.kind === "task" && first.taskId) ui.focusTask(first.taskId, first.conversationId);
+          else if (first.kind === "staff") ui.openStaff();
+          else if (first.kind === "automation") ui.openAutomations();
+          else if (first.conversationId) ui.openConversation(first.conversationId);
+        },
+      };
+    }
+    const inputs = {
+      connections: llmProfiles.length,
+      conversations: conversations.length,
+      tasks: taskRecords.length,
+    };
+    const steps = deriveOnboardingSteps(inputs);
+    if (shouldShowOnboarding(inputs, onboardingDismissedAt, steps)) {
+      const next = steps.find((s) => !s.done);
+      if (next) {
+        return {
+          text: next.title,
+          action: next.actionLabel,
+          onClick: () => useUiStore.getState().setPage(next.target),
+        };
+      }
+    }
+    const recent = [...conversations].sort(
+      (a, b) =>
+        (b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0) -
+        (a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0),
+    )[0];
+    if (recent) {
+      return {
+        text: `接着上次：${conversationTitle(recent)}`,
+        action: "继续",
+        onClick: () => useUiStore.getState().openConversation(recent.id),
+      };
+    }
+    return null;
+  }, [hitlPending, notifications, llmProfiles, conversations, taskRecords, onboardingDismissedAt]);
 
   // 旧导航意图（tasks / chat）已没有对应视图可切：读走即清，避免残留意图被别的页面消费。
   useEffect(() => {
@@ -131,6 +202,19 @@ export function AssistantPage() {
         <div className="flex min-h-0 flex-1 justify-center overflow-y-auto px-6 py-8">
           <div className="ui-chat-col">
             <ChatEmptyState examples={examples} onPick={pickExample} />
+            {capsule ? (
+              <div
+                role="status"
+                aria-label="会话建议"
+                data-testid="assistant-capsule"
+                className="ui-enter-pop mb-3 flex flex-wrap items-center justify-center gap-2 rounded-full border border-line-soft bg-subtle px-3 py-1 ui-body-sm text-body"
+              >
+                <span className="min-w-0 truncate">{capsule.text}</span>
+                <button type="button" className="ui-link shrink-0" onClick={capsule.onClick}>
+                  {capsule.action}
+                </button>
+              </div>
+            ) : null}
             {/* UPG-CHAT-DESIGN-003：空状态输入框与会话页的 composer 用同一个壳
                 （20px 圆角 + 发丝描边 + 同一列宽），发出第一句时不横跳也不换形。 */}
             <form onSubmit={onSubmit} className="ui-composer-shell p-2">

@@ -11,7 +11,8 @@ export * from "./settings.js";
 export * from "./modelBudget.js";
 export * from "./store.js";
 export * from "./history.js";
-export * from "./manualCompact.js";
+// `manualCompact.ts` 的一次性双写桶已退役：摘要统一走 SummaryCache。
+// COMPACT_COMMAND 兼容别名由 history.ts 以 @deprecated 形式继续导出。
 export * from "./calibration.js";
 export * from "./contextFold.js";
 

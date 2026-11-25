@@ -87,6 +87,49 @@ function MessageRowImpl({
     [chartSpecs, m.id],
   );
 
+  /**
+   * P1-4：重答 / 复制从右侧竖列收成消息底部一条左对齐的水平微操作条。
+   * 仍用 ui-reveal（opacity）而不是 hidden：hover 显隐不能把按钮移出键盘 Tab 序。
+   */
+  const messageActions =
+    regenPlan || (m.payload.text?.length ?? 0) > 0 ? (
+      <div className="ui-reveal mt-1 flex items-center gap-1">
+        {regenPlan ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="重新回答这一轮"
+            title={
+              regenPlan.later > 0
+                ? `这条后面还有 ${regenPlan.later} 条消息，重答会一起删掉`
+                : "撤掉这个回答，用同一句提问重新答一次"
+            }
+            disabled={regenBusy || !canRegenerate}
+            /* UPG-CHAT-BUTTON-008：不再是手写小药丸；busy 态走 Button 的转圈，
+               不再把文案在「重答 / 重答中…」之间换字（换字会抖宽度）。 */
+            busy={regenBusy}
+            className="ui-hit ui-reveal shrink-0"
+            onClick={() => onAskRegenerate(m.id, regenPlan)}
+          >
+            重答
+          </Button>
+        ) : null}
+        {(m.payload.text?.length ?? 0) > 0 ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="复制消息"
+            className="ui-hit ui-reveal shrink-0"
+            onClick={() => onCopyMessage(m)}
+          >
+            {copied ? "已复制" : "复制"}
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
+
   /** 正文块：用户输入与助手输出共用（markdown + 图表 + 附件；e2e 解不开时是占位）。 */
   const messageBody = undecryptable ? (
     // E2E Task 4 / 设计 §8：解不开的信封渲染占位（不吞不崩），且不进 LLM 提示词。
@@ -150,13 +193,12 @@ function MessageRowImpl({
             // 用户输入：右对齐浅底气泡。UPG-CHAT-DESIGN-014：圆角从 24px 药丸
             // 收到 16px 并补 1px 发丝描边——24px 圆角在 80% 宽的气泡上会把两端压成
             // 「药丸」，和全站 8/12/20 的阶梯对不上；描边让浅底在暖纸上有个边界。
-            <div className="rounded-2xl border border-line-soft bg-subtle-3 px-4 py-2.5">
-              <div className="mb-1 flex items-baseline justify-end gap-2 text-ui-xs leading-4 text-muted">
-                <time dateTime={m.createdAt} className="shrink-0 tabular-nums">
-                  {formatClock(m.createdAt)}
-                </time>
-              </div>
+            <div
+              className="rounded-2xl border border-line-soft bg-subtle-3 px-4 py-2.5"
+              title={formatClock(m.createdAt)}
+            >
               {messageBody}
+              {messageActions}
             </div>
           ) : (
             // 助手输出：全宽、无气泡；署名/时间极小弱化 + 思考块 + 工具轨迹 + 正文
@@ -179,50 +221,10 @@ function MessageRowImpl({
                 </>
               )}
               <div className="mt-1.5 break-words text-ui-base leading-7">{messageBody}</div>
+              {messageActions}
             </div>
           )}
         </div>
-        {/* A5 整条复制：有文本才出（附件只有元信息，复制结果没意义）。
-            用 opacity 而不是 hidden：hidden 会把按钮移出键盘 Tab 序，键盘用户永远复制不了；
-            放在消息体右侧（self-end）而不是 absolute -top-2，避免 hover 时压住署名行的时间戳。
-            d.294：按钮竖排——「重答」放在「复制」上面，两者都用同一套 hover 显隐。 */}
-        {regenPlan || (m.payload.text?.length ?? 0) > 0 ? (
-          <div className="flex shrink-0 flex-col items-end gap-1 self-end">
-            {regenPlan ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label="重新回答这一轮"
-                title={
-                  regenPlan.later > 0
-                    ? `这条后面还有 ${regenPlan.later} 条消息，重答会一起删掉`
-                    : "撤掉这个回答，用同一句提问重新答一次"
-                }
-                disabled={regenBusy || !canRegenerate}
-                /* UPG-CHAT-BUTTON-008：不再是手写小药丸；busy 态走 Button 的转圈，
-                   不再把文案在「重答 / 重答中…」之间换字（换字会抖宽度）。 */
-                busy={regenBusy}
-                className="ui-hit ui-reveal shrink-0"
-                onClick={() => onAskRegenerate(m.id, regenPlan)}
-              >
-                重答
-              </Button>
-            ) : null}
-            {(m.payload.text?.length ?? 0) > 0 ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label="复制消息"
-                className="ui-hit ui-reveal shrink-0"
-                onClick={() => onCopyMessage(m)}
-              >
-                {copied ? "已复制" : "复制"}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
       {/* d.294 重答确认：删掉后面几条是不可撤销的，所以中间那条要问一句再动手。 */}
       {regenConfirmPlan ? (

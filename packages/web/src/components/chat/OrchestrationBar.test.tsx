@@ -41,10 +41,20 @@ describe("OrchestrationBar · 编排事实与视图页签", () => {
     expect(screen.getByText("1 个后台任务")).toHaveAttribute("data-chip", "tasks");
   });
 
-  it("计数为 0 也如实显示（不藏 chip、不编数字）", () => {
+  it("d.02 §3.1：计数为 0 时不渲染 chip（常态零噪音），有值时才显示真实计数", () => {
     renderBar({ toolsCount: 0, tasksCount: 0 });
-    expect(screen.getByText("0 个工具调用")).toBeInTheDocument();
-    expect(screen.getByText("0 个后台任务")).toBeInTheDocument();
+    expect(document.querySelector('[data-chip="tools"]')).toBeNull();
+    expect(document.querySelector('[data-chip="tasks"]')).toBeNull();
+
+    cleanup();
+    renderBar({ toolsCount: 2, tasksCount: 0 });
+    expect(screen.getByText("2 个工具调用")).toHaveAttribute("data-chip", "tools");
+    expect(document.querySelector('[data-chip="tasks"]')).toBeNull();
+
+    cleanup();
+    renderBar({ toolsCount: 0, tasksCount: 3 });
+    expect(document.querySelector('[data-chip="tools"]')).toBeNull();
+    expect(screen.getByText("3 个后台任务")).toHaveAttribute("data-chip", "tasks");
   });
 
   it("页签固定三个、顺序为 对话/轨迹/上下文，当前 view 标 aria-selected", () => {

@@ -62,8 +62,8 @@ describe("命令面板 v2 · 空查询分组", () => {
     render(<CommandPalette onClose={vi.fn()} />);
     expect(screen.getByText("页面跳转")).toBeInTheDocument();
     expect(screen.getByText("常用动作")).toBeInTheDocument();
-    // 7 个导航页 + 9 个动作（协作页 d.409 删除、模型路由页与模块 Tab 已删除）
-    expect(screen.getAllByRole("option")).toHaveLength(16);
+    // 7 个导航页 + 8 个动作（协作页 d.409 删除、new-task 死链 d.02 §3.1 已清）
+    expect(screen.getAllByRole("option")).toHaveLength(15);
     // 没有最近使用时不出现该组标题
     expect(screen.queryByText("最近使用")).not.toBeInTheDocument();
   });
@@ -159,9 +159,9 @@ describe("命令面板 v2 · 键盘", () => {
   it("Enter 执行当前项并关闭面板", () => {
     const onClose = vi.fn();
     render(<CommandPalette onClose={onClose} />);
-    // 首项是「主页」
+    // 首项是旧「主页」入口，d.02 §4.1 起落到一问一答主画布
     fireEvent.keyDown(searchBox(), { key: "Enter" });
-    expect(useUiStore.getState().page).toBe("home");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -266,15 +266,11 @@ describe("命令面板 v2 · 四个动作的分发", () => {
   });
   afterEach(() => cleanup());
 
-  it("新建任务 → 切到团队页看板（任务已经长在团队页里）", () => {
-    const onClose = vi.fn();
-    render(<CommandPalette onClose={onClose} />);
-    fireEvent.click(OPTION("新建任务"));
-    // d.138：tasks 旧页面折叠目标从 chat/tasks 改成 team/board——对话页不认 tasks 视图，
-    // 原来点完停在对话 Tab，看起来像没反应。
-    expect(useUiStore.getState().page).toBe("team");
-    expect(useUiStore.getState().pageView).toBe("board");
-    expect(onClose).toHaveBeenCalledTimes(1);
+  it("「新建任务」死链已清：领活改从团队看板或对话自然语言触发", () => {
+    render(<CommandPalette onClose={vi.fn()} />);
+    // d.02 §3.1：palette 的 new-task 动作与 CommandPalette 的 case 一起删除，
+    // 留着只会点进一个不存在的 tasks 视图。
+    expect(screen.queryByRole("option", { name: "新建任务" })).toBeNull();
   });
 
   it("新建会话 → 投 new-session 意图 + 切到会话页", () => {

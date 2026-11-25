@@ -301,7 +301,8 @@ export function ReasoningBlock({ text, streaming }: { text: string; streaming: b
         // d.247 的「控制大小」因此靠**截断内容**实现，而不是加第二个滚动容器。
         <div
           data-testid="reasoning-body"
-          className="ui-enter-pop ui-drop-enter mt-1 whitespace-pre-wrap break-words pl-1 text-ui-sm leading-relaxed text-body"
+          data-open={open}
+          className="ui-collapsible ui-enter-pop ui-drop-enter mt-1 whitespace-pre-wrap break-words pl-1 text-ui-sm leading-relaxed text-body"
         >
           {clipped && preview.mode === "tail" ? <span className="text-muted">…</span> : null}
           {body}
@@ -355,7 +356,7 @@ export function ToolTraceGroup({ tools }: { tools: ToolTrace[] }) {
         {summary && <span className="text-ui-sm text-muted">{summary}</span>}
       </button>
       {open && (
-        <div className="ui-enter-pop ui-drop-enter mt-1 pt-1">
+        <div data-open={open} className="ui-collapsible ui-enter-pop ui-drop-enter mt-1 pt-1">
           <ToolTraceList tools={tools} />
         </div>
       )}
@@ -390,7 +391,7 @@ export function ToolTraceList({
   return (
     // 单层滚动（B 轨 E5）：此前 参数/结果 各自 max-h（120/140px）叠加外层，出现三层嵌套滚动条。
     // 现在只在这里限高，内层全部自然展开。
-    <div className="mt-1 flex max-h-[60vh] flex-col gap-1 overflow-y-auto pr-1">
+    <div className="ui-tool-timeline mt-1 flex max-h-[60vh] flex-col gap-1 overflow-y-auto pr-1">
       {folded !== null && folded.hidden.length > 0 ? (
         <button
           type="button"
@@ -421,7 +422,7 @@ export function ToolTraceList({
         // d.239：成功的写/改，展开区先给「一眼能看的增删对照」——不用再点开「查看改动」。
         const inlineDiff = t.status === "ok" ? argDiff(t.name, t.args) : null;
         return (
-        <details key={t.id} className="group/tool rounded-md border border-line-soft bg-surface px-2 py-1">
+        <details key={t.id} className="ui-tool-node group/tool px-2 py-1">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm px-0.5 py-0.5 text-ui-sm">
             <ChevronIcon
               width={12}
@@ -429,7 +430,13 @@ export function ToolTraceList({
               aria-hidden="true"
               className="shrink-0 text-muted transition-transform duration-fast group-open/tool:rotate-90 motion-reduce:transition-none"
             />
-            <StatusDot status={t.status} />
+            {/* P1-4：状态点交给 .ui-tool-node__dot[data-status]；仅「调用中」保留
+                .ui-live-dot 的 1.6s 呼吸契约（MOTION-009），无 CSS 时仍由右侧文字表意。 */}
+            {t.status === "running" ? (
+              <span aria-hidden="true" className="ui-tool-node__dot ui-live-dot" data-status={t.status} />
+            ) : (
+              <span className="ui-tool-node__dot" data-status={t.status} aria-hidden="true" />
+            )}
             <span className="font-mono text-ui-sm text-ink" title={t.name}>
               {toolNameLabel(t.name)}
             </span>
@@ -476,7 +483,9 @@ export function ToolTraceList({
               : null}
             <span className={`text-ui-sm ${statusColor(t.status)}`}>{statusLabel(t.status)}</span>
             {t.endedAt ? (
-              <span className="text-ui-sm text-muted">{formatDuration(t.endedAt - t.startedAt)}</span>
+              <span className="text-ui-sm text-muted tabular-nums">
+                {formatDuration(t.endedAt - t.startedAt)}
+              </span>
             ) : null}
           </summary>
           <div className="ui-enter-pop ui-drop-enter mt-1 pt-1">
@@ -653,24 +662,6 @@ function formatDuration(ms: number): string {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
   return s > 0 ? `${m}m${s}s` : `${m}m`;
-}
-
-function StatusDot({ status }: { status: ToolTrace["status"] }) {
-  // UPG-CHAT-BADGE-014：与 progress/status.ts 统一——running→accent、ok→success、
-  // denied→warn、error→danger。此前这里把 running 涂成 warn、denied 涂成 danger，
-  // 与进度面板同状态两种颜色，读起来自相矛盾。
-  // UPG-CHAT-MOTION-009：跑动中的点改用 .ui-live-dot（1.6s 透明度呼吸，与 .ui-chip--live 同一节拍），
-  // 不再用 Tailwind 默认的 2s animate-pulse——同一个「还在跑」的语义，全站只能有一种频率。
-  if (status === "running") {
-    return <span aria-hidden="true" className="ui-live-dot" />;
-  }
-  const color = status === "ok" ? "bg-success" : status === "denied" ? "bg-warn" : "bg-danger";
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${color}`}
-    />
-  );
 }
 
 function statusLabel(status: ToolTrace["status"]): string {

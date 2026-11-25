@@ -1,12 +1,12 @@
-import { StrictMode } from "react";
+﻿import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, act, waitFor, screen } from "@testing-library/react";
 import { BootWave, SKIP_AFTER_MS, easeOutCubic, revealMaskImage } from "./BootWave.js";
 import { WRITE_DRAW_MS, WRITE_TOTAL_MS } from "./WordmarkWrite.js";
 
 /** 与 splash-config.js 的 WAVE_MS / FALLBACK_MS 语义对齐的测试常量。 */
-const WAVE_MS = 550;
-const FALLBACK_MS = 4000;
+const WAVE_MS = 1300;
+const FALLBACK_MS = 7000;
 
 /**
  * rAF 揭示循环需要 requestAnimationFrame + 时钟一起被伪造才能确定性推进：
@@ -203,6 +203,23 @@ describe("BootWave", () => {
     expect(wrap).toBeTruthy();
     expect(wrap!.classList.contains("boot-wave-ripples--right")).toBe(false);
     expect(document.querySelectorAll(".boot-wave .ripple")).toHaveLength(3);
+  });
+
+  it("波纹与遮罩同寿：1300ms + 统一弹性曲线，三圈错峰，不再用旧的 1.3s ease-out 简写", () => {
+    useWaveFakeTimers();
+    const channel = installSignalChannel();
+    render(<BootWave onDone={vi.fn()} />);
+    const css = document.querySelector(".boot-wave style")!.textContent!;
+
+    expect(css).toContain(
+      "boot-ripple-expand 1300ms var(--ease-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) forwards",
+    );
+    expect(css).not.toContain("1.3s ease-out");
+    expect(css).toContain(".ripple:nth-of-type(2) { animation-delay: 0.3s; }");
+    expect(css).toContain(".ripple:nth-of-type(3) { animation-delay: 0.6s; }");
+    // 减少动效：装饰不再动（JS 侧已立刻 finish，这里是动画播放中途态变化的兜底）
+    expect(css).toMatch(/\.boot-wave \.ripple \{ animation: none !important; opacity: 0; \}/);
+    channel.fire();
   });
 
   it("揭示进度逐帧增长（不是一次性跳变）", () => {

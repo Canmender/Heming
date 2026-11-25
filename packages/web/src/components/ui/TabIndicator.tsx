@@ -39,11 +39,29 @@ export function useTabIndicator(active: string): TabIndicatorState {
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!list || !selected) return;
-    const listRect = list.getBoundingClientRect();
-    const tabRect = selected.getBoundingClientRect();
-    setIndicator({ x: tabRect.left - listRect.left, w: tabRect.width });
+    if (!list) return;
+
+    /* 量位置的唯一入口：窗口/侧栏/字体变化都会改宽度，只靠 active 变化重测会
+       让指示条停在旧位置（Electron 里拖窗口比浏览器更容易触发）。
+       写入前比较一次，避免 RO 首轮回调造成无意义的重渲染。 */
+    const measure = () => {
+      const selected = list.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!selected) return;
+      const listRect = list.getBoundingClientRect();
+      const tabRect = selected.getBoundingClientRect();
+      const next = { x: tabRect.left - listRect.left, w: tabRect.width };
+      setIndicator((prev) => (prev.x === next.x && prev.w === next.w ? prev : next));
+    };
+
+    measure();
+    // jsdom 没有 ResizeObserver：测试里退回「只在 active 变化时量一次」。
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    // 选中项自身宽度也会变（文案改字/换语言），一并观察。
+    const selected = list.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (selected) ro.observe(selected);
+    return () => ro.disconnect();
     // 只依赖 active：items 常是内联数组，把引用列进依赖会每次渲染都重测。
   }, [active]);
 

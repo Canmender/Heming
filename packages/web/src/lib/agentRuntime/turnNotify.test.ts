@@ -56,7 +56,7 @@ describe("desktopNotify 风格的收口文案（d.208）", () => {
     expect(rounds?.body).toContain("继续");
     const budget = describeTurnEnd({ status: "ok", budgetStop: true }, "和小鸣");
     expect(budget?.title).toContain("上下文满了");
-    expect(budget?.body).toContain("/compact");
+    expect(budget?.body).toContain("后台会自动整理早期记忆");
   });
 
   it("确认等待：把要确认的工具名说清", () => {

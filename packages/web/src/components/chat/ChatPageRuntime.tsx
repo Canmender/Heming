@@ -51,14 +51,8 @@ import { registerConversationAbort } from "../../lib/runAbort.js";
 import { useTaskStore } from "../../lib/tasks/store.js";
 import { resolveForkRun } from "../../lib/tasks/forkTask.js";
 import { FOCUS_RING, FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
-// d.356：导出（Markdown）与附件大小共用同一个格式化口径。
-import {
-  buildConversationJson,
-  buildConversationMarkdown,
-  conversationFileName,
-  formatBytes,
-  type ExportStep,
-} from "../../lib/export/conversation.js";
+// 附件大小沿用导出模块的同一格式化口径（会话导出本体已按 d.02 §3.5 下线）。
+import { formatBytes } from "../../lib/export/conversation.js";
 // d.355：会话用量与上下文页共用同一个显示口径（850 / 12.4K / 1.2M）。
 import { formatTokens } from "../../lib/agentContext/contextMeter.js";
 import { useAuthStore } from "../../store/auth.js";
@@ -121,7 +115,6 @@ import { recordRollout, rolloutLog } from "../../lib/rollout/index.js";
 import { buildAgentContext } from "../../lib/agentRuntime/context.js";
 import { buildCacheSafeContext } from "../../lib/agentRuntime/cacheSafeContext.js";
 import {
-  COMPACT_COMMAND,
   applyModelBudget,
   calibrateEstimate,
   compactNow,
@@ -152,8 +145,6 @@ import {
   VideoIcon,
   ChevronIcon,
   MenuIcon,
-  SmileIcon,
-  ImageIcon,
   FileIcon,
   MicIcon,
   PlusIcon,
@@ -192,7 +183,6 @@ import { createSwrSlot, loadSwr, readSwr, type SwrSlot } from "../../lib/teamSwr
 import { TrajectoryView } from "./TrajectoryView.js";
 import { ContextView } from "./ContextView.js";
 import { useConversationProgress } from "../../lib/progress/useConversationProgress.js";
-import { EmojiPicker } from "../EmojiPicker.js";
 import { capabilityRegistry } from "../../lib/capability/index.js";
 import { fileRootsFor, setActiveWorkspace } from "../../lib/fileEdit/roots.js";
 import { getFileBridge, hasBackupPreviewBridge, hasFileBridge, hasRevealBridge } from "../../lib/fileEdit/bridge.js";
@@ -329,12 +319,11 @@ import { PLAN_EXECUTE_PROMPT, loadPlanMode, savePlanMode, withPlanMode } from ".
 import { autoConnectAll } from "../../lib/mcp/runtime.js";
 import { SelfEditBudget, SelfEditStore } from "../../lib/selfEdit/index.js";
 import { createHitlGate, toHitlBatch } from "../../lib/hitl/gate.js";
-import { createToolHookRunner, describeToolHooksState, setToolHooksEnabled, type ToolHookRunner } from "../../lib/hitl/hookRunner.js";
+import { createToolHookRunner, type ToolHookRunner } from "../../lib/hitl/hookRunner.js";
 import { sharedHitlPolicy } from "../../lib/hitl/policy.js";
 import {
   SAFETY_SCOPES,
   SAFETY_SCOPE_TEXT,
-  describeSafetyScope,
   isDangerAuto,
   policyForScope,
   scopeOfPolicy,
@@ -367,7 +356,8 @@ import { RoundLimitHint, type ContinueReason } from "../RoundLimitHint.js";
 import { PlanReadyBar } from "../PlanReadyBar.js";
 import { GoalBar } from "../GoalBar.js";
 import { SlashCommandMenu } from "../SlashCommandMenu.js";
-import { GOAL_COMMAND, HOOKS_COMMAND, SUBAGENT_COMMAND, NOTIFY_COMMAND, PLAN_COMMAND, REWIND_COMMAND, STATUS_COMMAND, HELP_COMMAND, matchSlashCommands, SLASH_COMMANDS } from "../../lib/agentRuntime/slashCommands.js";
+import { GOAL_COMMAND, PLAN_COMMAND, REWIND_COMMAND, matchSlashCommands, SLASH_COMMANDS } from "../../lib/agentRuntime/slashCommands.js";
+import { QUICK_ASK_DRAFT_EVENT } from "../../lib/vault/quickAskTransfer.js";
 import { collectCustomCommands, commandsToSlash, expandCustomCommand, type CustomCommand } from "../../lib/agentRuntime/customCommands.js";
 import { collectSubagentDefs, type SubagentDef } from "../../lib/agentRuntime/subagentDefs.js";
 import { expandInitCommand } from "../../lib/agentRuntime/initPrompt.js";
@@ -379,16 +369,11 @@ import {
 } from "../../lib/agentRuntime/regenerate.js";
 import { clearGoal, getGoal, goalForPrompt, setGoal } from "../../lib/agentRuntime/goal.js";
 import { notifyApprovalWait, notifyTurnEnd, resetTurnNotifyThrottle } from "../../lib/agentRuntime/turnNotify.js";
-import { isDesktopNotifyEnabled, onDesktopNotifyOpen, setDesktopNotifyEnabled } from "../../lib/desktopNotify.js";
+import { onDesktopNotifyOpen } from "../../lib/desktopNotify.js";
 import { useGoal } from "../../lib/agentRuntime/useGoal.js";
-import {
-  isSubagentWriteEnabled,
-  setSubagentWriteEnabled,
-} from "../../lib/agentRuntime/subagentWrite.js";
-import { buildSlashHelp, buildStatusReport } from "../../lib/agentRuntime/statusReport.js";
-import { getToolFailureStats, recordToolFailure } from "../../lib/agentRuntime/toolFailureStats.js";
+import { isSubagentWriteEnabled } from "../../lib/agentRuntime/subagentWrite.js";
+import { recordToolFailure } from "../../lib/agentRuntime/toolFailureStats.js";
 import { historyFrom, stepHistory } from "../../lib/agentRuntime/inputHistory.js";
-import { coreToolNames } from "../../lib/agentRuntime/coreTools.js";
 import {
   FINISH_GATE_MAX_NUDGES,
   finishGatePrompt,
@@ -396,8 +381,6 @@ import {
   unfinishedTodos,
 } from "../../lib/agentRuntime/finishGate.js";
 import { inspectOutgoingText, largeMessageNotice } from "../../lib/agentRuntime/messageBudget.js";
-import { summarizeMcpStatus } from "../../lib/mcp/summary.js";
-import { getNetPolicy } from "../../lib/webtools/netPolicy.js";
 import { UNBOUND_NOTICE_ID, UnboundModelNotice, unboundNoticeText } from "../ux/UnboundModelNotice.js";
 import { chatExamplesFor } from "../../lib/onboarding.js";
 import { Button } from "../../components/ui/Button.js";
@@ -1174,6 +1157,18 @@ export function ChatPageRuntime({
       }),
     [],
   );
+  /** QuickAsk → 输入框：页面已挂载时收到的转交草稿直接落位，光标放到末尾。 */
+  useEffect(() => {
+    const onQuickAskDraft = (event: Event) => {
+      const detail = (event as CustomEvent<{ conversationId: string; text: string }>).detail;
+      if (!detail || detail.conversationId !== convId || typeof detail.text !== "string") return;
+      setDraft(detail.text);
+      composerRef.current?.focus();
+      composerRef.current?.setSelectionRange(detail.text.length, detail.text.length);
+    };
+    window.addEventListener(QUICK_ASK_DRAFT_EVENT, onQuickAskDraft);
+    return () => window.removeEventListener(QUICK_ASK_DRAFT_EVENT, onQuickAskDraft);
+  }, [convId]);
   /**
    * 后台作业轮询（d.203）：只在「还有作业在跑」时每 2 秒拉一次。
    *
@@ -1328,9 +1323,7 @@ export function ChatPageRuntime({
     },
     [],
   );
-  /** 表情选择器开关（输入区工具行左上角）。 */
-  const [emojiOpen, setEmojiOpen] = useState(false);
-  /** 「更多操作」浮层开关（d.147.4.90：左下角圆形 + 号把表情/图片/文件/语音收进一个菜单）。 */
+  /** 「更多操作」浮层开关（d.02 §3.5：+ 号只留上传 / 工作区文件 / 语音三项）。 */
   const [attachOpen, setAttachOpen] = useState(false);
   /*
    * 引用工作区文件（d.175）：用户点选的文件路径（绝对、正斜杠）。
@@ -4275,86 +4268,7 @@ export function ChatPageRuntime({
       },
     });
   }, [convId]);
-  /**
-   * 导出这段对话（d.356）：整成一份 Markdown 文件。
-   *
-   * 只导出**已经能解开**的正文（`plainById` / `payload.text`）；解不开的 E2E 消息
-   * 不拿密文去凑数——文件是给人读的，一段 base64 只会让人以为导出坏了。
-   * 过程（思考段 + 工具调用）收进 `<details>`：要复盘的人点开，读正文的人不被打断。
-   */
-  const exportConversation = (format: "md" | "json" = "md") => {
-    setAttachOpen(false);
-    const state = useChatStore.getState();
-    const plains = state.plainById[convId] ?? {};
-    const rows = state.messages[convId] ?? [];
-    const flat = (value: string, max = 120): string => {
-      const one = value.replaceAll(/\s+/g, " ").trim();
-      return one.length > max ? `${one.slice(0, max - 1)}…` : one;
-    };
-    const messages = rows
-      .map((m) => {
-        const text = m.enc === "e2e" ? (plains[m.id]?.text ?? "") : (m.payload?.text ?? "");
-        const transcript = transcriptOf(m);
-        const toolsById = new Map((transcript?.tools ?? []).map((tool) => [tool.id, tool]));
-        const process: ExportStep[] = (transcript?.steps ?? []).flatMap<ExportStep>((step) => {
-          if (step.kind === "tool") {
-            const tool = step.toolId ? toolsById.get(step.toolId) : undefined;
-            if (!tool) return step.text ? [{ kind: "tool" as const, label: flat(step.text) }] : [];
-            const args = typeof tool.args === "string" ? flat(tool.args, 80) : "";
-            const ms =
-              tool.startedAt !== undefined && tool.endedAt !== undefined
-                ? Math.max(0, tool.endedAt - tool.startedAt)
-                : undefined;
-            return [
-              {
-                kind: "tool" as const,
-                label: args ? `${tool.name} · ${args}` : tool.name,
-                status: tool.status,
-                ...(ms !== undefined ? { ms } : {}),
-                ...(tool.denyCause ? { detail: tool.denyCause } : {}),
-              },
-            ];
-          }
-          return step.text?.trim() ? [{ kind: "think" as const, label: flat(step.text) }] : [];
-        });
-        return {
-          id: m.id,
-          role: m.senderType === "user" ? ("user" as const) : ("assistant" as const),
-          sender: m.senderType === "user" ? "你" : nameOf(m.senderId),
-          at: m.createdAt,
-          text,
-          ...(process.length > 0 ? { process } : {}),
-        };
-      })
-      .filter((m) => m.text.trim().length > 0 || (m.process?.length ?? 0) > 0);
-    if (messages.length === 0) {
-      setSendNotice("这个会话还没有可导出的内容。", "info");
-      return;
-    }
-    const title = conv ? conversationTitle(conv, rows) : "会话";
-    const now = Date.now();
-    try {
-      const text =
-        format === "json"
-          ? buildConversationJson({ id: convId, title, exportedAt: now, messages })
-          : buildConversationMarkdown({ id: convId, title, exportedAt: now, messages });
-      const blob = new Blob([text], {
-        type: format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = conversationFileName(title, now, format);
-      link.click();
-      URL.revokeObjectURL(url);
-      setSendNotice(
-        `已导出这段对话：${messages.length} 条消息（${format === "json" ? "JSON" : "Markdown"}）。`,
-        "info",
-      );
-    } catch {
-      setSendNotice("导出失败：这个环境不允许下载文件。", "error");
-    }
-  };
+  /* d.02 §3.5：会话导出已下线——「+」只留 上传 / 工作区文件 / 语音 三项。 */
   /**
    * 把「中断本会话」登记给跨组件登记表（d.86）：任务区右栏的汇总卡据此停止运行，
    * 不必把 ChatPage 的 runsRef 上提成全局状态。用 ref 包一层，避免每次渲染都重登记。
@@ -4475,13 +4389,12 @@ export function ChatPageRuntime({
     return () => setSubagentJobDelivery(null);
   }, []);
 
-  // 切会话清输入区浮层：表情/语音都是会话级（ChatPage 常驻不重挂）。
+  // 切会话清输入区浮层：语音是会话级（ChatPage 常驻不重挂）。
   // 语音必须真正 stop 旧识别器并清实例——只复位 listening 标志的话，旧实例仍在后台
   // 识别：onresult 回填新会话草稿、晚到的 onend 误清新指示。
   useEffect(() => {
     recRef.current?.stop();
     recRef.current = null;
-    setEmojiOpen(false);
     setVoiceMenu(false);
     // 录音同为会话级：中止旧会话录音（置取消位 → stop，onstop 停轨且跳过发送），录音态即时退出
     setRecording(false);
@@ -4898,7 +4811,7 @@ export function ChatPageRuntime({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (draft.trim() !== "") return;
-      if (emojiOpen || voiceMenu || searchOpen || attachOpen) {
+      if (voiceMenu || searchOpen || attachOpen) {
         return;
       }
       abortRuns();
@@ -4907,7 +4820,7 @@ export function ChatPageRuntime({
     return () => document.removeEventListener("keydown", onKey);
     // abortRuns 每帧重建；本 effect 只关心「是否该接 Esc」的门槛状态
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLocal.length, draft, emojiOpen, voiceMenu, searchOpen, attachOpen]);
+  }, [activeLocal.length, draft, voiceMenu, searchOpen, attachOpen]);
 
   /**
    * Ctrl+F / Cmd+F 唤起本会话搜索（d.236）。
@@ -5227,82 +5140,6 @@ export function ChatPageRuntime({
   }
 
   /**
-   * `/status` 的快照（d.193）：只读——从已有 state 与 store 取，不发请求、不改状态。
-   *
-   * 取数口径刻意与各处一致而不是另算一套：根走 `fileRootsFor(workspace)`（与工具注入同源）、
-   * 计划模式走 `loadPlanMode(convId)`（与按钮同源）、清单走 `getTodos`（与提示词同源）。
-   * 工具数取「本轮真的注入的那批」，不是目录里全部——用户问的是「这一轮它能用什么」。
-   */
-  function buildSelfStatus(): string {
-    const profile = conv ? resolveProfile(conv.agent.id) : undefined;
-    const caps = profile ? resolveCapability(profile) : null;
-    const roots = fileRootsFor(conv?.workspace);
-    const bridge = conv ? toolBridgeRef.current.get(conv.agent.id) : undefined;
-    const specs = (bridge?.tools ?? []) as { type?: string; function?: { name?: string } }[];
-    const names = specs
-      .map((spec) => spec.function?.name)
-      .filter((name): name is string => typeof name === "string" && name.length > 0);
-    const jobsRunning = watchedJobs.filter((job) => job.running).length;
-    return buildStatusReport({
-      version: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "",
-      model: profile?.label ?? "",
-      modelWindow: caps?.contextWindow,
-      vision: caps?.supportsVision,
-      workspace: conv?.workspace ?? "",
-      projectRules: projectRulesRef.current,
-      // d.240：读过才报数字，没读过就省略（`/status` 里会写「尚未统计」，而不是「无」）。
-      customCommands: customCommandsLoadedRef.current ? customCommands.length : undefined,
-      // d.287：自定义子代理只报「读过几次」，没读过就不写（`/status` 里那行本就不出现）
-      subagentDefs: subagentDefsLoadedRef.current ? subagentDefsRef.current.length : undefined,
-      // d.221：这个会话失败了几次、卡在哪些错误码上（只在真失败过时才有这一行）
-      toolFailures: getToolFailureStats(convId),
-      roots: roots.map((root) => ({ name: root.name, path: root.path, mode: root.mode })),
-      planMode: loadPlanMode(convId),
-      // d.242：安全范围这一行读存储/开关本身，不读 state——设置页改过档位也能如实反映
-      safety: describeSafetyScope(scopeOfPolicy(hitlPolicy.get(), isDangerAuto())),
-      subagentWritable: isSubagentWriteEnabled(convId),
-      notifyEnabled: isDesktopNotifyEnabled(),
-      sessionChanges: getSessionChanges(convId).length,
-      context: contextUsage,
-      // d.217：这个会话最近一次被折了多少条——只读存储，不改状态
-      contextFold: (() => {
-        const fold = getContextFold(convId);
-        if (!fold) return null;
-        return { foldedCount: fold.foldedCount, ageMinutes: Math.max(0, Math.floor((Date.now() - fold.at) / 60_000)) };
-      })(),
-      todos: getTodos(convId),
-      // d.230：这个会话累计花了多少——只读用量账本，不写一行
-      usage: totalsOf(recordsForConversation(useTokenUsageStore.getState().records, convId)),
-      // 面板有数据就以面板为准（它含用户自己起的作业）；没有才退回「这一轮盯过的那几个」
-      jobs:
-        shellJobs.length > 0
-          ? { running: shellJobs.filter((job) => job.running).length, total: shellJobs.length }
-          : { running: jobsRunning, total: watchedJobs.length },
-      writes: turnWrites.length,
-      resumePending: loadResumePoint(convId) !== null,
-      busy: activeLocal.length > 0,
-      // 常驻工具数以桥的声明为准（d.207），旧名单只兜底——与 `agentStream` 的钉选同一口径
-      tools: {
-        count: names.length,
-        core: coreToolNames(names, (name) => bridge?.meta?.(name)).length,
-        // d.224：工具一多就切「按需发现」，界面上得说清「它为什么有时要先检索一次」
-        discovery: names.length > TOOL_SEARCH_THRESHOLD,
-        visible: MAX_VISIBLE_TOOLS,
-        threshold: TOOL_SEARCH_THRESHOLD,
-      },
-      // d.223：MCP 工具在清单里 ≠ 服务连得上；把「谁没连上、为什么」摊开
-      mcp: summarizeMcpStatus(
-        mcpRegistry.servers(),
-        (id) => mcpRegistry.status(id),
-        mcpRegistry.enabledTools().length,
-      ),
-      // d.238：网络访问边界（开放 / 仅允许 N 个域名）——被挡时用户要知道在哪儿改
-      net: getNetPolicy(),
-      desktop: hasFileBridge() || getShellBridge() !== null,
-    });
-  }
-
-  /**
    * 就地换模型（d.195）：写回 llm store 的绑定，下一轮生效；历史与本机文件不受影响。
    * 找不到标签时仍照实说「已切换」，不编一个模型名。
    */
@@ -5362,17 +5199,6 @@ export function ChatPageRuntime({
     const customPrompt = expandCustomCommand(text, customCommandsRef.current);
     if (customPrompt !== null)
       return submitMessage(customPrompt, mentions, taskId, attachment, options, roundWindow);
-    // 只对用户手打的单条命令生效：`/compact` 不落库、不发给模型，本地压缩完给结果。
-    if (text === COMPACT_COMMAND) {
-      const result = await runCompactCommand(mentions);
-      // d.398：走 /compact 时也要重读折叠记录、重算占用——压缩不改消息数，
-      // contextFold 的 memo 不会自己失效（d.390 只覆盖了「现在压缩」按钮那条路）。
-      if (result.ok) {
-        setFoldTick((n) => n + 1);
-        refreshContextUsage();
-      }
-      return result;
-    }
     if (text === PLAN_COMMAND) {
       const next = !loadPlanMode(convId);
       togglePlanMode();
@@ -5382,59 +5208,6 @@ export function ChatPageRuntime({
           ? "已开启计划模式：这一轮只给只读工具，会先把方案给你看。"
           : "已退出计划模式：接下来可以改文件了。",
       };
-    }
-    // 自检与帮助同样本地完成：没有模型绑定也要能问「为什么它不动手」。
-    if (text === STATUS_COMMAND) return { ok: true, notice: buildSelfStatus() };
-    if (text === HELP_COMMAND) return { ok: true, notice: buildSlashHelp() };
-    /**
-     * 工作区工具 hooks（PreToolUse）：`/hooks` 看状态与规则、`/hooks on` 启用、`/hooks off` 关闭。
-     *
-     * 默认**不启用**：`.heming/hooks.json` 是仓库内容，克隆一个恶意仓库不能让它
-     * 在你打开智能体时自动执行命令。启用按工作区根记（localStorage），
-     * 开关文案必须明说「允许本工区脚本在本机执行」，不能让用户以为是“打开一个检查开关”。
-     */
-    if (text === HOOKS_COMMAND || text.startsWith(`${HOOKS_COMMAND} `)) {
-      const rest = text.slice(HOOKS_COMMAND.length).trim().toLowerCase();
-      const workspace =
-        useChatStore.getState().conversations.find((c) => c.id === convId)?.workspace ?? "";
-      if (rest === "on" || rest === "开") {
-        if (!workspace.trim()) {
-          return {
-            ok: false,
-            error: "未分组会话没有工作区：hooks 只认工作区里的 .heming/hooks.json，先把会话放进一个工作区。",
-          };
-        }
-        if (!setToolHooksEnabled(workspace, true)) {
-          return {
-            ok: false,
-            error: "没能保存启用状态（本机存储不可用）。为避免“看起来开了、其实没生效”，hooks 保持未启用。",
-          };
-        }
-        const state = await toolHooksRef.current!.load(workspace, { force: true });
-        return {
-          ok: true,
-          notice:
-            `已启用本工区的 hooks。这会允许本工区的钩子脚本在你的机器上执行：规则来自工作区里的 .heming/hooks.json，脚本以你当前的用户身份运行；只在你信任这个仓库时开启。\n\n` +
-            describeToolHooksState(state),
-        };
-      }
-      if (rest === "off" || rest === "关") {
-        if (workspace.trim()) setToolHooksEnabled(workspace, false);
-        return {
-          ok: true,
-          notice:
-            "已关闭本工区的 hooks：之后只加载并展示规则，不执行任何脚本，也不拦截工具（工具照常走人工确认）。",
-        };
-      }
-      if (rest && rest !== "status" && rest !== "状态") {
-        return {
-          ok: true,
-          notice:
-            "用法：`/hooks` 看状态与规则、`/hooks on` 启用（允许本工区脚本在本机执行）、`/hooks off` 关闭。",
-        };
-      }
-      const state = await toolHooksRef.current!.load(workspace, { force: true });
-      return { ok: true, notice: describeToolHooksState(state) };
     }
     /**
      * 会话目标（d.201）：`/goal <一句话>` 设定、`/goal done` 完成、`/goal off` 清除、`/goal` 查看。
@@ -5471,48 +5244,6 @@ export function ChatPageRuntime({
         notice: goal
           ? `已设为目标：${goal.text}（之后每一轮都会看到它；说「/goal done」表示完成）`
           : "目标文本是空的，没有设定。",
-      };
-    }
-    /**
-     * 子代理写盘授权（d.202）：`/subagent write on` 授权、`write off` 收回、不带参数看状态。
-     *
-     * 全本地。为什么是「用户显式授权」而不是「子代理自己判断」：子代理跑在工具调用
-     * 闭包里，没有人能弹窗问它「这个写要不要允许」；让它自己开等于给一条无人看守的
-     * 写路径。授权只按会话记，且打开后也只多给 file_write / file_edit。
-     */
-    if (text === SUBAGENT_COMMAND || text.startsWith(`${SUBAGENT_COMMAND} `)) {
-      const rest = text.slice(SUBAGENT_COMMAND.length).trim().toLowerCase();
-      const on = rest === "write on" || rest === "on" || rest === "开";
-      const off = rest === "write off" || rest === "off" || rest === "关";
-      if (on) {
-        setSubagentWriteEnabled(convId, true);
-        setSubagentWrite(true);
-        resetSubagentRuns();
-        // 桥按 agentId 缓存：不清理会继续用上一轮那份「只读」子代理包
-        toolBridgeRef.current.clear();
-        return {
-          ok: true,
-          notice:
-            "已允许子代理改文件：它只能用 file_write / file_edit，且只能改工作区内；改动会记进「本轮可撤回」，可以整体回滚。发 `/subagent write off` 收回。",
-        };
-      }
-      if (off) {
-        setSubagentWriteEnabled(convId, false);
-        setSubagentWrite(false);
-        toolBridgeRef.current.clear();
-        return { ok: true, notice: "已收回子代理写盘授权：之后派出的子代理恢复只读。" };
-      }
-      if (rest && rest !== "status" && rest !== "状态") {
-        return {
-          ok: true,
-          notice: "用法：`/subagent write on` 允许子代理改文件、`/subagent write off` 收回、`/subagent` 看当前状态。",
-        };
-      }
-      return {
-        ok: true,
-        notice: subagentWrite
-          ? "子代理写盘：已授权（本次会话）。它只能用 file_write / file_edit，改动记进「本轮可撤回」；发 `/subagent write off` 收回。"
-          : "子代理写盘：只读（默认）。需要它改文件时发 `/subagent write on`；它不会自己开这个开关。",
       };
     }
     /**
@@ -5624,37 +5355,6 @@ export function ChatPageRuntime({
         ok: true,
         notice: `已退回 ${rewindPlan.turns} 轮：${fileNote}；${dialogueNote}${commandNote ? `\n${commandNote}` : ""}`,
         ...(restoreDraft ? { restoreDraft } : {}),
-      };
-    }
-    /**
-     * 系统通知开关（d.208）：`/notify off` 关掉、`/notify on` 打开、不带参数看状态。
-     *
-     * 全本地。默认开：它只在「窗口不在前台」时才会真弹（桌面端两道判断），
-     * 所以正常情况下不会打扰；给开关是因为总有人不想被系统弹窗打断。
-     */
-    if (text === NOTIFY_COMMAND || text.startsWith(`${NOTIFY_COMMAND} `)) {
-      const rest = text.slice(NOTIFY_COMMAND.length).trim().toLowerCase();
-      const on = rest === "on" || rest === "开";
-      const off = rest === "off" || rest === "关";
-      if (on) {
-        setDesktopNotifyEnabled(true);
-        return {
-          ok: true,
-          notice: "已打开系统通知：窗口不在前台时，一轮做完 / 出错 / 工具等你确认会弹一次；点通知回到那个会话。",
-        };
-      }
-      if (off) {
-        setDesktopNotifyEnabled(false);
-        return { ok: true, notice: "已关闭系统通知：之后只在应用内提示，不再弹桌面通知。" };
-      }
-      if (rest && rest !== "status" && rest !== "状态") {
-        return { ok: true, notice: "用法：`/notify off` 关闭系统通知、`/notify on` 打开、`/notify` 看当前状态。" };
-      }
-      return {
-        ok: true,
-        notice: isDesktopNotifyEnabled()
-          ? "系统通知：开（窗口不在前台时，跑完 / 出错 / 等你确认会弹一次，点通知回到会话）。发 `/notify off` 关闭。"
-          : "系统通知：关（只在应用内提示）。发 `/notify on` 打开。",
       };
     }
     /**
@@ -6539,6 +6239,21 @@ export function ChatPageRuntime({
   const visibleNotices = noticeExpanded ? notices : notices.slice(0, NOTICE_VISIBLE_ROWS);
   const hiddenNoticeCount = notices.length - visibleNotices.length;
 
+  // d.02 §3.2：横幅单槽位优先级裁决——常态 0 条；有事最多 1 条，其余折成「+N 项待处理」。
+  // 顺序即优先级：接受计划 > 撤回本轮 > 续跑上限 > 崩溃续聊 > 作业完成 > 目标提醒。
+  const bannerStates = {
+    plan: Boolean(planReadyStreamId && planMode),
+    // 崩溃/停止后的「接着做」比「撤回本轮」更要紧：先给续聊入口，撤回项由 +N 胶囊兜住。
+    undo: turnWrites.length > 0 && !planMode && !resumeState,
+    limit: Boolean(roundLimitStreamId),
+    resume: Boolean(resumeState), // aborted（用户点停止）与 interrupted（重启遗留）共用 ResumeBar
+    jobReady: watchedJobs.length > 0,
+    goal: Boolean(sessionGoal),
+  } as const;
+  const bannerOrder = ["plan", "undo", "limit", "resume", "jobReady", "goal"] as const;
+  const visibleBanner = bannerOrder.find((key) => bannerStates[key]) ?? null;
+  const hiddenBannerCount = bannerOrder.filter((key) => bannerStates[key]).length - 1;
+
   return (
     <div className="flex h-full">
       <div className="relative flex h-full min-w-0 flex-1 flex-col">
@@ -6566,28 +6281,21 @@ export function ChatPageRuntime({
             {/* UPG-CHAT-BADGE-006：状态统一到 .ui-chip 胶囊（13px/500 + 6px 状态点），
                不再是无状态的 12px 文本 + 裸圆点。open→成功点、connecting→呼吸点、
                closed→警示点；「已恢复」用同一胶囊家族的成功态（保留独立文案供读屏）。 */}
-            <span
-              className={`ui-chip ${
-                connState === "open"
-                  ? "ui-chip--ok"
-                  : connState === "closed"
-                    ? "ui-chip--warn"
-                    : "ui-chip--live"
-              }`}
-            >
-              {connState === "open" ? "通道已连接" : connState === "closed" ? "通道断开" : "通道连接中…"}
-            </span>
-            {recovered && connState === "open" && (
-              <span role="status" className="ui-chip ui-chip--ok">
-                通道已恢复
+            {/* d.02 §3.1：正常连接不再常驻「通道已连接」胶囊——它是正常态噪音。
+                只在 closed / connecting 异常态露出告警，open 时整块不渲染。
+                「通道已恢复」也不再挂顶栏，移到输入岛上方临时 toast（见下方）。 */}
+            {connState !== "open" ? (
+              <span
+                className={`ui-chip ${connState === "closed" ? "ui-chip--warn" : "ui-chip--live"}`}
+              >
+                {connState === "closed" ? "通道断开" : "通道连接中…"}
               </span>
-            )}
-            {/* REQ-024 Worktree 沙箱（P0-D）：桌面桥齐全才显示。
-                未开启→开启；已开启→显示分支，并给「合并 / 丢弃」两个动作。
+            ) : null}
+            {/* d.02 §3.1：Worktree 常态「沙箱」按钮退隐（后台自动拉起隐形沙箱），
+                仅当确实开出会话时显示轻量分支胶囊与「合入 / 丢弃」动作。
                 合并前先 diff，truncated 的主进程补丁不完整，界面拒绝合并。 */}
-            {hasWorktreeBridge() ? (
-              worktreeSession ? (
-                <>
+            {hasWorktreeBridge() && worktreeSession ? (
+              <>
                   <span
                     className="ui-chip ui-chip--live"
                     title={`Worktree 路径：${worktreeSession.path}\n基于分支：${worktreeSession.baseBranch}`}
@@ -6610,18 +6318,7 @@ export function ChatPageRuntime({
                   >
                     丢弃
                   </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="ui-chip"
-                  disabled={worktreeBusy}
-                  onClick={() => void openWorktree()}
-                  title="在独立 Git Worktree 中运行，完成后可合并或丢弃"
-                >
-                  Worktree 沙箱
-                </button>
-              )
+              </>
             ) : null}
             {worktreeNotice ? (
               <span role="status" className="ui-chip ui-chip--warn" title={worktreeNotice}>
@@ -6650,36 +6347,37 @@ export function ChatPageRuntime({
                 </span>
               ) : null}
             </span>
-            {/* 会话进度栏开关（Codex 式）：默认收起。 */}
-            <IconButton
-              label="会话进度"
-              className={progressOpen ? "bg-subtle-3 text-ink" : ""}
-              aria-expanded={progressOpen}
-              icon={<WorkflowIcon width={18} height={18} />}
-              onClick={() => {
-                // 手动开合（d.245）：主动关掉时记时间并清理由——关掉就是关掉，
-                // 自动开栏在安静期内要让位于这个动作。
-                if (progressOpen) {
-                  panelManualClosedAtRef.current = Date.now();
-                  setPanelAgentReason(null);
-                  setProgressOpen(false);
-                } else {
-                  setRightTab("progress");
-                  setProgressOpen(true);
-                }
-              }}
-            />
-            {/* REQ-020：产物预览入口。与「会话进度」共用右栏，只是一枚切页签的开关。 */}
-            <IconButton
-              label="产物预览"
-              className={progressOpen && rightTab === "artifacts" ? "bg-subtle-3 text-ink" : ""}
-              aria-expanded={progressOpen && rightTab === "artifacts"}
-              icon={<FileIcon width={18} height={18} />}
-              onClick={() => {
-                setRightTab("artifacts");
-                setProgressOpen(true);
-              }}
-            />
+            {/* d.02 §3.1 M01：会话进度 + 产物预览合并为单一「工作台 / 进度」开关。
+                无障碍名沿用「会话进度」兼容既有测试与读屏习惯；新产物且面板关闭时
+                右上角 6px 指示点，点击默认打开产物 Tab（有产物时），否则打开进度 Tab。 */}
+            <span className="relative inline-flex">
+              <IconButton
+                label="会话进度"
+                title="工作台 / 进度"
+                className={progressOpen ? "bg-subtle-3 text-ink" : ""}
+                aria-expanded={progressOpen}
+                icon={<WorkflowIcon width={18} height={18} />}
+                onClick={() => {
+                  // 手动开合（d.245）：主动关掉时记时间并清理由——关掉就是关掉，
+                  // 自动开栏在安静期内要让位于这个动作。
+                  if (progressOpen) {
+                    panelManualClosedAtRef.current = Date.now();
+                    setPanelAgentReason(null);
+                    setProgressOpen(false);
+                  } else {
+                    setRightTab(artifacts.length > 0 ? "artifacts" : "progress");
+                    setProgressOpen(true);
+                  }
+                }}
+              />
+              {artifacts.length > 0 && !progressOpen ? (
+                <span
+                  data-testid="workbench-artifact-dot"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-surface"
+                />
+              ) : null}
+            </span>
             {/* 会话内搜索：在已解密明文里找关键词，跳转并高亮命中的消息。 */}
             <IconButton
               label="搜索会话"
@@ -6709,6 +6407,17 @@ export function ChatPageRuntime({
           连接已断开，正在自动重连…消息会排队，恢复后自动补发
         </div>
       )}
+      {/* d.02 §3.1：重连成功提示从顶栏移到消息区的临时 toast，3 秒自动消失。
+          文案与 role="status" 保留，读屏和既有测试口径不变；顶栏只留异常态告警。 */}
+      {recovered && connState === "open" ? (
+        <div
+          role="status"
+          data-testid="channel-recovered-toast"
+          className="ui-enter-pop pointer-events-none absolute left-1/2 top-14 z-20 -translate-x-1/2 rounded-full border border-line-soft bg-surface px-3 py-1 ui-body-sm text-success shadow-[var(--shadow-overlay)]"
+        >
+          通道已恢复
+        </div>
+      ) : null}
       {searchOpen && (
         <div className="ui-enter-pop ui-drop-enter flex items-center gap-2 border-b border-line-soft bg-subtle-2 px-chat-gutter py-2">
           <SearchIcon width={14} height={14} className="shrink-0 text-muted" />
@@ -6825,7 +6534,7 @@ export function ChatPageRuntime({
         onScroll={onMessageScroll}
         onDragOver={onMessagesDragOver}
         onDrop={onMessagesDrop}
-        className="flex-1 overflow-y-auto px-chat-gutter pb-5 pt-6"
+        className="ui-chat-scroll-fade flex-1 overflow-y-auto px-chat-gutter pb-5 pt-6"
       >
         {/* 消息列宽度自适应：宽屏最宽 1080，窄屏跟视口走（左右由 px-chat-gutter 兜底）；
             滚动容器保持在外层。输入区/工具栏用同一宽度档（视觉上是同一根竖线）。 */}
@@ -7208,7 +6917,7 @@ export function ChatPageRuntime({
             （--r-lg 20px、静止态零模糊阴影、只靠发丝描边分层、聚焦才出朱砂环）。 */}
         {/* 本轮改动（d.176，d.350 移出输入框；UPG-CHAT-DESIGN-004：辅助动作条一律放在
             `.ui-composer-shell` 之外——容器里只留输入本身，不再卡里套卡。 */}
-        {turnWrites.length > 0 && !planMode ? (
+        {visibleBanner === "undo" ? (
           <div className="space-y-1.5">
             <TurnUndoBar
               paths={turnWrites}
@@ -7224,13 +6933,100 @@ export function ChatPageRuntime({
         ) : null}
         {/* 「接着做」（d.189）：用户点了停止、或应用重启后发现上一轮没收口。不自动发。
             UPG-CHAT-DESIGN-004：与其它辅助动作条一起放在输入容器之外。 */}
-        {resumeState ? (
+        {visibleBanner === "resume" && resumeState ? (
           <ResumeBar
             reason={resumeState.reason}
             onContinue={continueResume}
             onDismiss={() => setResumeState(null)}
           />
         ) : null}
+        {/* d.02 §3.2：事件横幅全部放在输入外壳之外——壳内只留输入本身。 */}
+        {/* 后台作业跑完（d.182）：作业不会被 await，收口后由这里接着盯，跑完给一次点击的「继续」。 */}
+        {visibleBanner === "jobReady" ? (
+          <JobReadyBar
+            jobs={watchedJobs}
+            pending={watchedJobs.some((job) => job.running)}
+            onContinue={continueAfterJobs}
+            onDismiss={() => {
+              jobWatchRef.current?.abort();
+              jobWatchRef.current = null;
+              setWatchedJobs([]);
+            }}
+          />
+        ) : null}
+        {visibleBanner === "plan" ? (
+          <PlanReadyBar onExecute={executePlan} onDismiss={() => setPlanReadyStreamId(null)} />
+        ) : null}
+        {/* d.02 §3.2：被优先级挤下去的事件不逐个挂条，收成右侧一枚轻胶囊。 */}
+        {hiddenBannerCount > 0 ? (
+          <div className="flex justify-end px-1">
+            <button
+              type="button"
+              data-testid="pending-banners"
+              aria-label={`还有 ${hiddenBannerCount} 项待处理`}
+              title="其余提醒被收起，处理完当前这一项后自动出现"
+              className="ui-chip ui-chip--plain ui-reveal text-ui-sm text-muted"
+              onClick={() => setSendNotice(`还有 ${hiddenBannerCount} 项待处理，处理完当前提醒后会自动出现。`, "info")}
+            >
+              +{hiddenBannerCount} 项待处理
+            </button>
+          </div>
+        ) : null}
+        {/* 当前目标（d.201）：一条别忘终点的提醒；点「完成」就是从提示词里摘掉。 */}
+        {visibleBanner === "goal" ? (
+          <GoalBar
+            goal={sessionGoal}
+            onDone={() => {
+              clearGoal(convId);
+              setSendNotice("目标已标记完成，之后不会再写进提示词了。", "info");
+            }}
+            onClear={() => {
+              clearGoal(convId);
+              setSendNotice("目标已清除。", "info");
+            }}
+          />
+        ) : null}
+        {visibleBanner === "limit" ? (
+          <RoundLimitHint
+            reason={continueReason}
+            onContinue={() => {
+              const streamId = roundLimitStreamId;
+              setRoundLimitStreamId(null);
+              // REQ-008：续跑是一个新的 20 轮有界窗口，不是把上面那轮的循环放开。
+              if (streamId) retryStream(streamId, 20);
+            }}
+            onDismiss={() => setRoundLimitStreamId(null)}
+          />
+        ) : null}
+        {/* 并行子代理在跑（d.200）：谁在跑、第几轮、在调什么；「停止」只中断子代理。
+            d.349：后台派出去的那些也归这一个按钮管（它们不在当前流程里，用户按停止
+            就是想让它们也停，不该留一堆跑不完的活）。 */}
+        <SubagentRuns
+          runs={subagentRuns}
+          writable={subagentWrite}
+          onStop={() => {
+            subagentStopsRef.current[convId]?.abort();
+            cancelSubagentJobsOf(convId);
+          }}
+        />
+        {/* 后台作业（d.203）：哪几条在跑、跑了多久、结束成没成；「停止」只停那一条。 */}
+        <JobPanel
+          jobs={shellJobs}
+          canPreview={hasJobPreview(getShellBridge())}
+          onPreview={(jobId) => {
+            setJobNotice(null);
+            void previewPanelJob(getShellBridge(), jobId).then((problem) => {
+              if (problem) setJobNotice(problem);
+            });
+          }}
+          onStop={(jobId) => {
+            setJobNotice(null);
+            void killPanelJob(getShellBridge(), jobId).then((problem) => {
+              if (problem) setJobNotice(problem);
+            });
+          }}
+          notice={jobNotice}
+        />
         <div className="ui-composer-shell">
         {/* 待发附件（E1）：选中后先堆在这里，可逐个移除；发送时随正文一起提交 */}
         {pendingFiles.length > 0 ? (
@@ -7274,8 +7070,8 @@ export function ChatPageRuntime({
             待发附件 {pendingFiles.length} 个
           </p>
         ) : null}
-        {/* 上下文用量（d.187）：安静档自己隐掉；到 80% 提醒可以 /compact。 */}
-        <ContextMeter used={contextUsage.used} budget={contextUsage.budget} calibrated={contextUsage.calibrated} />
+        {/* d.02 §3.2：上下文用量条从输入框里退场——它属于「上下文」视图里的窗口占用条，
+            不再在用户打字时抢视线。用量本身仍在下方 conversation-meter 的 tokens 入口里。 */}
         {/* 引用的文件（d.175）：显示在输入区上方，可逐个删掉。 */}
         {fileRefs.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5 px-4 pt-1" aria-label="本轮引用的文件">
@@ -7431,75 +7227,7 @@ export function ChatPageRuntime({
             }}
           />
         ) : null}
-        {/* 后台作业跑完（d.182）：作业不会被 await，收口后由这里接着盯，跑完给一次点击的「继续」。 */}
-        {watchedJobs.length > 0 ? (
-          <JobReadyBar
-            jobs={watchedJobs}
-            pending={watchedJobs.some((job) => job.running)}
-            onContinue={continueAfterJobs}
-            onDismiss={() => {
-              jobWatchRef.current?.abort();
-              jobWatchRef.current = null;
-              setWatchedJobs([]);
-            }}
-          />
-        ) : null}
-        {planReadyStreamId && planMode ? (
-          <PlanReadyBar onExecute={executePlan} onDismiss={() => setPlanReadyStreamId(null)} />
-        ) : null}
-        {/* 当前目标（d.201）：一条别忘终点的提醒；点「完成」就是从提示词里摘掉。 */}
-        <GoalBar
-          goal={sessionGoal}
-          onDone={() => {
-            clearGoal(convId);
-            setSendNotice("目标已标记完成，之后不会再写进提示词了。", "info");
-          }}
-          onClear={() => {
-            clearGoal(convId);
-            setSendNotice("目标已清除。", "info");
-          }}
-        />
-        {roundLimitStreamId ? (
-          <RoundLimitHint
-            reason={continueReason}
-            onContinue={() => {
-              const streamId = roundLimitStreamId;
-              setRoundLimitStreamId(null);
-              // REQ-008：续跑是一个新的 20 轮有界窗口，不是把上面那轮的循环放开。
-              retryStream(streamId, 20);
-            }}
-            onDismiss={() => setRoundLimitStreamId(null)}
-          />
-        ) : null}
-        {/* 并行子代理在跑（d.200）：谁在跑、第几轮、在调什么；「停止」只中断子代理。
-            d.349：后台派出去的那些也归这一个按钮管（它们不在当前流程里，用户按停止
-            就是想让它们也停，不该留一堆跑不完的活）。 */}
-        <SubagentRuns
-          runs={subagentRuns}
-          writable={subagentWrite}
-          onStop={() => {
-            subagentStopsRef.current[convId]?.abort();
-            cancelSubagentJobsOf(convId);
-          }}
-        />
-        {/* 后台作业（d.203）：哪几条在跑、跑了多久、结束成没成；「停止」只停那一条。 */}
-        <JobPanel
-          jobs={shellJobs}
-          canPreview={hasJobPreview(getShellBridge())}
-          onPreview={(jobId) => {
-            setJobNotice(null);
-            void previewPanelJob(getShellBridge(), jobId).then((problem) => {
-              if (problem) setJobNotice(problem);
-            });
-          }}
-          onStop={(jobId) => {
-            setJobNotice(null);
-            void killPanelJob(getShellBridge(), jobId).then((problem) => {
-              if (problem) setJobNotice(problem);
-            });
-          }}
-          notice={jobNotice}
-        />
+        {/* d.02 §3.2：所有事件横幅已上移到输入外壳之外（见 ResumeBar 之后），壳内只留输入本身。 */}
         {/* 拖动把手：上沿可拖，加高/压扁输入区（高度写 localStorage，下次进入沿用） */}
         <div
           role="separator"
@@ -7535,19 +7263,6 @@ export function ChatPageRuntime({
               onHover={setAtIndex}
             />
           ) : null}
-          {emojiOpen && (
-            <EmojiPicker
-              onPick={(e) => {
-                setDraft((d) => {
-                  const next = d + e;
-                  // 表情回填也要落盘（同语音回填的幂等约定）
-                  scheduleDraftSave(convId, next);
-                  return next;
-                });
-                setEmojiOpen(false);
-              }}
-            />
-          )}
           <textarea
             ref={composerRef}
             aria-label="消息输入框"
@@ -7609,7 +7324,9 @@ export function ChatPageRuntime({
             收进一个菜单；右侧当前模型徽标 + 圆形发送。 */}
         {/* d.246：动作行允许换行——窄窗口下「安全范围 / 计划 / 模型」总宽会超过一行，
             以前不换行会把发送按钮挤出可视区（或压到别的元素上）。 */}
-        <div data-testid="composer-actions" className="flex flex-wrap items-center gap-2 rounded-b-[24px] border-t border-line-soft/70 bg-subtle/40 px-3 py-2">
+        {/* d.02 §3.3：动作行与 20px 外壳解绑——去掉 24px 圆角腰斩线和半透明填充，
+            让动作行像悬浮岛内的一行轻操作，而不是卡里套卡。 */}
+        <div data-testid="composer-actions" className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-1">
           <div className="relative">
             <button
               type="button"
@@ -7617,7 +7334,7 @@ export function ChatPageRuntime({
               aria-label="更多操作"
               aria-haspopup="menu"
               aria-expanded={attachOpen}
-              title="表情、图片、文件、语音"
+              title="上传图片或文件、引用工作区文件、语音输入"
               disabled={uploading}
               className={`ui-hit ui-composer-btn inline-flex h-8 w-8 items-center justify-center rounded-full border border-line transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 attachOpen
@@ -7635,31 +7352,7 @@ export function ChatPageRuntime({
                 returnFocusTo={attachTriggerRef}
                 className="w-[184px]"
               >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
-                    onClick={() => {
-                      setAttachOpen(false);
-                      setEmojiOpen(true);
-                    }}
-                  >
-                    <SmileIcon width={16} height={16} aria-hidden="true" />
-                    表情
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={uploading}
-                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 disabled:cursor-not-allowed disabled:text-muted disabled:hover:bg-transparent motion-reduce:transition-none"
-                    onClick={() => {
-                      setAttachOpen(false);
-                      pickFile("image/*");
-                    }}
-                  >
-                    <ImageIcon width={16} height={16} aria-hidden="true" />
-                    图片（≤6MB）
-                  </button>
+                  {/* d.02 §3.5：图片/文件合成一项——选什么由系统选择器决定，用户不必先做分类题。 */}
                   <button
                     type="button"
                     role="menuitem"
@@ -7671,7 +7364,7 @@ export function ChatPageRuntime({
                     }}
                   >
                     <FileIcon width={16} height={16} aria-hidden="true" />
-                    文件（≤6MB）
+                    上传图片或文件（≤6MB）
                   </button>
                     <button
                       type="button"
@@ -7698,24 +7391,6 @@ export function ChatPageRuntime({
                   >
                     <MicIcon width={16} height={16} aria-hidden="true" />
                     语音输入
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
-                    onClick={() => exportConversation("md")}
-                  >
-                    <FileIcon width={16} height={16} aria-hidden="true" />
-                    导出这段对话（Markdown）
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-sm transition-colors duration-fast hover:bg-subtle-2 motion-reduce:transition-none"
-                    onClick={() => exportConversation("json")}
-                  >
-                    <FileIcon width={16} height={16} aria-hidden="true" />
-                    导出这段对话（JSON）
                   </button>
               </MenuPopover>
             )}
@@ -7749,7 +7424,14 @@ export function ChatPageRuntime({
                   <ShieldIcon width={16} height={16} />
                 )}
               </span>
-              <span data-testid="safety-scope-label">{SAFETY_SCOPE_TEXT[safetyScope].label}</span>
+              {/* d.02 §3.3：自动档是默认且最常见，文字只留给读屏（按钮已有 aria-label）；
+                  切到手动/完全时展开可见文字，明确提示「这一轮放开了哪些权限」。 */}
+              <span
+                data-testid="safety-scope-label"
+                className={safetyScope === "auto" ? "sr-only" : undefined}
+              >
+                {SAFETY_SCOPE_TEXT[safetyScope].label}
+              </span>
               <span aria-hidden="true" className="shrink-0">
                 <ChevronIcon
                   width={14}
@@ -7895,6 +7577,9 @@ export function ChatPageRuntime({
             最不该被这条挤占视线，收口后的「上一轮」总结留在原位。 */}
         {/* d.361：输入框下方只留收口后的小结；跑动中的状态已经挪到消息流末尾。
             这样同一时刻只存在一条状态行，不会上下各说一遍。 */}
+        {/* d.02 §3.2/§3.3：上下文估算条移出输入外壳，与收口小结/会话计数同处输入岛下方元信息区。 */}
+        <ContextMeter used={contextUsage.used} budget={contextUsage.budget} calibrated={contextUsage.calibrated} />
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0 pt-2 text-ui-sm tabular-nums text-muted">
         {turnProgress?.done ? (
           <TurnProgressLine progress={turnProgress} now={progressNow || undefined} />
         ) : null}
@@ -7903,7 +7588,7 @@ export function ChatPageRuntime({
             不再显示快捷键提示（用户要求去掉那行「Enter 发送 · …」）。 */}
         <p
           data-testid="conversation-meter"
-          className="pt-2 text-center text-ui-sm tabular-nums text-muted"
+          className="text-ui-sm tabular-nums text-muted"
         >
           {conversationStats.rounds} 轮 · {liveSteps} 步
           {/* d.355：本轮起把「这个会话一共烧了多少 token」也放在同一行——
@@ -7923,6 +7608,7 @@ export function ChatPageRuntime({
             ""
           )}
         </p>
+        </div>
         </div>
       </form>
       </div>
@@ -8024,6 +7710,9 @@ export function ChatPageRuntime({
           }}
           {...(hasRevealBridge(getFileBridge())
             ? { onRevealPath: (path: string) => void revealTurnChange(path) }
+            : {})}
+          {...(hasWorktreeBridge() && !worktreeSession
+            ? { onOpenWorktree: () => void openWorktree() }
             : {})}
         />
       ) : null}

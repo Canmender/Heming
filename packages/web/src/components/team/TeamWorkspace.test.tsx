@@ -29,6 +29,7 @@ import {
   updateWorkspaceTeam,
 } from "../../lib/api.js";
 import { useAuthStore } from "../../store/auth.js";
+import { notifyTeamWsReconnect } from "../../lib/team/teamSignals.js";
 
 vi.mock("../../lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api.js")>();
@@ -522,7 +523,7 @@ describe("团队工作台（d.92）", () => {
     confirmSpy.mockRestore();
   });
 
-  it("轮询：有快照时每 120s 静默刷新一次（团队信号负责即时刷新）", async () => {
+  it("去轮询：挂载只拉一次，120s 后不再自动刷新（改由信号/可见性驱动）", async () => {
     vi.useFakeTimers();
     try {
       render(<TeamWorkspace />);
@@ -533,15 +534,59 @@ describe("团队工作台（d.92）", () => {
         vi.advanceTimersByTime(120_000);
       });
       await flush();
-      expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(2);
-      // 轮询静默更新快照：不再每轮弹一次「团队数据已刷新」（只有手动刷新给提示）。
-      expect(screen.queryByText("团队数据已刷新")).toBeNull();
+      expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("空团队不轮询：没有快照就不起计时器", async () => {
+  it("可见性轻校验：30s 内重新可见不刷新，超过 30s 静默补一次", async () => {
+    vi.useFakeTimers();
+    let visible = false;
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (visible ? "visible" : "hidden"),
+    });
+    try {
+      render(<TeamWorkspace />);
+      await flush();
+      expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(1);
+
+      visible = true;
+      fireEvent(document, new Event("visibilitychange"));
+      await flush();
+      expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(1); // 距挂载不足 30s，被节流
+
+      await act(async () => {
+        vi.advanceTimersByTime(31_000);
+      });
+      fireEvent(document, new Event("visibilitychange"));
+      await flush();
+      expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("团队数据已刷新")).toBeNull(); // 静默，不弹手动刷新提示
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "visible",
+      });
+    }
+  });
+
+  it("WS 重连补偿：收到重连通知后静默刷新一次快照", async () => {
+    render(<TeamWorkspace />);
+    await flush();
+    expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      notifyTeamWsReconnect();
+    });
+    await flush();
+    expect(fetchWorkspaceTeam).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("团队数据已刷新")).toBeNull();
+  });
+
+  it("空团队不轮询：没有快照时可见性/重连都不打快照请求", async () => {
     vi.mocked(fetchWorkspaceTeams).mockResolvedValue({ teams: [] });
     vi.useFakeTimers();
     try {
@@ -551,6 +596,10 @@ describe("团队工作台（d.92）", () => {
 
       await act(async () => {
         vi.advanceTimersByTime(90_000);
+      });
+      fireEvent(document, new Event("visibilitychange"));
+      act(() => {
+        notifyTeamWsReconnect();
       });
       await flush();
       expect(fetchWorkspaceTeam).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemorySettingsPanel } from "./MemorySettingsPanel.js";
 import { GLOBAL_AGENT_ID, MemoryStore } from "../../lib/memory/index.js";
 
-/** REQ-017：记忆管理面板的 CRUD / 置顶 / 搜索 / 批量删除 / 工作记忆视图。 */
+/** P2-3：三层记忆合为单一可搜索清单后的 CRUD / 置顶 / 搜索 / 批量删除。 */
 beforeEach(() => {
   localStorage.clear();
 });
@@ -41,16 +41,17 @@ function seed(store: MemoryStore) {
   });
 }
 
-describe("MemorySettingsPanel · 浏览与搜索（REQ-017 §1）", () => {
-  it("默认按语义偏好列出条目，支持按工作区筛选与关键词搜索", () => {
+describe("MemorySettingsPanel · 单一清单浏览与搜索", () => {
+  it("一页列出偏好 / 经历 / 近期对话，不需要先切学术分类；支持关键词与工作区筛选", () => {
     const store = newStore();
     seed(store);
     render(<MemorySettingsPanel store={store} />);
 
-    expect(screen.getByRole("tablist", { name: "记忆分类" })).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "记忆条目" });
     expect(within(list).getByText(/语言偏好：喜欢用中文交流/)).toBeInTheDocument();
     expect(within(list).getByText(/发布窗口：每周四 20:00 发布/)).toBeInTheDocument();
+    expect(within(list).getByText("上次讨论了发布窗口")).toBeInTheDocument();
+    expect(within(list).getByText("记得周四发布")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("搜索记忆"), { target: { value: "中文" } });
     expect(within(list).getByText(/语言偏好：喜欢用中文交流/)).toBeInTheDocument();
@@ -58,35 +59,28 @@ describe("MemorySettingsPanel · 浏览与搜索（REQ-017 §1）", () => {
 
     fireEvent.change(screen.getByLabelText("搜索记忆"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("按工作区筛选"), { target: { value: "agent-b" } });
-    // 按工作区筛选：只剩 agent-b 的语义条目
     expect(within(list).getByText(/发布窗口：每周四 20:00 发布/)).toBeInTheDocument();
     expect(within(list).queryByText(/语言偏好/)).toBeNull();
   });
 
-  it("切换到情景记忆与工作记忆视图，条目来自对应层", () => {
+  it("近期对话保持只读：清单里没有它的编辑按钮", () => {
     const store = newStore();
     seed(store);
     render(<MemorySettingsPanel store={store} />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "情景记忆" }));
     const list = screen.getByRole("list", { name: "记忆条目" });
-    expect(within(list).getByText("上次讨论了发布窗口")).toBeInTheDocument();
-    expect(within(list).getByText("调试搜索服务")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "工作记忆" }));
-    const working = screen.getByRole("list", { name: "记忆条目" });
-    expect(within(working).getByText("记得周四发布")).toBeInTheDocument();
-    // 工作记忆只读：没有编辑按钮
-    expect(within(working).queryByRole("button", { name: "编辑" })).toBeNull();
+    const workingRow = within(list).getByText("记得周四发布").closest("li")!;
+    expect(within(workingRow).queryByRole("button", { name: "编辑" })).toBeNull();
+    expect(within(workingRow).getByText(/近期对话/)).toBeInTheDocument();
   });
 });
 
-describe("MemorySettingsPanel · CRUD / 置顶 / 批量删除（REQ-017 §1）", () => {
-  it("手动新增语义记忆后立即可见并可搜索", () => {
+describe("MemorySettingsPanel · CRUD / 置顶 / 批量删除", () => {
+  it("手动新增偏好后立即可见并可搜索", () => {
     const store = newStore();
     render(<MemorySettingsPanel store={store} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "新增" }));
+    fireEvent.click(screen.getByRole("button", { name: "新增偏好" }));
     fireEvent.change(screen.getByLabelText("新记忆主题"), { target: { value: "称呼" } });
     fireEvent.change(screen.getByLabelText("新记忆内容"), { target: { value: "叫我小明" } });
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
@@ -96,7 +90,7 @@ describe("MemorySettingsPanel · CRUD / 置顶 / 批量删除（REQ-017 §1）",
     expect(store.findSemantic(GLOBAL_AGENT_ID, "称呼")?.value).toBe("叫我小明");
   });
 
-  it("行内编辑语义记忆后，存储值随之更新", () => {
+  it("行内编辑偏好后，存储值随之更新", () => {
     const store = newStore();
     seed(store);
     render(<MemorySettingsPanel store={store} />);
@@ -125,7 +119,7 @@ describe("MemorySettingsPanel · CRUD / 置顶 / 批量删除（REQ-017 §1）",
     fireEvent.click(within(pinnedRow).getByRole("button", { name: /遗忘此条/ }));
     expect(store.findSemantic(GLOBAL_AGENT_ID, "语言偏好")).toBeUndefined();
 
-    // 批量删除剩下的全部
+    // 批量删除所有可见条目（三层都在同一清单里）
     fireEvent.click(screen.getByRole("checkbox", { name: "全选当前记忆" }));
     fireEvent.click(screen.getByRole("button", { name: /删除所选/ }));
     expect(store.allSemantic()).toHaveLength(0);

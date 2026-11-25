@@ -1,41 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
   GOAL_COMMAND,
-  HELP_COMMAND,
   INIT_COMMAND,
   PLAN_COMMAND,
+  REWIND_COMMAND,
   SLASH_COMMANDS,
-  NOTIFY_COMMAND,
-  STATUS_COMMAND,
-  SUBAGENT_COMMAND,
   matchSlashCommands,
   slashQuery,
 } from "./slashCommands.js";
 
-describe("输入框命令面板（d.184）", () => {
-  it("/help 文案点明自定义命令会发给模型（A130）", () => {
-    const help = SLASH_COMMANDS.find((item) => item.command === HELP_COMMAND);
-    expect(help?.hint).toContain("自定义命令");
-    expect(help?.hint).toContain("发给模型");
-  });
-
-  it("只打了个 / 就把命令全列出来", () => {
-    expect(slashQuery("/")).toBe("");
+describe("输入框命令面板（d.184 / 03-§3.5 瘦身）", () => {
+  it("内置命令只剩 /plan、/goal、/rewind、/init，移除的六个不再出现", () => {
+    expect(SLASH_COMMANDS.map((item) => item.command)).toEqual([
+      PLAN_COMMAND,
+      GOAL_COMMAND,
+      REWIND_COMMAND,
+      INIT_COMMAND,
+    ]);
     const items = matchSlashCommands("/");
-    expect(items.length).toBeGreaterThanOrEqual(4);
-    expect(items.map((i) => i.command)).toContain("/compact");
-    expect(items.map((i) => i.command)).toContain(PLAN_COMMAND);
-    // d.193：自检与帮助也要能在这里发现
-    expect(items.map((i) => i.command)).toContain(STATUS_COMMAND);
-    expect(items.map((i) => i.command)).toContain(HELP_COMMAND);
-    // d.201：目标设定同样要能被发现（否则用户永远只知道清单）
-    expect(items.map((i) => i.command)).toContain(GOAL_COMMAND);
-    // d.202：子代理写盘授权默认关，但入口要能被发现
-    expect(items.map((i) => i.command)).toContain(SUBAGENT_COMMAND);
-    // d.208：系统通知开关
-    expect(items.map((i) => i.command)).toContain(NOTIFY_COMMAND);
-    // d.219：让它摸清仓库写 AGENTS.md
-    expect(items.map((i) => i.command)).toContain(INIT_COMMAND);
+    expect(items).toHaveLength(4);
+    for (const removed of ["/compact", "/subagent", "/hooks", "/status", "/notify", "/help"]) {
+      expect(items.map((i) => i.command)).not.toContain(removed);
+      expect(matchSlashCommands(removed)).toEqual([]);
+    }
   });
 
   it("/init 的说明要点明它会写 AGENTS.md 且不覆盖手写内容（d.219）", () => {
@@ -46,8 +33,10 @@ describe("输入框命令面板（d.184）", () => {
   });
 
   it("按前缀过滤，且大小写不敏感", () => {
-    expect(matchSlashCommands("/com").map((i) => i.command)).toEqual(["/compact"]);
     expect(matchSlashCommands("/PL").map((i) => i.command)).toEqual([PLAN_COMMAND]);
+    expect(matchSlashCommands("/rew").map((i) => i.command)).toEqual([REWIND_COMMAND]);
+    expect(matchSlashCommands("/com")).toEqual([]);
+    expect(matchSlashCommands("/sta")).toEqual([]);
     expect(matchSlashCommands("/zzz")).toEqual([]);
   });
 
@@ -59,13 +48,13 @@ describe("输入框命令面板（d.184）", () => {
   });
 
   it("多行输入不弹面板（第二行以 / 开头也不行）", () => {
-    expect(slashQuery("/compact\n第二行")).toBeNull();
-    expect(matchSlashCommands("/compact\n第二行")).toEqual([]);
+    expect(slashQuery("/plan\n第二行")).toBeNull();
+    expect(matchSlashCommands("/plan\n第二行")).toEqual([]);
   });
 
   it("打完整命令加空格后不再弹面板（那时是在发命令本身）", () => {
-    expect(slashQuery("/compact ")).toBeNull();
-    expect(matchSlashCommands("/compact ")).toEqual([]);
+    expect(slashQuery("/plan ")).toBeNull();
+    expect(matchSlashCommands("/plan ")).toEqual([]);
   });
 
   it("每个命令都有标题与说明，面板不出现空白行", () => {

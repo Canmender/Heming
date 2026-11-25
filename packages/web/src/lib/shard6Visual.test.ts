@@ -1279,46 +1279,46 @@ describe("Editorial Ink 2.5：信息中枢按钮体系（UPG-INFO-BUTTON-001）"
   });
 });
 
-describe("Editorial Ink 2.5：启动时间轴压缩到 1.9s（UPG-DESK-MOTION-002）", () => {
-  it("桌面端时间轴：四段合计 1900ms，且桌面闪屏与配置一致", () => {
+describe("启动时间轴保持工作台全长度 6.25s（3250 + 1500 + 200 + 1300）", () => {
+  it("桌面端时间轴：四段合计 6250ms，且桌面闪屏与配置一致", () => {
     const config = repoText("packages/desktop/splash-config.js");
     for (const line of [
-      "const WRITE_MS = 620;",
-      "const SPLASH_MS = 640;",
-      "const GAP_MS = 90;",
-      "const WAVE_MS = 550;",
+      "const WRITE_MS = 3250;",
+      "const SPLASH_MS = 1500;",
+      "const GAP_MS = 200;",
+      "const WAVE_MS = 1300;",
       "const BOOT_TOTAL_MS = WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS;",
     ]) {
       expect(config).toContain(line);
     }
-    expect(config).not.toContain("const WRITE_MS = 1500;");
-    expect(config).not.toContain("const SPLASH_MS = 1500;");
-    expect(config).not.toContain("const WAVE_MS = 1300;");
-    expect(config).toContain("1900ms");
+    expect(config).not.toContain("const WRITE_MS = 620;");
+    expect(config).not.toContain("const SPLASH_MS = 640;");
+    expect(config).not.toContain("const WAVE_MS = 550;");
+    expect(config).toContain("6250ms");
 
     const splash = desktopText ? desktopText("splash.html") : repoText("packages/desktop/splash.html");
-    expect(splash).toContain("var DURATION = 640;");
-    expect(splash).toContain("var WRITE_SEGMENT_MS = 620;");
-    expect(splash).toContain("var DRAW_MS = 500;");
-    expect(splash).toContain("transition: transform 640ms cubic-bezier(0.22, 0.61, 0.36, 1);");
-    expect(splash).not.toContain("transition: transform 1.5s");
+    expect(splash).toContain("var DURATION = 1500;");
+    expect(splash).toContain("var WRITE_SEGMENT_MS = 3250;");
+    expect(splash).toContain("var DRAW_MS = 3000;");
+    expect(splash).toContain("transition: transform 1500ms cubic-bezier(0.22, 0.61, 0.36, 1);");
+    expect(splash).not.toContain("transition: transform 640ms");
 
     const mainTests = repoText("packages/desktop/main.test.js");
-    expect(mainTests).toContain("启动动画总时长 1900ms");
-    expect(mainTests).toContain("assert.equal(BOOT_TOTAL_MS, 1900);");
-    expect(mainTests).not.toContain("assert.equal(BOOT_TOTAL_MS, 4500);");
+    expect(mainTests).toContain("启动动画总时长 6250ms");
+    expect(mainTests).toContain("assert.equal(BOOT_TOTAL_MS, 6250);");
+    expect(mainTests).not.toContain("assert.equal(BOOT_TOTAL_MS, 1900);");
   });
 
-  it("web 声波段与手写段同步压缩，跳过封顶与提示延迟也随之收紧", () => {
+  it("web 声波段与手写段同一全长度，跳过封顶与提示延迟也随之放宽", () => {
     const bootWave = repoText("packages/web/src/components/BootWave.tsx");
-    expect(bootWave).toContain("const WAVE_MS = 550;");
-    expect(bootWave).toContain("const FALLBACK_MS = 4000;");
-    expect(bootWave).toContain("export const SKIP_AFTER_MS = 1500;");
-    expect(bootWave).toContain("const SKIP_HINT_DELAY_MS = 300;");
+    expect(bootWave).toContain("const WAVE_MS = 1300;");
+    expect(bootWave).toContain("const FALLBACK_MS = 7000;");
+    expect(bootWave).toContain("export const SKIP_AFTER_MS = 3000;");
+    expect(bootWave).toContain("const SKIP_HINT_DELAY_MS = 600;");
     expect(bootWave).toContain("window.setTimeout(() => setHintVisible(true), SKIP_HINT_DELAY_MS)");
-    expect(bootWave).not.toContain("const WAVE_MS = 1300;");
-    expect(bootWave).not.toContain("const FALLBACK_MS = 7000;");
-    expect(bootWave).not.toContain("3s 封顶");
+    expect(bootWave).not.toContain("const WAVE_MS = 550;");
+    expect(bootWave).not.toContain("const FALLBACK_MS = 4000;");
+    expect(bootWave).not.toContain("1.5s 封顶");
 
     const write = repoText("packages/web/src/components/WordmarkWrite.tsx");
     expect(write).toContain("export const WRITE_DRAW_MS = 500;");

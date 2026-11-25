@@ -33,12 +33,13 @@ describe("TopBar 品牌位", () => {
     expect(screen.getByTestId("topbar")).not.toHaveClass("bg-surface");
   });
 
-  it("点品牌切回主页", () => {
+  it("点品牌回到一问一答主画布（旧「返回主页」已折叠）", () => {
     render(<TopBar onOpenSearch={vi.fn()} onOpenShortcuts={vi.fn()} />);
 
     expect(useUiStore.getState().page).toBe("model");
     fireEvent.click(screen.getByRole("button", { name: "返回主页" }));
-    expect(useUiStore.getState().page).toBe("home");
+    // d.02 §4.1：按钮文案沿用，落点改成 chat
+    expect(useUiStore.getState().page).toBe("chat");
   });
 
   it("桌面形态同样是同色底、同颗非拖拽按钮", () => {

@@ -38,9 +38,14 @@ export function TurnProgressLine({ progress, now, placement = "composer", model 
       data-testid="turn-progress"
       data-done={progress.done ? "true" : "false"}
       data-placement={placement}
-      className={`flex items-center gap-2 rounded-md border px-3 py-1 text-ui-sm ${
-        placement === "stream" ? "mb-3" : "mx-4 mb-1"
-      } ${running ? "border-line-soft bg-subtle text-muted" : "border-line-soft bg-subtle-2 text-muted"}`}
+      className={
+        placement === "stream"
+          ? `mb-3 flex items-center gap-2 rounded-md border border-line-soft px-3 py-1 text-ui-sm ${
+              running ? "bg-subtle" : "bg-subtle-2"
+            } text-muted`
+          : // d.02 §3.3：输入岛下方只留单行极简元信息，不再单独成卡（去掉边框/底色）。
+            "flex items-center gap-1.5 px-1 text-ui-sm tabular-nums text-muted"
+      }
     >
       <span
         className={running ? "ui-live-dot" : "h-1.5 w-1.5 shrink-0 rounded-full bg-muted"}

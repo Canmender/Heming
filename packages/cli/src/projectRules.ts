@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 工作区约定文件（AGENTS.md 一族）在 CLI 里的接入（d.310）。
  *
  * ## 为什么要有这一层
@@ -22,7 +22,7 @@
 import { collectProjectRules, type CollectedProjectRules } from "../../../packages/web/src/lib/agentRuntime/projectRules.js";
 import type { FileFsBridge } from "../../../packages/web/src/lib/fileEdit/bridge.js";
 import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import { createNodeFsBridge } from "../../../evals/runner/fsBridge.js";
+import { createNodeFsBridge } from "@heming/agent-core";
 
 /** CLI 的唯一根名（与 `tooling.ts` 里保持一致）。 */
 export const CLI_ROOT_NAME = "work";

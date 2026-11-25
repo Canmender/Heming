@@ -6,6 +6,11 @@ import { createMemoryDraftStorage, getDraft, setDraftStorage } from "../lib/draf
 import { useChatStore } from "../store/chat.js";
 import { useUiStore } from "../store/ui.js";
 import { useAuthStore } from "../store/auth.js";
+import { useHitlStore } from "../store/hitl.js";
+import { useLlmStore } from "../store/llm.js";
+import { useNotificationStore } from "../store/notifications.js";
+import { useOnboardingStore } from "../lib/onboarding.js";
+import { useTaskStore } from "../lib/tasks/store.js";
 
 /**
  * 会话页（精简外壳后的瘦页面）。
@@ -80,6 +85,13 @@ beforeEach(() => {
       return "c9";
     }),
   });
+  // d.02 §4.1 胶囊所依赖的四个来源默认清空：首跑引导也默认关掉，
+  // 每个用例只打开自己要验证的那一条来源。
+  useHitlStore.setState({ pending: null });
+  useNotificationStore.setState({ items: [] });
+  useLlmStore.setState({ profiles: [{ id: "p1" }] as never });
+  useTaskStore.setState({ tasks: [] as never });
+  useOnboardingStore.setState({ dismissedAt: Date.now() });
 });
 
 afterEach(() => {
@@ -193,6 +205,89 @@ describe("没有会话：问候语 + 示例 + 就地输入栏", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("发送失败：网络断了"));
     expect(useUiStore.getState().taskDraft).toBeNull();
     expect(screen.queryByTestId("chat-page")).toBeNull();
+  });
+});
+
+describe("d.02 §4.1：输入框上方最多一条轻胶囊", () => {
+  it("四条来源都为空时不渲染胶囊", () => {
+    render(<AssistantPage />);
+    expect(screen.queryByTestId("assistant-capsule")).toBeNull();
+  });
+
+  it("待确认优先于引导和最近会话，点击回到对应会话", () => {
+    useHitlStore.setState({
+      pending: { requestId: "r1", agentName: "小鸣", conversationId: "c-pending" } as never,
+    });
+    const openConversation = vi.fn();
+    useUiStore.setState({ openConversation });
+    useChatStore.setState({ conversations: [conv1] as never });
+    useOnboardingStore.setState({ dismissedAt: null });
+    useLlmStore.setState({ profiles: [] });
+
+    render(<AssistantPage />);
+
+    const capsule = screen.getByTestId("assistant-capsule");
+    expect(capsule).toHaveTextContent("待你确认 · 小鸣");
+    expect(screen.getAllByRole("status", { name: "会话建议" })).toHaveLength(1);
+    fireEvent.click(capsule.querySelector("button")!);
+    expect(openConversation).toHaveBeenCalledWith("c-pending");
+  });
+
+  it("未读通知置顶于引导与最近会话", () => {
+    useNotificationStore.setState({
+      items: [
+        {
+          id: "n1",
+          kind: "task",
+          key: "task:t1:done",
+          title: "任务已完成",
+          body: "",
+          createdAt: 1,
+          read: false,
+          taskId: "t1",
+          conversationId: "c1",
+        },
+      ] as never,
+    });
+    const focusTask = vi.fn();
+    useUiStore.setState({ focusTask });
+    useChatStore.setState({ conversations: [conv1] as never });
+    useOnboardingStore.setState({ dismissedAt: null });
+    useLlmStore.setState({ profiles: [] });
+
+    render(<AssistantPage />);
+
+    const capsule = screen.getByTestId("assistant-capsule");
+    expect(capsule).toHaveTextContent("1 条未读消息");
+    fireEvent.click(capsule.querySelector("button")!);
+    expect(focusTask).toHaveBeenCalledWith("t1", "c1");
+  });
+
+  it("首跑无模型连接时给配置胶囊，点击直达模型页", () => {
+    useOnboardingStore.setState({ dismissedAt: null });
+    useLlmStore.setState({ profiles: [] });
+    const setPage = vi.fn();
+    useUiStore.setState({ setPage });
+
+    render(<AssistantPage />);
+
+    const capsule = screen.getByTestId("assistant-capsule");
+    expect(capsule).toHaveTextContent("配置模型连接");
+    fireEvent.click(capsule.querySelector("button")!);
+    expect(setPage).toHaveBeenCalledWith("model");
+  });
+
+  it("无待办、引导已关时退回最近会话胶囊", () => {
+    useChatStore.setState({ conversations: [conv1] as never });
+    const openConversation = vi.fn();
+    useUiStore.setState({ openConversation });
+
+    render(<AssistantPage />);
+
+    const capsule = screen.getByTestId("assistant-capsule");
+    expect(capsule).toHaveTextContent("接着上次");
+    fireEvent.click(capsule.querySelector("button")!);
+    expect(openConversation).toHaveBeenCalledWith("c1");
   });
 });
 

@@ -657,3 +657,85 @@ describe("后台作业（d.180）", () => {
     expect(started).toBe(0);
   });
 });
+
+describe("run_command × SafeEditTransaction（G5 / SPEC §3.3.2）", () => {
+  /** 假事务：`isolateTo` 决定懒隔离后落到工作树还是降级检查点。 */
+  function fakeTransaction(isolateTo: "worktree" | "checkpoint") {
+    const commands: string[] = [];
+    let isolation: "worktree" | "checkpoint" | null = null;
+    let ensureCalls = 0;
+    const transaction = {
+      get isolation() {
+        return isolation;
+      },
+      async ensureIsolated() {
+        ensureCalls += 1;
+        isolation = isolateTo;
+        return { ok: isolateTo === "worktree" };
+      },
+      effectiveCwd(cwd: string) {
+        if (isolation !== "worktree") return cwd;
+        const root = "/库/项目";
+        return cwd.startsWith(root) ? `/state/wt-1${cwd.slice(root.length)}` : cwd;
+      },
+      recordCommand(command: string) {
+        commands.push(command);
+      },
+      get ensureCalls() {
+        return ensureCalls;
+      },
+      commands,
+    };
+    return transaction;
+  }
+
+  it("给了事务：首次命令前懒隔离，cwd 映射进窄工作树并标明沙箱", async () => {
+    const bridge = bridgeOf(ok());
+    const transaction = fakeTransaction("worktree");
+    const tool = buildShellToolBridge({ bridge, roots: () => [ROOT], transaction });
+
+    const res = await tool.execute({
+      name: SHELL_TOOL,
+      arguments: JSON.stringify({ command: "npm run build", cwd: "src/lib" }),
+    });
+    expect(res.ok).toBe(true);
+    expect((bridge.calls[0] as { cwd?: string }).cwd).toBe("/state/wt-1/src/lib");
+    expect(res.text).toContain("沙箱");
+    expect(transaction.ensureCalls).toBe(1);
+    expect(transaction.commands).toEqual(["npm run build"]);
+  });
+
+  it("隔离只做一次：同一个事务里的第二条命令不再重复探测/建树", async () => {
+    const bridge = bridgeOf(ok());
+    const transaction = fakeTransaction("worktree");
+    const tool = buildShellToolBridge({ bridge, roots: () => [ROOT], transaction });
+    await tool.execute({ name: SHELL_TOOL, arguments: JSON.stringify({ command: "ls" }) });
+    await tool.execute({ name: SHELL_TOOL, arguments: JSON.stringify({ command: "pwd" }) });
+    expect(transaction.ensureCalls).toBe(1);
+    expect((bridge.calls[1] as { cwd?: string }).cwd).toBe("/state/wt-1");
+    expect(transaction.commands).toEqual(["ls", "pwd"]);
+  });
+
+  it("降级到检查点：命令留在原目录执行，但仍如实记账（不假装隔离成功）", async () => {
+    const bridge = bridgeOf(ok());
+    const transaction = fakeTransaction("checkpoint");
+    const tool = buildShellToolBridge({ bridge, roots: () => [ROOT], transaction });
+
+    const res = await tool.execute({
+      name: SHELL_TOOL,
+      arguments: JSON.stringify({ command: "npm test", cwd: "src" }),
+    });
+    expect(res.ok).toBe(true);
+    expect((bridge.calls[0] as { cwd?: string }).cwd).toBe("/库/项目/src");
+    expect(res.text).not.toContain("沙箱");
+    expect(transaction.commands).toEqual(["npm test"]);
+  });
+
+  it("没有事务时不触碰任何事务接口（浏览器端/老安装包行为不变）", async () => {
+    const bridge = bridgeOf(ok());
+    const tool = buildShellToolBridge({ bridge, roots: () => [ROOT] });
+    const res = await tool.execute({ name: SHELL_TOOL, arguments: JSON.stringify({ command: "ls" }) });
+    expect(res.ok).toBe(true);
+    expect((bridge.calls[0] as { cwd?: string }).cwd).toBe("/库/项目");
+  });
+});

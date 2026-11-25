@@ -25,6 +25,7 @@ import { coreToolNames } from "./agentRuntime/coreTools.js";
 import {
   describeUpstreamError,
   isRetryableUpstreamError,
+  isSelfManagedStreamChat,
   MAX_UPSTREAM_RETRIES,
   retryDelayMs,
 } from "./agentRuntime/upstreamRetry.js";
@@ -34,6 +35,8 @@ import type { RolloutCacheBreak, RolloutEvidence, RolloutInput, RolloutTurnFailu
 import type { ToolFailure } from "./toolError.js";
 import { createTurnDiffTracker, parseStreamingPatch, type StreamingPatchPreview } from "./fileEdit/streamingPatch.js";
 import { SUMMARY_HEADER, SUMMARY_NOTICE } from "./agentContext/summary.js";
+import { buildTurnAttribution, type TurnAttributionSource } from "./memory/attribution.js";
+import type { InjectedItem } from "./memory/format.js";
 
 /**
  * 历史上工具调用最多允许的连续轮次（d.350 起**不再执行**）。
@@ -496,6 +499,13 @@ export interface TriggerDeps {
   buildContextProjection?: (agentId: string, userText: string) => Promise<{
     systemPrompt: string;
     dynamicUpdate: string;
+    /**
+     * G6：本轮真正注入进提示词（截断后原文）的记忆条目。
+     *
+     * 溯源聚合要拿它跑 `matchUsage`，判断「回答疑似引用了哪几条」。
+     * 缺省 → 记忆侧不参与溯源（工具来源照常输出），与没有本字段时行为一致。
+     */
+    recallInjected?: readonly InjectedItem[];
   }>;
   /**
    * P0-A Spill/Pruner：开启后，超过阈值的工具结果原文存入本机溢出存储，
@@ -626,6 +636,26 @@ export interface TriggerDeps {
    * 单连接（链长 1）时路由层直接透传，从不回调——与没有本钩子时逐字等价。
    */
   onAttempt?: (streamId: string, attempt: RouteAttempt) => void;
+  /**
+   * G1：自动兜底换号留痕（单连接同池切换 / 视觉补位 / 后台轻模型）。
+   *
+   * 只在路由层**已经决定换**时回一次，本机灵动岛据此说一句「已换备用连接」；
+   * 缺省 → 不提示（换号照做，只是不可见）。
+   */
+  onAutoFailover?: (info: {
+    reason: "vision_required" | "background_light" | "quota_switch";
+    fromProfileId: string;
+    toProfileId: string;
+    message: string;
+  }) => void;
+  /**
+   * G6：本轮结构化溯源（SPEC §3.4）——记忆里疑似被引用的条目 + 工具带回的来源。
+   *
+   * 只在流**正常收口**时同步派发一次；中断/失败不派发（那半轮没有结论可归属）。
+   * **严禁**用它往正文末尾拼纯文本脚注（d.350）：正文归模型，角标归界面。
+   * 回调异常一律吞掉（溯源是旁路，绝不影响三事件上行）。
+   */
+  onAttribution?: (streamId: string, sources: TurnAttributionSource[]) => void;
   /**
    * 工具执行前的**人工确认闸门**（HITL）：返回的数组**长度与顺序必须与 calls 一致**。
    *
@@ -1279,11 +1309,14 @@ export function runAgentMentions(
         let prompt: string;
         /** 本轮变化的信息（P0-A）：只进最新 user 行，不进 system 前缀。 */
         let dynamicUpdate = "";
+        /** G6：本轮真正注入的记忆条目（溯源聚合用）；缺省空 = 记忆侧不参与。 */
+        let recallInjected: readonly InjectedItem[] = [];
         if (deps.buildContextProjection) {
           try {
             const projection = await deps.buildContextProjection(m.agentId, userText);
             prompt = projection.systemPrompt;
             dynamicUpdate = projection.dynamicUpdate;
+            recallInjected = projection.recallInjected ?? [];
           } catch (error) {
             prompt = deps.getPrompt(m.agentId);
             const reason = error instanceof Error ? error.message : String(error);
@@ -1380,6 +1413,13 @@ export function runAgentMentions(
   const turnWrites = new Set<string>();
   /** 本回合起的后台作业（d.182）：收口时带出去，界面接着盯它们跑完。 */
   const turnJobs = new Set<string>();
+  /**
+   * 本回合成功工具调用带回的来源（G6 结构化溯源用）。
+   *
+   * 与 `evidencePairs` 同一口径：溢出重试会重进 `once()`，故在每次尝试开头清空——
+   * 废尝试里读到的来源不该出现在最终结论的角标上（那是另一次没成的回答）。
+   */
+  let sources: ToolSource[] = [];
         /**
          * 完成证据的原料（v5 / P3-T15）：本回合成功执行过的调用 + 结果。
          * 放在 attempt 作用域里重置：溢出重试的废尝试不该出现在「这次完成」的凭据里。
@@ -1722,21 +1762,29 @@ export function runAgentMentions(
             }
           };
           const toolSearchId = useDiscovery ? TOOL_SEARCH_NAME : "";
-          /** 本轮请求要带的 tools：发现模式下 = tool_search + 当前可见工具（按目录原序）。 */
-          const toolsForRequest = (): unknown[] => {
-            if (!useTools) return [];
-            if (!useDiscovery) return bridge!.tools;
-            return [
-              TOOL_SEARCH_SPEC,
-              ...allSpecs.filter((t) => visible.has(t.name)).map((t) => t.spec),
-            ];
-          };
+          /**
+           * 一次运行（= 一个回合）内 tools 数组冻结（docs/ThreeAgent/03 §3.2 G4）。
+           *
+           * 以前 `toolsForRequest()` 每次请求都按当时的 `visible` 现算：`tool_search`
+           * 一命中就往里塞 8 个 schema，下一轮又塞 8 个——toolsHash 逐轮变化，
+           * `promptCache/breakDetection.ts` 每轮都报 tools 断裂，KV Cache 前缀命中率归零。
+           * 现在首轮就把「tool_search + 当前可见工具」算一次并复用整条工具循环：
+           * - `revealTools` 仍更新 `visible`，但只影响工具结果的**说明文案**与下一回合的排序；
+           * - 按需发现的用法（工具名 + 说明 + 何时可用）写进工具返回正文，由模型读正文决定；
+           * - system 段由 `cacheSafeContext` 冻结，tools 段由本处冻结 → 多轮零漂移。
+           */
+          const frozenToolsForTurn: unknown[] = !useTools
+            ? []
+            : useDiscovery
+              ? [TOOL_SEARCH_SPEC, ...allSpecs.filter((t) => visible.has(t.name)).map((t) => t.spec)]
+              : [...bridge!.tools];
+          const toolsForRequest = (): unknown[] => frozenToolsForTurn;
           let extra: ChatMessage[] = [];
           let reasoning = "";
           /** 本次尝试里已回灌的工具结果总量（token，只用于观测，不再触发收口）。 */
           let toolTokens = 0;
           /** 本轮尝试里工具实际返回过的来源（被拒/失败的不算）。 */
-          const sources: ToolSource[] = [];
+          sources = [];
           /**
            * d.350：不再在答案末尾拼「来源（来自本机知识库）：」脚注。
            * 用户明确要求去掉这段；来源信息仍随工具结果交给模型，由模型自己决定
@@ -1837,6 +1885,10 @@ export function runAgentMentions(
                 attempts.push(a);
                 deps.onAttempt?.(streamId, a);
               },
+              onAutoFailover: (info) => {
+                // G1 换号留痕：只上报，不参与编排决策（换不换由路由层定）。
+                deps.onAutoFailover?.(info);
+              },
               onReasoning: (t) => {
                 reasoning += t;
                 deps.onReasoning?.(streamId, reasoning);
@@ -1918,6 +1970,13 @@ export function runAgentMentions(
              * 已经吐过字或已经拿到工具调用再重试，会造成重复文本、重复调用，
              * 那比一次失败更糟（用户看到的是一段话说了两遍）。
              */
+            /**
+             * G1：自托管重试的 `streamChat`（`streamChatRouted` / modelAutoPilot）内部
+             * 已有候选链 + 瞬时退避状态机（硬顶 `MAX_ASKS = 6`）。这里必须只问一次，
+             * 否则外层 3 次 × 内层 6 次会把一次 429 放大成 18 次请求。
+             * 裸单连接 / 测试桩没有标记 → 保留原来的外层兜底重试。
+             */
+            const outerRetries = isSelfManagedStreamChat(deps.streamChat) ? 0 : MAX_UPSTREAM_RETRIES;
             let upstreamFailure: unknown = null;
             for (let attempt = 0; ; attempt += 1) {
               upstreamFailure = null;
@@ -1940,7 +1999,7 @@ export function runAgentMentions(
                 break;
               } catch (error) {
                 upstreamFailure = error;
-                if (attempt >= MAX_UPSTREAM_RETRIES) break;
+                if (attempt >= outerRetries) break;
                 if (aborted || controller.signal.aborted) break;
                 if (!isRetryableUpstreamError(error)) break;
                 /** 这一轮模型一个字都还没产出（降级提示不算）：可以安全重试。 */
@@ -1954,12 +2013,12 @@ export function runAgentMentions(
                 const delayMs = retryDelayMs(error, attempt);
                 deps.onUpstreamRetry?.({
                   attempt: attempt + 1,
-                  max: MAX_UPSTREAM_RETRIES,
+                  max: outerRetries,
                   delayMs,
                   reason: describeUpstreamError(error),
                 });
                 console.warn(
-                  `上游瞬时错误：${describeUpstreamError(error)}，${delayMs}ms 后自动重试（第 ${attempt + 1}/${MAX_UPSTREAM_RETRIES} 次）`,
+                  `上游瞬时错误：${describeUpstreamError(error)}，${delayMs}ms 后自动重试（第 ${attempt + 1}/${outerRetries} 次）`,
                   error instanceof Error ? error.message : String(error),
                 );
                 try {
@@ -2030,7 +2089,7 @@ export function runAgentMentions(
             }
             /**
              * 内部检索调用（`tool_search`）：不发 MCP、不问用户、不产生副作用。
-             * 它只做一件事——把命中工具的 schema 加进 `visible`，下一轮请求即带上。
+             * 它只做一件事——把命中工具的说明写进工具结果正文（G4：本回合 tools 清单冻结，不再改数组）。
              */
             const searchIndexes = new Set<number>();
             if (useDiscovery) {
@@ -2055,7 +2114,7 @@ export function runAgentMentions(
                 revealTools([match.name]);
               }
               const text = matches.length
-                ? `已加入可调用工具（本轮后续即可调用）：\n${matches
+                ? `已加入可调用工具（本回合 tools 清单已冻结以保证提示缓存命中；用法写在下面，按名称调用即可）：\n${matches
                     .map(
                       (t) => {
                         // 按码点截断（d.412 回归）：工具描述会随结果回给模型，不能在 emoji 中间劈出落单代理。
@@ -2582,6 +2641,23 @@ export function runAgentMentions(
               ...(turnBreak ? { cacheBreak: turnBreak } : {}),
             });
             notifyTurnComplete(deps, m.agentId, userText, text, "ok");
+            /**
+             * G6：结构化溯源（SPEC §3.4）——记忆里疑似被引用的条目 + 本回合工具来源。
+             *
+             * 只把数据交给界面画角标，**绝不动正文**（d.350 明确要求去掉来源脚注：
+             * 脚注会被用户连正文一起复制走，也会和模型自己写的出处重复）。
+             * 旁路口径：抛错吞掉，不影响任何上行事件。
+             */
+            try {
+              const attribution = buildTurnAttribution({
+                assistantText: text,
+                injected: recallInjected,
+                toolSources: sources,
+              });
+              if (attribution.length) deps.onAttribution?.(streamId, attribution);
+            } catch {
+              /* 溯源失败不影响收口 */
+            }
             // 用量记账：成功收口前恰好一次；一次都没拿到就记 null（未上报）。
             // 记账是旁路副作用，失败不得反噬收口（与 onRunSettled 同口径吞掉）。
             try {

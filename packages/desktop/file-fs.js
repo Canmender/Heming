@@ -1644,6 +1644,107 @@ const execFileAsync = promisify(nodeExecFile);
 /** @type {Map<string, object>} Worktree 会话表（id → 会话信息）。 */
 const WORKTREE_SESSIONS = new Map();
 
+/**
+ * 会话落盘（G5）：状态文件名与格式版本。
+ *
+ * 为什么必须落盘：Worktree 是**用户可见的待合并改动**，只存在内存里意味着
+ * 应用一重启就丢了索引——工作树与 `heming/wt-*` 分支永远留在临时目录，
+ * 既占空间又让下次启动无法提示「这些改动还没合入」。
+ *
+ * 结构一变就把版本加 1：旧记录直接当孤儿清理，宁可重来也不误合并半份改动。
+ */
+const WORKTREE_STATE_FILENAME = "sessions.json";
+const WORKTREE_STATE_VERSION = 1;
+
+/** 状态文件绝对路径。 */
+function worktreeStateFile(stateDir) {
+  return path.join(stateDir, WORKTREE_STATE_FILENAME);
+}
+
+/** 会话 → 落盘记录（只存重建所需的字段；diff 正文是中间产物，不落盘）。 */
+function worktreeSessionRecord(session) {
+  return {
+    id: session.id,
+    repoRoot: session.repoRoot,
+    workspace: session.workspace,
+    worktreePath: session.worktreePath,
+    branch: session.branch,
+    baseBranch: session.baseBranch,
+    createdAt: session.createdAt,
+  };
+}
+
+/**
+ * 校验一条落盘记录：形状不对、路径不绝对、分支不是我们生成的、工作树不在状态目录内
+ * → 一律丢弃。**绝不能删记录里任意路径**：状态文件在临时目录，被别的程序改写
+ * 也不能变成「删掉用户目录」的执行器。
+ */
+function validWorktreeRecord(record, stateDir) {
+  if (!record || typeof record !== "object") return false;
+  const { id, repoRoot, workspace, worktreePath, branch } = record;
+  for (const value of [id, repoRoot, workspace, worktreePath, branch]) {
+    if (typeof value !== "string" || !value || value.includes("\0")) return false;
+  }
+  if (!path.isAbsolute(worktreePath) || !path.isAbsolute(repoRoot)) return false;
+  if (!/^heming\/wt-[A-Za-z0-9-]+$/.test(branch)) return false;
+  const owner = path.relative(path.resolve(stateDir), path.resolve(worktreePath));
+  if (!owner || owner.startsWith("..") || path.isAbsolute(owner)) return false;
+  return true;
+}
+
+/** 读回会话记录；文件缺失/JSON 损坏/版本不符都返回空表（坏档绝不阻断启动）。 */
+async function readWorktreeSessions(stateDir) {
+  try {
+    const raw = await fsp.readFile(worktreeStateFile(stateDir), "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.version !== WORKTREE_STATE_VERSION) return [];
+    if (!Array.isArray(parsed.sessions)) return [];
+    return parsed.sessions.filter((record) => validWorktreeRecord(record, stateDir));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 原子写回会话表：`tmp + fsync + rename`。
+ * 先 fsync 文件再 rename，断电时要么是完整的旧文件、要么是完整的新文件，
+ * 不会留下半份 json 让下次启动把所有会话当损坏清掉。
+ */
+async function writeWorktreeSessions(stateDir, records) {
+  const file = worktreeStateFile(stateDir);
+  const tmp = `${file}.${process.pid}.${Date.now().toString(36)}.tmp`;
+  try {
+    await fsp.mkdir(stateDir, { recursive: true });
+    const handle = await fsp.open(tmp, "w");
+    try {
+      await handle.writeFile(JSON.stringify({ version: WORKTREE_STATE_VERSION, sessions: records }), "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await fsp.rename(tmp, file);
+    return true;
+  } catch {
+    try {
+      await fsp.rm(tmp, { force: true });
+    } catch {
+      /* 临时文件删不掉不影响「内存态照常可用」 */
+    }
+    return false;
+  }
+}
+
+/** 把这个状态目录下**当前内存中的**会话写回（增删改后都要调；写失败只影响下次启动）。 */
+async function persistWorktreeSessions(stateDir) {
+  const abs = path.resolve(stateDir);
+  const records = [];
+  for (const session of WORKTREE_SESSIONS.values()) {
+    if (path.resolve(session.stateDir) === abs) records.push(worktreeSessionRecord(session));
+  }
+  return writeWorktreeSessions(abs, records);
+}
+
+
 /** 收口 git 调用：成功/失败都返回结构化结果，调用方不必到处 try/catch。 */
 function createGitRunner(execFile) {
   const run = typeof execFile === "function" ? execFile : execFileAsync;
@@ -1796,6 +1897,8 @@ async function createWorktree(roots, workspacePath, opts = {}) {
     diffTruncated: false,
   };
   WORKTREE_SESSIONS.set(id, session);
+  // G5：会话必须落盘，否则重启后 pending 的改动就成了无主孤儿。
+  await persistWorktreeSessions(stateDir);
   return {
     ok: true,
     id,
@@ -1865,6 +1968,7 @@ async function discardWorktree(roots, id, opts = {}) {
     /* patch 只是中间产物，删不掉也不影响工作树已恢复 */
   }
   WORKTREE_SESSIONS.delete(id);
+  await persistWorktreeSessions(session.stateDir);
   return errors.length
     ? { ok: false, code: "cleanup-failed", error: errors.join("；"), id, cleaned: false }
     : { ok: true, id, cleaned: true };
@@ -1962,17 +2066,102 @@ function listWorktrees(roots) {
       (r) => path.resolve(r.path) === path.resolve(session.workspace) || isInsideRoot(r.path, session.workspace),
     );
     if (!owned) continue;
-    worktrees.push({
-      id: session.id,
-      path: session.worktreePath,
-      branch: session.branch,
-      baseBranch: session.baseBranch,
-      repoRoot: session.repoRoot,
-      workspace: session.workspace,
-      createdAt: session.createdAt,
-    });
+    worktrees.push(listEntryOf(session));
   }
   return { ok: true, worktrees };
+}
+
+/**
+ * 启动恢复 + 垃圾回收（G5 / SPEC §3.3.1）。
+ *
+ * 上次进程退出时可能留下三种会话，处理原则各不相同：
+ * - **目录已不存在**：git 那边的登记也成了孤儿 → `worktree prune` + 删分支，不留记录；
+ * - **目录在但工作树干净（`git status --porcelain` 空）**：没有任何待合并的改动，
+ *   留着只是占地方 → `worktree remove` + 删分支，不留记录；
+ * - **目录在且有未合并改动**：**绝不自动清理**，恢复成 `worktree:list` 里的待处理项，
+ *   由用户在界面上决定「合入 / 丢弃」——这是用户的数据，不能替他做主。
+ *
+ * `git status` 本身失败（仓库临时不可用/权限问题）时保守地**保留记录**：
+ * 宁可让用户看到一条待处理项，也不能在信息不全时删掉他的改动。
+ *
+ * 全程 fail-soft：任何一步失败都只记进 `errors`，不让启动因此失败。
+ */
+async function hydrateAndGcWorktrees(opts = {}) {
+  const stateDir = path.resolve(opts.stateDir || path.join(os.tmpdir(), WORKTREE_STATE_DIRNAME));
+  const git = createGitRunner(opts.execFile);
+  const records = await readWorktreeSessions(stateDir);
+  const pending = [];
+  const cleaned = [];
+  const errors = [];
+  const keptRecords = [];
+
+  for (const record of records) {
+    const session = {
+      ...record,
+      stateDir,
+      patchPath: path.join(stateDir, `${record.id}.patch`),
+      diff: null,
+      diffTruncated: false,
+    };
+    let exists = false;
+    try {
+      const stat = await fsp.lstat(session.worktreePath);
+      exists = stat.isDirectory() && !stat.isSymbolicLink();
+    } catch {
+      exists = false;
+    }
+
+    if (!exists) {
+      let result = await git(session.repoRoot, ["worktree", "prune"]);
+      if (!result.ok) await git(session.repoRoot, ["worktree", "prune"]);
+      await git(session.repoRoot, ["branch", "-d", session.branch]);
+      WORKTREE_SESSIONS.delete(session.id);
+      cleaned.push({ id: session.id, reason: "missing" });
+      continue;
+    }
+
+    const status = await git(session.worktreePath, ["status", "--porcelain"]);
+    if (!status.ok) {
+      errors.push({ id: session.id, error: status.error });
+      WORKTREE_SESSIONS.set(session.id, session);
+      keptRecords.push(worktreeSessionRecord(session));
+      pending.push(listEntryOf(session));
+      continue;
+    }
+    if (status.stdout.trim()) {
+      // 有改动：恢复到待合并列表，交给用户决定。
+      WORKTREE_SESSIONS.set(session.id, session);
+      keptRecords.push(worktreeSessionRecord(session));
+      pending.push(listEntryOf(session));
+      continue;
+    }
+
+    // 干净且无改动：自动回收，省下用户手动清临时目录的工夫。
+    const removed = await git(session.repoRoot, ["worktree", "remove", "--force", session.worktreePath]);
+    if (!removed.ok) {
+      await git(session.repoRoot, ["worktree", "prune"]);
+      errors.push({ id: session.id, error: removed.error });
+    }
+    await git(session.repoRoot, ["branch", "-d", session.branch]);
+    WORKTREE_SESSIONS.delete(session.id);
+    cleaned.push({ id: session.id, reason: "clean" });
+  }
+
+  await writeWorktreeSessions(stateDir, keptRecords);
+  return { ok: true, worktrees: pending, cleaned, ...(errors.length ? { errors } : {}) };
+}
+
+/** `listWorktrees` 的单条投影（hydrate 也复用它，保证两条路径的字段一致）。 */
+function listEntryOf(session) {
+  return {
+    id: session.id,
+    path: session.worktreePath,
+    branch: session.branch,
+    baseBranch: session.baseBranch,
+    repoRoot: session.repoRoot,
+    workspace: session.workspace,
+    createdAt: session.createdAt,
+  };
 }
 
 /**
@@ -2244,6 +2433,7 @@ module.exports = {
   discardWorktree,
   runInWorktree,
   listWorktrees,
+  hydrateAndGcWorktrees,
   previewBackup,
   listBackups,
   createBackup,

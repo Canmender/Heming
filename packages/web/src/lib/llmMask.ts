@@ -18,10 +18,12 @@
  *
  * 与 magpie 的差异：magpie 在全局 Settings › Privacy 开关；这里**按连接**开
  * （`LlmProfile.mask`），因为「这个端点会不会存我数据」是逐家判断的，
- * 而且本仓没有全局隐私设置面板。默认关闭。
+ * 而且本仓没有全局隐私设置面板。公网端点默认开启、本机回环网关默认直通；
+ * `mask: false` 始终是用户显式关闭的最高优先级。
  */
 
 import type { ChatMessage } from "./llmClient.js";
+import { MASK_SHAPES, isLoopbackEndpoint, shouldMaskOutbound, type MaskReason } from "@heming/agent-core";
 
 const KEY_INSTALL = "heming.llmMask.key.v1";
 const KEY_WORDS = "heming.llmMask.words.v1";
@@ -30,7 +32,13 @@ const KEY_LEDGER = "heming.llmMask.ledger.v1";
 /** 对照表最多留多少条（再多也不会被回头看；超了丢最早的）。 */
 const MAX_LEDGER = 200;
 
-export type MaskReason = "credential" | "idCard" | "word";
+/**
+ * `MaskReason` 与「是否脱敏」的判定**真源在 `@heming/agent-core`**（G7 / SPEC §3.4.1）：
+ * CLI 也要同一套判据，而本文件离不开 `localStorage`（对照表/本机钥匙/自定义词）。
+ * core 只放纯逻辑，宿主持久化；这里原样重导出，调用方（界面、图例）零改动。
+ */
+export type { MaskReason };
+export { isLoopbackEndpoint, shouldMaskOutbound };
 
 /** 对照表里的一条：占位符 ↔ 原文（只存本机，绝不进任何请求体）。 */
 export interface MaskEntry {
@@ -39,23 +47,6 @@ export interface MaskEntry {
   reason: MaskReason;
   at: string;
 }
-
-/**
- * 内置形状：只认「几乎不可能是正常说话」的凭据长相。
- * 每条都要带 `\b` 边界，避免在长文本里吃掉半个词。
- */
-const SHAPES: { re: RegExp; reason: MaskReason }[] = [
-  // OpenAI/DeepSeek 那一系的 Key（含 sk-proj- 变体）
-  { re: /\bsk-[A-Za-z0-9_-]{16,}\b/g, reason: "credential" },
-  // GitHub 令牌
-  { re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, reason: "credential" },
-  // 裸 JWT（三段式，第四段没有——多了就不是 JWT）
-  { re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\b/g, reason: "credential" },
-  // Authorization 头的整段值（粘进对话里的 curl 常见）
-  { re: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi, reason: "credential" },
-  // 18 位身份证号（末位可为 X）
-  { re: /\b\d{17}[\dXx]\b/g, reason: "idCard" },
-];
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -144,7 +135,7 @@ export function maskText(text: string): { text: string; hits: number } {
     return placeholder;
   };
 
-  for (const shape of SHAPES) {
+  for (const shape of MASK_SHAPES) {
     out = out.replace(shape.re, (m) => {
       hits++;
       return hold(m, shape.reason);

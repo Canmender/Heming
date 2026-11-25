@@ -23,6 +23,14 @@ export interface PalettePage {
   digit?: string;
 }
 
+/**
+ * 单机（本地访客）模式下不渲染团队导航：没有队伍可看，点了只会打一串失败的 `/api/team`。
+ * 面板、侧栏、快捷键帮助读同一函数，避免三处各写一遍过滤条件。
+ */
+export function visiblePalettePages(isGuest: boolean): PalettePage[] {
+  return isGuest ? PALETTE_PAGES.filter((p) => p.page !== "team") : PALETTE_PAGES;
+}
+
 export const PALETTE_PAGES: PalettePage[] = [
   { page: "home", label: "主页", description: "统计、最近动向与今日概览", digit: "1" },
   { page: "team", label: "团队", description: "成员名册、动向流与团队看板", digit: "2" },

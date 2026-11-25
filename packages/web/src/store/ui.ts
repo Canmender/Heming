@@ -31,8 +31,8 @@ export type Page =
   /**
    * 旧的「协作」页（d.146.5）在 d.409 删除：那是 magpie 检测本机 Claude
    * Code/Codex 的接入式辩论页，不是 DSH/Codex 式的子智能体派发。
-   * 字符串仍留在联合类型与 SESSION_PAGE_IDS 里，只为解析存量会话视图——
-   * 路由会落到设置页，不会崩；派发现在都在会话页内完成。
+   * 字符串只留在联合类型里供旧链接解析（resolvePage 折回对话主画布），
+   * 不再进入 SESSION_PAGE_IDS——刷新不会恢复这个已下线页面；派发现在都在会话页内完成。
    */
   | "collab"
   | "settings"
@@ -84,10 +84,16 @@ export function isLegacyPage(value: unknown): value is LegacyPage {
  * 保留映射而不是删掉字符串：旧链接、通知中心与插件命令清单里仍有这些 page 值。
  */
 const LEGACY_MODULE_ROUTES: Partial<Record<Page, Page>> = {
+  // d.02 §4.1：主页从默认入口退役，旧链接/Alt+1/命令面板的 "home" 一律折回
+  // 一问一答主画布。直接写 state 的旧会话视图仍由 App 兼容渲染，但新跳转不再产生它。
+  home: "chat",
   infohub: "plugin:heming.infohub",
   automations: "plugin:heming.automations",
   workflows: "plugin:heming.automations",
   staff: "plugins",
+  // d.409 的「协作」页已下线：旧链接/通知里的 collab 折回一问一答主画布，
+  // 不再落到空白页或设置页（刷新恢复已在 SESSION_PAGE_IDS 收口）。
+  collab: "chat",
 };
 
 /**
@@ -451,7 +457,6 @@ const SESSION_PAGE_IDS: ReadonlySet<string> = new Set<string>([
   "team",
   "chat",
   "plugins",
-  "collab",
   "vault",
   "model",
   "settings",

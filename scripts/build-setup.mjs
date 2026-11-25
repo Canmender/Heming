@@ -58,7 +58,7 @@ function builderSpawnSpec(binPath, args, isWindows = process.platform === "win32
   const cmd = [binPath, ...args].map(cmdArg).join(" ");
   return {
     file: process.env.ComSpec || "cmd.exe",
-    args: ["/d", "/s", "/c", cmd],
+    args: ["/d", "/s", "/c", `"${cmd}"`],
     options: { windowsVerbatimArguments: true },
   };
 }

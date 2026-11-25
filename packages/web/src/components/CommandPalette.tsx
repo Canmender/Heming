@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TeamMember } from "@heming/shared";
 import { fetchTeam } from "../lib/api.js";
 import { useUiStore, type Page, type PageView } from "../store/ui.js";
+import { useAuthStore } from "../store/auth.js";
 import {
   callInfohub,
   readInfohubConfig,
@@ -10,7 +11,8 @@ import {
 } from "../lib/infohub/client.js";
 import { useInfohubStore } from "../lib/infohub/store.js";
 import { readLocalSnapshot, type LocalSnapshot } from "../lib/palette/local.js";
-import { PALETTE_PAGES, shortcutLabel } from "../lib/palette/pages.js";
+import { shortcutLabel, visiblePalettePages } from "../lib/palette/pages.js";
+import { isLocalGuest } from "../lib/localGuest.js";
 import { runPluginCommandTarget } from "../lib/palette/pluginCommands.js";
 import { pluginStore } from "../lib/plugins/index.js";
 import { skillPool } from "../lib/skills/index.js";
@@ -195,8 +197,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const setPaletteIntent = useUiStore((s) => s.setPaletteIntent);
   const focusTask = useUiStore((s) => s.focusTask);
   const infohubRunning = useInfohubStore((s) => s.running);
-  /** 页面跳转目录固定 8 个宿主页；带页面的插件由插件命令/注册表走另一条路径。 */
-  const pages = PALETTE_PAGES;
+  /** d.02 §4.1：单机访客不显示团队页；带页面的插件由插件命令/注册表走另一条路径。 */
+  const authUser = useAuthStore((s) => s.user);
+  const pages = visiblePalettePages(isLocalGuest(authUser));
 
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -397,10 +400,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   /** 四个动作的执行点：全部走既有 store，不新增 IPC。 */
   const runAction = (id: PaletteItem["actionId"]) => {
     switch (id) {
-      case "new-task":
-        // 任务区已是「常驻启动面板」，直接填写目标即可运行，不需要先建任务。
-        setPage("tasks");
-        break;
       case "new-chat":
         // 先投意图再切页：AssistantPage 是懒加载页，挂载后才消费意图并开始一段新会话。
         setPaletteIntent("new-session");
@@ -580,7 +579,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
          * 用 `has-[:focus-visible]` 让环只在**键盘**聚焦时出现：鼠标打开面板不出环，
          * 与全站「鼠标不加噪音」的口径一致；也不再用 JS 状态跟踪焦点。
          */
-        className="w-[560px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
+        className="ui-dialog-panel w-[560px] max-w-[92vw] overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
         onMouseDown={(e) => e.stopPropagation()}
         // 键盘约定挂在面板容器上而不是输入框：焦点移到结果项后（Tab/方向键），
         // Esc 与上下选择仍然生效，不需要先把焦点移回输入框。
@@ -607,7 +606,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
            * Windows 高对比模式下的可见性（2.4.7/1.4.11），这里保持一致。
            */
           style={{ outline: "2px solid transparent" }}
-          className="w-full border-b border-line-strong px-3.5 py-2.5 text-ui-md outline-hidden placeholder:text-muted"
+          className="w-full border-b border-line-soft px-3.5 py-2.5 text-ui-md outline-hidden placeholder:text-muted"
         />
 
         <div
@@ -638,8 +637,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
                     tabIndex={-1}
                     onMouseEnter={() => setCursor(index)}
                     onClick={() => execute(item)}
-                    className={`flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-ui-sm ${
-                      selected ? "bg-subtle-3" : ""
+                    className={`flex cursor-pointer items-center gap-2.5 border-l-2 px-3 py-1.5 text-ui-sm ${
+                      selected ? "border-l-accent bg-subtle-3" : "border-l-transparent"
                     }`}
                   >
                     {item.kind === "member" ? (

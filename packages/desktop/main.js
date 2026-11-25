@@ -94,7 +94,7 @@ const { registerWikiIpc } = require("./wiki-fs");
 const { registerVaultIpc, readRegistry, defaultRegistryFile, ensureStandardVault } = require("./vault-fs");
 const { registerChartIpc } = require("./chart-fs");
 const { registerExportIpc } = require("./export-fs");
-const { registerFileIpc } = require("./file-fs");
+const { registerFileIpc, hydrateAndGcWorktrees } = require("./file-fs");
 const { registerShellIpc } = require("./shell-run");
 const { registerSecretIpc, encryptAsync, decryptAsync } = require("./secret-store");
 const { registerSessionLogIpc } = require("./sessionlog-store");
@@ -2052,7 +2052,23 @@ app.whenReady().then(() => {
         if (!mainWindow) return false;
         return BrowserWindow.fromWebContents(event.sender) === mainWindow;
       },
+      // Worktree 沙箱的状态目录（G5）：放 userData 而不是系统临时目录——临时目录会被
+      // 系统清理，一旦清掉「有未合并改动的窄工作树」就再也找不回来了。
+      worktreeStateDir: path.join(app.getPath("userData"), "worktrees"),
     });
+    // 启动恢复 + GC（G5）：上次退出时遗留的 Worktree 会话在这里接回来——干净/目录已失的
+    // 自动回收，有未合并改动的重新出现在「工作树」列表里等用户合入或丢弃。
+    // 失败只记日志：回收是附加动作，绝不能因为它没做成就让应用起不来。
+    void hydrateAndGcWorktrees({ stateDir: path.join(app.getPath("userData"), "worktrees") }).then(
+      (result) => {
+        if (result.cleaned.length || result.errors?.length) {
+          console.log(
+            `[worktree] 启动回收：清理 ${result.cleaned.length} 个，恢复 ${result.worktrees.length} 个待处理`,
+          );
+        }
+      },
+      (error) => console.warn("[worktree] 启动回收失败（不影响使用）：", error?.message || error),
+    );
     // 本机命令桥（d.164 · run_command）：能做的事没有边界，因此与文件桥分开一个通道、
     // 只认主窗口、工作目录必须落在可写根内；超时/输出上限/杀进程树在 shell-run.js 里。
     // 每条命令仍然要过渲染层的 HITL 确认（run_command 的风险等级是 danger，不会被「记住允许」）。

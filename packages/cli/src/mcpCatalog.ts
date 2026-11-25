@@ -1,4 +1,4 @@
-/**
+﻿/**
  * MCP 的 `prompts` 与 `resources`：把工作区里那几份「规矩与模板」交给别的编辑器（d.325）。
  *
  * ## 为什么要有这一层
@@ -37,7 +37,7 @@ import {
 } from "../../../packages/web/src/lib/agentRuntime/customCommands.js";
 import { PROJECT_RULE_FILES } from "../../../packages/web/src/lib/agentRuntime/projectRules.js";
 import type { FileFsBridge, FileReadResponse } from "../../../packages/web/src/lib/fileEdit/bridge.js";
-import { createNodeFsBridge } from "../../../evals/runner/fsBridge.js";
+import { createNodeFsBridge } from "@heming/agent-core";
 import { cliProjectRuleRoots } from "./projectRules.js";
 import path from "node:path";
 

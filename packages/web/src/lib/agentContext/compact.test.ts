@@ -73,16 +73,30 @@ describe("compactNow：手动压缩（d.183）", () => {
     expect(result.afterTokens).toBe(result.beforeTokens);
   });
 
-  it("不划算的 /compact 不吞掉上一轮留下的一次性摘要（A74）", async () => {
+  it("单桶收口：历史准备不再读/写一次性 manualCompact 桶（A74 已作废）", async () => {
     setManualSummary("c-pending", "上一轮手动压缩留下的有效摘要");
     const result = await compactNow(conversation(2), {
       settings: DEFAULT_CONTEXT_SETTINGS,
       conversationId: "c-pending",
     });
 
-    // 这次压缩得不偿失，结果被丢弃；但那是一次性摘要不是本次生成的，不能跟着丢。
     expect(result.compacted).toBe(false);
+    // 旧桶里的内容既没被读取（prepareHistory 不再 take），也没被本次压缩覆盖。
     expect(takeManualSummary("c-pending")).toBe("上一轮手动压缩留下的有效摘要");
+  });
+
+  it("旧的一次性摘要不再注入请求：摘要只从 SummaryCache 取", async () => {
+    setManualSummary("c-legacy", "旧的一次性摘要");
+    const prepared = await prepareHistory(conversation(4, "……".repeat(150)), {
+      settings: DEFAULT_CONTEXT_SETTINGS,
+      conversationId: "c-legacy",
+      force: true,
+      summarize: async () => "新链路生成的摘要",
+    });
+
+    expect(String(prepared[0]?.content ?? "")).not.toContain("旧的一次性摘要");
+    expect(String(prepared[0]?.content ?? "")).toContain("新链路生成的摘要");
+    expect(takeManualSummary("c-legacy")).toBe("旧的一次性摘要"); // 压根没被取走
   });
 
   it("空历史不炸、不产生空摘要消息", async () => {

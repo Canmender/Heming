@@ -11,10 +11,14 @@ describe("输入框历史回溯（d.194）", () => {
   });
 
   it("本地命令不进历史（调出来再发一次没有意义）", () => {
-    expect(isLocalCommand("/compact")).toBe(true);
-    expect(isLocalCommand(" /status ")).toBe(true);
-    expect(isLocalCommand("/compact 一下")).toBe(false);
-    expect(historyFrom(["/compact", "帮我改一下", "/plan"])).toEqual(["帮我改一下"]);
+    // d.02 §3.5：内置命令收口到 4 条，旧的 /compact /status /help 等已不是本地命令。
+    expect(isLocalCommand("/plan")).toBe(true);
+    expect(isLocalCommand(" /goal ")).toBe(true);
+    expect(isLocalCommand("/rewind")).toBe(true);
+    expect(isLocalCommand("/init")).toBe(true);
+    expect(isLocalCommand("/compact")).toBe(false);
+    expect(isLocalCommand("/plan 一下")).toBe(false);
+    expect(historyFrom(["/plan", "帮我改一下", "/goal"])).toEqual(["帮我改一下"]);
   });
 
   it("超过上限只留最近的那些", () => {

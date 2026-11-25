@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   HEARTBEAT_MS,
   MAX_VISIBLE_TOOLS,
-  TOOL_SEARCH_LIMIT,
   TOOL_SEARCH_NAME,
   runAgentMentions,
   DEFAULT_MAX_ROUNDS,
@@ -581,14 +580,14 @@ describe("按需工具发现（tool_search）", () => {
     expect(names).not.toContain(manyNames[manyNames.length - 1]);
   });
 
-  it("检索命中后，该工具在**下一轮**请求里出现并可被调用", async () => {
+  it("检索命中后用法写进工具结果正文，tools 清单整回合不变（G4 缓存零漂移）", async () => {
     const executed: string[] = [];
     const rounds: Round[] = [
       { text: "", calls: [{ id: "s1", name: TOOL_SEARCH_NAME, args: '{"query":"t24"}' }] },
       { text: "", calls: [{ id: "t1", name: "srv__t24" }] },
       { text: "拿到结果", calls: [] },
     ];
-    const { deps, toolOptions } = makeDeps(rounds, {
+    const { deps, toolOptions, requests } = makeDeps(rounds, {
       toolNames: manyNames,
       execute: async (call) => {
         executed.push(call.name);
@@ -598,10 +597,16 @@ describe("按需工具发现（tool_search）", () => {
 
     await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
 
-    const secondNames = (toolOptions[1] ?? []).map(
-      (t) => (t as { function: { name: string } }).function.name,
-    );
-    expect(secondNames).toContain("srv__t24");
+    const namesOf = (i: number) =>
+      (toolOptions[i] ?? []).map((t) => (t as { function: { name: string } }).function.name);
+    // 发现能力说明写进结果正文，而不是改 tools 数组
+    const searchResult = (requests[1] ?? []).find((m) => m.role === "tool");
+    expect(String(searchResult?.content)).toContain("srv__t24");
+    expect(String(searchResult?.content)).toContain("tools 清单已冻结");
+    for (let i = 0; i < toolOptions.length; i += 1) {
+      expect(namesOf(i)).not.toContain("srv__t24");
+      expect(namesOf(i)).toEqual(namesOf(0)); // 每一轮 tools 与首轮逐字相同 → toolsHash 零漂移
+    }
     // 检索本身不是 MCP 调用：真正执行的只有被搜出来的那个
     expect(executed).toEqual(["srv__t24"]);
     expect(finishText(deps.send)).toBe("拿到结果");
@@ -961,9 +966,9 @@ describe("心跳：长工具调用不被界面看成卡死", () => {
   });
 });
 
-  it("反复 tool_search 不会把可见工具无上限地堆进请求", async () => {
-    // 每轮 tool_search 都「再解锁」一些工具；以前 visible 是无限增长的 Set，
-    // 12 轮下来请求里能挂 100+ 份 schema——正好毁掉「按需发现」想省的那点预算。
+  it("反复 tool_search 不再改 tools 数组：每轮请求逐字相同", async () => {
+    // 以前每轮 tool_search 都往 tools 里塞 8 个 schema，toolsHash 逐轮变化 → 缓存断裂。
+    // G4：首轮算一次、整回合冻结；解锁信息只写进结果正文。
     const toolNames = Array.from({ length: 40 }, (_, i) => `srv__t${String(i).padStart(2, "0")}`);
     const rounds: Round[] = [
       ...Array.from({ length: 9 }, (_, i) => ({
@@ -980,16 +985,14 @@ describe("心跳：长工具调用不被界面看成卡死", () => {
     await runAgentMentions("c1", [{ agentId: "a1", name: "X" }], "hi", deps);
 
     const sizes = toolOptions.map((tools) => (tools ?? []).length);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(1 + MAX_VISIBLE_TOOLS + TOOL_SEARCH_LIMIT);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(1 + MAX_VISIBLE_TOOLS);
 
-    // 最早解锁的会被挤掉，最近解锁的还在（挤掉不等于禁用：真要再用会重新检索到）
     const namesOf = (i: number) =>
       (toolOptions[i] ?? []).map((t) => (t as { function: { name: string } }).function.name);
-    const last = namesOf(toolOptions.length - 1);
-    expect(last).toContain("srv__t33");
-    expect(last).not.toContain("srv__t25");
-    // 挤掉之后仍然能再检索回来
-    expect(last.length).toBeLessThanOrEqual(1 + MAX_VISIBLE_TOOLS + TOOL_SEARCH_LIMIT);
+    const first = namesOf(0);
+    for (let i = 1; i < toolOptions.length; i += 1) expect(namesOf(i)).toEqual(first);
+    expect(first).toContain("srv__t00"); // 首轮可见的仍在
+    expect(first).not.toContain("srv__t33"); // 未被解锁进数组（只在结果正文里说明）
   });
 
 describe("本轮落盘清单（d.176）", () => {

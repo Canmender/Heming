@@ -699,7 +699,15 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                   tierSupported={tierSupported}
                 />
               )}
+              {/* P2-3：全局/图片模型设置是排障时才用的旋钮，收进开发者抽屉；
+                  组件本身与命令协议一行未改。 */}
               {profiles.length > 0 && (
+              <details className="ui-disclosure ui-card mt-4 p-4">
+                <summary className="cursor-pointer text-ui-sm font-semibold">
+                  开发者高级：全局 / 图片模型设置
+                </summary>
+                <p className="ui-caption mt-1">日常问答不用碰；只在模型行为不对时进来核对。</p>
+                <div className="mt-3">
                 <GlobalModelSettings
                   suffix={suffix}
                   compact={compact}
@@ -712,8 +720,6 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     return result.ok;
                   }}
                 />
-              )}
-              {profiles.length > 0 && (
                 <ImageModelSettings
                   rows={modelRows}
                   drawers={drawerModels}
@@ -727,6 +733,8 @@ export function SourceSetupPanel({ model }: { model: ModelPageModel }) {
                     return result.ok;
                   }}
                 />
+                </div>
+              </details>
               )}
             </section>
 

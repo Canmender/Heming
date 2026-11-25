@@ -115,11 +115,12 @@ describe("刷新恢复：当前页与会话落 sessionStorage（d.79）", () => 
   });
 
   it("readSessionView 只认宿主页；脏值/未知页/非 JSON 一律回落 null（不猜）", () => {
+    // 已下线的「协作」页不在宿主页集合里：不恢复（旧链接由 resolvePage 折回 chat）
     sessionStorage.setItem(
       SESSION_VIEW_KEY,
       JSON.stringify({ page: "collab", activeConversationId: "c9" }),
     );
-    expect(readSessionView()).toEqual({ page: "collab", activeConversationId: "c9" });
+    expect(readSessionView()).toBeNull();
 
     // 已删除的记忆页不在宿主页集合里：不恢复（旧链接兼容由 resolvePage 负责，不在刷新路径）
     sessionStorage.setItem(
@@ -219,8 +220,8 @@ describe("d.67 页面合并：旧页面 id 折叠成宿主页 + 视图意图", (
     expect(resolvePage("tasks")).toEqual({ page: "team", view: "board" });
     expect(resolvePage("skills")).toEqual({ page: "plugins", view: "skills" });
     expect(resolvePage("interfaces")).toEqual({ page: "plugins", view: "interfaces" });
-    // 宿主页本身不产生视图意图
-    expect(resolvePage("home")).toEqual({ page: "home", view: null });
+    // d.02 §4.1：旧「主页」本身折回一问一答主画布，不产生视图意图
+    expect(resolvePage("home")).toEqual({ page: "chat", view: null });
     // 显式 view 优先于旧页面的默认视图
     expect(resolvePage("interfaces", "skills")).toEqual({ page: "plugins", view: "skills" });
   });
@@ -349,6 +350,8 @@ describe("旧模块页入口折叠到插件页", () => {
     expect(resolvePage("staff")).toEqual({ page: "plugins", view: null });
     // 已带 plugin: 前缀的页保持原样
     expect(resolvePage("plugin:heming.infohub")).toEqual({ page: "plugin:heming.infohub", view: null });
+    // 已下线的「协作」页不再恢复为宿主页，旧链接折回一问一答主画布
+    expect(resolvePage("collab")).toEqual({ page: "chat", view: null });
   });
 
   it("openInfohub 总是进信息中枢插件页并投递检索意图", () => {

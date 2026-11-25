@@ -18,7 +18,7 @@ vi.mock("../lib/pages/usePluginPages.js", () => ({
  * 常驻会话侧栏（Sidebar）。
  *
  * d.147.4.89：导航回到侧栏最顶部（插件/团队/模型/知识库 + 已装插件页），
- * 折叠已彻底删除；栏底是「设置」行 + 账户行（账户菜单里仍有设置/退出登录）。
+ * 折叠已彻底删除；栏底是「设置」行 + 账户行（设置只此一处，账户菜单里只有退出登录）。
  */
 const systemAgent = {
   id: "system-assistant",
@@ -356,7 +356,7 @@ describe("Sidebar · 栏头与账户入口", () => {
     expect(aside.textContent).not.toContain("Key 与记忆不出设备");
   });
 
-  it("栏底账户入口：aria-haspopup=menu，菜单里「设置」切页并关闭、「退出登录」走二次确认", async () => {
+  it("栏底账户入口：aria-haspopup=menu，菜单里只有「退出登录」并走二次确认", async () => {
     render(<Sidebar />);
     const account = screen.getByRole("button", { name: "账户：爱丽丝" });
     expect(account).toHaveAttribute("aria-haspopup", "menu");
@@ -364,16 +364,13 @@ describe("Sidebar · 栏头与账户入口", () => {
 
     fireEvent.click(account);
     const menu = await screen.findByRole("menu", { name: "账户菜单" });
-    expect(within(menu).getByRole("menuitem", { name: "设置" })).toBeInTheDocument();
+    // Editorial Ink 3.0 去噪：设置只保留栏底一行，账户菜单里不再重复入口
+    expect(within(menu).queryByRole("menuitem", { name: "设置" })).toBeNull();
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
     expect(within(menu).getByRole("menuitem", { name: "退出登录" })).toBeInTheDocument();
 
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "设置" }));
-    expect(useUiStore.getState().page).toBe("settings");
-    expect(screen.queryByRole("menu", { name: "账户菜单" })).toBeNull();
-
     // 退出登录不直接登出，先弹确认框
-    fireEvent.click(screen.getByRole("button", { name: "账户：爱丽丝" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "退出登录" }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "退出登录" }));
     expect(screen.getByRole("dialog", { name: "退出登录" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.queryByRole("dialog", { name: "退出登录" })).toBeNull();
@@ -466,10 +463,10 @@ describe("Sidebar · 侧栏导航", () => {
       "aria-current",
       "page",
     );
-    // 账户菜单仍保留「设置」「退出登录」两个入口
+    // 账户菜单不再重复「设置」，只留「退出登录」
     fireEvent.click(within(aside).getByRole("button", { name: "账户：爱丽丝" }));
     const menu = await screen.findByRole("menu", { name: "账户菜单" });
-    expect(within(menu).getByRole("menuitem", { name: "设置" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "设置" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "退出登录" })).toBeInTheDocument();
   });
 

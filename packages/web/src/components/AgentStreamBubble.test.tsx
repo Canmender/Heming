@@ -682,3 +682,57 @@ describe("MessageProcess：落定后的过程默认收起（d.352）", () => {
     expect(toggle.textContent).toContain("2 次工具调用");
     expect(toggle.textContent).toContain("1 步没成");
   });
+
+describe("P1-4：工具时间轴与折叠容器", () => {
+  it("ToolTraceList 外层 ui-tool-timeline，节点 ui-tool-node，状态点与耗时按新契约", () => {
+    render(
+      <ToolTraceList
+        tools={[
+          {
+            id: "t1",
+            name: "file_read",
+            args: "{}",
+            status: "ok",
+            result: "内容",
+            startedAt: 1_000,
+            endedAt: 1_120,
+          },
+        ]}
+      />,
+    );
+    expect(document.querySelector(".ui-tool-timeline")).not.toBeNull();
+    const node = document.querySelector("details.ui-tool-node");
+    expect(node).not.toBeNull();
+    expect(node?.className).not.toContain("bg-surface");
+    expect(node?.className).not.toContain("border-line-soft");
+    const dot = node?.querySelector(".ui-tool-node__dot");
+    expect(dot).toHaveAttribute("data-status", "ok");
+    expect(dot).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("120ms").className).toContain("tabular-nums");
+  });
+
+  it("ReasoningBlock 与 ToolTraceGroup 的展开容器带 ui-collapsible + data-open", () => {
+    render(<ReasoningBlock text="想一想" streaming={true} />);
+    expect(screen.getByTestId("reasoning-body").className).toContain("ui-collapsible");
+    expect(screen.getByTestId("reasoning-body")).toHaveAttribute("data-open", "true");
+
+    render(
+      <ToolTraceGroup
+        tools={[
+          {
+            id: "t2",
+            name: "file_read",
+            args: "{}",
+            status: "ok",
+            result: "内容",
+            startedAt: 1,
+            endedAt: 2,
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "工具调用" }));
+    const expanded = document.querySelector(".ui-collapsible[data-open='true'] .ui-tool-timeline");
+    expect(expanded).not.toBeNull();
+  });
+});

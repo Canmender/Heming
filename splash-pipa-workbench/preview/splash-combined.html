@@ -426,58 +426,86 @@
     }, DURATION - 100));
   }
 
-  /* ---- 音效 ---- */
+  /* ---- 音效 ----
+     整页共用一个 AudioContext：两段音效各自 new 一个又不关，每点一次「重播开屏」就多占一条
+     音频流，连着听几遍会越来越闷。pagehide 时统一关闭（与 packages/desktop/splash.html 同构）。 */
+  var sharedCtx = null;
 
-  /** 音效1：粒子段「聚集」音（300Hz 正弦，淡入 0.2s 持续 1.2s）。 */
-  function playGatherSound() {
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ctx.resume().then(function () {
-        var osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 300;
-        gain.gain.setValueAtTime(0, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.15, ctx.currentTime + 0.2);
-        gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.2);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(ctx.currentTime);
-        osc.stop(ctx.currentTime + 1.2);
-      }).catch(function () {});
-    } catch (e) {}
+  function audioContext() {
+    if (sharedCtx) return sharedCtx;
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    sharedCtx = new Ctor();
+    return sharedCtx;
   }
 
-  /** 音效3：手写段「起笔」音（220→440Hz 上滑 + 笔尖落纸的极短噪声爆）。 */
-  function playWriteSound() {
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      ctx.resume().then(function () {
-        var now = ctx.currentTime;
-        var osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(220, now);
-        osc.frequency.linearRampToValueAtTime(440, now + 1.2);
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.08, now + 0.15);
-        gain.gain.linearRampToValueAtTime(0, now + 1.2);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 1.2);
+  function closeAudioContext() {
+    var ctx = sharedCtx;
+    sharedCtx = null;
+    if (!ctx) return;
+    try { ctx.close(); } catch (e) { /* 已关闭 */ }
+  }
 
-        var len = Math.floor(ctx.sampleRate * 0.008);
-        var buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        var data = buf.getChannelData(0);
-        for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-        var src = ctx.createBufferSource();
-        src.buffer = buf;
-        var lp = ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 2400;
-        var ng = ctx.createGain();
-        ng.gain.value = 0.035;
-        src.connect(lp); lp.connect(ng); ng.connect(ctx.destination);
-        src.start(now);
-      }).catch(function () {});
-    } catch (e) {}
+  window.addEventListener('pagehide', closeAudioContext);
+
+  /** 自动播放策略：新建的 AudioContext 常处于 suspended，必须先 resume 才会出声。 */
+  function readyAudio() {
+    var ctx = audioContext();
+    if (!ctx) return Promise.resolve(null);
+    if (!ctx.resume) return Promise.resolve(ctx);
+    return ctx.resume().then(function () { return ctx; }).catch(function () { return null; });
+  }
+
+  /** 音效1：粒子段「聚集」音（300Hz 正弦，80ms 淡入，1.2s 收干净）。 */
+  function playGatherSound() {
+    readyAudio().then(function (c) {
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator(), gain = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 300;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.10, now + 0.08);
+      gain.gain.linearRampToValueAtTime(0, now + 1.2);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    }).catch(function () { /* 音频不可用静默 */ });
+  }
+
+  /** 音效3：手写段「起笔」音（220→440Hz 上滑 1.2s + 笔尖落纸的极短噪声爆）。 */
+  function playWriteSound() {
+    readyAudio().then(function (c) {
+      if (!c) return;
+      var now = c.currentTime;
+
+      // 上滑正弦：比聚集音更轻（峰值 0.06），避免开场过响
+      var osc = c.createOscillator(), gain = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(440, now + 1.2);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.08);
+      gain.gain.linearRampToValueAtTime(0, now + 1.2);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 1.2);
+
+      // 笔尖落纸：8ms 低通噪声爆
+      var len = Math.floor(c.sampleRate * 0.008);
+      var buf = c.createBuffer(1, len, c.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = c.createBufferSource();
+      src.buffer = buf;
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2400;
+      var ng = c.createGain();
+      ng.gain.value = 0.03;
+      src.connect(lp); lp.connect(ng); ng.connect(c.destination);
+      src.start(now);
+    }).catch(function () { /* 音频不可用静默 */ });
   }
 
   /* ---- 编排 ---- */
@@ -502,6 +530,8 @@
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       || document.documentElement.classList.contains('is-reduced-motion');
     if (reduced) {
+      // 立即静音：减少动效不该还在放上一轮的余音（关掉共享 ctx，下次正常播放会重建）。
+      closeAudioContext();
       videoEl.pause();
       if (isFinite(videoEl.duration) && videoEl.duration > 0) {
         videoEl.currentTime = Math.max(0, videoEl.duration - 0.05);

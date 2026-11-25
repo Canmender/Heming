@@ -1,6 +1,6 @@
 import type { LlmProfile } from "../store/llm.js";
 import { carriedStatus } from "./llmFailure.js";
-import { maskMessages } from "./llmMask.js";
+import { maskMessages, shouldMaskOutbound } from "./llmMask.js";
 import { clipCodePoints } from "./memory/extract.js";
 import { resolveCapability } from "./modelCaps.js";
 
@@ -276,6 +276,25 @@ export interface StreamChatOpts {
   /** 逐候选留痕：只有 `streamChatRouted` 会读它。 */
   onAttempt?: (a: RouteAttempt) => void;
   /**
+   * G1：自动兜底换号（单连接同池切换 / 视觉补位）留痕。
+   *
+   * 只在**已经决定换**的时候回调，界面据此在灵动岛说一句「已换备用连接」；
+   * 异常一律由调用方吞掉，不能反噬流式收口。
+   */
+  onAutoFailover?: (info: {
+    reason: "vision_required" | "background_light" | "quota_switch";
+    fromProfileId: string;
+    toProfileId: string;
+    message: string;
+  }) => void;
+  /**
+   * 关掉自动兜底（缺省开启）。
+   *
+   * 测试桩/评测要「逐字等价旧透传」时传 `false`：此时单候选路径不再查同池备用，
+   * 一次请求就是一个 HTTP，行为与 G1 之前完全相同。
+   */
+  autoFailover?: boolean;
+  /**
    * 流空闲超时（毫秒）：多久没有新字节就判定卡住（d.211）。
    * 产品里不传，用 `STREAM_IDLE_TIMEOUT_MS`；测试把它压到几十毫秒才能验这条路径。
    */
@@ -317,8 +336,8 @@ export async function streamChat(
   messages: ChatMessage[],
   opts: StreamChatOpts,
 ): Promise<string> {
-  /** 出站脱敏（d.48）：换的只是发出去的那份副本。 */
-  const outbound = profile.mask ? maskMessages(messages).messages : messages;
+  /** 出站脱敏（d.48）：换的只是发出去的那份副本；公网端点默认开启、回环直通。 */
+  const outbound = shouldMaskOutbound(profile) ? maskMessages(messages).messages : messages;
 
   /** 400 降级链：关 `stream_options` 重试一次（部分兼容网关不认这个参数）。 */
   const attempts: { includeUsage?: boolean }[] = [{}, { includeUsage: false }];

@@ -1,4 +1,6 @@
-import { PALETTE_PAGES } from "../lib/palette/pages.js";
+import { isLocalGuest } from "../lib/localGuest.js";
+import { visiblePalettePages } from "../lib/palette/pages.js";
+import { useAuthStore } from "../store/auth.js";
 import { Dialog } from "./ui/Dialog.js";
 import { Kbd } from "./ui/Kbd.js";
 
@@ -7,7 +9,7 @@ import { Kbd } from "./ui/Kbd.js";
  *
  * 为什么导航项不在这里写死：Alt+数字 的唯一真源是 `lib/palette/pages.ts`
  * （命令面板与它共用）。这里再抄一份数字 → 两份迟早漂移（改键位时只改一处，
- * 帮助面板就会教用户按错的键）。所以导航组由 `PALETTE_PAGES` 现场生成。
+ * 帮助面板就会教用户按错的键）。所以导航组由 `visiblePalettePages` 现场生成。
  *
  * 其它快捷键（Ctrl+K / Esc / Enter / Shift+Enter / ?）没有单一数据源，
  * 用下面的静态表——它们同时出现在实现里，注释互相指向，改实现时记得改这里。
@@ -33,11 +35,11 @@ const EDIT_ROWS: ShortcutRow[] = [
 /**
  * 导航组：从 `PALETTE_PAGES` 里取「有 Alt 数字」的页面。
  *
- * 顺序直接用 `PALETTE_PAGES` 的数组顺序——侧栏「主导航」、命令面板与这里读的是同一份正表，
+ * 顺序直接用 `visiblePalettePages` 的数组顺序——侧栏「主导航」、命令面板与这里读的是同一份正表，
  * 三处顺序天然一致，不再二次排序（此前按数字值排会得到 1、2、5、6、8、0 这种对不上号的顺序）。
  */
-function navRows(): ShortcutRow[] {
-  return PALETTE_PAGES.filter((p) => Boolean(p.digit)).map((p) => ({
+function navRows(isGuest: boolean): ShortcutRow[] {
+  return visiblePalettePages(isGuest).filter((p) => Boolean(p.digit)).map((p) => ({
     keys: ["Alt", String(p.digit)],
     label: p.label,
   }));
@@ -79,6 +81,7 @@ function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
  * 所以这个面板开着时按 Esc 只关自己，不会误关下层别的弹窗（与全仓弹窗口径一致）。
  */
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
+  const authUser = useAuthStore((s) => s.user);
   return (
     <Dialog
       ariaLabel="快捷键"
@@ -93,7 +96,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
         </p>
       }
     >
-      <Group title="导航" rows={navRows()} />
+      <Group title="导航" rows={navRows(isLocalGuest(authUser))} />
       <Group title="全局" rows={GLOBAL_ROWS} />
       <Group title="编辑" rows={EDIT_ROWS} />
     </Dialog>

@@ -1,7 +1,9 @@
 import type { JSX, SVGProps } from "react";
 import { BookIcon, ModelIcon, PlugIcon, TeamIcon } from "./icons.js";
 import { usePluginPageEntries } from "../lib/pages/usePluginPages.js";
+import { isLocalGuest } from "../lib/localGuest.js";
 import { PluginPageIcon } from "./plugins/PluginPageIcon.js";
+import { useAuthStore } from "../store/auth.js";
 import { useUiStore, type Page } from "../store/ui.js";
 
 /**
@@ -41,13 +43,16 @@ export function SidebarNav() {
   const page = useUiStore((s) => s.page);
   const setPage = useUiStore((s) => s.setPage);
   const pluginEntries = usePluginPageEntries();
+  const authUser = useAuthStore((s) => s.user);
 
+  // d.02 §4.1：单机模式没有队伍可看，团队导航整条隐身。
+  const navItems = NAV_ITEMS.filter((item) => !(isLocalGuest(authUser) && item.page === "team"));
   // 只列装好且可用的插件页：预置但没装的条目不该占着导航位置。
   const available = pluginEntries.filter((entry) => entry.available);
 
   return (
     <nav aria-label="主导航" className="flex shrink-0 flex-col gap-0.5 px-2 pb-1 pt-2">
-      {NAV_ITEMS.map(({ page: target, label, Icon }) => (
+      {navItems.map(({ page: target, label, Icon }) => (
         <button
           key={target}
           type="button"

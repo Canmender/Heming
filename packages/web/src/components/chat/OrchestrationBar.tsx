@@ -70,17 +70,23 @@ export function OrchestrationBar({
       <div className="flex min-h-11 flex-wrap items-center gap-2 py-1.5">
         {leading}
         <h2 className="ui-section-title min-w-0 truncate">{title}</h2>
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span data-chip="tools" className={CHIP_CLASS}>
-            {toolsCount} 个工具调用
-          </span>
-          <span
-            data-chip="tasks"
-            className={`${CHIP_CLASS}${tasksCount > 0 ? " ui-chip--accent ui-chip--live" : " ui-chip--plain"}`}
-          >
-            {tasksCount} 个后台任务
-          </span>
-        </div>
+        {/* d.02 §3.1：常态不显示「0 个工具调用 / 0 个后台任务」。计数为 0 时整块
+            chips 容器都不渲染，标题右侧留白；有真实工作时才露出，避免一眼扫到全是 0。
+            仍保留 data-chip 契约供测试与审计核对真实计数。 */}
+        {toolsCount > 0 || tasksCount > 0 ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {toolsCount > 0 ? (
+              <span data-chip="tools" className={CHIP_CLASS}>
+                {toolsCount} 个工具调用
+              </span>
+            ) : null}
+            {tasksCount > 0 ? (
+              <span data-chip="tasks" className={`${CHIP_CLASS} ui-chip--accent ui-chip--live`}>
+                {tasksCount} 个后台任务
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {right ? <div className="ml-auto flex items-center gap-2">{right}</div> : null}
       </div>
       {/* 第二行：主区页签。下划线压住分隔线（pageTabClass 自带 -mb-px）。 */}

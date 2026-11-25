@@ -170,7 +170,7 @@ describe("B3/B4. 登录态与通知点击", () => {
 });
 
 describe("E4. 100 次页面切换计时与配平", () => {
-  it("100 次 chat↔home 切换：每次挂载建连、离开关闭，无残留", async () => {
+  it("100 次 chat↔vault 切换：每次挂载建连、离开关闭，无残留", async () => {
     await renderAuthed();
     // d.91 起首页持有**一条**应用级在场连接（presence 用，不消费业务事件）：
     // 它不随切页增减；聊天连接仍严格「进助手页建、离开关」。
@@ -180,7 +180,9 @@ describe("E4. 100 次页面切换计时与配平", () => {
     for (let i = 0; i < switches; i += 1) {
       await act(async () => {
         if (i % 2 === 0) useUiStore.getState().openConversation("c1");
-        else useUiStore.getState().setPage("home");
+        // d.02 §4.1 起「home」只是旧键位/setPage 会折回 chat，不再是一次真实离页；
+        // 压测改用另一个核心面 vault，保持「进助手页建连、离开关」的原意。
+        else useUiStore.getState().setPage("vault");
       });
       // ③-1 之后页面是懒加载的：切页要等目标页真正挂上再进下一次，
       // 否则「进助手页」的那半程根本没挂载，建连次数自然为 0。
@@ -194,7 +196,7 @@ describe("E4. 100 次页面切换计时与配平", () => {
         `handles=${hs.length} live=${live.length} chatSocketCount=${chatSocketCount()}`,
     );
     expect(hs.length).toBe(switches / 2 + 1); // 每进一次助手页建一次（偶数步）+ 1 条在场连接
-    // 最后停在首页：聊天连接全部关闭，只剩那条在场连接（它本来就该在）
+    // 最后停在非助手页：聊天连接全部关闭，只剩那条在场连接（它本来就该在）
     expect(live).toHaveLength(1);
     expect(live[0]).toBe(handles()[0]);
     expect(chatSocketCount()).toBe(0);

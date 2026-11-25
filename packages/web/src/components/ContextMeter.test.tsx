@@ -29,10 +29,11 @@ describe("上下文用量指示（d.187）", () => {
     expect(meter).not.toHaveAttribute("role", "alert");
   });
 
-  it("接近上限时文案给动作（/compact），配色切到警告色", () => {
+  it("接近上限时说明后台会自动整理，配色切到警告色", () => {
     render(<ContextMeter used={20_500} budget={25_000} />);
     const meter = screen.getByRole("status", { name: "上下文用量" });
-    expect(meter).toHaveTextContent("可以发 /compact 压一次");
+    // d.02 §3.3：压缩已后台静默进行，不再让用户手动发 /compact。
+    expect(meter).toHaveTextContent("将在后台自动整理早期记忆");
     expect(meter.className).toContain("text-warn");
   });
 

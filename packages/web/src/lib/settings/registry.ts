@@ -43,9 +43,13 @@ export const SETTINGS_CARDS: readonly SettingsCardMeta[] = [
   },
 
   {
-    id: "agent-persona",
-    title: "智能体人设",
+    // P2-3：原「智能体人设」与记忆面板合并为一张常用卡，关键词保留全部旧叫法。
+    id: "preferences",
+    title: "和鸣记住的偏好",
     keywords: [
+      "偏好",
+      "记忆",
+      "记住",
       "人设",
       "提示词",
       "prompt",
@@ -56,13 +60,9 @@ export const SETTINGS_CARDS: readonly SettingsCardMeta[] = [
       "行为",
       "默认人设",
       "恢复默认",
+      "遗忘",
+      "置顶",
     ],
-    section: "model",
-  },
-  {
-    id: "key-storage",
-    title: "密钥存储",
-    keywords: ["安全存储", "密钥", "key", "加密", "safestorage", "本机"],
     section: "model",
   },
   {
@@ -96,9 +96,27 @@ export const SETTINGS_CARDS: readonly SettingsCardMeta[] = [
     section: "model",
   },
   {
-    id: "storage-usage",
-    title: "存储水位",
-    keywords: ["存储", "配额", "空间", "localstorage", "清理", "占用", "字节"],
+    // P2-3：原「密钥存储」+「存储水位」合并；明文降级告警与一键清理都在这张卡里。
+    id: "local-safety",
+    title: "本机空间与安全",
+    keywords: [
+      "本机空间与安全",
+      "密钥",
+      "key",
+      "安全存储",
+      "加密",
+      "safestorage",
+      "明文",
+      "降级",
+      "存储",
+      "配额",
+      "空间",
+      "localstorage",
+      "清理",
+      "占用",
+      "字节",
+      "本机",
+    ],
     section: "model",
   },
   {

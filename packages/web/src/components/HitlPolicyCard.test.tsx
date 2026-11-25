@@ -27,6 +27,11 @@ describe("HitlPolicyCard", () => {
     store = new HitlPolicyStore(storage);
   });
 
+  /** 规则与审计日志默认折叠，断言其内容前先展开（安全档位与回滚网不受影响）。 */
+  function openAudit() {
+    fireEvent.click(screen.getByRole("button", { name: /规则与审计日志/ }));
+  }
+
   it("没传 policyStore 时用与闸门共享的单例：「清空本会话授权」真的清掉闸门授权（d.412 回归）", async () => {
     // 模拟闸门（ChatPage）用共享单例授予的一条本会话授权。
     sharedHitlPolicy.revokeAll();
@@ -195,6 +200,7 @@ describe("HitlPolicyCard", () => {
     });
 
     render(<HitlPolicyCard policyStore={store} storage={storage} />);
+    openAudit();
 
     expect(screen.getByText("写文件（fs__write_file）")).toBeInTheDocument();
     expect(screen.getByText("删文件（fs__delete_file）")).toBeInTheDocument();
@@ -205,6 +211,7 @@ describe("HitlPolicyCard", () => {
 
   it("没有记录时给空态提示", () => {
     render(<HitlPolicyCard policyStore={store} storage={storage} />);
+    openAudit();
 
     expect(screen.getByText("还没有确认记录。")).toBeInTheDocument();
     expect(screen.getByText(/还没有记住的规则/)).toBeInTheDocument();
@@ -214,6 +221,7 @@ describe("HitlPolicyCard", () => {
     store.rememberRule("fs__write_file", "notes/a.md", "allow");
     store.rememberRule("fs__delete_file", "*", "deny");
     render(<HitlPolicyCard policyStore={store} storage={storage} />);
+    openAudit();
 
     expect(screen.getByText("notes/a.md")).toBeInTheDocument();
     expect(screen.getByText("所有调用")).toBeInTheDocument();

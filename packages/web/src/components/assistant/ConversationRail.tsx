@@ -725,7 +725,7 @@ export function ConversationRail({
           </button>
         </div>
         {expanded ? (
-          <div data-workspace-group-body={groupId} className="mt-0.5">
+          <div data-workspace-group-body={groupId} className="ui-page-enter mt-0.5">
             {group.conversations.map(renderRow)}
           </div>
         ) : null}
@@ -796,7 +796,7 @@ export function ConversationRail({
             aria-haspopup="menu"
             aria-expanded={pickerOpen}
             onClick={() => setPickerOpen((open) => !open)}
-            className="ui-hit flex h-8 w-8 items-center justify-center rounded-md bg-accent text-accent-on transition-colors hover:opacity-90"
+            className="ui-hit flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface text-ink transition-colors hover:bg-subtle-2"
           >
             <PlusIcon width={16} height={16} aria-hidden="true" />
           </button>
@@ -863,8 +863,8 @@ export function ConversationRail({
           onClick={() => setPickerOpen((open) => !open)}
           busy={opening}
           size="md"
-          variant="primary"
-          className="w-full justify-center"
+          variant="ghost"
+          className="w-full justify-center border border-line bg-surface text-ink hover:bg-subtle-2"
         >
           <PlusIcon width={16} height={16} aria-hidden="true" />
           新对话

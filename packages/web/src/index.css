@@ -172,6 +172,27 @@
   :where(a, button, summary, input, select, textarea):focus-visible {
     transition-duration: 0s;
   }
+
+  /* Editorial Ink 3.0（排版层）：中文正文默认不做合成粗体（Electron 下
+     font-synthesis 会把 500 拉成假粗，笔画糊成一团）；标题行用 balance 避免孤字，
+     正文段落用 pretty 让末行不落单字。text-autospace 保留中西文混排的天然间隙。 */
+  html {
+    text-autospace: normal;
+    font-synthesis-weight: none;
+  }
+  /* 标题行用 balance 避免孤字，正文段落用 pretty 让末行不落单字。
+     这里只挂标签选择器：.ui-page-title / .ui-section-title 的块有自己的字重契约，
+     在 base 层重复定义会让守卫/后写规则读到错误的「同名块」。 */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p,
+  .markdown-body p,
+  .markdown-body li {
+    text-wrap: pretty;
+  }
 }
 
 /*
@@ -222,9 +243,11 @@
   --panel: #fbfaf7;
   --surface: #ffffff;
   --subtle: #f7f6f2;
-  --subtle-2: #f7f7f7;
-  --subtle-3: #f3f3f3;
-  --subtle-4: #f0f0f0;
+  /* Editorial Ink 3.0：表面阶梯从冷灰改到暖纸 OKLCH（H=85），与 --subtle 同一色相，
+     只是明度递减；C 0.006–0.008 足够让三级灰在纸上分出层次，又不会读出色偏。 */
+  --subtle-2: oklch(0.958 0.006 85);
+  --subtle-3: oklch(0.941 0.007 85);
+  --subtle-4: oklch(0.922 0.008 85);
   /* 弹窗遮罩：此前 23 处手写 bg-black/10·20·30·75，四种不透明度的「同一层意思」。
      统一成一个 token，暗色下需要更重（深底上 20% 黑几乎看不出遮罩）。 */
   --scrim: rgb(0 0 0 / 0.20);
@@ -347,6 +370,9 @@
   --line-strong: color-mix(in oklab, var(--ink) 22%, transparent);
   /* 静止态卡片无阴影；暗色的 1px 顶部内高光在下方 dark 段给出。 */
   --card-top-hi: transparent;
+  /* Editorial Ink 3.0：方向性顶光只给英雄浮层/对话框/输入岛——亮色用 72% 白，
+     暗色降到 7%，否则深底上会读成一圈「发光描边」而不是纸压出来的高光。 */
+  --shell-top-hi: inset 0 1px 0 oklch(1 0 0 / 0.72);
   --hover-shadow: 0 14px 32px -18px color-mix(in oklab, var(--ink) 16%, transparent);
   /* 非对称零回弹动效：入场 150 / 出场 120 / 按压 90 / 面板 200 / 关闭 120 / 滑块 240ms。 */
   --m-in: 150ms;
@@ -360,6 +386,28 @@
   --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --m-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Motion 3.0：三条 linear() 弹簧是曲线的唯一真源（Electron 45 起原生支持），
+     逐帧采样点取自临界阻尼/近临界阻尼阶跃响应，不依赖 JS 逐字动画。
+     snappy ζ=1.0（零回弹）→ 高频按钮/开关/页签；smooth ζ=0.96 → 弹窗/菜单/切页；
+     gentle ζ=0.92 → 灵动岛形变与折叠容器。 */
+  --ease-spring-snappy: linear(
+    0, 0.012 3.2%, 0.048 6.5%, 0.19 13.5%, 0.415 21.5%, 0.642 30.5%,
+    0.818 40.5%, 0.926 52%, 0.978 66%, 0.996 82%, 1
+  );
+  --ease-spring-smooth: linear(
+    0, 0.009 2.8%, 0.036 5.8%, 0.148 12%, 0.342 19.5%, 0.568 28%,
+    0.764 37.5%, 0.902 48.5%, 0.974 61%, 0.998 76%, 1.003 88%, 1
+  );
+  --ease-spring-gentle: linear(
+    0, 0.008 2.6%, 0.031 5.4%, 0.128 11.2%, 0.304 18.2%, 0.518 26.4%,
+    0.724 35.8%, 0.878 46.8%, 0.968 59.5%, 1.005 74%, 1.008 86%, 1
+  );
+  --dur-page-enter: 110ms;
+  --dur-stream-fade: 140ms;
+  --dur-popover-in: 180ms;
+  --dur-popover-out: 130ms;
+  --dur-collapse: 220ms;
+  --dur-island-morph: 280ms;
   /* 触控几何：按钮 44px（小号 36px），与原型基准一致。 */
   --btn-h: 44px;
   --btn-h-sm: 36px;
@@ -379,9 +427,10 @@
   --panel: #1a1b1f;
   --surface: #16171a;
   --subtle: #111214;
-  --subtle-2: #1b1c20;
-  --subtle-3: #232529;
-  --subtle-4: #2a2c31;
+  /* 端砚表面阶梯（H=255）：三级灰保持冷调，与墨色文字同一色相轴。 */
+  --subtle-2: oklch(0.222 0.007 255);
+  --subtle-3: oklch(0.258 0.008 255);
+  --subtle-4: oklch(0.294 0.009 255);
   /* 暗色遮罩要更重：深底上 20% 黑基本看不出「下面被挡住了」。 */
   --scrim: rgb(0 0 0 / 0.55);
   --body: #c7ccd3;
@@ -455,6 +504,7 @@
   --c-border: color-mix(in oklab, var(--ink) 10%, transparent);
   /* 卡片/弹层 1px 顶部内高光（6% 白）：靠描边而非发光分层，无模糊。 */
   --card-top-hi: oklch(1 0 0 / 0.06);
+  --shell-top-hi: inset 0 1px 0 oklch(1 0 0 / 0.07);
   --hover-shadow: 0 16px 36px -18px rgb(0 0 0 / 0.65);
   /* 反相地面在暗色下也保持最深墨，前景仍是浅色，避免登录页左右都变黑。 */
   --on-ground-inverse: #f7f6f2;
@@ -1181,14 +1231,18 @@ samp {
     border-radius: var(--r-lg);
     border: 1px solid var(--c-border);
     background-color: var(--surface);
+    /* Editorial Ink 3.0：输入岛是「英雄浮层」，给方向性顶光 + 一级抬起阴影；
+       静止卡片仍不加阴影，顶光预算只花在这里、对话框与浮层。 */
+    box-shadow: var(--shell-top-hi), var(--shadow-raised);
     transition:
-      border-color var(--m-in) var(--m-ease),
-      box-shadow var(--m-in) var(--m-ease);
+      border-color var(--m-in) var(--ease-spring-snappy),
+      box-shadow var(--m-in) var(--ease-spring-snappy);
   }
   [data-theme="dark"] .ui-composer-shell {
     background-color: var(--panel);
     border-color: color-mix(in oklab, var(--ink) 12%, transparent);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06);
+    /* 字面量 6% 白顶光是 designScales 里的刚性契约（可追加第二层，不能换成 var()）。 */
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06), 0 8px 24px -12px rgb(0 0 0 / 0.55);
   }
   /* 输入区按钮（发送/停止/安全范围/计划/模型/麦克风…）：基准要求「精细指针才抬起、
      150ms 进 / 120ms 出、按下去 90ms 回弹」。原来只用 transition-colors，按下去毫无回执。 */
@@ -3291,10 +3345,14 @@ button.island {
 
 .island-dot--accent {
   background: var(--island-accent);
+  /* 2.4s 微脉只表示「有活动在跑」，幅度压到 0.72–1 避免变成警报灯。 */
+  animation: island-pulse 2.4s var(--island-ease-exit) infinite;
 }
 
 .island-dot--danger {
   background: var(--island-danger);
+  /* 危险色脉动快一倍（1.2s）：需要眼睛里先看到它。 */
+  animation: island-pulse 1.2s var(--island-ease-exit) infinite;
 }
 
 .island-dot--warn {
@@ -3333,10 +3391,39 @@ button.island {
   overflow: hidden;
   box-shadow: var(--island-shadow-expanded);
   cursor: default;
+  /* 3.0：展开用 @starting-style 的「从上方 4px 落下」替代 keyframes，
+     曲线走 ζ=0.96 弹簧（--ease-spring-smooth），不是原来的 ease-enter。 */
+  transition:
+    opacity var(--dur-popover-in) var(--ease-spring-smooth),
+    transform var(--dur-popover-in) var(--ease-spring-smooth);
+}
+
+@starting-style {
+  .island-expanded {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.island-dot--accent,
+.island-dot--danger {
+  will-change: opacity;
+}
+
+@keyframes island-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
 }
 
 .island-enter {
-  animation: island-enter var(--island-expand-duration) var(--island-ease-enter) both;
+  /* 入场已由 .island-expanded 的 @starting-style 承担；这里保留类名与动画用于
+     形态内的内容切换（key 变化时重放），曲线统一到 spring-smooth。 */
+  animation: island-enter var(--island-expand-duration) var(--ease-spring-smooth) both;
 }
 
 @keyframes island-enter {
@@ -3410,11 +3497,11 @@ button.island {
 @keyframes island-body-fade {
   from {
     opacity: 0;
-    filter: blur(2px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -3712,6 +3799,262 @@ button.island {
   .island-spin {
     animation: none !important;
     border-top-color: var(--island-accent);
+  }
+
+  /* 减少动效不是「关掉动效」，是「只留状态色」：点仍在，但不呼吸。 */
+  .island-dot--accent,
+  .island-dot--danger {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* ============================================================================
+ * Editorial Ink 3.0 / Motion 3.0 共享基元（Agent 1 提供，2/3/4 号可直接复用）
+ *
+ * 分工原则（见 docs/ThreeAgent/01/RESEARCH.md）：
+ * - linear() 弹簧是曲线唯一真源，CSS 与 tokens.ts 双源同步；
+ * - @starting-style + allow-discrete 只给弹窗/浮层/岛这类「真浮层」；
+ * - interpolate-size 只给 .ui-collapsible，避免全站 height 过渡；
+ * - scroll-driven 只给顶栏发丝线，不接管任何滚动位置。
+ * ========================================================================== */
+@layer components {
+  .ui-specular-rim {
+    box-shadow: var(--shell-top-hi), var(--shadow-overlay);
+  }
+  .ui-specular-card {
+    box-shadow: var(--shell-top-hi), 0 0 0 1px var(--c-border);
+  }
+
+  /* 110ms 可打断全页切页：替代全屏 <ViewTransition>（后者在 Electron 里会抢焦点）。 */
+  .ui-page-enter {
+    animation: ui-page-enter var(--dur-page-enter) var(--ease-spring-snappy) both;
+  }
+  @keyframes ui-page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* 真实零延迟流式块淡入：替代 useSmoothStream 的逐字延迟（文字先到、再谈观感）。 */
+  .markdown-body.is-streaming > :is(p, pre, blockquote, ul, ol, table, h1, h2, h3) {
+    animation: ui-stream-block-in var(--dur-stream-fade) var(--ease-out-soft) both;
+  }
+  @keyframes ui-stream-block-in {
+    from {
+      opacity: 0.42;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .ui-dialog-backdrop {
+    opacity: 1;
+    transition:
+      opacity var(--dur-popover-out) var(--ease-out-soft),
+      display var(--dur-popover-out) allow-discrete,
+      overlay var(--dur-popover-out) allow-discrete;
+  }
+  @starting-style {
+    .ui-dialog-backdrop {
+      opacity: 0;
+    }
+  }
+  .ui-dialog-backdrop[data-closing="true"] {
+    opacity: 0;
+  }
+
+  .ui-dialog-panel {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    box-shadow: var(--shell-top-hi), var(--shadow-overlay);
+    transition:
+      opacity var(--dur-popover-in) var(--ease-spring-smooth),
+      transform var(--dur-popover-in) var(--ease-spring-smooth);
+  }
+  @starting-style {
+    .ui-dialog-panel {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+  }
+  .ui-dialog-panel[data-closing="true"] {
+    opacity: 0;
+    transform: translateY(2px) scale(0.988);
+    transition-duration: var(--dur-popover-out);
+  }
+
+  /* Origin-Aware 菜单浮层：方向/对齐由 data-placement / data-align 决定，不改外部签名。 */
+  .ui-popover-surface {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transform-origin: top left;
+    box-shadow: var(--shell-top-hi), var(--shadow-overlay);
+    transition:
+      opacity var(--dur-popover-in) var(--ease-spring-snappy),
+      transform var(--dur-popover-in) var(--ease-spring-snappy);
+  }
+  .ui-popover-surface[data-placement="up"] {
+    transform-origin: bottom left;
+  }
+  .ui-popover-surface[data-placement="up"][data-align="end"] {
+    transform-origin: bottom right;
+  }
+  .ui-popover-surface[data-placement="down"][data-align="end"] {
+    transform-origin: top right;
+  }
+  @starting-style {
+    .ui-popover-surface {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.975);
+    }
+    .ui-popover-surface[data-placement="up"] {
+      opacity: 0;
+      transform: translateY(4px) scale(0.975);
+    }
+  }
+
+  /* 折叠容器：只有这里用 interpolate-size（height 0 ↔ auto 才有连续过渡）。 */
+  .ui-collapsible {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    height: 0;
+    opacity: 0;
+    transition:
+      height var(--dur-collapse) var(--ease-spring-smooth),
+      opacity var(--dur-collapse) var(--ease-out-soft);
+  }
+  .ui-collapsible[data-open="true"] {
+    height: auto;
+    opacity: 1;
+  }
+
+  /* 纯 CSS 滚动顶栏发丝线：不接管滚动位置，只在 0–24px 内插值描边透明度。 */
+  .ui-scroll-hairline {
+    border-bottom: 1px solid transparent;
+    animation: ui-scroll-hairline-reveal linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0px 24px;
+  }
+  @keyframes ui-scroll-hairline-reveal {
+    from {
+      border-bottom-color: transparent;
+    }
+    to {
+      border-bottom-color: var(--line-soft);
+    }
+  }
+
+  /* 主对话区复用：36px 顶部渐隐 + 1.5px 工具时间轴。 */
+  .ui-chat-scroll-fade {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      #000 36px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0px,
+      #000 36px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+  }
+
+  .ui-tool-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 14px;
+  }
+  .ui-tool-timeline::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 8px;
+    bottom: 8px;
+    width: 1.5px;
+    border-radius: 1px;
+    background-color: var(--line-soft);
+  }
+  .ui-tool-node {
+    position: relative;
+    border-radius: var(--r-sm);
+    transition: background-color var(--m-out) var(--ease-out-soft);
+  }
+  .ui-tool-node > summary {
+    list-style: none;
+  }
+  .ui-tool-node > summary::-webkit-details-marker {
+    display: none;
+  }
+  .ui-tool-node[open] {
+    background-color: color-mix(in oklab, var(--subtle-2) 72%, transparent);
+  }
+  .ui-tool-node__dot {
+    position: absolute;
+    left: -12px;
+    top: 11px;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: var(--muted);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .ui-tool-node__dot[data-status="running"] {
+    background-color: var(--heming-accent);
+    animation: ui-tool-pulse 1.4s ease-in-out infinite;
+  }
+  .ui-tool-node__dot[data-status="ok"] {
+    background-color: var(--success);
+  }
+  .ui-tool-node__dot[data-status="error"],
+  .ui-tool-node__dot[data-status="denied"] {
+    background-color: var(--danger);
+  }
+  @keyframes ui-tool-pulse {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(0.85);
+    }
+  }
+}
+
+/* Motion 3.0 的 reduced-motion 兜底：新基元一律退回「内容已在位」的静态态。 */
+@media (prefers-reduced-motion: reduce) {
+  .ui-page-enter,
+  .markdown-body.is-streaming > :is(p, pre, blockquote, ul, ol, table, h1, h2, h3),
+  .ui-tool-node__dot[data-status="running"] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .ui-dialog-backdrop,
+  .ui-dialog-panel,
+  .ui-popover-surface,
+  .ui-collapsible,
+  .ui-scroll-hairline {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+  .ui-collapsible[data-open="true"] {
+    height: auto !important;
+    opacity: 1 !important;
   }
 }
 

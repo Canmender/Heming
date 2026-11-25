@@ -672,6 +672,11 @@ interface ChatState {
 }
 
 export const useChatStore = create<ChatState>((set, get) => {
+  // P2-2：首屏可能有多处（App 挂载 / WS 事件 / 建会话）同时触发 workspace 刷新，
+  // 用模块内槽位把「在途的那一次」合并给所有调用方，避免重复 GET。
+  let loadingWorkspace: Promise<void> | null = null;
+  let loadingWorkspaces: Promise<void> | null = null;
+
   // —— E2E Task 4 内部辅助（解密结果应用 / pending 重试）——
 
   /**
@@ -868,46 +873,65 @@ export const useChatStore = create<ChatState>((set, get) => {
   conversationsLoadingMore: false,
   workspaceError: null,
   async loadWorkspace() {
-    // 本地单机模式：左栏完全来自 heming.localGuest.conversations，不碰 /api/*。
-    if (isLocalGuestActive()) {
-      set({
-        conversations: loadGuestConversations(),
-        conversationsHasMore: false,
-        workspaceReady: true,
-        workspaceError: null,
-      });
-      return;
-    }
-    // 首帧才管状态：之后的每次刷新（WS 事件、建会话后）都只更新数据，
-    // 失败也保留旧列表——为一次后台刷新失败把整页打回重试态是倒退。
-    const first = !get().workspaceReady;
-    try {
-      // 已有更多页时按当前长度续拉（刷新不能把用户翻出来的历史又缩回一页）。
-      const limit = Math.max(CONVERSATIONS_PAGE_SIZE, get().conversations.length);
-      const conversations = await fetchConversations({ limit });
-      set({
-        conversations,
-        conversationsHasMore: conversations.length === limit,
-        workspaceReady: true,
-        workspaceError: null,
-      });
-    } catch (err) {
-      if (first) {
-        set({ workspaceError: err instanceof Error && err.message ? err.message : "网络异常" });
+    // 并发合并：同一时刻的多次触发复用同一个 Promise（失败也一起收到）。
+    if (loadingWorkspace) return loadingWorkspace;
+    const run = (async () => {
+      // 本地单机模式：左栏完全来自 heming.localGuest.conversations，不碰 /api/*。
+      if (isLocalGuestActive()) {
+        set({
+          conversations: loadGuestConversations(),
+          conversationsHasMore: false,
+          workspaceReady: true,
+          workspaceError: null,
+        });
+        return;
       }
-      throw err;
+      // 首帧才管状态：之后的每次刷新（WS 事件、建会话后）都只更新数据，
+      // 失败也保留旧列表——为一次后台刷新失败把整页打回重试态是倒退。
+      const first = !get().workspaceReady;
+      try {
+        // 已有更多页时按当前长度续拉（刷新不能把用户翻出来的历史又缩回一页）。
+        const limit = Math.max(CONVERSATIONS_PAGE_SIZE, get().conversations.length);
+        const conversations = await fetchConversations({ limit });
+        set({
+          conversations,
+          conversationsHasMore: conversations.length === limit,
+          workspaceReady: true,
+          workspaceError: null,
+        });
+      } catch (err) {
+        if (first) {
+          set({ workspaceError: err instanceof Error && err.message ? err.message : "网络异常" });
+        }
+        throw err;
+      }
+    })();
+    loadingWorkspace = run;
+    try {
+      await run;
+    } finally {
+      loadingWorkspace = null;
     }
   },
   async loadWorkspaces() {
-    if (isLocalGuestActive()) {
-      set({ workspaces: loadGuestWorkspaces() });
-      return;
-    }
+    if (loadingWorkspaces) return loadingWorkspaces;
+    const run = (async () => {
+      if (isLocalGuestActive()) {
+        set({ workspaces: loadGuestWorkspaces() });
+        return;
+      }
+      try {
+        set({ workspaces: await fetchWorkspaces() });
+      } catch {
+        // 工作区只是分组装饰：拉不到就把所有会话显示成一组，不打断主流程。
+        set({ workspaces: [] });
+      }
+    })();
+    loadingWorkspaces = run;
     try {
-      set({ workspaces: await fetchWorkspaces() });
-    } catch {
-      // 工作区只是分组装饰：拉不到就把所有会话显示成一组，不打断主流程。
-      set({ workspaces: [] });
+      await run;
+    } finally {
+      loadingWorkspaces = null;
     }
   },
   async addWorkspace(path) {

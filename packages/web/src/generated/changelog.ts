@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.416.4.198.14",
+    "date": "2026-11-25",
+    "title": "四路并行施工合流：视觉 3.0、主画布融合、引擎下沉与开屏恢复全长度",
+    "bullets": [
+      "**视觉与动效 3.0（01）**：`index.css` 三级灰改 OKLCH 暖纸/端砚、新增 `--shell-top-hi` 顶光、三条 `linear()` 弹簧与 6 个页面级时长、`@starting-style` / `interpolate-size` / `text-autospace`，末尾新增 3.0 基元块（`ui-specular-rim` / `ui-page-enter` / `ui-tool-timeline` / `ui-chat-scroll-fade` 等）；`tokens.ts` 追加 `SUBTLE_TONES_3` / `MOTION_3` 并由 `tokens.test.ts` 与 CSS 同源比对；新增 `useFlipMorph` 与 `RollingNumber`，`Dialog` / `MenuPopover` / `TabIndicator` 升级，灵动岛接 `useFlipMorph` 并去掉正文模糊；外壳去噪（`TopBar`、`ConversationRail`、`AccountMenu`、`NotificationCenter`、`ToolApprovalModal` 的 3px 危险竖条、`CommandPalette` 视觉壳）。",
+      "**一问一答主画布与页面融合（02）**：`OrchestrationBar` 从 12+ 项收为 4 项，8 类横幅收敛进输入框单槽 + 推岛，接 `QUICK_ASK_TRANSFER_EVENT`；工具调用改 `.ui-tool-timeline` + `.ui-collapsible`，`+` 菜单 7→3、`/` 命令 10→3；宿主页从 `7+N` 收为 3 个核心面，`App.tsx` 默认落 `chat` 并加 `.ui-page-enter`；团队页去掉 4 个 `setInterval` 与 `window.focus` 三连拉、`500ms` GET 去重；`KnowledgePage` 改阅读态并加 3 组右上角抽屉（能力 / `AutoPilotPreset` / 设置同步 `registry.ts`）。",
+      "**后台静默引擎与核心下沉（03）**：`agentStream` × `llmRoute` 的 3×6 重试风暴收成单层、修单候选透传、视觉/轻模型自动分流，`llmMask` 公网默认脱敏；`history.ts` 摘掉与 `manualCompact` 的双写、`contextMeter` 去催促文案、工具表稳定防前缀缓存断裂；`guardian` 接 `hitl/gate`、`WORKTREE_SESSIONS` 增加 `sessions.json` GC、`shell/tool` 统管 `cwd`；切断 CLI 对 `evals/runner/` 与 `web/src/lib/` 的反向依赖，能力下沉 `@heming/agent-core`；新增 `modelAutoPilot` 与 QuickAsk 转移桥。",
+      "**开屏恢复全长度（04）**：`splash-config.js` 时间轴由 620/640/90/550/1900 改回 **3250/1500/200/1300 = 6250ms**（与工作台 1080p 原速版 1:1），`splash.html` 同步 `DURATION = 1500` / `WRITE_SEGMENT_MS = 3250` / `DRAW_MS = 3000` / `HOLD_MS = 150` / `LETTER_GAP_MS = 55`，聚集音 1.2s、书写音上滑 1.2s；`BootWave` 回到 `WAVE_MS = 1300` / `FALLBACK_MS = 7000` / `SKIP_AFTER_MS = 3000` / 提示延迟 600ms，三圈错峰 `0/0.3/0.6s`，声波 1.3s，文案统一「3s 封顶」；闪屏可见地板回到 4.95s。同时保留本轮开屏的其余改进：`Instrument Sans` `@font-face`、单例 `AudioContext` + `pagehide` 关闭、`html.is-reduced-motion` 与 `matchMedia` 变更监听、朱砂收笔句点、`verify_handoff.js` 契约修复，工作台体积 54.37 MB → **27.31 MB**。",
+      "`pnpm --filter @heming/web typecheck` 与 `pnpm --filter @heming/desktop typecheck` 均 exit 0。",
+      "web 全量 vitest：**546 文件 / 7998 测试全部通过**；`packages/desktop` 的 `node --test` 全套（约 80 个测试文件，含 `splash.test.js`、`splash-lifecycle.test.js`、`main.test.js`、`wordmark-drift.test.js`）exit 0。",
+      "`node splash-pipa-workbench/scripts/verify_handoff.js` PASS（handoff 通过 `splash.test.js` 与 `wordmark-drift.test.js` 契约校验）。",
+      "开屏时间轴守卫随之更新：`splash.test.js`、`main.test.js`、`shard6Visual.test.ts`、`BootWave.test.tsx` 均断言 3250/1500/200/1300/6250 这一组数值，并否定 620/640/550 旧值回流。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "d.415 之后视觉地基与并行线能力已入库，但四条线各留了一段尾部：视觉还差「基元 / 灵动岛 / 外壳去噪」的最后一层，主画布仍在堆横幅与仪表盘、宿主页还是 `7+N` 个，后台引擎存在 `agentStream` × `llmRoute` 的 3×6 重试风暴与 CLI 反向依赖 `web/lib` 的断层，开屏则在与工作台（1080p 原速版）对齐时被压到 1.9 秒——节奏短促、与工作台预览对不上。本轮把四路并行施工包（`docs/ThreeAgent/01–04`）同时合流，并把开屏时间轴恢复为与工作台 1:1 的全长度 6.25 秒。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.415.4.198.14",
     "date": "2026-11-25",
     "title": "视觉美术升级收尾与并行线功能入库",

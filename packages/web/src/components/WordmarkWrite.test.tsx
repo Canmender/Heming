@@ -140,4 +140,55 @@ describe("WordmarkWrite", () => {
     expect(WRITE_TOTAL_MS).toBe(WRITE_DRAW_MS + WRITE_HOLD_MS + WRITE_FADE_MS);
     expect(LETTERS.slice(0, 3)).toEqual(["H", "H", "H"]); // 字形数据顺序未变
   });
+
+  it("收笔点亮朱砂句点：写字时不可见，描完最后一笔才 visible", () => {
+    useFakeTimers();
+    const { container } = render(<WordmarkWrite onDone={() => {}} />);
+    const dot = container.querySelector(".wordmark-dot");
+    expect(dot).toBeTruthy();
+    // 与 packages/desktop/splash.html 的 #wordmark-dot 同坐标（字形坐标系 400×150）
+    expect(dot!.getAttribute("cx")).toBe("371");
+    expect(dot!.getAttribute("cy")).toBe("101");
+    expect(dot!.getAttribute("r")).toBe("4");
+    expect(dot!.classList.contains("visible")).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(WRITE_DRAW_MS + 150);
+    });
+    expect(container.querySelector(".wordmark-dot")!.classList.contains("visible")).toBe(true);
+  });
+
+  it("样式走统一弹性曲线与朱砂令牌（不再写死 ease / 硬编码颜色）", () => {
+    useFakeTimers();
+    const { container } = render(<WordmarkWrite onDone={() => {}} />);
+    const css = container.querySelector("style")!.textContent!;
+    expect(css).toContain("var(--ease-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1))");
+    expect(css).toContain("fill: var(--seal, #a63d2e)");
+    expect(css).toContain("@media (prefers-reduced-motion: reduce)");
+  });
+
+  it("减少动效：直接成终态并立即回调（不空转整段 770ms）", () => {
+    useFakeTimers();
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    } as unknown as MediaQueryList);
+    const onDone = vi.fn();
+    const { container } = render(<WordmarkWrite onDone={onDone} />);
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+    for (const p of Array.from(container.querySelectorAll("path"))) {
+      expect(Number((p as SVGPathElement).style.strokeDashoffset)).toBe(0);
+    }
+    expect(container.querySelector(".wordmark-dot")!.classList.contains("visible")).toBe(true);
+    // 不进入淡出/定时器阶段
+    act(() => {
+      vi.advanceTimersByTime(WRITE_TOTAL_MS + 500);
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 });

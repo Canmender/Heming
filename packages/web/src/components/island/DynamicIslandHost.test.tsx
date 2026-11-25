@@ -1,4 +1,4 @@
-﻿import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useIslandStore } from "../../store/island.js";
@@ -136,13 +136,15 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.queryByTestId("dynamic-island")).toBeNull();
   });
 
-  it("设置页改主题后岛跟着换 data-theme", () => {
+  it("设置页改主题后岛跟着换 data-theme", async () => {
     document.documentElement.dataset.theme = "dark";
     try {
       render(<DynamicIslandHost />);
       expect(screen.getByTestId("dynamic-island")).toHaveAttribute("data-theme", "dark");
     } finally {
-      delete document.documentElement.dataset.theme;
+      await act(async () => {
+        delete document.documentElement.dataset.theme;
+      });
     }
   });
 });

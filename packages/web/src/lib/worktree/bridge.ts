@@ -26,7 +26,7 @@ export interface WorktreeIdPayload {
 }
 
 export type WorktreeCheckResponse =
-  | { ok: true; available: boolean; repoRoot?: string }
+  | { ok: true; available: boolean; repoRoot?: string; code?: string; reason?: string }
   | { ok: false; code?: string; error: string };
 
 export type WorktreeCreateResponse =

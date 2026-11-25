@@ -135,11 +135,30 @@ const TOOLS = [
   },
 ];
 
+/**
+ * 统一安全编辑事务需要的最小面（G5 / SPEC §3.3.2）。
+ *
+ * 这里故意只声明用得到的四个成员，而不是 import `@heming/agent-core` 的类：
+ * 命令工具不需要知道事务怎么建工作树，测试也能塞一个几行的假对象。
+ */
+export interface ShellEditTransaction {
+  readonly isolation: "worktree" | "checkpoint" | null;
+  ensureIsolated(): Promise<unknown>;
+  effectiveCwd(cwdAbs: string): string;
+  recordCommand(command: string): void;
+}
+
 export interface ShellToolDeps {
   bridge: ShellBridge;
   roots: () => FileRoot[];
   /** 测试注入：生成一次执行的 id（真实环境用时间戳 + 随机串）。 */
   newRunId?: () => string;
+  /**
+   * 可选：本轮的安全编辑事务。给了就先把 `cwd` 映射进窄工作树，让命令副作用
+   * 一并进入 `worktree:diff`（而不是像以前那样逃逸在沙箱外）；同时把执行的命令
+   * 记进事务摘要。没给（浏览器端、老安装包）行为完全不变。
+   */
+  transaction?: ShellEditTransaction | null;
 }
 
 let runSeq = 0;
@@ -532,6 +551,17 @@ export function buildShellToolBridge(deps: ShellToolDeps): ToolBridge {
           cwdAbs = resolved;
           cwdLabel = `${root.name}（${relFromRoot(root.path, resolved) || "."}）`;
         }
+      }
+
+      // G5（SPEC §3.3.2）：命令副作用必须和文件写入落在同一个事务里。首次执行前懒隔离，
+      // 然后把 cwd 映射进窄工作树——这样 `worktree:diff` 才能把命令产物一起呈现；
+      // 隔离降级时命令仍在原目录执行，但会被如实记进事务摘要（「本轮不能整体回滚」）。
+      const transaction = deps.transaction ?? null;
+      if (transaction) {
+        if (transaction.isolation === null) await transaction.ensureIsolated();
+        cwdAbs = transaction.effectiveCwd(cwdAbs);
+        if (transaction.isolation === "worktree") cwdLabel = `${cwdLabel} · 沙箱`;
+        transaction.recordCommand(parsed.command);
       }
 
       if (opts?.signal?.aborted) {

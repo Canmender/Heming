@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -32,13 +32,13 @@ test("splash.html 粒子段与手写段时长与 splash-config 保持一致", ()
   assert.ok(html.includes(`var WRITE_SEGMENT_MS = ${WRITE_MS};`), "手写段时长必须等于 WRITE_MS");
 });
 
-// ── UPG-DESK-MOTION-002：时间轴从 4.5s 压到 1.9s（启动不该让人等半分钟）──
-test("启动时间轴压缩到 1.9s", () => {
-  assert.equal(WRITE_MS, 620);
-  assert.equal(SPLASH_MS, 640);
-  assert.equal(GAP_MS, 90);
-  assert.equal(WAVE_MS, 550);
-  assert.equal(BOOT_TOTAL_MS, 1900);
+// ── 全长度时间轴：与工作台 1080p 原速版 1:1 对齐（3250 + 1500 + 200 + 1300）──
+test("启动时间轴保持工作台全长度 6.25s（不再压缩）", () => {
+  assert.equal(WRITE_MS, 3250);
+  assert.equal(SPLASH_MS, 1500);
+  assert.equal(GAP_MS, 200);
+  assert.equal(WAVE_MS, 1300);
+  assert.equal(BOOT_TOTAL_MS, 6250);
   assert.equal(BOOT_TOTAL_MS, WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS);
 });
 
@@ -148,4 +148,43 @@ test("createParticles 使用抽出的 particlePosition（公式不是死代码�
   assert.ok(!html.includes("counts[side] / perSide"), "不应再用除以 perSide 的取点");
   assert.ok(!/\bt \* w\b/.test(html), "不应再使用贴边的 t * w");
   assert.ok(!/\bt \* h\b/.test(html), "不应再使用贴边的 t * h");
+});
+
+// ── UPG-DESK-DESIGN-003：字体自包含 + 音效有出口 + 减少动效覆盖粒子 ──
+test("splash.html 自带 Instrument Sans（@font-face 指向真实分发的 woff2）", () => {
+  const face = html.match(/@font-face \{[\s\S]*?\}/);
+  assert.ok(face, "缺少 @font-face 声明（跳过提示会回落到 Segoe UI）");
+  assert.ok(face[0].includes('font-family: "Instrument Sans"'));
+  assert.ok(face[0].includes('url("./assets/fonts/instrument-sans-latin.woff2")'));
+  assert.ok(face[0].includes('format("woff2")'));
+  // 声明必须指向真实文件，否则打包后是 404 而不是「字稍微不同」
+  const font = path.join(__dirname, "assets", "fonts", "instrument-sans-latin.woff2");
+  assert.ok(fs.existsSync(font), "字体文件缺失：" + font);
+  assert.ok(fs.statSync(font).size > 10240);
+});
+
+test("两段音效共用一个 AudioContext，并在 pagehide 关闭", () => {
+  assert.ok(html.includes("var sharedCtx = null;"));
+  assert.ok(html.includes("window.addEventListener('pagehide', closeAudioContext);"));
+  assert.ok(html.includes("try { ctx.close(); } catch (e)"));
+  // 只允许一处 new：两段音效各自 new 一个又不关，会一直占着音频线程
+  assert.equal((html.match(/new Ctor\(\)/g) || []).length, 1);
+  assert.ok(!html.includes("new (window.AudioContext || window.webkitAudioContext)()"));
+  // 两段音效都按全长时间轴铺开（1.2s），不再是压缩后的 0.62s / 0.55s
+  assert.ok(html.includes("linearRampToValueAtTime(0.10, now + 0.08)"));
+  assert.ok(html.includes("linearRampToValueAtTime(0, now + 1.2)"));
+  assert.ok(html.includes("linearRampToValueAtTime(0.06, now + 0.08)"));
+  assert.ok(html.includes("linearRampToValueAtTime(440, now + 1.2)"));
+  assert.ok(html.includes("osc.stop(now + 1.2);"));
+});
+
+test("减少动效也覆盖粒子，并支持运行中切换", () => {
+  const media = html.slice(html.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.ok(media.includes(".wordmark, .wordmark-dot, .core, .particle { transition: none !important;"));
+  assert.ok(html.includes("html.is-reduced-motion .particle"));
+  assert.ok(html.includes("reducedQuery.addEventListener('change'"));
+  assert.ok(html.includes("document.documentElement.classList.add('is-reduced-motion')"));
+  // 减少动效下跳过提示必须直接可见（此前只有 CSS 有，JS 分支没置类名）
+  const fn = html.slice(html.indexOf("function applyReducedMotion"));
+  assert.ok(fn.includes("document.getElementById('skip-hint').classList.add('visible');"));
 });

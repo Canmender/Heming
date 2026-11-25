@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Conversation } from "@heming/shared";
+import { isLocalGuest } from "../lib/localGuest.js";
+import { useAuthStore } from "../store/auth.js";
 import { useChatStore } from "../store/chat.js";
-import { useUiStore } from "../store/ui.js";
+import { useUiStore, type Page } from "../store/ui.js";
 import { clearDraft } from "../lib/drafts.js";
 import { searchConversationContent } from "../lib/api.js";
 import { CONTENT_SEARCH_LIMIT } from "../lib/conversationSearch.js";
@@ -37,12 +39,13 @@ function activeWorkspaceOf(): string | null {
 function CollapsedNav() {
   const page = useUiStore((s) => s.page);
   const setPage = useUiStore((s) => s.setPage);
-  const items = [
+  const authUser = useAuthStore((s) => s.user);
+  const items: ReadonlyArray<{ page: Page; label: string; Icon: typeof PlugIcon }> = ([
     { page: "plugins", label: "插件", Icon: PlugIcon },
     { page: "team", label: "团队", Icon: TeamIcon },
     { page: "model", label: "模型", Icon: ModelIcon },
     { page: "vault", label: "知识库", Icon: BookIcon },
-  ] as const;
+  ] as const).filter((item) => !(isLocalGuest(authUser) && item.page === "team"));
   return (
     <nav aria-label="主导航" className="flex w-full shrink-0 flex-col items-center gap-1 pb-1 pt-2">
       {items.map(({ page: target, label, Icon }) => (

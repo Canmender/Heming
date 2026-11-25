@@ -30,6 +30,7 @@ import { SkeletonBlock, SkeletonLine } from "./components/ui/Skeleton.js";
 import { Button } from "./components/ui/Button.js";
 import { PAGE_WIDTH_CLASS } from "./components/layout/PageShell.js";
 import { GlobalFocusRing } from "./components/a11y/GlobalFocusRing.js";
+import { useQuickAskTransfer } from "./lib/vault/quickAskTransfer.js";
 
 /**
  * 路由级懒加载：每个页面单独成 chunk，首屏只下「壳」。
@@ -119,12 +120,15 @@ export function PageFallback() {
  * Alt+数字键目标页。页面入口现在只有侧栏「主导航」与命令面板两处，
  * 数字键口径与 `lib/palette/pages.ts` 的 `PALETTE_PAGES.digit` 严格对应
  * （命令面板/快捷键帮助直接读那份正表，这里只是键盘监听用的映射）。
- * 1 主页、2 团队（人类的队伍）、6 设置、8 会话（子智能体派发就在这里）、0 插件。
+ * 1 会话（旧「主页」已退役，键位沿用指向一问一答主画布）、2 团队（人类的队伍）、
+ * 6 设置、8 会话、0 插件。
  * 5 协作页在 d.409 删除：那是 magpie 检测本机 Claude Code/Codex 的接入式辩论页，
  * 不是 DSH/Codex 式的子智能体派发。空着比让人重新记「5 现在是什么」更省心。
  * 记忆页也已删除（记忆默认全开、无界面），原先的 3 技能区 / 4 接口区并进了插件页。
  */
 export const SHORTCUT_PAGES: Partial<Record<string, Page>> = {
+  // 旧「主页」键位保留字面值；store/ui.ts 的 resolvePage 已把它折回对话主画布，
+  // 所以按 1 实际落到 chat，历史映射与命令面板目录仍不必改字面量。
   "1": "home",
   "2": "team",
   "6": "settings",
@@ -160,6 +164,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function App() {
+  // d.02 §4.2：Quick Ask 浮窗的交接只在顶层接一次；页面自己不必知道这个入口。
+  useQuickAskTransfer();
+
   // 应用级在场连接：人在应用里就算在线（团队名册/在线数不再要求「正开着某个会话」）
   useAppPresence();
 
@@ -416,14 +423,15 @@ function AppShell({
     });
   }, []);
 
-  // 模型路由页已删除：旧存储/旧链接里的 `modelroute` 同样回落主页。
-  // d.124：插件页面同一条纪律——入口不在注册表里、或已停用/卸载，一律回主页。
-  // 单机模式没有团队看板：旧链接/侧栏点进来也回首页，而不是打一堆失败的 /api/team。
+  // d.02 §4.1：所有回落点都落到一问一答主画布，不再把用户扔回已退役的首页。
+  // 模型路由页已删除：旧存储/旧链接里的 `modelroute` 折回对话。
+  // d.124：插件页面同一条纪律——入口不在注册表里、或已停用/卸载，一律回对话。
+  // 单机模式没有团队看板：旧链接/侧栏点进来也回对话，而不是打一堆失败的 /api/team。
   const resolvedPage: Page =
-    page === "modelroute" || (guestMode && page === "team") ? "home" : page;
+    page === "modelroute" || (guestMode && page === "team") ? "chat" : page;
   const pluginPageAvailable =
     !isPluginPagePage(resolvedPage) || pluginPageEntry(pluginPageEntries, resolvedPage)?.available === true;
-  const currentPage: Page = pluginPageAvailable ? resolvedPage : "home";
+  const currentPage: Page = pluginPageAvailable ? resolvedPage : "chat";
   useEffect(() => {
     if (page !== currentPage) setPage(currentPage);
   }, [page, currentPage, setPage]);
@@ -613,9 +621,13 @@ function AppShell({
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {/* min-w-0 + overflow-hidden：窄窗下宽页面（settings/team 等）不横向撑破主列 */}
           <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-            {/* 每个槽位各自 Suspense：只有当前页一块走占位，壳（顶栏/侧栏）不动。
-                启动动画挂着时页面 chunk 已在后台加载，揭开时通常已经就绪。 */}
-            <Suspense fallback={<PageFallback />}>{view}</Suspense>
+            {/* d.02 §4.1：key 让切页真正换掉旧视图；.ui-page-enter 是交互动效类，
+                由视觉侧（Agent 1）在 index.css 定义，缺失时只是没有入场动画。 */}
+            <div key={currentPage} className="ui-page-enter h-full min-h-0 min-w-0">
+              {/* 每个槽位各自 Suspense：只有当前页一块走占位，壳（顶栏/侧栏）不动。
+                  启动动画挂着时页面 chunk 已在后台加载，揭开时通常已经就绪。 */}
+              <Suspense fallback={<PageFallback />}>{view}</Suspense>
+            </div>
           </div>
         </main>
       </div>

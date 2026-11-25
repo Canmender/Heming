@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Agent, Message, WsServerEvent } from "@heming/shared";
 import { useChatStore } from "./chat.js";
-import { fetchMessages, reencryptMessage } from "../lib/api.js";
+import { fetchMessages, reencryptMessage, clearApiGetCacheForTests } from "../lib/api.js";
 import { listAgents } from "../lib/agentsApi.js";
 
 // 会话/消息接口走模块级 mock（其余导出保持真实）
@@ -32,6 +32,9 @@ const msgAt = (id: string, text: string, createdAt: string): Message => ({
   ...msg(id, text),
   createdAt,
 });
+
+// P2-2：GET 短缓存按用例隔离（store 的 fetchConversations/fetchWorkspaces 走真实 api 层）
+beforeEach(() => clearApiGetCacheForTests());
 
 describe("chat store", () => {
   beforeEach(() => {
@@ -145,6 +148,21 @@ describe("chat store", () => {
     const s = useChatStore.getState();
     expect(s.workspaceReady).toBe(true);
     expect(s.workspaceError).toBeNull();
+  });
+
+  it("loadWorkspace 并发调用合并为一次请求（P2-2）", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await Promise.all([
+      useChatStore.getState().loadWorkspace(),
+      useChatStore.getState().loadWorkspace(),
+    ]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
   });
 
   it("loadAgentsRoster：GET /api/agents 全量入册", async () => {

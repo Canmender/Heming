@@ -4,7 +4,7 @@
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import appPkg from "../desktop/package.json";
+import appPkg from "../desktop/package.json" with { type: "json" };
 
 /**
  * REQ-009：KaTeX 的 CSS 为每个字体同时声明 woff2 / woff / ttf 三个 src

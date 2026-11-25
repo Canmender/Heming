@@ -89,9 +89,8 @@ describe("palette · 设置分区与动作目录", () => {
     }
   });
 
-  it("常用动作固定 9 个（d.114 知识库新增 4 个）", () => {
+  it("常用动作固定 8 个（d.114 知识库新增 4 个；new-task 死链已清）", () => {
     expect(PALETTE_ACTIONS.map((a) => a.id)).toEqual([
-      "new-task",
       "new-chat",
       "notifications",
       "settings",
@@ -101,7 +100,7 @@ describe("palette · 设置分区与动作目录", () => {
       "vault-new-canvas",
       "vault-settings",
     ]);
-    expect(findPaletteAction("new-task")?.label).toBe("新建任务");
+    expect(findPaletteAction("new-task")).toBeUndefined();
     expect(findPaletteAction("new-chat")?.label).toBe("新建会话");
     expect(findPaletteAction("plugins")?.label).toBe("插件管理");
     expect(findPaletteAction("vault-daily")?.label).toBe("打开今天的日记");
@@ -145,9 +144,9 @@ describe("palette · 最近使用（本机 ≤5）", () => {
 
   it("写入后确实落盘（同一 storage 可重复读回）", () => {
     const store = fakeStorage();
-    recordRecent({ kind: "action", id: "new-task" }, store);
+    recordRecent({ kind: "action", id: "new-chat" }, store);
     expect(JSON.parse(store.data.get(RECENT_KEY) ?? "[]")).toEqual([
-      { kind: "action", id: "new-task" },
+      { kind: "action", id: "new-chat" },
     ]);
   });
 
@@ -180,21 +179,21 @@ describe("palette · 空查询分组", () => {
     const groups = buildEmptyGroups([]);
     expect(groups.map((g) => g.id)).toEqual(["page", "action"]);
     expect(groups[0].items).toHaveLength(7);
-    expect(groups[1].items).toHaveLength(9);
+    expect(groups[1].items).toHaveLength(8);
   });
 
   it("有最近使用时置顶，且最多 5 条；不存在的条目静默跳过", () => {
     const groups = buildEmptyGroups([
       { kind: "page", id: "settings" },
       { kind: "setting", id: "model" },
-      { kind: "action", id: "new-task" },
+      { kind: "action", id: "new-chat" },
       { kind: "page", id: "gone-page" }, // 已不存在的页面
     ]);
     expect(groups[0].id).toBe("recent");
     expect(groups[0].items.map((i) => i.id)).toEqual([
       "page:settings",
       "setting:model",
-      "action:new-task",
+      "action:new-chat",
     ]);
   });
 
@@ -292,7 +291,7 @@ describe("palette · 输入检索", () => {
 
   it("flattenGroups 只摊平结果项，便于键盘游标", () => {
     const groups = buildEmptyGroups([]);
-    expect(flattenGroups(groups)).toHaveLength(16);
+    expect(flattenGroups(groups)).toHaveLength(15);
   });
 
   it("知识库笔记：vault 组排在页面之后，副标题显示所属目录", () => {

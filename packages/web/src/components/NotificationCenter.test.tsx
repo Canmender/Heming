@@ -296,37 +296,41 @@ describe("通知中心面板", () => {
 
   /* ───────────── d.61 F 轨：类型筛选（筛选不改未读口径） ───────────── */
 
-  it("按类型筛选：任务 / 待确认 / 幕僚 / 全部，且筛选不改变未读数与角标", () => {
+  it("按类型筛选：任务 / 待确认 / 团队 / 全部，且筛选不改变未读数与角标", () => {
     const task = makeItem({ kind: "task", title: "任务甲" });
     const approval = makeItem({ kind: "approval", title: "确认乙" });
+    const team = makeItem({ kind: "team", title: "团队丁" });
+    // 3.0 起「幕僚」不再是一档筛选：它只能在「全部」里出现，但历史通知仍可读。
     const staff = makeItem({ kind: "staff", title: "幕僚丙" });
-    useNotificationStore.setState({ items: [task, approval, staff] });
+    useNotificationStore.setState({ items: [task, approval, team, staff] });
     render(<NotificationCenter />);
-    fireEvent.click(screen.getByRole("button", { name: "通知中心 3 条未读" }));
+    fireEvent.click(screen.getByRole("button", { name: "通知中心 4 条未读" }));
     const panel = () => screen.getByRole("dialog", { name: "通知中心" });
 
-    // 三个筛选按钮 + 全部；默认全部
+    // 四个筛选按钮 + 全部；默认全部
     const group = within(panel()).getByRole("group", { name: "按类型筛选通知" });
     expect(within(group).getByRole("button", { name: "全部" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).queryByRole("button", { name: "幕僚" })).toBeNull();
 
     fireEvent.click(within(group).getByRole("button", { name: "任务" }));
     expect(within(panel()).getByText("任务甲")).toBeInTheDocument();
     expect(within(panel()).queryByText("确认乙")).toBeNull();
     expect(within(panel()).queryByText("幕僚丙")).toBeNull();
-    // 未读口径不变：铃铛仍按全部 3 条算
-    expect(screen.getByRole("button", { name: "通知中心 3 条未读" })).toBeInTheDocument();
+    // 未读口径不变：铃铛仍按全部 4 条算
+    expect(screen.getByRole("button", { name: "通知中心 4 条未读" })).toBeInTheDocument();
 
     fireEvent.click(within(group).getByRole("button", { name: "待确认" }));
     expect(within(panel()).getByText("确认乙")).toBeInTheDocument();
     expect(within(panel()).queryByText("任务甲")).toBeNull();
-    expect(screen.getByRole("button", { name: "通知中心 3 条未读" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "通知中心 4 条未读" })).toBeInTheDocument();
 
-    fireEvent.click(within(group).getByRole("button", { name: "幕僚" }));
-    expect(within(panel()).getByText("幕僚丙")).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole("button", { name: "团队" }));
+    expect(within(panel()).getByText("团队丁")).toBeInTheDocument();
     expect(within(panel()).queryByText("确认乙")).toBeNull();
+    expect(within(panel()).queryByText("幕僚丙")).toBeNull();
 
     fireEvent.click(within(group).getByRole("button", { name: "全部" }));
-    for (const title of ["任务甲", "确认乙", "幕僚丙"]) {
+    for (const title of ["任务甲", "确认乙", "团队丁", "幕僚丙"]) {
       expect(within(panel()).getByText(title)).toBeInTheDocument();
     }
   });
@@ -336,7 +340,7 @@ describe("通知中心面板", () => {
     render(<NotificationCenter />);
     fireEvent.click(screen.getByRole("button", { name: "通知中心 1 条未读" }));
     const panel = screen.getByRole("dialog", { name: "通知中心" });
-    fireEvent.click(within(panel).getByRole("button", { name: "幕僚" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "团队" }));
     expect(within(panel).getByText("还没有这类通知")).toBeInTheDocument();
     expect(within(panel).queryByText("只有任务")).toBeNull();
     expect(within(panel).queryByText(/任务完成、需要确认的工具调用/)).toBeNull();

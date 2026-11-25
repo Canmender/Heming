@@ -15,6 +15,15 @@
   })();
 </script>
 <style>
+  /* 跳过提示用 "Instrument Sans"：此前只在 font-family 里写了字族名，从未 @font-face 声明，
+     实际每次都回落到 Segoe UI——和主 Web 的字形对不上。字体文件随桌面包一起分发。 */
+  @font-face {
+    font-family: "Instrument Sans";
+    src: url("./assets/fonts/instrument-sans-latin.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+  }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; }
   /* 浅色为默认值；暗色覆盖见下方 [data-theme] 与 @media。 */
@@ -22,6 +31,11 @@
     --splash-bg: #fbfaf7;
     --ink: #1a1a1a;
     --muted: #6f6f6f;
+    /* Editorial Ink 3.0：与主 Web 同名的两个中间层（宣纸上的第二层纸 / 统一曲线）。
+       splash 自身只用得上一部分，但保持同名便于对照。 */
+    --subtle-2: oklch(0.958 0.006 85);
+    --m-ease-enter: cubic-bezier(.22, 1, .36, 1);
+    --m-ease: cubic-bezier(.2, .8, .2, 1);
     /* UPG-DESK-BADGE-002：品牌朱砂；首帧闪屏也要有印章的那一点红。 */
     --seal: #a63d2e;
   }
@@ -66,7 +80,7 @@
     width: 2px; height: 2px;
     background: var(--ink);
     border-radius: 50%;
-    transition: transform 640ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition: transform 1500ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
   .core {
     position: absolute;
@@ -89,7 +103,7 @@
     fill: var(--seal);
     stroke: none;
     opacity: 0;
-    transition: opacity 260ms ease;
+    transition: opacity 260ms var(--m-ease-enter);
   }
   .wordmark-dot.visible { opacity: 1; }
 
@@ -112,10 +126,18 @@
   .skip-hint.visible { opacity: 1; }
 
   @media (prefers-reduced-motion: reduce) {
-    .wordmark, .wordmark-dot, .core { transition: none !important; animation: none !important; }
+    .wordmark, .wordmark-dot, .core, .particle { transition: none !important; animation: none !important; }
     .wordmark-dot { opacity: 1; }
     .skip-hint { opacity: 1; transition: none !important; }
   }
+  /* 运行中把系统「减少动效」打开时，媒体查询不会重算已有动画——补一个类名通道，
+     由下方 matchMedia change 监听切换。粒子此前漏了这一层，会继续飞向中心。 */
+  html.is-reduced-motion .wordmark,
+  html.is-reduced-motion .wordmark-dot,
+  html.is-reduced-motion .core,
+  html.is-reduced-motion .particle { transition: none !important; animation: none !important; }
+  html.is-reduced-motion .particle { opacity: 0; }
+  html.is-reduced-motion .wordmark-dot { opacity: 1; }
 </style>
 </head>
 <body>
@@ -140,17 +162,17 @@
 </div>
 <script>
   var PARTICLE_COUNT = 24;
-  var DURATION = 640;       // 粒子聚拢段时长（与 splash-config.js 的 SPLASH_MS 一致）
+  var DURATION = 1500;      // 粒子聚拢段时长（与 splash-config.js 的 SPLASH_MS 一致）
   var SKIP_HINT_DELAY_MS = 400; // 跳过提示淡入时刻（手写段先让出安静的 400ms）
 
   /* ---- 手写段时序 ----
      WRITE_SEGMENT_MS 是留给手写段的整段（与 splash-config.js 的 WRITE_MS 一致）；
      其中 DRAW_MS 用于真正运笔，其余用于写完后的停顿与淡出。
      运笔时间里再扣掉字母间的抬手间隔，剩下的按笔画长度分配 → 笔尖速度均匀。 */
-  var WRITE_SEGMENT_MS = 620;
-  var DRAW_MS = 500;        // 写完的时刻
-  var HOLD_MS = 80;         // 写完停顿
-  var LETTER_GAP_MS = 45;   // 字母之间抬手
+  var WRITE_SEGMENT_MS = 3250;
+  var DRAW_MS = 3000;       // 写完的时刻
+  var HOLD_MS = 150;        // 写完停顿
+  var LETTER_GAP_MS = 55;   // 字母之间抬手
 
   /* ---- 字形：按书写顺序，与 wordmark.ts 一致 ---- */
   var STROKE_LETTERS = [
@@ -260,86 +282,106 @@
     }, DURATION - 100);
   }
 
-  /* ---- 音效 ---- */
+  /* ---- 音效 ----
+     整页共用一个 AudioContext：每次 new 一个都占一条硬件音频流，两段音效各建一个又不关，
+     连续启动几次音频线程就堆住了（真机上听起来越来越闷）。pagehide 时统一关闭。 */
+  var sharedCtx = null;
 
-  /** 音效1：粒子段「聚集」音（300Hz 正弦，淡入 0.2s 持续 1.2s）。 */
-  function playGatherSound() {
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      // 浏览器自动播放策略：AudioContext 创建后可能处于 suspended，需 resume
-      var start = ctx.resume().then(function () {
-        return ctx;
-      }).catch(function () {
-        return null;
-      });
-      start.then(function (c) {
-        if (!c) return;
-        var osc = c.createOscillator(), gain = c.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 300;
-        gain.gain.setValueAtTime(0, c.currentTime);
-        gain.gain.linearRampToValueAtTime(0.15, c.currentTime + 0.2);
-        gain.gain.linearRampToValueAtTime(0, c.currentTime + 1.2);
-        osc.connect(gain); gain.connect(c.destination);
-        osc.start(c.currentTime);
-        osc.stop(c.currentTime + 1.2);
-      });
-    } catch (e) { /* 音频不可用静默 */ }
+  function audioContext() {
+    if (sharedCtx) return sharedCtx;
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    sharedCtx = new Ctor();
+    return sharedCtx;
   }
 
-  /** 音效3：手写段「起笔」音（220→440Hz 上滑 + 笔尖落纸的极短噪声爆）。 */
+  function closeAudioContext() {
+    var ctx = sharedCtx;
+    sharedCtx = null;
+    if (!ctx) return;
+    try { ctx.close(); } catch (e) { /* 已关闭 */ }
+  }
+
+  window.addEventListener('pagehide', closeAudioContext);
+
+  /** 自动播放策略：新建的 AudioContext 常处于 suspended，必须先 resume 才会出声。 */
+  function readyAudio() {
+    var ctx = audioContext();
+    if (!ctx) return Promise.resolve(null);
+    if (!ctx.resume) return Promise.resolve(ctx);
+    return ctx.resume().then(function () { return ctx; }).catch(function () { return null; });
+  }
+
+  /** 音效1：粒子段「聚集」音（300Hz 正弦，80ms 淡入，1.2s 收干净，与 1.5s 粒子段同量级）。 */
+  function playGatherSound() {
+    readyAudio().then(function (c) {
+      if (!c) return;
+      var now = c.currentTime;
+      var osc = c.createOscillator(), gain = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 300;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.10, now + 0.08);
+      gain.gain.linearRampToValueAtTime(0, now + 1.2);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 1.2);
+    }).catch(function () { /* 音频不可用静默 */ });
+  }
+
+  /** 音效3：手写段「起笔」音（220→440Hz 上滑 1.2s + 笔尖落纸的极短噪声爆）。 */
   function playWriteSound() {
-    try {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)();
-      var start = ctx.resume().then(function () {
-        return ctx;
-      }).catch(function () {
-        return null;
-      });
-      start.then(function (c) {
-        if (!c) return;
-        var now = c.currentTime;
+    readyAudio().then(function (c) {
+      if (!c) return;
+      var now = c.currentTime;
 
-        // 上滑正弦：比另两个音更轻（峰值 0.08），避免开场过响
-        var osc = c.createOscillator(), gain = c.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(220, now);
-        osc.frequency.linearRampToValueAtTime(440, now + 1.2);
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(0.08, now + 0.15);
-        gain.gain.linearRampToValueAtTime(0, now + 1.2);
-        osc.connect(gain); gain.connect(c.destination);
-        osc.start(now);
-        osc.stop(now + 1.2);
+      // 上滑正弦：比聚集音更轻（峰值 0.06），避免开场过响
+      var osc = c.createOscillator(), gain = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(440, now + 1.2);
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.08);
+      gain.gain.linearRampToValueAtTime(0, now + 1.2);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 1.2);
 
-        // 笔尖落纸：8ms 低通噪声爆
-        var len = Math.floor(c.sampleRate * 0.008);
-        var buf = c.createBuffer(1, len, c.sampleRate);
-        var data = buf.getChannelData(0);
-        for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-        var src = c.createBufferSource();
-        src.buffer = buf;
-        var lp = c.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 2400;
-        var ng = c.createGain();
-        ng.gain.value = 0.035;
-        src.connect(lp); lp.connect(ng); ng.connect(c.destination);
-        src.start(now);
-      });
-    } catch (e) { /* 音频不可用静默 */ }
+      // 笔尖落纸：8ms 低通噪声爆
+      var len = Math.floor(c.sampleRate * 0.008);
+      var buf = c.createBuffer(1, len, c.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = c.createBufferSource();
+      src.buffer = buf;
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2400;
+      var ng = c.createGain();
+      ng.gain.value = 0.03;
+      src.connect(lp); lp.connect(ng); ng.connect(c.destination);
+      src.start(now);
+    }).catch(function () { /* 音频不可用静默 */ });
   }
 
   /* ---- 编排 ---- */
 
-  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduced) {
-    // 减弱动态：不播任何一段，直接显示核心圆点（无延迟）；主进程按可见地板关窗
+  var reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var reduced = reducedQuery.matches;
+
+  /** 减少动效：不播任何一段，直接给终态（核心圆点 + 手写字 + 朱砂句点 + 跳过提示）。 */
+  function applyReducedMotion() {
+    document.documentElement.classList.add('is-reduced-motion');
     var core = document.getElementById('core');
     core.style.transition = 'none';
     core.classList.add('visible');
     // UPG-DESK-BADGE-002：静态保留手写字与朱砂句点，不再抹掉品牌（基准要求减少动效仍可见）。
     document.getElementById('wordmark-dot').classList.add('visible');
+    document.getElementById('skip-hint').classList.add('visible');
+  }
+
+  if (reduced) {
+    applyReducedMotion();
   } else {
     // 手写段：起笔音 → 运笔（DRAW_MS）→ 停顿 → 淡出 → 粒子段
     playWriteSound();
@@ -350,6 +392,13 @@
         playGatherSound();
         animateParticles(createParticles());
       }, Math.max(0, WRITE_SEGMENT_MS - DRAW_MS));
+    });
+  }
+
+  // 运行中打开「减少动效」：媒体查询不会重算已开始的过渡与动画，必须显式收口一次。
+  if (typeof reducedQuery.addEventListener === 'function') {
+    reducedQuery.addEventListener('change', function (event) {
+      if (event.matches) applyReducedMotion();
     });
   }
 

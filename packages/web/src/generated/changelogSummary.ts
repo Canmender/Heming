@@ -8,10 +8,15 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.415.4.198.14";
+export const CURRENT_CHANGELOG_VERSION: string = "d.416.4.198.14";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.416.4.198.14",
+    "date": "2026-11-25",
+    "title": "四路并行施工收尾：界面更安静，启动回到完整节奏"
+  },
   {
     "version": "d.415.4.198.14",
     "date": "2026-11-25",
@@ -106,10 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.412.4.183.14",
     "date": "2026-11-21",
     "title": "手机识别、命令目录与图表更准"
-  },
-  {
-    "version": "d.412.4.182.14",
-    "date": "2026-11-21",
-    "title": "流式回复不再超时丢答案，重试与记忆更稳"
   }
 ];

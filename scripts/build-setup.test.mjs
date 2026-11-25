@@ -21,9 +21,10 @@ test("Windows：含空格的 checker 路径与 --config 参数各自加引号，
   );
   assert.equal(spec.file, "cmd.exe");
   assert.deepEqual(spec.args.slice(0, 3), ["/d", "/s", "/c"]);
+  // cmd.exe /d /s /c 会剥掉最外层首尾各一个引号，外层必须再套一对引号以保留内部路径引号。
   assert.equal(
     spec.args[3],
-    '"C:\\Program Files\\Heming\\.bin\\electron-builder.CMD" "--win" "portable" "--config.directories.output=C:\\Users\\John Doe\\Heming\\release"',
+    '""C:\\Program Files\\Heming\\.bin\\electron-builder.CMD" "--win" "portable" "--config.directories.output=C:\\Users\\John Doe\\Heming\\release""',
   );
   assert.equal(spec.options.windowsVerbatimArguments, true);
 });

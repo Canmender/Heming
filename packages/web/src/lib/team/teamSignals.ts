@@ -88,6 +88,40 @@ export function subscribeTeamSignals(listener: (signal: TeamSignal) => void): ()
 }
 
 /**
+ * WS 重连同步补偿（文档02 §5.1）：全局在场 WS 断线重连后，断线期间漏掉的
+ * team_signal 不会补发，已打开的团队页需要主动补一次快照。
+ *
+ * 这里只做「订阅 + 广播」，不建连接（连接仍由 `lib/appPresence.ts` 独有）。
+ * 触发源有两个：
+ * 1. `handleTeamSignal` 观察到长时间静默后再次收到信号（典型重连后首批帧）；
+ * 2. 浏览器 `online` 事件（网络恢复，WS 随即重连）。
+ */
+const reconnectListeners = new Set<() => void>();
+
+export function subscribeTeamWsReconnect(listener: () => void): () => void {
+  reconnectListeners.add(listener);
+  return () => reconnectListeners.delete(listener);
+}
+
+export function notifyTeamWsReconnect(): void {
+  for (const listener of [...reconnectListeners]) {
+    try {
+      listener();
+    } catch {
+      /* 单个页面监听器出错不影响其它页面 */
+    }
+  }
+}
+
+/** 距上次信号超过 30s 再收到信号，视作一次重连后的首批事件。 */
+const RECONNECT_SIGNAL_GAP_MS = 30_000;
+let lastSignalAt = 0;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", notifyTeamWsReconnect);
+}
+
+/**
  * 处理一条 WS 事件。返回标准岛信号表示「这是有效的团队信号」；null 表示忽略。
  *
  * 通知去重由 store.push(key=dedupeKey) 完成；灵动岛只在新增通知时发布，
@@ -106,6 +140,12 @@ export function handleTeamSignal(event: unknown, deps: TeamSignalClientDeps = {}
       /* 单个页面监听器出错不影响通知与灵动岛 */
     }
   }
+
+  // 长时间静默后重新收到信号 = WS 可能刚重连完；补一次快照校准，盖住断线期漏掉的事件。
+  // 放在信号监听器之后：监听器已记下刷新时间，页面侧的节流会把这次重复校准吞掉。
+  const now = Date.now();
+  if (lastSignalAt > 0 && now - lastSignalAt > RECONNECT_SIGNAL_GAP_MS) notifyTeamWsReconnect();
+  lastSignalAt = now;
 
   if (signal.tier === "p2_silent") return island;
 

@@ -229,7 +229,7 @@ export function ToolApprovalModal({
             <div
               key={call.id}
               className={`rounded-lg border px-2.5 py-2 ${
-                call.risk === "danger" ? "border-danger-line bg-danger-soft" : "border-line"
+                call.risk === "danger" ? "border-line border-l-[3px] border-l-danger" : "border-line"
               }`}
             >
               <div className="flex items-start gap-2">

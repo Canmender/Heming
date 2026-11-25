@@ -18,6 +18,30 @@
 /** 首次之外的自动重试次数上限（一次失败最多再试 2 次）。 */
 export const MAX_UPSTREAM_RETRIES = 2;
 
+/**
+ * G1：自托管重试标记。
+ *
+ * `streamChatRouted` / `modelAutoPilot` 这类包装函数**内部**已经实现了完整的
+ * 候选路由 + 瞬时退避状态机（硬顶 `MAX_ASKS = 6`）。编排层若再套一层
+ * `MAX_UPSTREAM_RETRIES = 2` 的外循环，一次 429 会被放大成 3×6=18 次请求。
+ */
+export const SELF_MANAGED_RETRY: unique symbol = Symbol("heming.selfManagedRetry");
+
+/** 带自托管重试标记的函数类型。 */
+export type SelfManagedFn = ((...args: never[]) => unknown) & {
+  readonly [SELF_MANAGED_RETRY]?: true;
+};
+
+/**
+ * 判断传入的 `streamChat` 是否已经自带重试状态机。
+ *
+ * 测试桩与裸 `streamChat` 没有这个标记 → 返回 false，编排层保留外层兜底重试，
+ * 既有单测的契约不变。
+ */
+export function isSelfManagedStreamChat(fn: unknown): boolean {
+  return typeof fn === "function" && (fn as SelfManagedFn)[SELF_MANAGED_RETRY] === true;
+}
+
 /** 没有 `Retry-After` 时的基础等待：800ms、1600ms。 */
 const BASE_DELAY_MS = 800;
 

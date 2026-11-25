@@ -46,6 +46,8 @@
  */
 
 import { estimateTokens, ROW_TOKEN_OVERHEAD } from "./agentContext/tokens.js";
+import { SELF_MANAGED_RETRY } from "./agentRuntime/upstreamRetry.js";
+import { isQuotaFailure, quotaBackups } from "./modelAutoPilot.js";
 import { classifyFailure, type FailureVerdict } from "./llmFailure.js";
 import {
   LlmHttpError,
@@ -512,8 +514,26 @@ export async function streamChatRouted(
   const chain = expandChain(profile);
   // 空链 = 路由组成员都被删了（调用方拿到的是 undefined 绑定，这里只兜住竞态）
   if (chain.length === 0) throw new Error("provider_error: 候选链为空（路由组的成员都已删除）");
+  /**
+   * G1：单连接 + 同池备用账号 → 额度兜底换号。
+   *
+   * SPEC §3.1.2：`opts.autoFailover !== false` 且遇到「未吐字前的 429/额度耗尽」时，
+   * 允许从本机连接目录里挑同协议/同端点的健康备用账号无感续接。
+   * 换号次数与路由组共用 `MAX_ASKS = 6` 硬顶，绝不额外放大请求。
+   * 没有备用账号时**逐字走旧透传路径**（不排序、不预筛、不记账），既有行为不变。
+   */
+  const autoFailoverMode = chain.length === 1 && opts.autoFailover !== false;
+  if (autoFailoverMode) {
+    const backups = quotaBackups(chain[0]!.profile);
+    if (backups.length > 0) {
+      for (const backup of backups.slice(0, MAX_ASKS - 1)) {
+        const candidate = toCandidate(backup);
+        if (candidate) chain.push(candidate);
+      }
+    }
+  }
   // 单候选 = 旧行为，逐字等价（不排序、不预筛、不记账）
-  if (chain.length === 1) return streamChat(chain[0].profile, messages, opts);
+  if (chain.length === 1) return streamChat(chain[0]!.profile, messages, opts);
 
   const roomy = withRoom(chain, messages);
   const route = (profile as RoutedProfile).route;
@@ -640,6 +660,20 @@ export async function streamChatRouted(
         // 正文已经出去 → 错误原样抛给调用方（休息账照记，magpie `lateRests` 同此）；
         // 判据说不换（裸 400、内容保护）→ 也照原样抛。
         if (surfaced || !v.failover) throw e;
+        // G1 自动兜底模式只换「额度/限流」：瞬时错误留给路由层自己的再问阶梯，
+        // 不要因为一次 503 就跨模型改答案口径。
+        if (autoFailoverMode && !isQuotaFailure(e)) throw e;
+        if (autoFailoverMode) {
+          const next = ordered[ordered.indexOf(cand) + 1];
+          if (next) {
+            opts.onAutoFailover?.({
+              reason: "quota_switch",
+              fromProfileId: cand.profile.id,
+              toProfileId: next.profile.id,
+              message: `${cand.profile.label || cand.profile.model} 暂时不可用（限流/额度），已换同池备用连接`,
+            });
+          }
+        }
         break; // 换下一个候选（asks 封顶由外层循环头把关）
       }
     }
@@ -648,6 +682,15 @@ export async function streamChatRouted(
   if (lastError) throw lastError;
   throw new Error("provider_error: 候选链没有可用成员");
 }
+
+/**
+ * G1：给路由版打「自托管重试」标记。
+ *
+ * 编排层（agentStream）看到这个标记就跳过自己的 `MAX_UPSTREAM_RETRIES` 外循环，
+ * 一次 429 最多被路由状态机问 `MAX_ASKS = 6` 次，不再被放大成 3×6=18 次。
+ * 单候选路径的 429 同池切号由 `modelAutoPilot.ts` 包装后同样带此标记。
+ */
+Object.defineProperty(streamChatRouted, SELF_MANAGED_RETRY, { value: true });
 
 /**
  * 智能体绑定 → profile。绑定值是 `route.<id>` 时造出**合成 profile**：

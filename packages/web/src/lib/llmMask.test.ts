@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   clearMaskLedger,
+  isLoopbackEndpoint,
   maskLedger,
   maskMessages,
   maskText,
   maskWords,
   setMaskWords,
+  shouldMaskOutbound,
 } from "./llmMask.js";
 import { streamChat, type ChatMessage } from "./llmClient.js";
 import type { LlmProfile } from "../store/llm.js";
@@ -42,6 +44,20 @@ describe("maskText：内置形状", () => {
 
   it("短 sk- 片段不动——形状不够长就不是凭据（不猜）", () => {
     expect(maskText("sk-abc 只是个前缀").hits).toBe(0);
+  });
+
+  it("补认 Anthropic / AWS AKIA / PEM 私钥头三类高置信形状", () => {
+    for (const secret of [
+      "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV",
+      "AKIAABCDEFGHIJKLMNOP",
+      "-----BEGIN RSA PRIVATE KEY-----",
+    ]) {
+      localStorage.clear();
+      const r = maskText(`请把 ${secret} 收好`);
+      expect(r.hits).toBe(1);
+      expect(r.text).not.toContain(secret);
+      expect(maskLedger()[0].original).toBe(secret);
+    }
   });
 
   it("一次命中多处：同类两个 + 异类一个，各占一个号", () => {
@@ -198,6 +214,31 @@ describe("maskMessages：只换出站副本", () => {
   });
 });
 
+describe("出站脱敏开关：公网默认开启、回环直通、显式关闭优先", () => {
+  it("回环端点（含未配置、localhost、::1、相对路径）一律识别为本机", () => {
+    for (const url of [
+      undefined,
+      "",
+      "http://127.0.0.1:3425/v1",
+      "http://localhost:11434/v1",
+      "http://[::1]:8080/v1",
+      "https://api.localhost/v1",
+      "/v1",
+    ]) {
+      expect(isLoopbackEndpoint(url)).toBe(true);
+    }
+  });
+
+  it("公网端点不是回环；显式 mask 优先于端点判定", () => {
+    expect(isLoopbackEndpoint("https://api.example.com/v1")).toBe(false);
+    expect(shouldMaskOutbound({ baseUrl: "https://api.example.com/v1" })).toBe(true);
+    expect(shouldMaskOutbound({ baseUrl: "http://127.0.0.1:3425/v1" })).toBe(false);
+    expect(shouldMaskOutbound({ baseUrl: "https://api.example.com/v1", mask: false })).toBe(false);
+    expect(shouldMaskOutbound({ baseUrl: "http://127.0.0.1:3425/v1", mask: true })).toBe(true);
+    expect(shouldMaskOutbound({})).toBe(false);
+  });
+});
+
 describe("streamChat 接线：脱敏只发生在发出去的那份", () => {
   const profile: LlmProfile = { id: "p", label: "l", provider: "openai", apiKey: "k", model: "m" };
 
@@ -235,16 +276,28 @@ describe("streamChat 接线：脱敏只发生在发出去的那份", () => {
     expect(messages[0].content).toContain(SK);
   });
 
-  it("mask 关闭（默认）：请求体逐字包含原文，零开销", async () => {
+  it("显式 mask:false（含回环默认）：请求体逐字包含原文，零开销", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       sseResponse(["data: [DONE]\n\n"]),
     );
     const messages: ChatMessage[] = [{ role: "user", content: `我的 key 是 ${SK}` }];
-    await streamChat(profile, messages, {
+    await streamChat({ ...profile, mask: false }, messages, {
       signal: new AbortController().signal,
       onDelta: vi.fn(),
     });
     expect(sentBody()).toContain(SK);
+  });
+
+  it("公网端点未设置 mask：默认脱敏，调用方 messages 仍是原文", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
+    const messages: ChatMessage[] = [{ role: "user", content: `我的 key 是 ${SK}` }];
+    await streamChat({ ...profile, baseUrl: "https://api.example.com/v1" }, messages, {
+      signal: new AbortController().signal,
+      onDelta: vi.fn(),
+    });
+    expect(sentBody()).toContain("〔隐去-");
+    expect(sentBody()).not.toContain(SK);
+    expect(messages[0].content).toContain(SK);
   });
 
   it("Key 头不受脱敏影响：authorization 照旧带 profile.apiKey", async () => {

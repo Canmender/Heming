@@ -4,8 +4,13 @@ import { estimateRowsTokens } from "./tokens.js";
 import { planTurnBudget } from "./turnBudget.js";
 import { SUMMARY_HEADER, SUMMARY_NOTICE, buildSummaryPrompt, deterministicSummary } from "./summary.js";
 import { normalizeContextSettings, type ContextSettings } from "./settings.js";
-import { peekManualSummary, setManualSummary, takeManualSummary } from "./manualCompact.js";
 import type { SummaryCache } from "./store.js";
+
+/**
+ * @deprecated `/compact` 命令字面量仅保留给旧调用点识别；
+ * 压缩结果已统一写 `SummaryCache`，不再有独立的一次性双写桶。
+ */
+export const COMPACT_COMMAND = "/compact";
 
 /**
  * 触发链路的上下文准备（设计 §4）：预算切分 → 早期对话压缩为一段摘要 →
@@ -132,13 +137,9 @@ export async function prepareHistory(
     const cache = deps.cache;
     const conversationId = deps.conversationId ?? "";
     const fingerprint = cache ? cache.fingerprint(conversationId, plan.older) : "";
-    /**
-     * 手动压缩（d.183）：用户在 `/compact` 里生成的那段摘要优先用掉，且**只用一次**。
-     * 它不走指纹缓存的原因见 `manualCompact.ts`——发送路径上的行没有工具配对，
-     * 指纹对不上会让「点完压缩下一轮照样重新摘要」，白等一次。
-     */
-    const manual = conversationId ? takeManualSummary(conversationId) : "";
-    let summary = manual || (cache ? cache.get(conversationId, fingerprint) : "") || "";
+    // 单一摘要桶：`/compact` 与后台自动压缩都写 `SummaryCache`（键 = 会话 + older 指纹），
+    // 不再读 `heming.contextManual.v1` 的一次性覆盖桶，避免两份摘要互相打架。
+    let summary = (cache ? cache.get(conversationId, fingerprint) : "") || "";
 
     // 只有 LLM 现给的摘要才写缓存；缓存/手动的摘要本来就已入库，不重复写。
     let llmCandidate = "";
@@ -223,9 +224,8 @@ export async function compactNow(
 ): Promise<CompactResult> {
   const source = Array.isArray(rows) ? rows : [];
   const conversationId = String(deps.conversationId ?? "").trim();
-  // prepareHistory 会取走上一轮留下的一次性摘要（用完即删）。若这次压缩得不划算，
-  // 摘要并没有被真正采纳，不能跟着一起消失：先记住原文，失败后放回（A74）。
-  const pendingManual = conversationId ? peekManualSummary(conversationId) : "";
+  // 摘要只有一个落点：`prepareHistory` 采纳 LLM 摘要后会写进同一个 `SummaryCache`，
+  // 下一轮真实请求按指纹命中。没有第二个「一次性覆盖桶」需要抢救（A74 已作废）。
   const messages = await prepareHistory(source, { ...deps, force: true });
   const head = messages[0];
   const compacted =
@@ -241,22 +241,8 @@ export async function compactNow(
    * 由界面告诉用户「这段还短，压了不划算」，而不是悄悄把他刚说的话换掉。
    */
   const worthwhile = compacted && afterTokens < beforeTokens;
-  if (worthwhile && conversationId) {
-    /**
-     * 存**正文**而不是整条消息：`prepareHistory` 会重新加骨架标题与背景声明，
-     * 存渲染后的整条会变成「标题 + 正文 + 声明 + 声明」两份声明（实测抓到的重复）。
-     */
-    const body = bodyOf(String(messages[0]?.content ?? ""))
-      .split("\n")
-      .filter((line) => !line.trimStart().startsWith("> "))
-      .join("\n")
-      .trim();
-    if (body) setManualSummary(conversationId, body);
-  } else if (conversationId && pendingManual && !takeManualSummary(conversationId)) {
-    // 这次没有采用摘要：若上一段一次性摘要已被 prepareHistory 取走，原样放回，
-    // 让下一轮真实请求仍能享用它（不然用户点一次「不划算的 /compact」就白压了一次）。
-    setManualSummary(conversationId, pendingManual);
-  }
+  // 采纳的摘要由 `prepareHistory` 直接写进同一个 `SummaryCache`（键为被折历史的指纹），
+  // 下一轮请求按指纹命中；这里不再写第二个一次性桶。
   return {
     messages: worthwhile ? messages : source,
     compacted: worthwhile,

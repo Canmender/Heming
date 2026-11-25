@@ -10,23 +10,20 @@ import { Button } from "../ui/Button.js";
 import { FOCUS_RING } from "../../lib/a11y/focus.js";
 
 /**
- * REQ-017：轻量「记忆管理」面板（设置 → 高级 → 记忆管理）。
+ * P2-3 极端瘦身：原来的「情景 / 语义 / 工作」三个学术分类 tab 合为
+ * 单一可搜索清单「和鸣记住的偏好」。三层数据仍走 `MemoryStore` 既有 API，
+ * 不另立存储；每行右侧标出它来自哪一层，用户不必先懂分类名词才能找东西。
  *
- * 只读 + 局部编辑都走 `MemoryStore` 的既有 API，不另立存储：
- * - 情景（episodic）/ 语义（semantic）按「工作区」（这里 = agentId 桶）浏览；
- * - 关键词搜索、手动新增、行内编辑、置顶、单条 + 批量删除；
- * - 工作记忆（working）只读视图 + 单条遗忘。
- *
- * 为什么是设置里的子面板而不是新的顶层导航：记忆是本机能力，不该占据主导航的一格。
+ * 保留：关键词搜索、工作区筛选、手动新增、行内编辑、置顶、单条 + 批量删除、工作记忆只读。
  */
-
-type Category = "episodic" | "semantic" | "working";
+type Category = "semantic" | "episodic" | "working";
 type Row = EpisodicEntry | SemanticEntry | WorkingTurn;
+type Tagged = { row: Row; kind: Category; key: string };
 
 const CATEGORY_LABELS: Record<Category, string> = {
-  episodic: "情景记忆",
-  semantic: "语义偏好",
-  working: "工作记忆",
+  semantic: "偏好",
+  episodic: "经历",
+  working: "近期对话",
 };
 
 /** 工作区的展示名：`__global__` 是全体智能体共用的长期记忆桶。 */
@@ -49,15 +46,22 @@ function rowTime(row: Row): string {
   return "updatedAt" in row ? row.updatedAt : row.at;
 }
 
-/** 搜索范围：键 + 正文 + 摘要 + 工作区，大小写不敏感。 */
-function matchesQuery(row: Row, query: string): boolean {
+/** 搜索范围：键 + 正文 + 摘要 + 工作区 + 分类名，大小写不敏感。 */
+function matchesQuery(tagged: Tagged, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  const parts: string[] = [];
+  const row = tagged.row;
+  const parts: string[] = [CATEGORY_LABELS[tagged.kind], workspaceLabel(row.agentId)];
   if ("summary" in row) parts.push(row.summary, ...(row.keywords ?? []));
   if ("value" in row) parts.push(row.key, row.value);
   if ("userText" in row) parts.push(row.userText, row.assistantText);
   return parts.some((p) => String(p ?? "").toLowerCase().includes(needle));
+}
+
+function displayOf(row: Row): string {
+  if ("value" in row) return `${row.key}：${row.value}`;
+  if ("summary" in row) return row.summary;
+  return row.userText;
 }
 
 interface PanelProps {
@@ -68,7 +72,6 @@ interface PanelProps {
 export function MemorySettingsPanel({ store }: PanelProps = {}) {
   const db = useMemo(() => store ?? new MemoryStore(), [store]);
   const [version, setVersion] = useState(0);
-  const [category, setCategory] = useState<Category>("semantic");
   const [workspace, setWorkspace] = useState(""); // "" = 全部工作区
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -85,57 +88,60 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
     setSelected([]);
     setEditing(null);
     setError("");
-  }, [category, workspace]);
+  }, [workspace]);
 
-  const allRows = useMemo(() => {
-    // version 是个显式的刷新令牌：写入后强制重新读取（eslint/编译器都看得出依赖）。
-    void version;
-    if (category === "semantic") return db.allSemantic();
-    if (category === "episodic") return db.allEpisodic();
-    return db.allWorking();
-  }, [db, category, version]);
+  // 三层合并成一份清单；key 带层前缀，避免不同层 id 撞车导致多选串行。
+  const allRows = useMemo<Tagged[]>(() => {
+    void version; // 显式刷新令牌：写入后强制重新读取
+    return [
+      ...db.allSemantic().map((row): Tagged => ({ row, kind: "semantic", key: `semantic:${row.id}` })),
+      ...db.allEpisodic().map((row): Tagged => ({ row, kind: "episodic", key: `episodic:${row.id}` })),
+      ...db.allWorking().map((row): Tagged => ({ row, kind: "working", key: `working:${row.id}` })),
+    ];
+  }, [db, version]);
 
   const workspaces = useMemo(
-    () => [...new Set(allRows.map((r) => r.agentId))].sort(),
+    () => [...new Set(allRows.map((t) => t.row.agentId))].sort(),
     [allRows],
   );
 
   const rows = useMemo(
     () =>
       allRows.filter(
-        (r) => (!workspace || r.agentId === workspace) && matchesQuery(r, query),
+        (t) => (!workspace || t.row.agentId === workspace) && matchesQuery(t, query),
       ),
     [allRows, workspace, query],
   );
 
-  const rowKey = (row: Row) => row.id;
-  const visibleIds = rows.map(rowKey);
-  const allChecked = visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
+  const visibleKeys = rows.map((t) => t.key);
+  const allChecked = visibleKeys.length > 0 && visibleKeys.every((id) => selected.includes(id));
 
   const toggleOne = (id: string) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
   const toggleAll = () => {
-    setSelected(allChecked ? [] : [...visibleIds]);
+    setSelected(allChecked ? [] : [...visibleKeys]);
   };
 
-  const startEdit = (row: Row) => {
-    setEditing(row.id);
+  const startEdit = (t: Tagged) => {
+    setEditing(t.key);
     setError("");
+    const row = t.row;
     if ("value" in row) setEditValue(row.value);
     else if ("summary" in row) setEditValue(row.summary);
     else setEditValue(row.userText);
   };
 
-  const commitEdit = (row: Row) => {
+  const commitEdit = (t: Tagged) => {
     if (!editValue.trim()) {
       setError("内容不能为空");
       return;
     }
+    const row = t.row;
     if ("value" in row) db.updateSemantic(row.agentId, row.id, { value: editValue.trim() });
     else if ("summary" in row) db.updateEpisodic(row.agentId, row.id, { summary: editValue.trim() });
     else {
-      setError("工作记忆为只读记录，不能编辑");
+      setError("近期对话为只读记录，不能编辑");
       return;
     }
     setEditing(null);
@@ -143,22 +149,28 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
     refresh();
   };
 
-  const togglePin = (row: SemanticEntry) => {
-    db.updateSemantic(row.agentId, row.id, { pinned: !row.pinned });
-    refresh();
+  const togglePin = (t: Tagged) => {
+    const row = t.row;
+    if ("value" in row) {
+      const sem = row as SemanticEntry;
+      db.updateSemantic(sem.agentId, sem.id, { pinned: !sem.pinned });
+      refresh();
+    }
   };
 
-  const forgetOne = (row: Row) => {
+  const forgetOne = (t: Tagged) => {
+    const row = t.row;
     if ("value" in row) db.removeSemantic(row.agentId, row.id);
     else if ("summary" in row) db.removeEpisodic(row.agentId, row.id);
     else db.removeWorkingTurn(row.id);
-    setSelected((prev) => prev.filter((x) => x !== row.id));
+    setSelected((prev) => prev.filter((x) => x !== t.key));
     refresh();
   };
 
   const bulkDelete = () => {
-    for (const row of rows) {
-      if (!selected.includes(row.id)) continue;
+    for (const t of rows) {
+      if (!selected.includes(t.key)) continue;
+      const row = t.row;
       if ("value" in row) db.removeSemantic(row.agentId, row.id);
       else if ("summary" in row) db.removeEpisodic(row.agentId, row.id);
       else db.removeWorkingTurn(row.id);
@@ -191,28 +203,10 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
   };
 
   return (
-    <section aria-label="记忆管理" className="ui-card max-w-full p-4">
+    <section aria-label="和鸣记住的偏好" className="ui-card max-w-full p-4">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="ui-section-title">记忆管理</span>
-        <span className="ui-caption">查看与整理本机记住的内容，所有修改只落在本机。</span>
-      </div>
-
-      {/* 分类切换：情景 / 语义 / 工作 */}
-      <div role="tablist" aria-label="记忆分类" className="mt-3 flex flex-wrap gap-1">
-        {(Object.keys(CATEGORY_LABELS) as Category[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={category === id}
-            onClick={() => setCategory(id)}
-            className={`ui-btn ui-btn-sm rounded-md border px-2.5 py-1 text-ui-sm transition-colors duration-fast motion-reduce:transition-none ${
-              category === id ? "border-ink bg-ink text-accent-on" : "border-line text-muted hover:text-ink"
-            } ${FOCUS_RING}`}
-          >
-            {CATEGORY_LABELS[id]}
-          </button>
-        ))}
+        <span className="ui-section-title">和鸣记住的偏好</span>
+        <span className="ui-caption">一页看完它记住的偏好、经历与近期对话；改动只落在本机。</span>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -238,15 +232,13 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
             aria-label="搜索记忆"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="关键词"
+            placeholder="关键词（偏好 / 经历 / 近期对话）"
             className={`min-w-[8rem] flex-1 rounded-md border border-line bg-surface px-2 py-1 text-ui-sm ${FOCUS_RING}`}
           />
         </label>
-        {category !== "working" ? (
-          <Button size="sm" variant="ghost" onClick={() => setAdding((v) => !v)}>
-            {adding ? "取消" : "新增"}
-          </Button>
-        ) : null}
+        <Button size="sm" variant="ghost" onClick={() => setAdding((v) => !v)}>
+          {adding ? "取消" : "新增偏好"}
+        </Button>
         <Button size="sm" variant="danger" onClick={bulkDelete} disabled={selected.length === 0}>
           删除所选（{selected.length}）
         </Button>
@@ -258,8 +250,8 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
         </p>
       ) : null}
 
-      {adding && category === "semantic" ? (
-        <div className="mt-3 space-y-2 rounded-lg border border-line p-2.5" aria-label="新增语义记忆">
+      {adding ? (
+        <div className="mt-3 space-y-2 rounded-lg border border-line p-2.5" aria-label="新增偏好">
           <input
             aria-label="新记忆主题"
             value={newKey}
@@ -287,31 +279,24 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
           aria-label="全选当前记忆"
           checked={allChecked}
           onChange={toggleAll}
-          disabled={visibleIds.length === 0}
+          disabled={visibleKeys.length === 0}
           className={`ui-check ${FOCUS_RING}`}
         />
-        <span>
-          共 {rows.length} 条 · {CATEGORY_LABELS[category]}
-        </span>
+        <span>共 {rows.length} 条记忆</span>
       </div>
 
       {rows.length === 0 ? (
         <p className="mt-3 text-ui-sm text-muted">没有匹配的记忆。</p>
       ) : (
         <ul aria-label="记忆条目" className="mt-2 list-none space-y-1.5 p-0">
-          {rows.map((row) => {
-            const isSemantic = "value" in row;
-            const isEpisodic = "summary" in row;
-            const sem = isSemantic ? (row as SemanticEntry) : null;
-            const display = isSemantic
-              ? `${sem!.key}：${sem!.value}`
-              : isEpisodic
-                ? (row as EpisodicEntry).summary
-                : (row as WorkingTurn).userText;
-            const editingThis = editing === row.id;
+          {rows.map((t) => {
+            const row = t.row;
+            const sem = t.kind === "semantic" ? (row as SemanticEntry) : null;
+            const display = displayOf(row);
+            const editingThis = editing === t.key;
             return (
               <li
-                key={row.id}
+                key={t.key}
                 data-memory-id={row.id}
                 className="rounded-lg border border-line-soft px-2.5 py-2 text-ui-sm"
               >
@@ -319,8 +304,8 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
                   <input
                     type="checkbox"
                     aria-label={`选择 ${display.slice(0, 20)}`}
-                    checked={selected.includes(row.id)}
-                    onChange={() => toggleOne(row.id)}
+                    checked={selected.includes(t.key)}
+                    onChange={() => toggleOne(t.key)}
                     className={`ui-check mt-0.5 ${FOCUS_RING}`}
                   />
                   <div className="min-w-0 flex-1">
@@ -331,12 +316,12 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
                           value={editValue}
                           onChange={(e) => setEditValue(e.target.value)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") commitEdit(row);
+                            if (e.key === "Enter") commitEdit(t);
                             if (e.key === "Escape") setEditing(null);
                           }}
                           className={`min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-ui-sm ${FOCUS_RING}`}
                         />
-                        <Button size="sm" onClick={() => commitEdit(row)}>
+                        <Button size="sm" onClick={() => commitEdit(t)}>
                           保存
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
@@ -349,19 +334,19 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
                       </p>
                     )}
                     <p className="mt-0.5 ui-caption text-muted">
-                      {workspaceLabel(row.agentId)} · {formatTime(rowTime(row))}
+                      {CATEGORY_LABELS[t.kind]} · {workspaceLabel(row.agentId)} · {formatTime(rowTime(row))}
                       {sem?.pinned ? " · 置顶" : ""}
-                      {category === "working" ? " · 2 小时后过期" : ""}
+                      {t.kind === "working" ? " · 2 小时后过期" : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-1">
-                    {category !== "working" ? (
-                      <Button size="sm" variant="ghost" onClick={() => startEdit(row)}>
+                    {t.kind !== "working" ? (
+                      <Button size="sm" variant="ghost" onClick={() => startEdit(t)}>
                         编辑
                       </Button>
                     ) : null}
                     {sem ? (
-                      <Button size="sm" variant="ghost" onClick={() => togglePin(sem)}>
+                      <Button size="sm" variant="ghost" onClick={() => togglePin(t)}>
                         {sem.pinned ? "取消置顶" : "置顶"}
                       </Button>
                     ) : null}
@@ -369,7 +354,7 @@ export function MemorySettingsPanel({ store }: PanelProps = {}) {
                       size="sm"
                       variant="danger"
                       aria-label={`遗忘此条 ${display.slice(0, 10)}`}
-                      onClick={() => forgetOne(row)}
+                      onClick={() => forgetOne(t)}
                     >
                       遗忘此条
                     </Button>

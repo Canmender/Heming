@@ -49,6 +49,7 @@ const {
   discardWorktree,
   runInWorktree,
   listWorktrees,
+  hydrateAndGcWorktrees,
   WORKTREE_CHANNELS,
 } = require("./file-fs.js");
 
@@ -1781,6 +1782,15 @@ function fakeGit(options = {}) {
       return { stdout: "", stderr: "" };
     }
     if (verb === "worktree" && rest[0] === "prune") return { stdout: "", stderr: "" };
+    if (verb === "status" && rest[0] === "--porcelain") {
+      if (options.statusFails) {
+        const err = new Error("fatal: unable to read index");
+        err.code = 128;
+        err.stderr = "fatal: unable to read index";
+        throw err;
+      }
+      return { stdout: options.status ?? "", stderr: "" };
+    }
     if (verb === "ls-files") return { stdout: options.untracked ?? "notes.txt\n", stderr: "" };
     if (verb === "add") return { stdout: "", stderr: "" };
     if (verb === "diff") {
@@ -1951,5 +1961,177 @@ test("Worktree：越界/只读工作区与未知 id 被拒；所有通道 fail-c
         assert.deepEqual(blocked, { ok: false, code: "untrusted-sender", error: "未授权的调用来源" }, channel);
       }
       assert.deepEqual(fs.readdirSync(stateDir), []);
+    }),
+  ));
+
+/* ───────────── Worktree 会话落盘与启动恢复（G5 / SPEC §3.3.1） ─────────────
+ * 这些用例模拟「上次进程退出时留下了会话，这次启动从磁盘接回来」：
+ * 有未合并改动的必须保留，干净/目录已失的自动回收，损坏的状态文件与越界路径
+ * 一律忽略——状态文件在用户可写的临时目录里，不能变成删任意路径的执行器。 */
+
+/** 读状态文件（测试里直接看落盘形状）。 */
+function readStateFile(stateDir) {
+  const file = path.join(stateDir, "sessions.json");
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+}
+
+test("G5：创建/丢弃 Worktree 都会把会话原子落盘到 sessions.json", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const git = fakeGit();
+      const opts = { execFile: git.execFile, stateDir };
+
+      const created = await createWorktree(ws.roots, ws.writeRoot, opts);
+      assert.equal(created.ok, true);
+      const saved = readStateFile(stateDir);
+      assert.equal(saved.version, 1);
+      assert.equal(saved.sessions.length, 1);
+      assert.deepEqual(
+        { ...saved.sessions[0], createdAt: undefined },
+        {
+          id: created.id,
+          repoRoot: created.repoRoot,
+          workspace: created.workspace,
+          worktreePath: created.path,
+          branch: created.branch,
+          baseBranch: created.baseBranch,
+          createdAt: undefined,
+        },
+      );
+      assert.equal(typeof saved.sessions[0].createdAt, "number", "创建时间要落盘，重启后才能按时间排序");
+      assert.deepEqual(fs.readdirSync(stateDir).filter((name) => name.endsWith(".tmp")), [], "不能留下临时文件");
+
+      await discardWorktree(ws.roots, created.id, opts);
+      assert.deepEqual(readStateFile(stateDir).sessions, [], "丢弃后记录必须同步清掉");
+    }),
+  ));
+
+test("G5：启动恢复——有未合并改动的工作树保留为待处理项，绝不自动清理", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const created = await createWorktree(ws.roots, ws.writeRoot, { execFile: fakeGit().execFile, stateDir });
+      assert.equal(created.ok, true);
+
+      // 假 git 报有改动 → 模拟上次退出时留下了没合入的改动。
+      const git = fakeGit({ status: " M notes.txt\n" });
+      const result = await hydrateAndGcWorktrees({ execFile: git.execFile, stateDir });
+      assert.equal(result.ok, true);
+      assert.deepEqual(result.cleaned, []);
+      assert.equal(result.worktrees.length, 1);
+      assert.equal(result.worktrees[0].id, created.id);
+      assert.equal(result.worktrees[0].path, created.path);
+      assert.equal(fs.existsSync(created.path), true, "用户还没决定的改动不能被删");
+      assert.equal(git.calls.some((c) => c.args[0] === "worktree" && c.args[1] === "remove"), false);
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 1, "恢复后要出现在工作树列表里");
+    }),
+  ));
+
+test("G5：启动恢复——干净且无改动的工作树自动回收（目录/分支/记录一起清）", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const created = await createWorktree(ws.roots, ws.writeRoot, { execFile: fakeGit().execFile, stateDir });
+      assert.equal(created.ok, true);
+
+      const git = fakeGit({ status: "" });
+      const result = await hydrateAndGcWorktrees({ execFile: git.execFile, stateDir });
+      assert.equal(result.ok, true);
+      assert.deepEqual(
+        result.cleaned,
+        [{ id: created.id, reason: "clean" }],
+      );
+      assert.deepEqual(result.worktrees, []);
+      assert.equal(fs.existsSync(created.path), false);
+      assert.deepEqual(readStateFile(stateDir).sessions, []);
+      assert.equal(listWorktrees(ws.roots).worktrees.length, 0);
+      assert.ok(
+        git.calls.some((c) => c.args[0] === "worktree" && c.args[1] === "remove" && c.args.includes(created.path)),
+      );
+      assert.ok(git.calls.some((c) => c.args[0] === "branch" && c.args[1] === "-d" && c.args.includes(created.branch)));
+    }),
+  ));
+
+test("G5：启动恢复——目录已丢失的残留记录只清登记，prune 后再删分支", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const created = await createWorktree(ws.roots, ws.writeRoot, { execFile: fakeGit().execFile, stateDir });
+      assert.equal(created.ok, true);
+      fs.rmSync(created.path, { recursive: true, force: true });
+
+      const git = fakeGit();
+      const result = await hydrateAndGcWorktrees({ execFile: git.execFile, stateDir });
+      assert.deepEqual(result.cleaned, [{ id: created.id, reason: "missing" }]);
+      assert.deepEqual(result.worktrees, []);
+      assert.deepEqual(readStateFile(stateDir).sessions, []);
+      assert.ok(git.calls.some((c) => c.args[0] === "worktree" && c.args[1] === "prune"));
+    }),
+  ));
+
+test("G5：启动恢复——git status 读不出来时保守保留记录，不删用户改动", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const created = await createWorktree(ws.roots, ws.writeRoot, { execFile: fakeGit().execFile, stateDir });
+      assert.equal(created.ok, true);
+
+      const git = fakeGit({ statusFails: true });
+      const result = await hydrateAndGcWorktrees({ execFile: git.execFile, stateDir });
+      assert.equal(result.ok, true);
+      assert.deepEqual(result.cleaned, []);
+      assert.equal(result.worktrees.length, 1);
+      assert.equal(result.errors.length, 1);
+      assert.equal(result.errors[0].id, created.id);
+      assert.equal(fs.existsSync(created.path), true);
+      assert.equal(git.calls.some((c) => c.args[0] === "worktree" && c.args[1] === "remove"), false);
+      assert.equal(readStateFile(stateDir).sessions.length, 1, "状态文件要保留这条记录");
+    }),
+  ));
+
+test("G5：损坏/版本不符/越界路径的落盘记录一律忽略，且不碰状态目录外的任何路径", () =>
+  withWorkspace((ws) =>
+    withWorktreeState(async (stateDir) => {
+      const stateFile = path.join(stateDir, "sessions.json");
+      const victim = path.join(ws.base, "victim");
+      fs.mkdirSync(victim, { recursive: true });
+
+      // ① 半份 JSON：坏档不能阻断启动，也不能让所有会话消失得莫名其妙。
+      fs.writeFileSync(stateFile, '{"version":1,"sessions":[', "utf8");
+      assert.deepEqual(await hydrateAndGcWorktrees({ execFile: fakeGit().execFile, stateDir }), {
+        ok: true,
+        worktrees: [],
+        cleaned: [],
+      });
+
+      // ② 版本不符：旧格式当孤儿丢弃（不迁移、不误合并）。
+      fs.writeFileSync(stateFile, JSON.stringify({ version: 99, sessions: [{ id: "x" }] }), "utf8");
+      assert.deepEqual(await hydrateAndGcWorktrees({ execFile: fakeGit().execFile, stateDir }), {
+        ok: true,
+        worktrees: [],
+        cleaned: [],
+      });
+
+      // ③ 记录里的 worktreePath 指到状态目录外：必须过滤，绝不能被当成可删路径。
+      const record = {
+        id: "evil",
+        repoRoot: ws.writeRoot,
+        workspace: ws.writeRoot,
+        worktreePath: victim,
+        branch: "heming/wt-evil",
+        baseBranch: "main",
+        createdAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(stateFile, JSON.stringify({ version: 1, sessions: [record] }), "utf8");
+      const git = fakeGit({ status: "" });
+      const result = await hydrateAndGcWorktrees({ execFile: git.execFile, stateDir });
+      assert.deepEqual(result.cleaned, []);
+      assert.deepEqual(result.worktrees, []);
+      assert.equal(fs.existsSync(victim), true, "状态目录外的路径一个都不能删");
+      assert.equal(git.calls.length, 0, "被过滤的记录不该触发任何 git 命令");
+
+      // ④ 分支名不是我们生成的（可能被改写用来删别的分支）同样丢弃。
+      fs.writeFileSync(
+        stateFile,
+        JSON.stringify({ version: 1, sessions: [{ ...record, worktreePath: path.join(stateDir, "wt-x"), branch: "main" }] }),
+        "utf8",
+      );
+      assert.deepEqual((await hydrateAndGcWorktrees({ execFile: fakeGit().execFile, stateDir })).worktrees, []);
     }),
   ));

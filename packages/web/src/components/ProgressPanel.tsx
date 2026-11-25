@@ -110,6 +110,7 @@ export function ProgressPanel({
   tab = "progress",
   onTabChange,
   artifacts,
+  onOpenWorktree,
 }: {
   conversationId: string | null;
   onClose: () => void;
@@ -128,6 +129,11 @@ export function ProgressPanel({
   agentNote?: string;
   /** 本次会话改过哪些文件（d.350）：从输入框上方移进侧栏，查看/对照的入口不丢。 */
   changes?: ReactNode;
+  /**
+   * d.02 §3.1：Worktree 常态按钮从顶栏退隐后，手动开启入口收进工作台侧栏。
+   * 不传时面板 DOM 与从前一致（兼容既有测试与调用方）。
+   */
+  onOpenWorktree?: () => void;
 }) {
   const progress = useConversationProgress(conversationId);
   const phaseTone = PHASE_TONES[progress.phase];
@@ -272,6 +278,14 @@ export function ProgressPanel({
         <h2 className="ui-section-title min-w-0 flex-1 truncate">
           {tab === "artifacts" ? "产物预览" : "会话进度"}
         </h2>
+        {onOpenWorktree ? (
+          <IconButton
+            label="开启沙箱"
+            title="在独立 Git Worktree 中运行（完成后可合入或丢弃）"
+            icon={<TaskIcon width={16} height={16} />}
+            onClick={onOpenWorktree}
+          />
+        ) : null}
         <IconButton
           label={tab === "artifacts" ? "关闭产物预览" : "关闭会话进度"}
           icon={<XIcon />}

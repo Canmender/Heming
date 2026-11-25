@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { WordmarkWrite } from "./WordmarkWrite.js";
 
 /** 声波扩散段时长；与 packages/desktop/splash-config.js 的 WAVE_MS 保持一致。 */
-const WAVE_MS = 550;
+const WAVE_MS = 1300;
 
 /**
  * 保证完成的余量：定时器比动画时长多等 80ms，让最后一帧 rAF 有机会先落地
@@ -15,11 +15,11 @@ const COMPLETE_SLACK_MS = 80;
  * 所以兜底只覆盖「信号永远不会来」（主进程异常），必须放得足够宽：
  * 定得太小会让波纹在 splash 还开着的时候就播完（用户只看到白屏）。
  *
- * 取 4000ms：splash 覆盖前两段 + 静默（WRITE 620 + SPLASH 640 + GAP 90 = 1350ms），
- * 正常路径信号在 ~1350ms 到达；4000 给了约三倍余量。真正的「信号永不到来」只在主进程
+ * 取 7000ms：splash 覆盖前两段 + 静默（WRITE 3250 + SPLASH 1500 + GAP 200 = 4950ms），
+ * 正常路径信号在 ~4950ms 到达；7000 留出不只一秒的余量。真正的「信号永不到来」只在主进程
  * 出 bug 时发生，那时多等几秒也胜过把主界面永久挡在白遮罩后。
  */
-const FALLBACK_MS = 4000;
+const FALLBACK_MS = 7000;
 
 /**
  * 启动动画的硬上限（2026-11-14 审计 D4）。
@@ -27,14 +27,14 @@ const FALLBACK_MS = 4000;
  * 旧版规格写的是「动画不可跳过、不响应点击/键盘」，理由是「动画期间点界面会点到还没挂载的
  * 东西」。但代价是：splash 慢一点、主进程信号晚一点，用户就被一块白板钉住最多 7s，且
  * 关不掉启动音。现在仍然不允许「穿透」到底下的界面（遮罩照旧吞掉指针事件、App 照旧 inert），
- * 但**允许把动画本身跳过去**：任意点击 / Esc / Enter / 1.5s 封顶都等于 finish()，
+ * 但**允许把动画本身跳过去**：任意点击 / Esc / Enter / 3s 封顶都等于 finish()，
  * finish() 只是立刻揭开遮罩并回调 onDone，不会把点击传给主界面。
  */
 /** 信号迟迟不来时的等待上限：超过就直接揭开，不补播动画（2026-11-14 审计 D4）。 */
-export const SKIP_AFTER_MS = 1500;
+export const SKIP_AFTER_MS = 3000;
 
 /** 「可以跳过」提示的延迟：声波刚立住时提示，而不是动画快结束时闪一下。 */
-const SKIP_HINT_DELAY_MS = 300;
+const SKIP_HINT_DELAY_MS = 600;
 
 /** 启动音的用户开关（localStorage，缺省开启）。设置页的可见开关见 P2 路线图。 */
 export const BOOT_SOUND_KEY = "heming.boot.sound.v1";
@@ -143,8 +143,10 @@ const STYLES = `
     width: 40px; height: 40px;
     border: 1.5px solid var(--ink, #1a1a1a); border-radius: 50%;
     opacity: 0;
-    animation: boot-ripple-expand 1.3s ease-out forwards;
+    /* 波纹时长必须与遮罩揭示同寿（WAVE_MS）：否则遮罩早已揭开，最后一圈还在半空里追着用户跑。 */
+    animation: boot-ripple-expand ${WAVE_MS}ms var(--ease-spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)) forwards;
   }
+  /* 三圈错开 1/5 个动画时长：能看出「一圈接一圈」，又不至于最后一圈落在遮罩卸载之后。 */
   .boot-wave .ripple:nth-of-type(1) { animation-delay: 0s; }
   .boot-wave .ripple:nth-of-type(2) { animation-delay: 0.3s; }
   .boot-wave .ripple:nth-of-type(3) { animation-delay: 0.6s; }
@@ -162,14 +164,21 @@ const STYLES = `
     opacity: var(--skip-hint-opacity, 0);
     transition: opacity var(--transition-duration-slow) var(--ease-out-soft);
   }
+  /* 减少动效：波纹与提示淡入都退化成「直接到位」。JS 侧已在 matchMedia 命中时立刻 finish，
+     这一层是兜底——系统设置在动画播放中途打开时，至少别让装饰继续动。 */
+  @media (prefers-reduced-motion: reduce) {
+    .boot-wave .ripple { animation: none !important; opacity: 0; }
+    .boot-wave-skip-hint { transition: none !important; }
+  }
 `;
 
 /**
  * 声波扩散段：一块全屏白底遮罩盖在**常驻的主界面**之上，以中心为圆心开一个透明洞，
- * 洞从 0% 涨到 100%（1.3s，ease-out cubic），波纹经过的区域主界面内容
+ * 洞从 0% 涨到 100%（1300ms，ease-out cubic），波纹经过的区域主界面内容
  * （导航栏/内容区/文件树）从中心向外渐次显现；同时 3 圈细线波纹同步扩散。
  *
- * 与粒子聚拢段（splash 1.5s）+ 静默（0.2s）组成约 3s 的完整启动动画。
+ * 与 splash 的手写段（3250ms）+ 粒子段（1500ms）+ 静默（200ms）+ 本段 1300ms
+ * 组成约 6.25s 的完整启动动画（BOOT_TOTAL_MS，与工作台 1080p 原速版同一长度）。
  * 启动信号由主进程 did-finish-load 后经 preload 的 window.heming.__startBootWave() 触发；
  * 本组件只**调用** preload 的 __onBootReady 注册回调（contextBridge 暴露的对象被冻结，
  * 渲染进程不可注入）。preload 会缓冲信号，注册晚于信号也能立刻收到。
@@ -193,7 +202,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
   const fallbackRef = useRef<number | null>(null);
-  /** 1.5s 封顶与「跳过提示」的两个定时器（随卸载/换轮清空）。 */
+  /** 3s 封顶与「跳过提示」的两个定时器（随卸载/换轮清空）。 */
   const capRef = useRef<number | null>(null);
   const hintRef = useRef<number | null>(null);
   /** 跳过提示：延迟出现，避免一开始就跟手写段抢视觉重心。 */
@@ -252,7 +261,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
       window.clearTimeout(fallbackRef.current);
       fallbackRef.current = null;
     }
-    // 1.5s 封顶只约束「信号迟迟不来」的等待期；一旦开播，节奏交给 WAVE_MS + rAF，
+    // 3s 封顶只约束「信号迟迟不来」的等待期；一旦开播，节奏交给 WAVE_MS + rAF，
     // 否则晚到的信号（2s+）会让动画被半路掐断，看起来像卡了一下直接跳完。
     if (capRef.current !== null) {
       window.clearTimeout(capRef.current);
@@ -311,7 +320,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
      * 跳过入口（2026-11-14 审计 D4）：
      * 1) 键盘：Esc / Enter / 空格——遮罩本身 aria-hidden，但 Esc 是所有「等待/开场」的
      *    通用出口，键盘用户不该被一段装饰动画扣住；
-     * 2) 1.5s 封顶：splash 慢或信号迟到时自动 finish（旧版只有 7s 兜底，
+     * 2) 3s 封顶：splash 慢或信号迟到时自动 finish（旧版只有 7s 兜底，
      *    且那 7s 是「信号永不到来」才触发，不解决「动画太长」）；
      * 3) 提示延迟 300ms 出现：手写段/波纹已经立住之后再提示「可以跳过」。
      */
@@ -421,17 +430,24 @@ function playSound(): void {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     const ctx = new Ctor();
+    // 自动播放策略：新建的 AudioContext 常处于 suspended，不 resume 就永远不出声。
+    void ctx.resume().catch(() => {});
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    // 440 + 660（纯五度）：比原来的 440 + 880 少一层刺耳的高八度，更像「空气被推开」。
     osc.type = "sine"; osc.frequency.value = 440;
-    osc2.type = "sine"; osc2.frequency.value = 880;
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.1);
-    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.3);
+    osc2.type = "sine"; osc2.frequency.value = 660;
+    // 起音 60ms 淡入避免爆音；1.3s 内收干净，与波纹同寿，不拖到遮罩揭开之后。
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.075, now + 0.06);
+    gain.gain.linearRampToValueAtTime(0, now + 1.3);
     osc.connect(gain); osc2.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(ctx.currentTime); osc2.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 1.3); osc2.stop(ctx.currentTime + 1.3);
+    osc.start(now); osc2.start(now);
+    osc.stop(now + 1.3); osc2.stop(now + 1.3);
+    // 每次启动新建一个 AudioContext，不关会一直占着音频线程（Electron 里可累积成几十个）。
+    osc.onended = () => { void ctx.close().catch(() => {}); };
   } catch { /* 音频不可用静默 */ }
 }

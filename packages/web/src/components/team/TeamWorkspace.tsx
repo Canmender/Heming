@@ -26,7 +26,10 @@ import {
 import { useAuthStore } from "../../store/auth.js";
 import { useSessionStringValue } from "../../lib/sessionState.js";
 import { TEAM_SELECTION_KEY } from "../../lib/team/selection.js";
-import { subscribeTeamSignals } from "../../lib/team/teamSignals.js";
+import {
+  subscribeTeamSignals,
+  subscribeTeamWsReconnect,
+} from "../../lib/team/teamSignals.js";
 import { describeTeamSummary, summarizeTeamTasks } from "../../lib/team/teamSummary.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import { SkeletonCard, SkeletonLine } from "../ui/Skeleton.js";
@@ -61,10 +64,10 @@ import { saveExportFile } from "../../lib/export/file.js";
 const SELECTED_TEAM_KEY = TEAM_SELECTION_KEY;
 
 /**
- * 工作台轮询是 WS 不可用时的兜底：文档02 上线 team_signal 后，队友改了任务会
- * 通过 `subscribeTeamSignals` 即时刷新，轮询因此放宽到 120s（无效轮询 -62.5%，KPI ≥60%）。
+ * 文档02 §5.1：工作台不再定时轮询。队友改任务由 `subscribeTeamSignals` 即时刷新；
+ * 页面重新可见（> 30s 才校准）与 WS 重连补偿兜住信号丢失的场景。
  */
-const WORKSPACE_POLL_MS = 120_000;
+const REFRESH_THROTTLE_MS = 30_000;
 
 /** 一次性提示（notice）的展示时长。 */
 const NOTICE_MS = 3000;
@@ -271,46 +274,61 @@ export function TeamWorkspace({ teamId, onTeamChange, onTeamsLoaded }: TeamWorks
     }
   };
 
-  // 轮询回调读的是「最新值」：放 ref 里，避免 busy/snapshot 变化把 interval 重建成
-  // 「永远等不到 45s」——那会让轮询实际失效，而不只是丢一轮。
+  // 读「最新值」的 ref：静默刷新与信号回调都靠它判断团队是否已切走 / 正在写操作。
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const activeTeamId = snapshot?.team.id ?? "";
   const activeTeamIdRef = useRef(activeTeamId);
   activeTeamIdRef.current = activeTeamId;
+  const lastRefreshRef = useRef(Date.now());
 
-  // 工作台挂载期间兜底静默刷新（有快照才轮询；busy 跳过这一轮）。
-  // 切团队时 activeTeamId 变 → effect 重跑 → 旧 timer 被清掉，切走再切回也不会叠加。
+  /** 静默刷新快照：可见性校准与 WS 重连补偿共用；busy / 团队已切走时跳过。 */
+  const refreshSnapshotSilently = useCallback(async () => {
+    const id = activeTeamIdRef.current;
+    if (!id || busyRef.current) return;
+    try {
+      const next = await fetchWorkspaceTeam(id);
+      // 切团队/卸载后回来的旧响应不能盖掉新团队的快照。
+      if (busyRef.current || activeTeamIdRef.current !== id) return;
+      setSnapshot(next);
+      lastRefreshRef.current = Date.now();
+    } catch {
+      // 静默刷新失败不打断用户，下一次信号/可见性再试（错误横幅留给手动操作）。
+    }
+  }, []);
+
+  // 页面重新可见时轻校验：距上次刷新 > 30s 才静默拉一次，不再有 120s 定时轮询。
   useEffect(() => {
-    if (!activeTeamId) return;
-    const timer = window.setInterval(() => {
-      if (busyRef.current) return;
-      void (async () => {
-        try {
-          const next = await fetchWorkspaceTeam(activeTeamId);
-          // 切团队/卸载后回来的旧响应不能盖掉新团队的快照。
-          if (busyRef.current || activeTeamIdRef.current !== activeTeamId) return;
-          // 兜底刷新是为了「别人改了能看见」，不弹提示——静默更新快照即可。
-          setSnapshot(next);
-        } catch {
-          // 静默轮询：失败不打断用户，下一轮再试（错误横幅留给手动操作）。
-        }
-      })();
-    }, WORKSPACE_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [activeTeamId, flash]);
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshRef.current <= REFRESH_THROTTLE_MS) return;
+      void refreshSnapshotSilently();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [refreshSnapshotSilently]);
+
+  // WS 重连补偿：全局在场 WS 断线重连后补一次快照，盖住断线期间漏掉的信号。
+  useEffect(
+    () =>
+      subscribeTeamWsReconnect(() => {
+        void refreshSnapshotSilently();
+      }),
+    [refreshSnapshotSilently],
+  );
 
   // 团队 WS 信号即时刷新：p0/p1 有通知，p2 静默——两者都只更新快照，不弹提示。
   useEffect(
     () =>
       subscribeTeamSignals((signal) => {
         if (!activeTeamId || signal.teamId !== activeTeamId || busyRef.current) return;
+        lastRefreshRef.current = Date.now();
         void fetchWorkspaceTeam(activeTeamId)
           .then((next) => {
             if (!busyRef.current && activeTeamIdRef.current === activeTeamId) setSnapshot(next);
           })
           .catch(() => {
-            /* 信号刷新失败留给下一次信号或兜底轮询 */
+            /* 信号刷新失败留给下一次信号或可见性校准 */
           });
       }),
     [activeTeamId],

@@ -401,7 +401,7 @@ export function buildStatusReport(input: StatusInput): string {
     lines.push(
       `上下文：约 ${input.context.used} / ${input.context.budget} tokens（${pct}%）` +
         (input.context.calibrated ? "（已按实测校准）" : "") +
-        (pct >= 80 ? "——接近上限，可以发 /compact" : ""),
+        (pct >= 80 ? "——接近上限，后台会自动整理早期记忆" : ""),
     );
   } else {
     lines.push("上下文：—");

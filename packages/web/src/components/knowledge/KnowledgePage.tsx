@@ -21,6 +21,7 @@ import {
 } from "../../lib/vault/standard.js";
 import { useUiStore } from "../../store/ui.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
+import { Dialog } from "../ui/Dialog.js";
 import { IconButton } from "../ui/IconButton.js";
 import { Kbd } from "../ui/Kbd.js";
 import { PageShell } from "../layout/PageShell.js";
@@ -189,6 +190,8 @@ function KnowledgePageShell({
   const [backlinkDrawerOpen, setBacklinkDrawerOpen] = useState(false);
   /** REQ-019：低频页头动作收进溢出菜单，保证 1024px 下页头只占一行。 */
   const [moreOpen, setMoreOpen] = useState(false);
+  /** P2-3：右上角「能力与系统」抽屉，三个入口复用现有页面路由，不需要 App.tsx 配合。 */
+  const [systemOpen, setSystemOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
@@ -903,6 +906,12 @@ function KnowledgePageShell({
               onClick={() => setRightOpen((prev) => !prev)}
             />
           </span>
+          <IconButton
+            label="能力与系统"
+            icon={<GearIcon width={16} height={16} />}
+            aria-expanded={systemOpen}
+            onClick={() => setSystemOpen(true)}
+          />
           <div ref={moreRef} className="relative shrink-0">
             <IconButton
               label="更多操作"
@@ -1638,6 +1647,65 @@ function KnowledgePageShell({
           onRepair={() => void runStandardRepair()}
           onClose={() => setStandardOpen(false)}
         />
+      ) : null}
+
+      {/* P2-3：右上角「能力与系统」——三组入口复用现有页面路由，读知识库时不必先去别处找设置。 */}
+      {systemOpen ? (
+        <Dialog
+          ariaLabel="能力与系统"
+          title="能力与系统"
+          description="知识库保持极净阅读态；要调能力或偏好时从这里一键过去。"
+          onClose={() => setSystemOpen(false)}
+          size="sm"
+        >
+          <div className="flex flex-col gap-4">
+            <section>
+              <h3 className="ui-section-title">我的能力</h3>
+              <p className="ui-caption mt-1">插件 / 技能 / MCP 已合并为一张开关清单。</p>
+              <Button
+                type="button"
+                size="sm" variant="ghost"
+                className="mt-2"
+                onClick={() => {
+                  setSystemOpen(false);
+                  useUiStore.getState().setPage("plugins");
+                }}
+              >
+                打开我的能力
+              </Button>
+            </section>
+            <section className="border-t border-line-soft pt-3">
+              <h3 className="ui-section-title">模型驾舱</h3>
+              <p className="ui-caption mt-1">路由模板、来源与排障高级抽屉。</p>
+              <Button
+                type="button"
+                size="sm" variant="ghost"
+                className="mt-2"
+                onClick={() => {
+                  setSystemOpen(false);
+                  useUiStore.getState().setPage("model");
+                }}
+              >
+                打开模型驾舱
+              </Button>
+            </section>
+            <section className="border-t border-line-soft pt-3">
+              <h3 className="ui-section-title">本机偏好</h3>
+              <p className="ui-caption mt-1">个人偏好、安全档位与高级诊断。</p>
+              <Button
+                type="button"
+                size="sm" variant="ghost"
+                className="mt-2"
+                onClick={() => {
+                  setSystemOpen(false);
+                  useUiStore.getState().setPage("settings");
+                }}
+              >
+                打开本机偏好
+              </Button>
+            </section>
+          </div>
+        </Dialog>
       ) : null}
     </PageShell>
   );

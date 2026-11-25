@@ -504,6 +504,24 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 </span>
                               )}
                             </span>
+                            {/* P2-3：主卡只留 4 个常规动作（测试 / 停用 / 更新 Key / 删除）；
+                                「高级」是开发者抽屉入口，不算常规动作。 */}
+                            <Button
+                              type="button"
+                              size="sm" variant="ghost"
+                              disabled={!cli}
+                              // 抽屉里真正发命令的按钮也叫「更新 Key」；这里加 aria-label
+                              // 区分，既保留主卡可见文案，又不给测试/读屏制造同名按钮。
+                              aria-label={`打开更新 Key 输入框 ${row.id}`}
+                              onClick={() => {
+                                if (advancedProvider !== row.id) void toggleAdvanced(row.id);
+                                window.setTimeout(() => {
+                                  document.getElementById(`provider-key-${row.id}`)?.focus();
+                                }, 0);
+                              }}
+                            >
+                              更新 Key
+                            </Button>
                             <Button
                               type="button"
                               size="sm" variant="ghost"
@@ -553,7 +571,12 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                           {advancedProvider === row.id && (
                             <div className="ui-panel-enter mt-2 rounded-lg border border-line bg-subtle p-3">
                               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                                <div className="text-ui-sm font-semibold">{row.id} 的高级设置</div>
+                                <div className="text-ui-sm font-semibold">
+                                  {row.id} · 开发者高级抽屉
+                                  <span className="ml-2 ui-caption font-normal">
+                                    下面的改动都走 providerFormSetters，不会回退成陈旧闭包
+                                  </span>
+                                </div>
                                 {showCache[row.id]?.chat && (
                                   <span
                                     className="max-w-full truncate font-mono text-ui-sm text-muted"
@@ -568,6 +591,7 @@ export function ProviderList({ model }: { model: ModelPageModel }) {
                                 <div className="ui-micro">连接</div>
                                 <div className="mt-2 flex flex-wrap items-end gap-2">
                                   <TextField
+                                    id={`provider-key-${row.id}`}
                                     label="更新 Key"
                                     type="password"
                                     className="flex-1"

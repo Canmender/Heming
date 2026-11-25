@@ -1,12 +1,16 @@
 {
   "name": "@heming/cli",
-  "version": "415.4.198",
+  "version": "416.4.198",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@heming/agent-core": "workspace:*",
+    "@heming/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
@@ -15,5 +19,5 @@
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
-  "hemingVersion": "d.415.4.198.14"
+  "hemingVersion": "d.416.4.198.14"
 }

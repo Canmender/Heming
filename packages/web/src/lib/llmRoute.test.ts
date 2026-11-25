@@ -55,9 +55,9 @@ beforeEach(() => {
 });
 
 describe("单候选透传（不路由时零改动）", () => {
-  it("链长为 1：opts 原样交给 streamChat，不排序不记账", async () => {
+  it("链长为 1 且关掉自动兜底：opts 原样交给 streamChat，不排序不记账", async () => {
     const p = profile("p1");
-    const opts = { signal: new AbortController().signal, onDelta: vi.fn() };
+    const opts = { signal: new AbortController().signal, onDelta: vi.fn(), autoFailover: false };
     ask.mockResolvedValue("你好");
 
     await expect(streamChatRouted(p, msg("嗨"), opts)).resolves.toBe("你好");
@@ -65,6 +65,43 @@ describe("单候选透传（不路由时零改动）", () => {
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask.mock.calls[0]).toEqual([p, msg("嗨"), opts]); // 第三个参数是同一个对象引用
     expect(llmHealth.entries()).toEqual([]);
+  });
+
+  it("G1 单池兜底：同池有备用账号时，429 未吐字就换号续接（不再整轮失败）", async () => {
+    const p = profile("p1");
+    const failovers: unknown[] = [];
+    ask.mockImplementation(async (candidate) => {
+      if (candidate.id === "p1") throw new LlmHttpError(429, "Too Many Requests: rate limit exceeded");
+      return "来自 p2";
+    });
+
+    await expect(
+      streamChatRouted(p, msg("嗨"), {
+        signal: new AbortController().signal,
+        onDelta: () => {},
+        onAutoFailover: (info) => failovers.push(info),
+      }),
+    ).resolves.toBe("来自 p2");
+
+    // 账要记：p1 被限流这件事不能因为换号成功就抹掉
+    expect(llmHealth.entries().map((entry) => entry.key)).toContain("a:p1");
+    expect(failovers).toEqual([
+      expect.objectContaining({ reason: "quota_switch", fromProfileId: "p1", toProfileId: "p2" }),
+    ]);
+  });
+
+  it("G1 单池兜底：非额度错误不换号（一次 5xx 只在原候选上再问，绝不换人）", async () => {
+    const p = profile("p1");
+    ask.mockImplementation(async () => {
+      throw new LlmHttpError(500, "internal error");
+    });
+    await expect(
+      streamChatRouted(p, msg("嗨"), { signal: new AbortController().signal, onDelta: () => {} }),
+    ).rejects.toBeTruthy();
+    // 瞬时重试仍留在原候选（5xx 的再问阶梯没被拆掉）；换号只给额度类错误。
+    const ids = ask.mock.calls.map((call) => call[0].id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids)).toEqual(new Set(["p1"]));
   });
 });
 

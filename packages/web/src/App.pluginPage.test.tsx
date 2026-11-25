@@ -130,7 +130,8 @@ describe("插件页面接线（d.124，入口在侧栏导航）", () => {
 
     pluginStore.remove(PAGE_PLUGIN_ID);
 
-    await waitFor(() => expect(useUiStore.getState().page).toBe("home"));
+    // d.02 §4.1：插件入口消失后回落到一问一答主画布，不再回已退役的主页
+    await waitFor(() => expect(useUiStore.getState().page).toBe("chat"));
     // 导航入口确实没了（留在导航里会点出一个空页面）
     await waitFor(() =>
       expect(within(sideNav()).queryByRole("button", { name: "采集看板" })).toBeNull(),

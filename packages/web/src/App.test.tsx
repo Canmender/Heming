@@ -217,14 +217,15 @@ describe("App 导航快捷键与隐藏态", () => {
     fireEvent.keyDown(window, { key: "9", altKey: true });
     expect(useUiStore.getState().page).toBe("plugins");
 
+    // d.02 §4.1：Alt+1 保留旧键位字面量，但「主页」已折回对话主画布
     fireEvent.keyDown(window, { key: "1", altKey: true });
-    expect(useUiStore.getState().page).toBe("home");
+    expect(useUiStore.getState().page).toBe("chat");
 
     // I5：旧的 Ctrl/⌘+数字 组合不再切页（避开浏览器/输入法冲突）
     fireEvent.keyDown(window, { key: "2", ctrlKey: true });
-    expect(useUiStore.getState().page).toBe("home");
+    expect(useUiStore.getState().page).toBe("chat");
     fireEvent.keyDown(window, { key: "3", metaKey: true });
-    expect(useUiStore.getState().page).toBe("home");
+    expect(useUiStore.getState().page).toBe("chat");
 
     // 顶栏常驻：Ctrl+\ 不再折叠任何东西
     fireEvent.keyDown(window, { key: "\\", ctrlKey: true });

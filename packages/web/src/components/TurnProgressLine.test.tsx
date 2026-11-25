@@ -98,7 +98,9 @@ describe("收口小结（d.218）", () => {
     );
     const settled = screen.getByTestId("turn-progress");
     expect(settled.getAttribute("data-placement")).toBe("composer");
-    expect(settled.className).toContain("mx-4");
+    // d.02 §3.3：输入岛下方不再单独成卡（去掉 mx-4 卡片边距），并入一行 tabular-nums 元信息。
+    expect(settled.className).not.toContain("mx-4");
+    expect(settled.className).toContain("tabular-nums");
   });
 
   it("带上模型名：长会话切过模型之后，回头看得见这一轮是谁答的（d.383）", () => {

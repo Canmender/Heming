@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createHitlGate, toHitlBatch } from "./gate.js";
+import { createGuardian } from "./guardian.js";
 import { HitlPolicyStore, type HitlPolicy } from "./policy.js";
 import type { HitlBatch, HitlCall, HitlMode, HitlVerdict, RiskLevel } from "./types.js";
 import { parseWorkspaceRules, type WorkspaceRulesLoad } from "./workspaceRules.js";
@@ -720,5 +721,129 @@ describe("「完全」档的全放行开关（d.242）", () => {
 
     expect(ask).not.toHaveBeenCalled();
     expect(outcomes[0].kind).toBe("deny");
+  });
+});
+
+describe("HITL 闸门：Guardian 只读预检（规格 §3.3）", () => {
+  let storage: FakeStorage;
+  let policy: HitlPolicyStore;
+  beforeEach(() => {
+    storage = new FakeStorage();
+    policy = new HitlPolicyStore(storage);
+  });
+
+  it("常规 ask 经 Guardian 显式 allow 后一次性放行：不弹窗、不落盘", async () => {
+    const review = vi.fn(async () => ({ verdict: "allow" as const, reason: "只读摘要" }));
+    const guardian = createGuardian({ review });
+    const ask = vi.fn(async (): Promise<HitlVerdict[]> => []);
+    const gate = createHitlGate({ policy, ask, guardian });
+    const call = { ...makeCall("w1", "fs__write_file"), summary: "写入 src/a.ts" };
+
+    const outcomes = await gate.review(batchOf([call]));
+
+    expect(outcomes[0].kind).toBe("allow");
+    expect(ask).not.toHaveBeenCalled();
+    expect(review).toHaveBeenCalledWith({ tool: "fs__write_file", summary: "写入 src/a.ts", risk: "write" });
+    // 换一个没有 Guardian 的闸门仍要问人（此处 ask 返回空 → deny）
+    // → 证明刚才的自动放行没有落盘成永久允许规则。
+    const plain = createHitlGate({ policy, ask });
+    expect((await plain.review(batchOf([call])))[0].kind).toBe("deny");
+  });
+
+  it("Guardian 未配置 / ask / 抛错：一律退回人工确认", async () => {
+    for (const guardian of [
+      createGuardian(),
+      createGuardian({ review: async () => ({ verdict: "ask" as const, reason: "看不准" }) }),
+      createGuardian({ review: async () => { throw new Error("模型离线"); } }),
+    ]) {
+      const ask = vi.fn(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+        b.calls.map((c) => ({ callId: c.id, decision: "allow" as const })),
+      );
+      const gate = createHitlGate({ policy, ask, guardian });
+      const outcomes = await gate.review(batchOf([makeCall("w2", "fs__write_file")]));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(outcomes[0].kind).toBe("allow");
+    }
+  });
+
+  it("用户拒绝计入 Guardian 熔断；熔断后即使模型说 allow 也只问人", async () => {
+    let confident = false;
+    const review = vi.fn(async () =>
+      confident
+        ? ({ verdict: "allow" as const, reason: "看起来安全" })
+        : ({ verdict: "ask" as const, reason: "先看人工" }),
+    );
+    const guardian = createGuardian({ review, tooManyDenials: 1 });
+    const ask = vi.fn(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+      b.calls.map((c) => ({ callId: c.id, decision: "deny" as const })),
+    );
+    const gate = createHitlGate({ policy, ask, guardian });
+
+    expect((await gate.review(batchOf([makeCall("w3", "fs__write_file")])))[0].kind).toBe("deny");
+    expect(guardian.tripped).toBe(true);
+    expect(review).toHaveBeenCalledTimes(1);
+    confident = true;
+
+    ask.mockImplementation(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+      b.calls.map((c) => ({ callId: c.id, decision: "allow" as const })),
+    );
+    // 换流避开同指纹去重，专门验证「熔断后只问人、不再交给模型」。
+    expect((await gate.review(batchOf([makeCall("w4", "fs__write_file")], "s2")))[0].kind).toBe("allow");
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(review).toHaveBeenCalledTimes(1); // 熔断后不再调用模型
+  });
+
+  it("硬人工规则不被 Guardian 绕过：workspaceRules ask / deny、execPolicy ask、strict 档", async () => {
+    const guardian = createGuardian({ review: async () => ({ verdict: "allow" as const, reason: "无风险" }) });
+    const ask = vi.fn(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+      b.calls.map((c) => ({ callId: c.id, decision: "allow" as const })),
+    );
+    const call = makeCall("w1", "fs__write_file");
+
+    const askGate = createHitlGate({
+      policy,
+      ask,
+      guardian,
+      workspaceRules: async () => rulesLoad({ ask: [{ tool: "fs__write_file" }] }),
+    });
+    expect((await askGate.review(batchOf([call])))[0].kind).toBe("allow");
+    expect(ask).toHaveBeenCalledTimes(1); // Guardian 没有替它做主
+
+    const denyGate = createHitlGate({
+      policy,
+      ask,
+      guardian,
+      workspaceRules: async () => rulesLoad({ deny: [{ tool: "fs__write_file" }] }),
+    });
+    expect((await denyGate.review(batchOf([call])))[0].kind).toBe("deny");
+    expect(ask).toHaveBeenCalledTimes(1); // deny 根本不进人工，也不碰 Guardian
+
+    policy.set({ mode: "strict", floor: "write", scope: "global" });
+    const strictGate = createHitlGate({ policy, ask, guardian });
+    expect((await strictGate.review(batchOf([makeCall("r9", "file_read", "read")])))[0].kind).toBe("allow");
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    policy.set({ mode: "guarded", floor: "write", scope: "global" });
+    const cmd = makeCall("cmd1", "run_command", "danger");
+    cmd.argsJson = JSON.stringify({ command: "echo ok && bash -c 'whoami'" });
+    const execGate = createHitlGate({ policy, ask, guardian });
+    expect((await execGate.review(batchOf([cmd])))[0].kind).toBe("allow");
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
+  it("未信任工作区的 allow 回落 ask：Guardian 不得替仓库规则放行", async () => {
+    const guardian = createGuardian({ review: async () => ({ verdict: "allow" as const, reason: "无风险" }) });
+    const ask = vi.fn(async (b: HitlBatch): Promise<HitlVerdict[]> =>
+      b.calls.map((c) => ({ callId: c.id, decision: "allow" as const })),
+    );
+    const gate = createHitlGate({
+      policy,
+      ask,
+      guardian,
+      workspaceRules: async () => rulesLoad({ allow: [{ tool: "fs__write_file" }] }, false),
+    });
+
+    expect((await gate.review(batchOf([makeCall("w1", "fs__write_file")])))[0].kind).toBe("allow");
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });

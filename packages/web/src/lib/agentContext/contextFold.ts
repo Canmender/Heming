@@ -148,7 +148,7 @@ export function foldNoticeText(foldedCount: number): string {
   const count = Number.isFinite(foldedCount) && foldedCount > 0 ? Math.trunc(foldedCount) : 0;
   return (
     `上下文接近上限：更早的 ${count} 条消息已经折成摘要发给模型（会话里的原文一条没删）。` +
-    "如果它忘了之前的要求，把关键约束再说一遍，或者先发 /compact 手动压一次再继续。"
+    "如果它忘了之前的要求，把关键约束再说一遍；后台会在下一轮自动整理早期记忆。"
   );
 }
 

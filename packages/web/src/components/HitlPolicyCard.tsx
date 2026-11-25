@@ -67,6 +67,8 @@ export function HitlPolicyCard({
   const [confirmClearSession, setConfirmClearSession] = useState(false);
   const [saved, setSaved] = useState(false);
   const [sessionMsg, setSessionMsg] = useState<{ kind: "ok" | "info"; text: string } | null>(null);
+  /** 审计日志与记住的规则默认折叠：它们是排障用的，不是每次进设置都要看的一面墙。 */
+  const [showAudit, setShowAudit] = useState(false);
 
   const store2 = storage ?? browserStorage();
   const audit = readAudit(store2).filter((e) => e.scope === "tool").slice(0, 20);
@@ -223,7 +225,21 @@ export function HitlPolicyCard({
         </div>
       )}
 
+      {/* 默认折叠：安全档位一眼看完，规则与审计按需展开（回滚网仍在，只是不默认铺开）。 */}
       <div className="mt-3 border-t border-line-soft pt-2">
+        <button
+          type="button"
+          aria-expanded={showAudit}
+          onClick={() => setShowAudit((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left text-ui-sm font-semibold text-muted"
+        >
+          <span>规则与审计日志</span>
+          <span className="ui-caption">{showAudit ? "收起" : "展开"}</span>
+        </button>
+      </div>
+
+      {showAudit && (
+      <div>
         <div className="text-ui-sm font-semibold text-muted">
           记住的规则{rules.length ? `（${rules.length} 条）` : ""}
         </div>
@@ -263,9 +279,8 @@ export function HitlPolicyCard({
             拒绝规则优先于允许规则；记住的允许对危险操作不生效。新规则只对内置智能体生效。
           </div>
         )}
-      </div>
 
-      <div className="mt-3 border-t border-line-soft pt-2">
+        <div className="mt-3 border-t border-line-soft pt-2">
         <div className="text-ui-sm font-semibold text-muted">
           确认记录{audit.length ? `（最近 ${audit.length} 条）` : ""}
         </div>
@@ -279,6 +294,8 @@ export function HitlPolicyCard({
           </ul>
         )}
       </div>
+      </div>
+      )}
 
       {confirmClearRules && (
         <ConfirmDialog

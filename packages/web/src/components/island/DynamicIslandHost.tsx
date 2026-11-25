@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { startIslandAdapters } from "../../lib/island/adapters.js";
+import { useFlipMorph } from "../../lib/motion/useFlipMorph.js";
 import {
   islandActivityConversationId,
   islandAnnouncement,
@@ -45,6 +46,7 @@ export function DynamicIslandHost() {
   const now = useIslandStore((state) => state.now);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const clusterRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
   const focusAfterExpandRef = useRef(false);
@@ -54,6 +56,18 @@ export function DynamicIslandHost() {
   const [announcement, setAnnouncement] = useState("");
 
   const expanded = snapshot.presentation === "expanded" && snapshot.primary !== null;
+
+  /* 形态切换的几何补间：dormant → compact → expanded 每次换 DOM 尺寸，
+     FLIP 从上一帧的真实矩形出发，280ms 临界阻尼收尾；暂停动画时直接跳过。 */
+  useFlipMorph(
+    clusterRef,
+    `${snapshot.presentation}:${snapshot.primary?.id ?? "dormant"}`,
+    {
+      durationMs: 280,
+      morphRadius: true,
+      disabled: snapshot.animationsPaused,
+    },
+  );
 
   useEffect(() => {
     if (!preferences.enabledInApp) return;
@@ -214,7 +228,7 @@ export function DynamicIslandHost() {
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
     >
-      <div className="island-cluster">
+      <div ref={clusterRef} className="island-cluster">
         {primary === null ? (
           <IslandDormantPill />
         ) : expanded ? (

@@ -18,8 +18,8 @@ describe("SlashCommandMenu（d.184）", () => {
     expect(list).toBeInTheDocument();
     expect(options[0]).toHaveAttribute("aria-selected", "false");
     expect(options[1]).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("/compact")).toBeInTheDocument();
-    expect(screen.getByText("压缩这段对话")).toBeInTheDocument();
+    expect(screen.getByText("/plan")).toBeInTheDocument();
+    expect(screen.getByText("计划模式：只读，先给方案")).toBeInTheDocument();
   });
 
   it("高亮索引越界时收口到最后一个，不抛错", () => {

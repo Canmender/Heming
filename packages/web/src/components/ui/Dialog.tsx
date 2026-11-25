@@ -87,7 +87,7 @@ export function Dialog({
 
   return (
     <div
-      className="ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
+      className="ui-dialog-backdrop ui-enter-pop ui-scrim-enter fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4"
       // 点遮罩 = 关闭：与 Esc 同一口径。
       onClick={onClose}
     >
@@ -99,7 +99,7 @@ export function Dialog({
         // 点面板内部不冒泡到遮罩（否则点内容就等于关闭）。
         onClick={(event) => event.stopPropagation()}
         style={{ maxHeight: `${maxHeightVh}vh` }}
-        className={`ui-enter-pop ui-dialog-enter flex flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow ${SIZE_CLASS[size]} ${className}`.trim()}
+        className={`ui-dialog-panel ui-enter-pop ui-dialog-enter flex flex-col overflow-hidden rounded-xl border border-line bg-surface ui-overlay-shadow ${SIZE_CLASS[size]} ${className}`.trim()}
       >
         {title ? (
           <div className="flex items-start gap-2.5 border-b border-line-soft px-4 py-3">

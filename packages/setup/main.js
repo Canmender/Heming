@@ -33,8 +33,8 @@ const { captureShots, DEFAULT_SHOTS } = require("./lib/capture");
 const { wantsUpdate, resolvePlanPath, readPlan, removePlan } = require("./lib/update-plan");
 const { CODES } = require("./lib/errors");
 
-const WINDOW_WIDTH = 900;
-const WINDOW_HEIGHT = 620;
+const WINDOW_WIDTH = 940;
+const WINDOW_HEIGHT = 560;
 /** 最小可用尺寸：再矮主列就要滚动，再窄右侧页边注就挤没了。 */
 const WINDOW_MIN_WIDTH = 720;
 const WINDOW_MIN_HEIGHT = 480;

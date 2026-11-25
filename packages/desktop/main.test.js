@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -66,14 +66,14 @@ test("多显示器：主屏不在原点时使用 workArea 的 x/y", () => {
   assert.equal(cfg.height, 1040);
 });
 
-// ── 启动动画时间轴：总时长必须恰好 1900ms（UPG-DESK-MOTION-002 从 4.5s 压缩）
-//    （手写 620 + 粒子 640 + 静默 90 + 声波 550） ──
-test("启动动画总时长 1900ms（0.62s 手写 + 0.64s 粒子 + 0.09s 静默 + 0.55s 声波）", () => {
-  assert.equal(WRITE_MS, 620);
-  assert.equal(SPLASH_MS, 640);
-  assert.equal(GAP_MS, 90);
-  assert.equal(WAVE_MS, 550);
-  assert.equal(BOOT_TOTAL_MS, 1900);
+// ── 启动动画时间轴：总时长必须恰好 6250ms（与工作台 1080p 原速版 1:1 对齐，不再压缩）
+//    （手写 3250 + 粒子 1500 + 静默 200 + 声波 1300） ──
+test("启动动画总时长 6250ms（3.25s 手写 + 1.5s 粒子 + 0.2s 静默 + 1.3s 声波）", () => {
+  assert.equal(WRITE_MS, 3250);
+  assert.equal(SPLASH_MS, 1500);
+  assert.equal(GAP_MS, 200);
+  assert.equal(WAVE_MS, 1300);
+  assert.equal(BOOT_TOTAL_MS, 6250);
   assert.equal(BOOT_TOTAL_MS, WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS);
 });
 
@@ -82,14 +82,14 @@ test("加载看门狗硬上限 8s（既不 finish 也不 fail 时兜底收掉 sp
 });
 
 // ── splashCloseDelayMs：远端 ~86ms 就加载完时不能立刻关 splash（会截断前两段动画） ──
-test("云端极快加载（86ms）不截断手写段与粒子段：仍需等满 1.5 + 1.5 + 0.2s", () => {
+test("云端极快加载（86ms）不截断手写段与粒子段：仍需等满 3.25 + 1.5 + 0.2s", () => {
   const delay = splashCloseDelayMs(86);
-  assert.equal(delay, BOOT_TOTAL_MS - WAVE_MS - 86); // 1264ms，非常量兜底
-  assert.equal(delay + 86, WRITE_MS + SPLASH_MS + GAP_MS); // splash 实际可见 1350ms
+  assert.equal(delay, BOOT_TOTAL_MS - WAVE_MS - 86); // 4864ms，非常量兜底
+  assert.equal(delay + 86, WRITE_MS + SPLASH_MS + GAP_MS); // splash 实际可见 4950ms
   assert.ok(delay > 200, "不能被 200ms 下限吃掉");
 });
 
-test("加载在 1.35s 内完成时，splash 恰好可见 1.35s（任意 elapsed）", () => {
+test("加载在 4.95s 内完成时，splash 恰好可见 4.95s（任意 elapsed）", () => {
   for (const elapsed of [0, 1, 50, 300, 600, 900, 1100]) {
     assert.equal(
       elapsed + splashCloseDelayMs(elapsed),
@@ -99,7 +99,7 @@ test("加载在 1.35s 内完成时，splash 恰好可见 1.35s（任意 elapsed�
   }
 });
 
-test("任意加载耗时下 splash 可见时长都不会低于 1.35s（不可截断）", () => {
+test("任意加载耗时下 splash 可见时长都不会低于 4.95s（不可截断）", () => {
   for (const elapsed of [0, 86, 600, 1000, 1349, 1350, 3000, 7900]) {
     const visible = elapsed + splashCloseDelayMs(elapsed);
     assert.ok(visible >= WRITE_MS + SPLASH_MS + GAP_MS, `elapsed=${elapsed} 只可见 ${visible}ms`);
@@ -107,7 +107,7 @@ test("任意加载耗时下 splash 可见时长都不会低于 1.35s（不可截
 });
 
 test("加载耗时超过 1.35s 时保留下限 200ms（静默间隔不消失）", () => {
-  assert.equal(splashCloseDelayMs(1350), 200);
+  assert.equal(splashCloseDelayMs(4950), 200);
   assert.equal(splashCloseDelayMs(5000), 200);
   // 负数/非法输入（时钟回拨等）按 0 处理，不会给出负等待
   assert.equal(splashCloseDelayMs(-100), BOOT_TOTAL_MS - WAVE_MS);

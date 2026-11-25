@@ -129,7 +129,9 @@ export function MenuPopover({
       aria-label={label}
       aria-orientation="vertical"
       data-testid={testId}
-      className={`ui-menu-pop absolute z-40 rounded-xl border border-line-soft bg-panel p-1 ui-overlay-shadow ${
+      data-placement={placement}
+      data-align={align}
+      className={`ui-popover-surface ui-menu-pop absolute z-40 rounded-xl border border-line-soft bg-panel p-1 ui-overlay-shadow ${
         placement === "down" ? "top-full mt-1" : "bottom-full mb-1"
       } ${align === "end" ? "right-0" : "left-0"} ${className}`.trim()}
     >

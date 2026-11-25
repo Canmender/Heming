@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { matchUsage } from "./attribution.js";
+import {
+  ATTRIBUTION_MAX_SOURCES,
+  buildTurnAttribution,
+  matchUsage,
+} from "./attribution.js";
 import type { InjectedItem } from "./format.js";
 
 const item = (
@@ -68,3 +72,98 @@ describe("matchUsage：确定性字符串级判定", () => {
     expect(matchUsage("，。！？", injected)).toEqual([]);
   });
 });
+
+/**
+ * 结构化溯源（G6 / SPEC §3.4）：记忆疑似引用 + 工具来源合成一份角标数据。
+ *
+ * 三条口径在这里钉死：
+ * 1. 只有「疑似被引用」的记忆进角标（没引用还挂来源 = 每条都挂 = 没有信息量）；
+ * 2. 工具来源按调用顺序（可复现），被拒/失败的根本到不了这里；
+ * 3. 只产数据，不产文本——正文里绝不出现「来源：」。
+ */
+describe("buildTurnAttribution：确定性结构化溯源", () => {
+  it("记忆 + 工具两路合并，记忆在前、各自保序", () => {
+    const injected = [item("s1", "部署端口：默认 8787"), item("e1", "2026-10-16：发布计划在周四", "episodic")];
+    const out = buildTurnAttribution({
+      assistantText: "部署端口保持 8787，发布计划还是周四",
+      injected,
+      toolSources: [
+        { id: "wiki/entities/heming.md", title: "和鸣" },
+        { id: "wiki/a.md", title: "页面 A", detail: "第 3 段" },
+      ],
+    });
+    expect(out.map((s) => `${s.kind}:${s.id}`)).toEqual([
+      "memory:s1",
+      "memory:e1",
+      "tool:wiki/entities/heming.md",
+      "tool:wiki/a.md",
+    ]);
+    expect(out[0]).toMatchObject({ kind: "memory", layer: "semantic", title: "部署端口：默认 8787" });
+    expect(out[1]).toMatchObject({ kind: "memory", layer: "episodic" });
+    expect(out[2]).toMatchObject({ kind: "tool", source: "wiki", title: "和鸣" });
+    expect(out[3].detail).toBe("第 3 段");
+  });
+
+  it("没被引用的记忆不进角标；工具来源照常给出", () => {
+    const out = buildTurnAttribution({
+      assistantText: "今天天气不错",
+      injected: [item("s1", "部署端口：默认 8787")],
+      toolSources: [{ id: "wiki/a", title: "A" }],
+    });
+    expect(out).toEqual([
+      { kind: "tool", id: "wiki/a", title: "A", source: "wiki" },
+    ]);
+  });
+
+  it("两路都空时返回空数组（调用方据此完全不派发）", () => {
+    expect(buildTurnAttribution({ assistantText: "随便说说" })).toEqual([]);
+    expect(buildTurnAttribution({ assistantText: "随便说说", injected: [], toolSources: [] })).toEqual([]);
+  });
+
+  it("同 id 只留第一次出现，来源类型缺省按 wiki", () => {
+    const out = buildTurnAttribution({
+      assistantText: "部署端口 8787",
+      injected: [item("s1", "部署端口：默认 8787"), item("s1", "部署端口：默认 8787")],
+      toolSources: [
+        { id: "wiki/a", title: "A" },
+        { id: "wiki/a", title: "A 第二次" },
+        { id: "archive/1", title: "归档消息", kind: "archive" },
+      ],
+    });
+    expect(out.filter((s) => s.kind === "memory")).toHaveLength(1);
+    expect(out.filter((s) => s.kind === "tool").map((s) => s.id)).toEqual(["wiki/a", "archive/1"]);
+    expect(out[out.length - 1]).toMatchObject({ source: "archive" });
+  });
+
+  it("总量按 ATTRIBUTION_MAX_SOURCES 截断，记忆优先占位", () => {
+    const injected = Array.from({ length: 12 }, (_, i) => item(`s${i}`, `部署端口：默认 878${i}`));
+    const toolSources = Array.from({ length: 12 }, (_, i) => ({ id: `wiki/${i}`, title: `页面 ${i}` }));
+    const out = buildTurnAttribution({
+      assistantText: injected.map((x) => x.content).join(" "),
+      injected,
+      toolSources,
+    });
+    expect(out).toHaveLength(ATTRIBUTION_MAX_SOURCES);
+    expect(out.slice(0, 8).every((s) => s.kind === "memory")).toBe(true);
+  });
+
+  it("记忆标题取注入文本首行并截断，超长不把角标撑爆", () => {
+    const long = `偏好-笔记结构：${"很长的说明".repeat(20)}`;
+    const out = buildTurnAttribution({
+      assistantText: "偏好 笔记结构 很长的说明",
+      injected: [item("s1", long)],
+    });
+    expect(out[0].title.length).toBeLessThanOrEqual(49);
+    expect(out[0].title.startsWith("偏好-笔记结构：")).toBe(true);
+    expect(out[0].title.endsWith("…")).toBe(true);
+  });
+
+  it("非法/空 id 的工具来源直接忽略，不制造空角标", () => {
+    const out = buildTurnAttribution({
+      assistantText: "x",
+      toolSources: [{ id: "", title: "空" }, { id: "wiki/a", title: "" }],
+    });
+    expect(out).toEqual([{ kind: "tool", id: "wiki/a", title: "wiki/a", source: "wiki" }]);
+  });
+});
+

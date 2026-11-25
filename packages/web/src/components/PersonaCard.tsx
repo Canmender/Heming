@@ -15,7 +15,8 @@ import { Button } from "./ui/Button.js";
  * 口径（与 `resolveBasePrompt` 严格一致）：
  * - 没写过 / 写空白 / 删掉 → 用内置人设；
  * - 写过非空 → **完全**按用户写的来，不拼接、不追加内置人设的任何一句。
- *   所以卡上要明确说「它会完全替代内置人设」，否则用户会以为是在内置人设上叠加。
+ *   卡上用「补充个人偏好」的轻量措辞，但仍明确写出「与内置不叠加」，
+ *   避免用户以为是在内置人设上叠加（P2-3 极端瘦身：去掉「完全替代」的吓人措辞）。
  */
 export function PersonaCard({ agentId = SYSTEM_AGENT_ID }: { agentId?: string }) {
   const prompts = useLlmStore((s) => s.prompts);
@@ -63,13 +64,13 @@ export function PersonaCard({ agentId = SYSTEM_AGENT_ID }: { agentId?: string })
   return (
     <section aria-label="智能体人设" className="ui-card p-4">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h2 className="ui-section-title">智能体人设</h2>
-        <span className="ui-caption">决定它「怎么做事」，每轮对话都会带上</span>
+        <h2 className="ui-section-title">补充个人偏好</h2>
+        <span className="ui-caption">告诉它你希望它一直遵守的事，每轮对话都会带上</span>
       </div>
       <div className="mt-1 ui-caption">
-        内置人设会要求它先看现场再回答、这一轮没有的工具就说做不到、三步以上的任务先列清单、改完自己回头验证。
-        你在这里写的会<strong className="font-semibold text-body">完全替代</strong>内置人设（不是叠加）；
-        留空或点「恢复内置人设」就回到默认。
+        留空就用内置人设（先看现场再回答、没有的工具就说做不到、多步任务先列清单、改完自己验证）。
+        写下你的偏好即作为这一版的人设生效；它与内置人设<strong className="font-semibold text-body">不叠加</strong>，
+        点「恢复内置人设」随时回到默认。
       </div>
 
       <label htmlFor="agent-persona-text" className="mt-3 block text-ui-sm font-semibold text-muted">
@@ -80,7 +81,7 @@ export function PersonaCard({ agentId = SYSTEM_AGENT_ID }: { agentId?: string })
         aria-label="智能体人设提示词"
         value={draft}
         rows={10}
-        placeholder="留空 = 使用内置人设（推荐）。要改就写整套提示词：它会完全替代内置人设。"
+        placeholder="留空 = 使用内置人设（推荐）。写下你希望它一直遵守的偏好即可。"
         onChange={(e) => {
           setDraft(e.target.value);
           setStatus("idle");

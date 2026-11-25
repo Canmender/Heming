@@ -9,6 +9,8 @@
 <body>
 <div class="sheet">
 
+  <img class="hero-blossom" src="./assets/hero-blossom.png" alt="" aria-hidden="true" />
+
   <header class="titlebar" id="titlebar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">和</span>
@@ -30,6 +32,10 @@
   </header>
 
   <main class="body">
+    <div class="column-art" aria-hidden="true">
+      <img class="hero-pipa" src="./assets/hero-pipa.png" alt="" />
+    </div>
+
     <section class="column-main" id="column-main">
       <svg class="wordmark" id="wordmark" viewBox="0 0 400 150" role="img" aria-label="Heming">
         <g id="wordmark-strokes"></g>
@@ -39,8 +45,8 @@
       <p class="step-label" id="step-label">第 1 步 · 安装位置</p>
 
       <div class="screen is-current" id="screen-ready">
-        <h1 class="headline">把它装在这台电脑上。</h1>
-        <p class="lede">装完就能用，不需要另外配置。默认装进你的用户目录，不碰系统目录。</p>
+        <h1 class="headline">装上即用。</h1>
+        <p class="lede">默认装入用户目录，无需管理员权限与额外配置。</p>
         <div class="path-row" id="path-row" role="button" tabindex="0" aria-label="更改安装位置">
           <span class="path-value" id="install-path">&#8212;</span>
           <button class="text-button" id="btn-choose" type="button">更改&#8230;</button>
@@ -104,30 +110,30 @@
           <button class="text-button" id="btn-open-log" type="button">打开日志</button>
         </div>
       </div>
-    </section>
 
-    <aside class="column-note" aria-label="安装信息">
-      <dl class="facts">
-        <div class="fact">
-          <dt>将要安装</dt>
-          <dd id="fact-version">&#8212;</dd>
-        </div>
-        <div class="fact">
-          <dt>需要空间</dt>
-          <dd id="fact-space">&#8212;</dd>
-        </div>
-        <div class="fact">
-          <dt>现有版本</dt>
-          <dd id="fact-existing">&#8212;</dd>
-        </div>
-        <div class="fact">
-          <dt>安装包</dt>
-          <dd id="fact-source">&#8212;</dd>
-        </div>
-      </dl>
-      <p class="note">下载和安装都在这个窗口里完成。中途失败不会留下半装的程序，可以放心重试。</p>
-      <p class="note-sig">和鸣 &#183; 桌面工作站</p>
-    </aside>
+      <aside class="column-note" aria-label="安装信息">
+        <dl class="facts">
+          <div class="fact">
+            <dt>将要安装</dt>
+            <dd id="fact-version">&#8212;</dd>
+          </div>
+          <div class="fact">
+            <dt>需要空间</dt>
+            <dd id="fact-space">&#8212;</dd>
+          </div>
+          <div class="fact">
+            <dt>现有版本</dt>
+            <dd id="fact-existing">&#8212;</dd>
+          </div>
+          <div class="fact">
+            <dt>安装包</dt>
+            <dd id="fact-source">&#8212;</dd>
+          </div>
+        </dl>
+        <p class="note">中途失败不会留下半装的程序。</p>
+        <p class="note-sig">和鸣 &#183; 桌面工作站</p>
+      </aside>
+    </section>
   </main>
 
   <footer class="footline">
