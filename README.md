@@ -293,18 +293,13 @@ pnpm eval:agent -- --repeat 3 --json evals/reports/freeze.json  # 稳定性：3 
 
 | 想看什么 | 去哪 |
 |---|---|
-| 总设计、里程碑、架构红线 | [docs/superpowers/specs/2026-10-13-heming-platform-design.md](docs/superpowers/specs/2026-10-13-heming-platform-design.md) |
+| 2.0 系统架构与实施节奏 | [docs/v2/ARCHITECTURE.md](docs/v2/ARCHITECTURE.md)、[docs/v2/REFACTORING-PLAYBOOK.md](docs/v2/REFACTORING-PLAYBOOK.md) |
 | 新会话接手（现状/约定/下一步） | [docs/HANDOFF.md](docs/HANDOFF.md) |
 | 版本号规则与发布流程 | [docs/VERSION-MANAGEMENT.md](docs/VERSION-MANAGEMENT.md) |
 | 部署、自动更新、回滚 | [docs/deploy.md](docs/deploy.md) |
 | 插件标准 / 编写插件 / 示例 | [plugin-kit/README.md](plugin-kit/README.md)（入口：标准、菜谱、FAQ、四份示例、脚手架）、[docs/PLUGINS.md](docs/PLUGINS.md)（实现说明） |
-| HITL 人工确认架构 | [docs/research/2026-10-21-hitl-architecture.md](docs/research/2026-10-21-hitl-architecture.md) |
-| MCP Registry 接入架构 | [docs/research/2026-10-22-registry-architecture.md](docs/research/2026-10-22-registry-architecture.md) |
-| 本地包运行时策略（npm/pypi、不内置运行时） | [docs/superpowers/specs/2026-10-21-local-package-runtime-policy.md](docs/superpowers/specs/2026-10-21-local-package-runtime-policy.md) |
-| 记忆召回排序 | [docs/superpowers/specs/2026-10-21-memory-recall-ranking.md](docs/superpowers/specs/2026-10-21-memory-recall-ranking.md) |
-| 团队系统（去 IM）设计 | [docs/superpowers/specs/2026-11-02-team-system-design.md](docs/superpowers/specs/2026-11-02-team-system-design.md) |
-| 同功能产品/许可证/差距调研 | [docs/research/2026-10-20-competitive-analysis-v2.md](docs/research/2026-10-20-competitive-analysis-v2.md) |
-| d.69 体验自检 / d.70 可插拔模块 | [docs/superpowers/specs/2026-11-04-d69-ux-round.md](docs/superpowers/specs/2026-11-04-d69-ux-round.md)、[docs/superpowers/specs/2026-11-04-d70-pluggable-modules.md](docs/superpowers/specs/2026-11-04-d70-pluggable-modules.md) |
+| 外部智能体平台 / MCP 开放接口 | [docs/v2/COORDINATION-AND-OPEN-API.md](docs/v2/COORDINATION-AND-OPEN-API.md) |
+| 2.0 团队协同功能规格 | [docs/v2/FEATURES.md](docs/v2/FEATURES.md) |
 | 图表 / 去 AI 味 / 网页抓取 / 自我修改 | [docs/CHARTS.md](docs/CHARTS.md)、[docs/LESS-AI-TONE.md](docs/LESS-AI-TONE.md)、[docs/WEB-SCRAPING.md](docs/WEB-SCRAPING.md)、[docs/SELF-EDIT.md](docs/SELF-EDIT.md) |
 | 全部文档导航 | [docs/INDEX.md](docs/INDEX.md) |
 

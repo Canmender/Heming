@@ -47,7 +47,7 @@ node scripts/check-release-keys.mjs
 | `onSettings()` / `onLifecycle()` | 设置变化 / 生命周期事件（需 `permissions.events` 含 `lifecycle`） |
 | `log()` | 写宿主日志（不要打印密钥） |
 
-完整 27 个方法与边界见 [STANDARD.md §6](../STANDARD.md) 与 `packages/shared/src/plugin/widget.ts`。
+完整 27 个方法与边界见 [STANDARD.md §6](../../STANDARD.md) 与 `packages/shared/src/plugin/widget.ts`。
 
 ## 不要做
 
