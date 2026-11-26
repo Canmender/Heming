@@ -111,3 +111,20 @@ evals/fixtures/bench-git-leak-recovery/
 /DESKTOP-RELAY-HANDOFF.md
 /comtypes-gen-*.lock
 
+# Agent 并行 worktree、持久化施工计划与本机临时日志（不进仓库、不进安装包）
+/.agents/
+/.planning/
+
+# 已废弃的一次性重构草稿目录
+/.heming-cli-boundary/
+
+# 安装程序与桌面产物的独立 release 目录
+/packages/setup/release/
+/packages/desktop/release/
+
+# agent-pipeline 的本机数据库、流水、虚拟环境与临时目录
+/services/agent-pipeline/tmp*/
+/services/agent-pipeline/*.db
+/services/agent-pipeline/runs.jsonl
+/services/agent-pipeline/.venv/
+

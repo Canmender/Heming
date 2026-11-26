@@ -18,9 +18,9 @@ test("splash.html 包含核心圆点", () => {
   assert.ok(html.includes("border-radius: 50%"));
 });
 
-test("splash.html 包含 Web Audio 音效", () => {
+test("splash.html 包含 Web Audio 琵琶丝弦音效", () => {
   assert.ok(html.includes("AudioContext"));
-  assert.ok(html.includes("300"));
+  assert.ok(html.includes("function pluckSilkString"));
 });
 
 test("splash.html 包含 prefers-reduced-motion 检测", () => {
@@ -42,8 +42,9 @@ test("启动时间轴保持工作台全长度 6.25s（不再压缩）", () => {
   assert.equal(BOOT_TOTAL_MS, WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS);
 });
 
-test("splash.html 无 preload 依赖（不引用 window.heming）", () => {
-  assert.ok(!html.includes("window.heming"));
+test("splash.html 只依赖最小 splash preload，不触碰主 preload", () => {
+  assert.ok(html.includes("window.hemingSplash"));
+  assert.ok(!html.includes("window.heming."));
 });
 
 // ── 核心圆点必须在 splash 存活期内出现 ──
@@ -170,20 +171,24 @@ test("两段音效共用一个 AudioContext，并在 pagehide 关闭", () => {
   // 只允许一处 new：两段音效各自 new 一个又不关，会一直占着音频线程
   assert.equal((html.match(/new Ctor\(\)/g) || []).length, 1);
   assert.ok(!html.includes("new (window.AudioContext || window.webkitAudioContext)()"));
-  // 两段音效都按全长时间轴铺开（1.2s），不再是压缩后的 0.62s / 0.55s
-  assert.ok(html.includes("linearRampToValueAtTime(0.10, now + 0.08)"));
-  assert.ok(html.includes("linearRampToValueAtTime(0, now + 1.2)"));
-  assert.ok(html.includes("linearRampToValueAtTime(0.06, now + 0.08)"));
-  assert.ok(html.includes("linearRampToValueAtTime(440, now + 1.2)"));
-  assert.ok(html.includes("osc.stop(now + 1.2);"));
+  // 丝弦五声拨弦：经低通滤波自然衰减，不再使用生硬正弦滑频或 300Hz 连续蜂鸣
+  assert.ok(html.includes("createBiquadFilter"));
+  assert.ok(html.includes("exponentialRampToValueAtTime"));
+  assert.ok(html.includes("pluckSilkString(c, 293.66"));
+  assert.ok(html.includes("pluckSilkString(c, 587.33"));
 });
 
 // ── UPG-SPLASH-VIDEO-001：手写视觉由 1080p 视频承载（与工作台 preview 同一份素材）──
 test("splash.html 用手写视频舞台承载「Heming」，素材真实存在", () => {
   assert.ok(html.includes('class="video-stage"'), "缺少视频舞台容器");
   assert.ok(html.includes('<video class="splash-video" id="splashVideo"'), "缺少视频节点");
-  assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'));
   assert.ok(html.includes('src="./assets/splash-heming-1080p.webm"'));
+  assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'));
+  assert.ok(
+    html.indexOf('source src="./assets/splash-heming-1080p.webm"') <
+      html.indexOf('source src="./assets/splash-heming-1080p.mp4"'),
+    "VP9 WebM 必须排在 H.264 前",
+  );
   // 素材必须随桌面包分发，否则打包后是黑屏而不是「稍后再播」
   for (const name of ["splash-heming-1080p.mp4", "splash-heming-1080p.webm"]) {
     const file = path.join(__dirname, "assets", name);
@@ -195,10 +200,8 @@ test("splash.html 用手写视频舞台承载「Heming」，素材真实存在",
 test("视频必须解包在 asar 外（Chromium 的 media 栈无法在 asar 里 seek）", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf8"));
   const unpack = pkg.build.asarUnpack || [];
-  assert.ok(
-    unpack.some((pattern) => pattern.startsWith("assets/")),
-    "build.asarUnpack 必须包含 assets/**，否则视频在 asar 内只剩最后一帧"
-  );
+  assert.ok(unpack.some((pattern) => pattern.startsWith("assets/")), "视频必须解包在 asar 外");
+  assert.ok(unpack.includes("splash.html"), "splash.html 必须与视频保持同目录真实文件");
 });
 
 test("浅色正片叠底、暗色反相滤色——两套主题都不许出现白底方块", () => {

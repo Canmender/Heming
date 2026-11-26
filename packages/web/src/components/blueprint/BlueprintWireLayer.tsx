@@ -7,7 +7,7 @@
  * - hit：14px 透明描边，只负责接指针和键盘焦点，所以细线也好点中。
  * 线本身就是「断开」按钮：可聚焦、Enter/Space 即可咔嚓断开。
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { PIN_TYPE_LABEL } from "../../lib/v2Contract.js";
 import type { BlueprintNodeDTO, BlueprintWireDTO } from "../../lib/v2Contract.js";
@@ -24,10 +24,11 @@ export interface BlueprintWireLayerProps {
 function wireAriaLabel(from: BlueprintNodeDTO | undefined, to: BlueprintNodeDTO | undefined, type: BlueprintWireDTO["type"]): string {
   const fromName = from?.title ?? "未知卡片";
   const toName = to?.title ?? "未知卡片";
-  return `断开 ${fromName} 到 ${toName} 的${PIN_TYPE_LABEL[type]}`;
+  return `选中 ${fromName} 到 ${toName} 的${PIN_TYPE_LABEL[type]}，按 Delete 断开`;
 }
 
 export function BlueprintWireLayer({ nodes, wires, pending }: BlueprintWireLayerProps) {
+  const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
   const commitDraft = useMemo(() => {
@@ -57,21 +58,31 @@ export function BlueprintWireLayer({ nodes, wires, pending }: BlueprintWireLayer
         // c1/c2 对起点/终点对称，贝塞尔 t=0.5 正好落在两端点连线的中点。
         const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
         const onKeyDown = (event: ReactKeyboardEvent<SVGRectElement>) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          disconnect(wire.id);
+          if (event.key === "Delete" || event.key === "Backspace") {
+            event.preventDefault();
+            disconnect(wire.id);
+            return;
+          }
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setSelectedWireId(wire.id);
+          }
+        };
+        const selectOrCut = (event: { altKey: boolean }) => {
+          if (event.altKey) disconnect(wire.id);
+          else setSelectedWireId(wire.id);
         };
         return (
           <g
             key={wire.id}
-            className={`bp-wire bp-wire--${wire.type}`}
+            className={`bp-wire bp-wire--${wire.type}${selectedWireId === wire.id ? " bp-wire--selected" : ""}`}
             data-testid={`blueprint-wire-${wire.id}`}
             data-wire-id={wire.id}
             data-wire-type={wire.type}
           >
             <path className="bp-wire-glow" d={path} aria-hidden="true" />
             <path className="bp-wire-line" d={path} aria-hidden="true" />
-            <path className="bp-wire-hit" d={path} aria-hidden="true" onClick={() => disconnect(wire.id)} />
+            <path className="bp-wire-hit" d={path} aria-hidden="true" onClick={selectOrCut} />
             <rect
               className="bp-wire-pad"
               x={mid.x - WIRE_HIT_SIZE / 2}
@@ -81,7 +92,7 @@ export function BlueprintWireLayer({ nodes, wires, pending }: BlueprintWireLayer
               role="button"
               tabIndex={0}
               aria-label={label}
-              onClick={() => disconnect(wire.id)}
+              onClick={selectOrCut}
               onKeyDown={onKeyDown}
             />
           </g>

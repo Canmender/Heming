@@ -15,7 +15,7 @@ import {
   type IslandTurnProgressActivity,
 } from "../lib/island/types.js";
 import { useIslandStore } from "./island.js";
-import { useUiStore } from "./ui.js";
+import { useBlueprintStore } from "./blueprint.js";
 
 const AT = 1_700_000_000_000;
 
@@ -188,8 +188,8 @@ describe("灵动岛 store", () => {
     expect(useIslandStore.getState().activities).toHaveLength(0);
   });
 
-  it("远程导航动作落到 ui store 的页面态", () => {
+  it("远程导航动作打开 2.0 团队浮窗", () => {
     useIslandStore.getState().handleRemoteAction({ type: "nav:open-team" });
-    expect(useUiStore.getState().page).toBe("team");
+    expect(useBlueprintStore.getState().modal).toBe("team");
   });
 });

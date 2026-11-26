@@ -69,7 +69,8 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: min(94vw, calc(94vh * 16 / 9), 1520px);
+    /* 取消 94vw / 1520px 硬上限：16:9 屏幕严格 100% 铺满，非 16:9 屏幕贴紧长边无裁切 */
+    width: min(100vw, calc(100vh * 16 / 9));
     aspect-ratio: 16 / 9;
     pointer-events: none;
   }
@@ -203,8 +204,8 @@
        无法在 asar 里做 range 请求，否则会静默只剩最后一帧。 -->
   <div class="video-stage" id="videoStage">
     <video class="splash-video" id="splashVideo" muted playsinline preload="auto">
-      <source src="./assets/splash-heming-1080p.mp4" type="video/mp4" />
       <source src="./assets/splash-heming-1080p.webm" type="video/webm" />
+      <source src="./assets/splash-heming-1080p.mp4" type="video/mp4" />
     </video>
     <div class="seal-dot" id="sealDot" aria-hidden="true"></div>
   </div>
@@ -226,7 +227,7 @@
     <circle class="wordmark-dot" id="wordmark-dot" cx="371" cy="101" r="4" />
   </svg>
   <div class="core" id="core"></div>
-  <div class="skip-hint" id="skip-hint">点击或按 Esc 跳过</div>
+  <div class="skip-hint" id="skip-hint">按 Esc 跳过</div>
 </div>
 <script>
   var PARTICLE_COUNT = 24;
@@ -381,55 +382,62 @@
     return ctx.resume().then(function () { return ctx; }).catch(function () { return null; });
   }
 
-  /** 音效1：粒子段「聚集」音（300Hz 正弦，80ms 淡入，1.2s 收干净，与 1.5s 粒子段同量级）。 */
+  /**
+   * 琵琶/古琴丝弦泛音合成器：三角波基频 + 柔和二次泛音，经低通滤波器由亮转暖自然衰减。
+   * 彻底取代此前生硬的 220→440Hz 警报滑音与 300Hz 连续蜂鸣音。
+   */
+  function pluckSilkString(c, freq, startAt, peakGain, decaySec) {
+    var osc1 = c.createOscillator();
+    var osc2 = c.createOscillator();
+    var filter = c.createBiquadFilter();
+    var gain = c.createGain();
+    var harmGain = c.createGain();
+
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, startAt);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, startAt);
+    harmGain.gain.setValueAtTime(0.24, startAt);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, startAt);
+    filter.frequency.exponentialRampToValueAtTime(580, startAt + Math.min(0.45, decaySec * 0.6));
+    filter.Q.value = 0.8;
+
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.linearRampToValueAtTime(peakGain, startAt + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + decaySec);
+
+    osc1.connect(filter);
+    osc2.connect(harmGain);
+    harmGain.connect(filter);
+    filter.connect(gain);
+    gain.connect(c.destination);
+
+    osc1.start(startAt);
+    osc2.start(startAt);
+    osc1.stop(startAt + decaySec + 0.02);
+    osc2.stop(startAt + decaySec + 0.02);
+  }
+
+  /** 音效1：粒子归心（五声柔和泛音落款：E4 → B4 → D5，清润收尾）。 */
   function playGatherSound() {
     readyAudio().then(function (c) {
       if (!c) return;
       var now = c.currentTime;
-      var osc = c.createOscillator(), gain = c.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 300;
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.10, now + 0.08);
-      gain.gain.linearRampToValueAtTime(0, now + 1.2);
-      osc.connect(gain); gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 1.2);
+      pluckSilkString(c, 329.63, now, 0.048, 0.95);
+      pluckSilkString(c, 493.88, now + 0.14, 0.045, 1.05);
+      pluckSilkString(c, 587.33, now + 0.30, 0.052, 1.2);
     }).catch(function () { /* 音频不可用静默 */ });
   }
 
-  /** 音效3：手写段「起笔」音（220→440Hz 上滑 1.2s + 笔尖落纸的极短噪声爆）。 */
+  /** 音效2：落笔起韵（轻拨 D4 → A4 五度丝弦，克制温润，无刺耳滑频）。 */
   function playWriteSound() {
     readyAudio().then(function (c) {
       if (!c) return;
       var now = c.currentTime;
-
-      // 上滑正弦：比聚集音更轻（峰值 0.06），避免开场过响
-      var osc = c.createOscillator(), gain = c.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(220, now);
-      osc.frequency.linearRampToValueAtTime(440, now + 1.2);
-      gain.gain.setValueAtTime(0, now);
-      gain.gain.linearRampToValueAtTime(0.06, now + 0.08);
-      gain.gain.linearRampToValueAtTime(0, now + 1.2);
-      osc.connect(gain); gain.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 1.2);
-
-      // 笔尖落纸：8ms 低通噪声爆
-      var len = Math.floor(c.sampleRate * 0.008);
-      var buf = c.createBuffer(1, len, c.sampleRate);
-      var data = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      var src = c.createBufferSource();
-      src.buffer = buf;
-      var lp = c.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 2400;
-      var ng = c.createGain();
-      ng.gain.value = 0.03;
-      src.connect(lp); lp.connect(ng); ng.connect(c.destination);
-      src.start(now);
+      pluckSilkString(c, 293.66, now + 0.04, 0.058, 1.05);
+      pluckSilkString(c, 440.0, now + 0.24, 0.050, 1.2);
     }).catch(function () { /* 音频不可用静默 */ });
   }
 
@@ -439,22 +447,46 @@
   var reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   var reduced = reducedQuery.matches;
   var usedFallback = false;
+  var readySent = false;
+  var doneSent = false;
+
+  function splashBridge() {
+    return window.hemingSplash || null;
+  }
+
+  function reportReady() {
+    if (readySent) return;
+    readySent = true;
+    var bridge = splashBridge();
+    if (bridge && typeof bridge.ready === 'function') bridge.ready();
+  }
+
+  function reportDone() {
+    if (doneSent) return;
+    doneSent = true;
+    var bridge = splashBridge();
+    if (bridge && typeof bridge.done === 'function') bridge.done();
+  }
 
   /** 视频解不出来时的兜底：藏起视频舞台，让内嵌 SVG 显形并运笔。 */
   function useWordmarkFallback() {
     if (usedFallback) return;
     usedFallback = true;
     document.getElementById('videoStage').style.display = 'none';
+    reportReady();
     var wordmark = document.getElementById('wordmark');
     // 减少动效下不运笔，直接给终态
     if (reduced) {
       wordmark.classList.add('is-fallback');
       var paths = wordmark.querySelectorAll('path');
       for (var i = 0; i < paths.length; i++) paths[i].style.strokeDashoffset = '0';
+      reportDone();
       return;
     }
     wordmark.classList.add('is-fallback');
     runWrite(fadeOutWordmark);
+    // SVG 兜底也按完整时间轴上报结束，主进程无需盲猜视频长度。
+    setTimeout(reportDone, WRITE_SEGMENT_MS + DURATION);
   }
 
   /** 减少动效：不播任何一段，直接给终态（核心圆点 + 朱砂句点 + 跳过提示）。 */
@@ -462,6 +494,7 @@
     document.documentElement.classList.add('is-reduced-motion');
     closeAudioContext();
     videoEl.pause();
+    reportReady();
     // 停在最后一帧：视频收笔处就是终态，不必再运笔
     if (isFinite(videoEl.duration) && videoEl.duration > 0) {
       videoEl.currentTime = Math.max(0, videoEl.duration - 0.05);
@@ -472,9 +505,18 @@
     document.getElementById('wordmark-dot').classList.add('visible');
     document.getElementById('sealDot').classList.add('visible');
     document.getElementById('skip-hint').classList.add('visible');
+    reportDone();
   }
 
+  videoEl.addEventListener('ended', reportDone);
+  videoEl.addEventListener('canplay', reportReady);
+  videoEl.addEventListener('playing', reportReady);
   videoEl.addEventListener('error', useWordmarkFallback);
+  var videoSources = videoEl.querySelectorAll('source');
+  if (videoSources.length > 0) {
+    // HTML 规范的 source 加载失败只派发在最后一个 source 上，且不冒泡到 video。
+    videoSources[videoSources.length - 1].addEventListener('error', useWordmarkFallback);
+  }
 
   if (reduced) {
     applyReducedMotion();

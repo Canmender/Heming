@@ -8,10 +8,20 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.417.4.199.15";
+export const CURRENT_CHANGELOG_VERSION: string = "d.418.4.200.15";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.418.4.200.15",
+    "date": "2026-11-26",
+    "title": "登录变成一次插线入桌"
+  },
+  {
+    "version": "d.417.4.200.15",
+    "date": "2026-11-26",
+    "title": "开箱更干净，开屏更完整，画桌真正可用"
+  },
   {
     "version": "d.417.4.199.15",
     "date": "2026-11-26",
@@ -101,15 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.412.4.188.14",
     "date": "2026-11-21",
     "title": "命令行可把回答直接存成文件"
-  },
-  {
-    "version": "d.412.4.187.14",
-    "date": "2026-11-21",
-    "title": "长思考过程的流式显示更省资源"
-  },
-  {
-    "version": "d.412.4.186.14",
-    "date": "2026-11-21",
-    "title": "搜索结果不串词，知识库日期按本地算"
   }
 ];

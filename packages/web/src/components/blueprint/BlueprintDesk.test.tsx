@@ -16,7 +16,7 @@ import {
   resetBlueprintStore,
   seedDesk,
   twoWorkNodes,
-} from "./fixtures.js";
+} from "./fixtures.test-fixtures.js";
 
 function pinPoint(nodeId: string, pinId: string): { x: number; y: number } {
   const node = useBlueprintStore.getState().nodes.find((entry) => entry.id === nodeId);
@@ -104,11 +104,13 @@ describe("画桌 · 右键建卡", () => {
 
     const palette = await screen.findByTestId("node-palette");
     expect(within(palette).getAllByRole("button")).toHaveLength(5);
-    fireEvent.click(within(palette).getByRole("button", { name: "新建工作项：需要有人认领并交付的一件事" }));
+    fireEvent.click(within(palette).getByRole("button", { name: "新建工作项：待办" }));
 
     await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
     const created = useBlueprintStore.getState().nodes[0];
     expect(created.kind).toBe("work");
+    expect(await screen.findByTestId("dossier-editor")).toBeTruthy();
+    expect(screen.getByDisplayValue("工作项")).toBeTruthy();
     expect(created.x).toBe(412);
     expect(created.y).toBe(312);
     expect(useBlueprintStore.getState().wires).toHaveLength(0);
@@ -152,11 +154,11 @@ describe("画桌 · 拖线", () => {
     expect(within(palette).getByText("悬空建卡 · 接执行流")).toBeTruthy();
     const options = within(palette).getAllByRole("button");
     expect(options.map((option) => option.getAttribute("aria-label"))).toEqual([
-      "新建工作项：需要有人认领并交付的一件事",
-      "新建编审：把做完的东西摆上台面，验过才算数",
+      "新建工作项：待办",
+      "新建编审：验收",
     ]);
 
-    fireEvent.click(within(palette).getByRole("button", { name: "新建工作项：需要有人认领并交付的一件事" }));
+    fireEvent.click(within(palette).getByRole("button", { name: "新建工作项：待办" }));
 
     await waitFor(() => expect(useBlueprintStore.getState().wires).toHaveLength(1));
     const created = useBlueprintStore.getState().nodes.find((node) => node.id !== "work-a");
@@ -186,16 +188,18 @@ describe("画桌 · 拖线", () => {
 });
 
 describe("画桌 · 断线", () => {
-  it("点连线本身即断，线是可聚焦的按钮", async () => {
+  it("连线单击只选中，Delete 才断开，避免误触", async () => {
     const nodes = twoWorkNodes();
     const wires = [makeWire("wire-1", "work-a", "flow_out", "work-b", "flow_in", "flow")];
     seedDesk(nodes, wires);
     render(<BlueprintDesk />);
     const line = screen.getByTestId("blueprint-wire-wire-1");
     const hit = within(line).getByRole("button");
-    expect(hit.getAttribute("aria-label")).toBe("断开 会话续期弱网 到 验收续期链路 的执行流");
+    expect(hit.getAttribute("aria-label")).toBe("选中 会话续期弱网 到 验收续期链路 的执行流，按 Delete 断开");
     expect(hit.getAttribute("tabindex")).toBe("0");
     fireEvent.click(hit);
+    expect(useBlueprintStore.getState().wires).toHaveLength(1);
+    fireEvent.keyDown(hit, { key: "Delete" });
     await waitFor(() => expect(useBlueprintStore.getState().wires).toHaveLength(0));
   });
 
@@ -222,7 +226,7 @@ describe("画桌 · 卡片右键菜单", () => {
     const card = screen.getByTestId("blueprint-node-work-a");
     fireEvent.contextMenu(card, { clientX: 80, clientY: 80 });
     const menu = await screen.findByTestId("node-context-menu");
-    expect(within(menu).getByRole("menuitem", { name: /潜入工坊/ })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: /编辑卡片/ })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: /删除/ })).toBeTruthy();
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("node-context-menu")).toBeNull());
@@ -249,7 +253,7 @@ describe("画桌 · 卡片右键菜单", () => {
     const menu = await screen.findByTestId("node-context-menu");
     const nudge = within(menu).getByRole("menuitem", { name: /催办/ });
     expect((nudge as HTMLButtonElement).disabled).toBe(true);
-    expect(within(menu).getByText("30 分钟内已催过")).toBeTruthy();
+    expect(nudge.getAttribute("title")).toBe("30 分钟内已催过");
   });
 });
 
@@ -268,11 +272,12 @@ describe("画桌 · 双击潜入卷宗", () => {
     expect(useBlueprintStore.getState().dossierNodeId).toBeNull();
   });
 
-  it("双击约定卡不打开卷宗，也不报错", async () => {
-    seedDesk([makeNode({ id: "rule-a", kind: "rule", x: 0, y: 0 })]);
+  it("双击约定卡也打开同一套可编辑卷宗", async () => {
+    seedDesk([makeNode({ id: "rule-a", kind: "rule", title: "提交前跑测试", x: 0, y: 0 })]);
     render(<BlueprintDesk />);
     fireEvent.doubleClick(screen.getByTestId("blueprint-node-rule-a"));
-    expect(screen.queryByTestId("dossier")).toBeNull();
+    expect(await screen.findByTestId("dossier")).toBeTruthy();
+    expect(screen.getByDisplayValue("提交前跑测试")).toBeTruthy();
   });
 });
 

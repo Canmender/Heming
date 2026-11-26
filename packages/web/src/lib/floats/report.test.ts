@@ -143,11 +143,11 @@ describe("blueprintWeeklyMarkdown", () => {
     expect(md).toContain("### 林晚（10 件）");
   });
 
-  it("回看天数夹在 1–30 天，队伍名空着时用本机草图", () => {
+  it("回看天数夹在 1–30 天，队伍名空着时用个人桌面", () => {
     const empty = { teamName: "", members: [], nodes: [], now: NOW };
     expect(blueprintWeeklyMarkdown({ ...empty, days: 99 })).toContain("最近 30 天");
     expect(blueprintWeeklyMarkdown({ ...empty, days: 0 })).toContain("最近 1 天");
     expect(blueprintWeeklyMarkdown({ ...empty, days: undefined })).toContain("最近 7 天");
-    expect(blueprintWeeklyMarkdown(empty)).toContain("团队：本机草图");
+    expect(blueprintWeeklyMarkdown(empty)).toContain("团队：个人桌面");
   });
 });

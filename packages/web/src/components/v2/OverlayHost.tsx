@@ -23,26 +23,18 @@ const ConversationSurface = lazy(() =>
     default: module.ConversationSurface,
   })),
 );
+const ModelPage = lazy(() =>
+  import("../ModelPage.js").then((module) => ({ default: module.ModelPage })),
+);
 
 const FOCUSABLE =
   "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 const OVERLAY_COPY = {
-  knowledge: {
-    eyebrow: "脉络",
-    title: "团队活记忆与工艺库",
-    hint: "被验证过的坑、约定与手艺，留在这里等人再翻一次",
-  },
-  plugins: {
-    eyebrow: "插件",
-    title: "能力与外部接入",
-    hint: "本地插件、技能与工具连接，都从这一页管",
-  },
-  conversation: {
-    eyebrow: "会话",
-    title: "和鸣会话",
-    hint: "桌边的短话不够用时，把整段会话摊开来说",
-  },
+  knowledge: { eyebrow: "脉络", title: "团队活记忆与工艺库" },
+  plugins: { eyebrow: "插件", title: "能力与外部接入" },
+  conversation: { eyebrow: "会话", title: "和鸣会话" },
+  model: { eyebrow: "模型", title: "模型网关" },
 } as const;
 
 export function OverlayHost() {
@@ -120,7 +112,7 @@ export function OverlayHost() {
 
   if (overlay === null) return null;
   const copy = OVERLAY_COPY[overlay];
-  const wide = overlay === "conversation";
+  const wide = overlay === "conversation" || overlay === "model";
 
   return (
     <div className="v2-overlay-layer" data-testid={`${overlay}-overlay`}>
@@ -137,7 +129,6 @@ export function OverlayHost() {
           <div>
             <span className="v2-eyebrow">{copy.eyebrow}</span>
             <h2 className="v2-overlay-title">{copy.title}</h2>
-            <p className="v2-overlay-hint">{copy.hint}</p>
           </div>
           <button
             type="button"
@@ -154,6 +145,8 @@ export function OverlayHost() {
               <KnowledgePage />
             ) : overlay === "plugins" ? (
               <PluginsPage />
+            ) : overlay === "model" ? (
+              <ModelPage />
             ) : (
               <ConversationSurface />
             )}

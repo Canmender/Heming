@@ -225,14 +225,11 @@ export const BlueprintNodeCard = memo(function BlueprintNodeCard({
       onDoubleClick={(event) => {
         // 双击卡里的小按钮是点按钮，不该顺手把卷宗翻开。
         if ((event.target as HTMLElement).closest("button")) return;
-        if (node.kind === "work" || node.kind === "review") {
-          useBlueprintStore.getState().openDossier(node.id);
-        }
+        useBlueprintStore.getState().openDossier(node.id);
       }}
       onKeyDown={handleKeyDown}
     >
       <div className="bp-card-stripe" aria-hidden="true" />
-      {node.meta?.sample ? <span className="bp-card-sketch">草图</span> : null}
 
       <header className="bp-card-head">
         <div>

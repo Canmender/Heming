@@ -10,6 +10,7 @@
  * 不做的事：不伪造已连通的假象、不把本地数据说成团队数据。
  */
 import { ApiError, api, fetchWorkspaceTeam, fetchWorkspaceTeams } from "./api.js";
+import { isLocalGuestActive } from "./localGuest.js";
 import { checkWire } from "./blueprint/derive.js";
 import {
   NUDGE_COOLDOWN_MS,
@@ -63,10 +64,12 @@ export const LOCAL_TEAM_ID = "local-desk";
  * 没有团队 / 拉取失败都返回 null（调用方据此进本机模式），不抛：共创桌本身
  * 是「一个人也能画」的桌面，团队协同只是它的上行能力。
  */
-export async function resolveTeamContext(): Promise<TeamContext | null> {
+export async function resolveTeamContext(teamId?: string): Promise<TeamContext | null> {
+  // 离线单机不碰团队接口：直接进入干净的个人桌面。
+  if (isLocalGuestActive()) return null;
   try {
     const list = await fetchWorkspaceTeams();
-    const team = list.teams[0];
+    const team = teamId ? list.teams.find((item) => item.id === teamId) : list.teams[0];
     if (!team) return null;
     const snapshot = await fetchWorkspaceTeam(team.id);
     return {
@@ -128,11 +131,14 @@ export const remoteBlueprintBackend: BlueprintBackend = {
         }),
       },
     ),
-  patchNode: (teamId, nodeId, patch) =>
-    api<{ node: BlueprintNodeDTO }>(teamPath(teamId, `/blueprint/nodes/${encodeURIComponent(nodeId)}`), {
+  patchNode: (teamId, nodeId, patch) => {
+    // ownerName 只服务本机便利字段，远端契约只收 ownerId。
+    const { ownerName: _ownerName, ...wirePatch } = patch;
+    return api<{ node: BlueprintNodeDTO }>(teamPath(teamId, `/blueprint/nodes/${encodeURIComponent(nodeId)}`), {
       method: "PATCH",
-      body: JSON.stringify(patch),
-    }),
+      body: JSON.stringify(wirePatch),
+    });
+  },
   deleteNode: (teamId, nodeId) =>
     api<{ ok: true; removedWireIds: string[] }>(
       teamPath(teamId, `/blueprint/nodes/${encodeURIComponent(nodeId)}`),
@@ -163,25 +169,64 @@ export const remoteBlueprintBackend: BlueprintBackend = {
     ),
 };
 
-/** 本机后备后端：内存 + 与客户端同一套校验；`seed` 给单测注入确定的时间/ID。 */
+/** 本机后备后端：与客户端同一套校验；可显式接入 localStorage 持久化。 */
 export interface LocalBlueprintBackendOptions {
   now?: () => number;
   idFactory?: (prefix: string) => string;
   seed?: BlueprintSnapshotDTO;
+  /** 生产路径传入稳定 key；测试不传时保持纯内存，不污染 jsdom 的 localStorage。 */
+  persistKey?: string;
 }
 
 export interface LocalBlueprintBackend extends BlueprintBackend {
   snapshot(): BlueprintSnapshotDTO;
 }
 
+/** 单机蓝图按「团队 + 真实用户」隔离，避免换账号后读到上一个人的画桌。 */
+export function localBlueprintStorageKey(teamId: string, userId: string | null | undefined): string {
+  return `heming.blueprint.v2:${teamId}:${userId ?? "anonymous"}`;
+}
+
+interface StoredLocalBlueprint {
+  nodes: BlueprintNodeDTO[];
+  wires: BlueprintWireDTO[];
+}
+
+function readStoredBlueprint(key: string | undefined): StoredLocalBlueprint | null {
+  if (!key || typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredLocalBlueprint>;
+    if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.wires)) return null;
+    return {
+      nodes: parsed.nodes.filter((node): node is BlueprintNodeDTO => Boolean(node) && typeof node === "object"),
+      wires: parsed.wires.filter((wire): wire is BlueprintWireDTO => Boolean(wire) && typeof wire === "object"),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBlueprint(key: string | undefined, nodes: BlueprintNodeDTO[], wires: BlueprintWireDTO[]): void {
+  if (!key || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ nodes, wires }));
+  } catch {
+    // 配额满/隐私模式：本次会话仍可用，下次启动再按可写入情况恢复。
+  }
+}
+
 export function createLocalBlueprintBackend(options: LocalBlueprintBackendOptions = {}): LocalBlueprintBackend {
   const now = options.now ?? (() => Date.now());
   let counter = 0;
   const idFactory = options.idFactory ?? ((prefix: string) => `${prefix}-${(counter += 1).toString(36)}-${now().toString(36)}`);
+  const stored = options.seed ? null : readStoredBlueprint(options.persistKey);
 
-  let nodes: BlueprintNodeDTO[] = options.seed ? [...options.seed.nodes] : [];
-  let wires: BlueprintWireDTO[] = options.seed ? [...options.seed.wires] : [];
+  let nodes: BlueprintNodeDTO[] = options.seed ? [...options.seed.nodes] : stored ? [...stored.nodes] : [];
+  let wires: BlueprintWireDTO[] = options.seed ? [...options.seed.wires] : stored ? [...stored.wires] : [];
   const nudgedAt = new Map<string, number>();
+  const persist = () => writeStoredBlueprint(options.persistKey, nodes, wires);
 
   const findNode = (id: string): BlueprintNodeDTO | undefined => nodes.find((node) => node.id === id);
   const touch = (node: BlueprintNodeDTO, patch: Partial<BlueprintNodeDTO>): BlueprintNodeDTO => {
@@ -218,6 +263,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
           ? { ...node, status: input.kind === "review" ? "in_review" : "unclaimed" }
           : node;
       nodes = [...nodes, withStatus];
+      persist();
       return { node: withStatus };
     },
     async patchNode(_teamId, nodeId, patch) {
@@ -234,6 +280,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
         ...(dueLabel !== undefined ? { dueLabel } : {}),
         ...(meta !== undefined ? { meta } : {}),
       });
+      persist();
       return { node: next };
     },
     async deleteNode(_teamId, nodeId) {
@@ -241,6 +288,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
       nodes = nodes.filter((node) => node.id !== nodeId);
       wires = wires.filter((wire) => !removedWireIds.includes(wire.id));
       nudgedAt.delete(nodeId);
+      persist();
       return { ok: true, removedWireIds };
     },
     async createWire(_teamId, endpoints) {
@@ -259,10 +307,12 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
         type: check.type,
       };
       wires = [...wires, wire];
+      persist();
       return { wire, conflicts: [] };
     },
     async deleteWire(_teamId, wireId) {
       wires = wires.filter((wire) => wire.id !== wireId);
+      persist();
       return { ok: true, conflicts: [] };
     },
     async nudge(_teamId, nodeId) {
@@ -272,6 +322,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
       if (last !== undefined && now() - last < NUDGE_COOLDOWN_MS) throw new ApiError(429, "nudge_cooldown");
       nudgedAt.set(nodeId, now());
       const next = touch(node, { nudgeCount: (node.nudgeCount ?? 0) + 1 });
+      persist();
       return { ok: true, nudgeCount: next.nudgeCount ?? 1 };
     },
     async review(_teamId, nodeId, decision) {
@@ -285,6 +336,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
         const target = findNode(id);
         if (target && target.status === "blocked") touch(target, { status: "active" });
       }
+      persist();
       return { ok: true, status, unlockedNodeIds };
     },
   };
@@ -419,13 +471,13 @@ export const v2Api = {
   radar: radarApi,
 };
 
-/** 卡片类型 → 默认标题（右键新建时预填，用户可以改）。 */
+/** 卡片类型 → 初始标题。建卡后立即进入可编辑卷宗，用户可当场改名。 */
 export const DEFAULT_NODE_TITLE: Record<BlueprintNodeKind, string> = {
-  work: "未命名工作项",
-  review: "验收：",
-  repo: "模块：",
-  rule: "约定：",
-  handoff: "交接：",
+  work: "工作项",
+  review: "编审",
+  repo: "仓库模块",
+  rule: "团队约定",
+  handoff: "交接",
 };
 
 /** 引脚类型 → 默认连线颜色 class（供 SVG 与卡片共用一套语义）。 */

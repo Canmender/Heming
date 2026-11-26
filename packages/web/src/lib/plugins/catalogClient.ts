@@ -3,7 +3,7 @@ import {
   type PluginCatalogDistribution,
   type PluginCatalogEntry,
 } from "@heming/shared";
-import { API_BASE, api } from "../api.js";
+import { getApiBase, api } from "../api.js";
 
 /**
  * 云端插件目录客户端（d.86；d.94 增补界面插件包下载）。
@@ -115,7 +115,7 @@ export async function downloadPluginManifest(
 ): Promise<string> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sha256Hex = deps.sha256Hex ?? cryptoSha256Hex;
-  const url = `${API_BASE}/api/plugins/${encodeURIComponent(entry.id)}/${encodeURIComponent(
+  const url = `${getApiBase()}/api/plugins/${encodeURIComponent(entry.id)}/${encodeURIComponent(
     entry.version,
   )}/manifest`;
 
@@ -166,7 +166,7 @@ export async function downloadPluginPackage(
   }
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sha256Hex = deps.sha256Hex ?? cryptoSha256Hex;
-  const url = `${API_BASE}/api/plugins/${encodeURIComponent(entry.id)}/${encodeURIComponent(
+  const url = `${getApiBase()}/api/plugins/${encodeURIComponent(entry.id)}/${encodeURIComponent(
     entry.version,
   )}/package`;
 

@@ -10,7 +10,7 @@ vi.mock("../../../hooks/model/useQuotaUsage.js", () => ({ useQuotaUsage: vi.fn()
 
 import { useProviders } from "../../../hooks/model/useProviders.js";
 import { useQuotaUsage } from "../../../hooks/model/useQuotaUsage.js";
-import { useUiStore } from "../../../store/ui.js";
+import { useBlueprintStore } from "../../../store/blueprint.js";
 import { ModelGatewayModal } from "./ModelGatewayModal.js";
 
 const provider = {
@@ -81,15 +81,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useUiStore.getState().setPage("home");
+  useBlueprintStore.setState({ overlay: null, modal: null });
 });
 
 describe("ModelGatewayModal", () => {
-  it("渲染复合网关说明与复用来的额度面板（账号合计）", () => {
+  it("直接渲染用量概况与复用来的额度面板（账号合计）", () => {
     render(<ModelGatewayModal onClose={() => {}} />);
 
     expect(screen.getByRole("heading", { name: "复合网关" })).toBeInTheDocument();
-    expect(screen.getByText(/自动降级到下一个来源/)).toBeInTheDocument();
+    expect(screen.getByLabelText("网关概况")).toBeInTheDocument();
 
     const quotaList = screen.getByRole("list", { name: "账号合计" });
     expect(quotaList).toBeInTheDocument();
@@ -145,12 +145,12 @@ describe("ModelGatewayModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("外壳没给入口时退回页面路由，不报错", () => {
+  it("外壳没给入口时打开完整模型浮层，不报错", () => {
     const onClose = vi.fn();
     render(<ModelGatewayModal onClose={onClose} />);
 
     fireEvent.click(screen.getByRole("button", { name: "打开完整模型页" }));
-    expect(useUiStore.getState().page).toBe("model");
+    expect(useBlueprintStore.getState().overlay).toBe("model");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

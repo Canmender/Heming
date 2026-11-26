@@ -7,6 +7,8 @@
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const {
   ISLAND_CANVAS_WIDTH,
@@ -403,4 +405,13 @@ test("撞车与交付带上 nodeId 时，桌面能就地分列 / 落印", () => 
     nodeId: "node-3",
     platform: "cli",
   });
+});
+
+
+test("island.html 的 render/click 不再用 var activity 遮蔽同名函数", () => {
+  const html = fs.readFileSync(path.join(__dirname, "island.html"), "utf8");
+  assert.ok(!html.includes("var activity = activity();"));
+  assert.ok(html.includes("var current = activity();"));
+  assert.ok(html.includes("if (!current || !current.delivery) return;"));
+  assert.ok(html.includes("if (current && current.delivery && current.delivery.nodeId)"));
 });

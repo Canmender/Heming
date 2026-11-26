@@ -73,6 +73,25 @@ describe("App 启动动画集成", () => {
     expect(screen.getByText("LoginPage")).toBeTruthy();
   });
 
+
+  it("真实登录成功：先叠挂主画桌，680ms 后卸载登录覆盖层", async () => {
+    render(<App />);
+    expect(screen.getByText("LoginPage")).toBeTruthy();
+    expect(screen.queryByText("V2Shell")).toBeNull();
+
+    act(() => {
+      useAuthStore.setState({ token: "t1", user: alice, status: "authed", error: null });
+      setToken("t1");
+    });
+
+    expect(screen.getByText("LoginPage")).toBeTruthy();
+    expect(screen.getByText("V2Shell")).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 720));
+    await waitFor(() => expect(screen.queryByText("LoginPage")).toBeNull());
+    expect(screen.getByText("V2Shell")).toBeTruthy();
+  });
+
   // 核心回归：restore() 必须在动画播放期间后台完成，而不是动画结束后才开始。
   // 否则已登录用户会在启动动画刚结束时撞见一帧「加载中…」。
   it("已登录时：动画还在播时登录态已恢复，动画结束后直接是主界面（无「加载中…」）", async () => {

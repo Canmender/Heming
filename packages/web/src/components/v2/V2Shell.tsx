@@ -29,6 +29,7 @@ export function V2Shell({ desk }: { desk: ReactNode }) {
 
   return (
     <div className="v2-shell" data-testid="v2-shell">
+      <div className="v2-titlebar-drag" data-testid="v2-titlebar-drag" aria-hidden="true" />
       <div className="v2-stage">{desk}</div>
 
       {/* 左侧：和鸣对话浮层 ⇄ 左缘朱砂印球（收起态由浮件自己渲染） */}
@@ -45,7 +46,11 @@ export function V2Shell({ desk }: { desk: ReactNode }) {
 
       {/* 四个浮窗由 store.modal 驱动；没打开时不挂载（lazy 也不会先下 chunk） */}
       <Suspense fallback={null}>
-        <V2Modals />
+        <V2Modals
+          onSelectTeam={(team) => {
+            void useBlueprintStore.getState().switchTeam(team.id);
+          }}
+        />
       </Suspense>
     </div>
   );

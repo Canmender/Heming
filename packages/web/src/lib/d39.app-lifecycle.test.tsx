@@ -126,7 +126,7 @@ describe("B3/B4. 登录态与通知点击", () => {
     mockFetch();
     useUiStore.setState({ page: "home", activeConversationId: "keep-me" });
     render(<App />);
-    await screen.findByText("登录你的账号");
+    await screen.findByTestId("v2-login");
     expect(mockConnect).not.toHaveBeenCalled();
 
     act(() => {

@@ -13,12 +13,12 @@ afterEach(() => {
 });
 
 function ask(text: string): void {
-  fireEvent.change(screen.getByLabelText("给和鸣说一句话"), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText("输入快捷指令"), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
 }
 
 function transcript(): string {
-  return screen.getByRole("log", { name: "和鸣对话记录" }).textContent ?? "";
+  return screen.getByRole("log", { name: "快捷指令记录" }).textContent ?? "";
 }
 
 describe("和鸣对话悬浮板", () => {
@@ -46,14 +46,13 @@ describe("和鸣对话悬浮板", () => {
 
     expect(boardState().selectedNodeId).toBeNull();
     expect(screen.queryByTestId("dialogue-bound-card")).toBeNull();
-    expect(screen.getByText("先点一张卡，我就跟着它说")).toBeInTheDocument();
+    expect(screen.getByText("未选中卡片")).toBeInTheDocument();
   });
 
-  it("开场说明自己能做什么，不出现模型口吻", () => {
+  it("初始记录区为空，不预置欢迎语或示例卡号", () => {
     render(<FloatingDialoguePanel />);
-
-    expect(transcript()).toContain("我能替你改这张桌");
-    expect(transcript()).not.toMatch(/AI|Agent|大模型|提示词|智能体/);
+    expect(transcript()).toBe("");
+    expect(screen.getByText("快捷指令")).toBeInTheDocument();
   });
 
   it("「建一张工作卡」按本机后端建出下一张卡并回执编号", async () => {
@@ -122,6 +121,7 @@ describe("和鸣对话悬浮板", () => {
     await waitFor(() => {
       expect(transcript()).toContain("这句我还接不住");
     });
+    expect(transcript()).not.toContain("#W-01");
     expect(screen.getByText("今天天气不错")).toBeInTheDocument();
   });
 

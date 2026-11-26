@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../../../lib/api.js";
+import { buildExternalDocs } from "../../../lib/v2ExternalDocs.js";
 import {
   externalTokenApi,
   isBackendUnavailable,
@@ -36,22 +37,10 @@ const EXPIRY_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 90, label: "90 天" },
 ];
 
-/** 统一提交示例：只放占位符，绝不出现真实令牌。 */
-const SUBMIT_EXAMPLE = `curl -X POST "http://127.0.0.1:8686/api/v2/external/work-items/<任务 id>/submit" \\
-  -H "Authorization: Bearer hmk_live_<接入码前缀>..." \\
-  -H "Content-Type: application/json" \\
-  -H "Idempotency-Key: 7f3c1a2e-<自备唯一串>" \\
-  -d '{"result":"改完了，脚本在 scripts/check.mjs","branch":"feat/check"}'`;
-
-const MCP_EXAMPLE = `{
-  "mcpServers": {
-    "heming": {
-      "command": "heming",
-      "args": ["mcp", "serve", "--team", "<团队 id>"],
-      "env": { "HEMING_TOKEN": "hmk_live_<接入码前缀>..." }
-    }
-  }
-}`;
+/** 示例统一由 v2ExternalDocs 生成，端口、环境变量与 CLI 实际读取口径一致。 */
+const EXAMPLE_DOCS = buildExternalDocs("<团队 id>", "<任务 id>");
+const SUBMIT_EXAMPLE = EXAMPLE_DOCS.submit;
+const MCP_EXAMPLE = EXAMPLE_DOCS.mcp;
 
 export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformModalProps) {
   const storeTeamId = useBlueprintStore((state) => state.teamId);
@@ -157,7 +146,7 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
       if (error instanceof ApiError && error.status === 401) {
         setNotice({ tone: "error", text: shortError(error, "登录状态失效了，重新登录后再试。") });
       } else if (localSketch) {
-        setNotice({ tone: "error", text: "当前是本机草图，接入码需要团队身份。" });
+        setNotice({ tone: "error", text: "本机模式无法签发接入码。" });
       } else {
         setNotice({ tone: "error", text: shortError(error, "接入码没签发成功，稍后再试。") });
       }
@@ -183,7 +172,6 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
     <ModalFrame
       eyebrow="开放平台"
       title="开放平台"
-      subtitle="给脚本和本机工具签发接入码；作用范围按权限勾选，能随时吊销。"
       size="wide"
       onClose={onClose}
     >
@@ -198,13 +186,10 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
           <h3 id="vm-token-heading" className="vm-section__title">
             和鸣接入码
           </h3>
-          <span className="vm-section__hint">{localSketch ? "本机草图" : "团队身份可签发"}</span>
         </div>
 
         {localSketch ? (
-          <p className="vm-empty">
-            当前是本机草图，接入码需要团队身份。先在「团队与好友」里建一个团队或加入一个团队，再回来这里。
-          </p>
+          <p className="vm-empty">需要团队身份</p>
         ) : (
           <>
             <form
@@ -266,7 +251,6 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
                 <button type="submit" className="vm-btn vm-btn--primary" disabled={creating}>
                   {creating ? "签发中…" : "签发接入码"}
                 </button>
-                <span className="vm-meta">明文只在签发后显示一次，关闭浮窗后无法再次查看。</span>
               </div>
             </form>
 
@@ -274,7 +258,7 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
               <div className="vm-card vm-card--flat" aria-label="新签发的接入码">
                 <div className="vm-section__head">
                   <h4 className="vm-section__title">「{created.label}」的接入码</h4>
-                  <span className="vm-section__hint">关闭后无法再次查看</span>
+                  <span className="vm-section__hint">仅显示一次</span>
                 </div>
                 <div className="vm-token-box">
                   <code>{revealed ? created.rawToken : maskToken(created.rawToken)}</code>
@@ -371,7 +355,6 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
           <h3 id="vm-example-heading" className="vm-section__title">
             调用示例
           </h3>
-          <span className="vm-section__hint">把占位符换成你的接入码与团队 id</span>
         </div>
 
         <div className="vm-card vm-card--flat">
@@ -388,11 +371,6 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
           <pre className="vm-code">
             <code>{SUBMIT_EXAMPLE}</code>
           </pre>
-          <p className="vm-meta">
-            POST <code className="vm-code-inline">/api/v2/external/work-items/&lt;任务 id&gt;/submit</code>，
-            Header 带 <code className="vm-code-inline">Authorization: Bearer hmk_live_…</code>；重复提交时带上
-            <code className="vm-code-inline">Idempotency-Key</code>，同一把钥匙只会生效一次。
-          </p>
         </div>
 
         <div className="vm-card vm-card--flat">
@@ -405,10 +383,6 @@ export function OpenPlatformModal({ onClose, teamId: teamIdProp }: OpenPlatformM
           <pre className="vm-code">
             <code>{MCP_EXAMPLE}</code>
           </pre>
-          <p className="vm-meta">
-            也可以直接跑命令：<code className="vm-code-inline">heming mcp serve --team {localSketch ? "<团队 id>" : teamId}</code>
-            。本机工具通过它读取任务、心跳和团队约定。
-          </p>
         </div>
       </section>
 

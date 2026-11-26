@@ -20,6 +20,7 @@ const fss = require("node:fs");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
+const http = require("node:http");
 
 const { registerFileIpc } = require("../file-fs.js");
 const { registerShellIpc } = require("../shell-run.js");
@@ -47,6 +48,59 @@ const APP_VERSION = "d.165.4.96.11";
 const TIMEOUT_MS = 45_000;
 
 const log = (...args) => console.log("[smoke]", ...args);
+
+/**
+ * 冒烟专用的本机 API。登录改版后产品不再允许 localGuest 绕过登录页，
+ * 真机整页必须走一次真实 token 恢复；这个回环服务只提供 /api/me 与空团队数据，
+ * 让 V2Shell 在纯联网边界下进入干净的个人桌面。
+ */
+function startMockApi() {
+  return new Promise((resolve, reject) => {
+    const requests = [];
+    const server = http.createServer((req, res) => {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      const pathname = url.pathname;
+      requests.push(`${req.method} ${pathname}`);
+      res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+      res.setHeader("Vary", "Origin");
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      const emptyLists = new Set([
+        "/api/agents",
+        "/api/conversations",
+        "/api/files",
+        "/api/notifications",
+        "/api/widgets",
+        "/api/workspaces",
+      ]);
+      let body = {};
+      if (pathname === "/api/me") {
+        body = { id: "smoke-user", username: "smoke", displayName: "冒烟用户" };
+      } else if (pathname === "/api/health") {
+        body = { ok: true };
+      } else if (pathname === "/api/teams") {
+        body = { teams: [] };
+      } else if (pathname === "/api/files/usage") {
+        body = { used: 0, quota: 200 * 1024 * 1024 };
+      } else if (emptyLists.has(pathname) || /^\/api\/conversations\/[^/]+\/messages$/.test(pathname)) {
+        body = [];
+      }
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(body));
+    });
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      resolve({ server, requests, origin: `http://127.0.0.1:${address.port}` });
+    });
+  });
+}
 
 function fail(message) {
   console.error(`[smoke] 失败：${message}`);
@@ -548,6 +602,7 @@ async function run() {
   if (!distRoot) {
     skip("真实整页（没有可用的 web-dist 产物）", "先跑 pnpm --filter @heming/desktop build:web");
   } else {
+    const mockApi = await startMockApi();
     installSmokeProtocol(distRoot, { mode: "enforce", record: recordCspHeader });
     const page = new BrowserWindow({
       show: false,
@@ -609,6 +664,73 @@ async function run() {
       "真实整页能在真源上写并读回文件",
       Boolean(probe.write && probe.write.ok === true && probe.read && probe.read.ok === true && String(probe.read.content).includes("来自真实页面")),
       probe.write && probe.write.ok ? { bytes: probe.read && probe.read.bytes } : probe,
+    );
+
+    // ── 6.1 本机空桌真机布局（审计 P0）：画桌不能塌，首启不能有假卡/假人 ──
+    await page.webContents.executeJavaScript(`(() => {
+      localStorage.clear();
+      localStorage.setItem("heming.token", "smoke-token");
+      localStorage.setItem("heming.apiBase.override", ${JSON.stringify(mockApi.origin)});
+    })()`);
+    try {
+      await page.reload();
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    } catch (error) {
+      pageErrors.push(`reload: ${error && error.message ? error.message : String(error)}`);
+    }
+    check(
+      "真实在线恢复：页面向本机 API 请求了 /api/me",
+      mockApi.requests.includes("GET /api/me"),
+      mockApi.requests.slice(0, 12),
+    );
+    const layoutProbe = await page.webContents.executeJavaScript(`(async () => {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const desk = document.querySelector('[data-testid="blueprint-desk"]');
+      const dormant = document.querySelector('[data-testid="island-dormant"]');
+      const rectOf = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right };
+      };
+      const out = {
+        desk: rectOf(desk),
+        dormant: rectOf(dormant),
+        cards: document.querySelectorAll('[data-testid^="blueprint-node-"]').length,
+        hasFakeNames: /林晚|周叙|沈迟/.test(document.body.innerText),
+      };
+      if (dormant) {
+        dormant.click();
+        await sleep(350);
+        out.cabin = rectOf(document.querySelector('[data-testid="island-cabin"]'));
+        out.viewportWidth = window.innerWidth;
+      }
+      return out;
+    })()`, true).catch((error) => ({ error: String(error) }));
+    const deskRect = layoutProbe && layoutProbe.desk;
+    const cabinRect = layoutProbe && layoutProbe.cabin;
+    const cabinCenter = cabinRect ? cabinRect.x + cabinRect.width / 2 : -1;
+    const viewportCenter = layoutProbe && layoutProbe.viewportWidth ? layoutProbe.viewportWidth / 2 : -2;
+    check(
+      "本机空桌真机铺满：.bp-desk 高度 > 400 且可交互",
+      Boolean(deskRect && deskRect.height > 400 && deskRect.width > 500),
+      deskRect,
+    );
+    check(
+      "首次本机空桌没有示例卡与虚构成员",
+      layoutProbe && layoutProbe.cards === 0 && layoutProbe.hasFakeNames === false,
+      { cards: layoutProbe && layoutProbe.cards, hasFakeNames: layoutProbe && layoutProbe.hasFakeNames },
+    );
+    check(
+      "灵动岛主胶囊可展开指挥舱且水平居中不越界",
+      Boolean(
+        layoutProbe &&
+          layoutProbe.dormant &&
+          cabinRect &&
+          Math.abs(cabinCenter - viewportCenter) <= 4 &&
+          cabinRect.x >= 0 &&
+          cabinRect.right <= layoutProbe.viewportWidth,
+      ),
+      { dormant: layoutProbe && layoutProbe.dormant, cabin: cabinRect, cabinCenter, viewportCenter, error: layoutProbe && layoutProbe.error },
     );
 
     // ── CSP：头要对，页面在 enforce 档下也要起得来 ──
@@ -688,6 +810,7 @@ async function run() {
     );
 
     page.destroy();
+    mockApi.server.close();
 
     // ── 8. 生产默认档（report，d.168）：只记录、不拦，页面照跑 ──
     //

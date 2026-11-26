@@ -17,10 +17,10 @@ import {
  * 真正的落盘与 DOM 应用都在 lib/theme.ts（启动时 main/pet 也调同一套函数，避免漂移）。
  */
 
-const MODES: { id: ThemeMode; label: string; hint: string }[] = [
-  { id: "system", label: "跟随系统", hint: "系统切深浅色时自动跟随" },
-  { id: "light", label: "浅色", hint: "始终使用浅色界面" },
-  { id: "dark", label: "深色", hint: "始终使用深色界面" },
+const MODES: { id: ThemeMode; label: string }[] = [
+  { id: "system", label: "跟随系统" },
+  { id: "light", label: "浅色" },
+  { id: "dark", label: "深色" },
 ];
 
 export function ThemeModeCard() {
@@ -60,9 +60,6 @@ export function ThemeModeCard() {
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="ui-section-title">主题模式</span>
       </div>
-      <div className="mt-1 ui-caption">
-        深色只改配色，不改变任何功能与文案；与同一页的「主题色」可自由组合。
-      </div>
       <div
         role="radiogroup"
         aria-label="主题模式"
@@ -87,7 +84,6 @@ export function ThemeModeCard() {
               }`}
             >
               <span className="block ui-body-sm">{item.label}</span>
-              <span className="mt-0.5 block ui-caption">{item.hint}</span>
             </button>
           );
         })}

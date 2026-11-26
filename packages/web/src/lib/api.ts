@@ -43,7 +43,57 @@ import { hasSubtle, toB64, fromB64 } from "./e2eCrypto.js";
  * API 直连地址：构建时由 VITE_API_BASE 注入（vite 对 VITE_ 前缀 env 天然内联，无需 define）。
  * 留空 = 同源相对路径（本地 dev 由 vite 代理 /api）；公网部署/桌面 file:// 页面必须配置绝对地址。
  */
-export const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
+const BUILD_API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
+export const API_BASE = BUILD_API_BASE;
+const API_BASE_OVERRIDE_KEY = "heming.apiBase.override";
+let runtimeApiBase: string | undefined;
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** 当前实际使用的 API 根地址：用户覆盖优先，其次构建注入值。 */
+export function getApiBase(): string {
+  if (runtimeApiBase !== undefined) return runtimeApiBase;
+  try {
+    const stored = storage()?.getItem(API_BASE_OVERRIDE_KEY)?.trim() ?? "";
+    if (stored) {
+      parseApiBase(stored);
+      runtimeApiBase = stored;
+      return stored;
+    }
+  } catch {
+    // 坏配置/隐私模式回落构建值，登录页可重新设置
+  }
+  runtimeApiBase = BUILD_API_BASE;
+  return BUILD_API_BASE;
+}
+
+/** 服务节点切换：传 null 恢复构建注入值。切换后清掉 API 短缓存。 */
+export function setApiBase(base: string | null): void {
+  const next = base === null ? "" : base.trim().replace(/\/+$/, "");
+  if (next) parseApiBase(next);
+  runtimeApiBase = next || BUILD_API_BASE;
+  try {
+    if (next) storage()?.setItem(API_BASE_OVERRIDE_KEY, next);
+    else storage()?.removeItem(API_BASE_OVERRIDE_KEY);
+  } catch {
+    // 只影响下次启动，本次仍生效
+  }
+  clearApiGetCacheForTests();
+}
+
+export function hasApiBaseOverride(): boolean {
+  try {
+    return Boolean(storage()?.getItem(API_BASE_OVERRIDE_KEY));
+  } catch {
+    return false;
+  }
+}
 
 /** VITE_API_BASE 形状不合法（无法解析 / 缺 http(s) 协议）时的统一错误文案。 */
 export const INVALID_API_BASE_ERROR =
@@ -76,7 +126,7 @@ export function parseApiBase(base: string): URL {
  */
 export function resolveUrl(
   path: string,
-  base: string = API_BASE,
+  base: string = getApiBase(),
   host: string = typeof location !== "undefined" ? location.host : "",
 ): string {
   if (base) {

@@ -26,6 +26,27 @@ export type DesktopIslandMode = "auto-handoff" | "always-on" | "off";
 /** 团队高优事件白名单（§4.4 场景四）。 */
 export type IslandTeamEventType = "assigned" | "review_pending" | "rejected" | "overdue_urgent";
 
+/** 2.0 协同脉搏：Web 侧仍归入 team 活动，桌面窗按这套细分类型渲染。 */
+export type IslandV2PulseKind = "team-conflict" | "work-unlocked" | "work-submitted" | "friend-signal";
+
+export interface IslandConflictSignal {
+  filePath: string;
+  nodeId?: string;
+  actors: Array<{ displayName: string; branch?: string }>;
+}
+
+export interface IslandDeliverySignal {
+  actorName: string;
+  nodeCode: string;
+  nodeId?: string;
+  sourcePlatform?: string;
+}
+
+export interface IslandFriendSignal {
+  kind: "request" | "accepted";
+  fromDisplayName: string;
+}
+
 /** 模型额度/路由异常原因。 */
 export type IslandModelAlertReason = "rate_limit" | "quota_exhausted" | "route_failed";
 
@@ -62,6 +83,11 @@ export interface IslandTeamActivity extends IslandActivityBase {
   title: string;
   actorName?: string;
   summary?: string;
+  /** 2.0 脉搏的桌面细分类型；没有时仍按普通 team 卡渲染。 */
+  v2Kind?: IslandV2PulseKind;
+  conflict?: IslandConflictSignal;
+  delivery?: IslandDeliverySignal;
+  friend?: IslandFriendSignal;
 }
 
 /** 场景五之一：模型额度/限流。常驻，直到用户切换模型或重试成功。 */
@@ -180,7 +206,13 @@ export type IslandRemoteAction =
   | { type: "turn:undo-all"; paths: readonly string[]; conversationId?: string }
   | { type: "turn:undo-one"; path: string; conversationId?: string }
   | { type: "model:switch"; profileId: string; agentId?: string }
-  | { type: "island:dismiss"; activityId: string };
+  | { type: "island:dismiss"; activityId: string }
+  | { type: "nav:open-blueprint"; nodeId?: string }
+  | { type: "nav:open-board" }
+  | { type: "nav:open-dialogue" }
+  | { type: "blueprint:nudge"; nodeId: string }
+  | { type: "blueprint:seal"; nodeId: string }
+  | { type: "radar:split-worktree"; nodeId: string; filePath?: string; branch?: string };
 
 /** 裁决载荷的结构同 `HitlVerdict`；单独声明避免 store 反向依赖 HITL 组件层。 */
 export interface HitlVerdictLike {

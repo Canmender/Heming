@@ -10,7 +10,7 @@ import { KIND_LABEL, repoCollisionWires } from "../../lib/blueprint/derive.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { BlueprintNodeCard } from "./BlueprintNodeCard.js";
 import type { BlueprintNodeCardProps } from "./BlueprintNodeCard.js";
-import { makeConflict, makeNode, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.js";
+import { makeConflict, makeNode, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.test-fixtures.js";
 
 function renderCard(node: BlueprintNodeCardProps["node"], overrides: Partial<BlueprintNodeCardProps> = {}) {
   const props: BlueprintNodeCardProps = {
@@ -105,9 +105,9 @@ describe("蓝图卡 · 卡面信息", () => {
     expect(within(card).getByLabelText("已催办 2 次")).toBeTruthy();
   });
 
-  it("示例数据来的卡带一个「草图」角标", () => {
+  it("即使旧数据带 sample 标记，也不再显示「草图」角标", () => {
     renderCard(makeNode({ id: "work-a", kind: "work", meta: { sample: true } }));
-    expect(within(screen.getByTestId("blueprint-node-work-a")).getByText("草图")).toBeTruthy();
+    expect(within(screen.getByTestId("blueprint-node-work-a")).queryByText("草图")).toBeNull();
   });
 });
 

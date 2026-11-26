@@ -343,8 +343,14 @@ export function gridBackground(
   const originY = size.h / 2 + viewport.pan.y - viewport.zoom * (size.h / 2);
   const minor = GRID_MINOR * viewport.zoom;
   const major = GRID_MAJOR * viewport.zoom;
+  const minorSize = `${minor}px ${minor}px`;
+  const majorSize = `${major}px ${major}px`;
+  const pos = `${originX}px ${originY}px`;
+  // `.bp-grid` 有 4 层 background-image（次竖 / 次横 / 主竖 / 主横）：
+  // 必须显式给出 4 组 size 与 position，否则 CSS 会把 2 组值按 A,B,A,B 循环，
+  // 导致竖线 40px、横线 200px，整张画桌拉成 1:5 的细长矩形。
   return {
-    backgroundSize: `${minor}px ${minor}px, ${major}px ${major}px`,
-    backgroundPosition: `${originX}px ${originY}px, ${originX}px ${originY}px`,
+    backgroundSize: `${minorSize}, ${minorSize}, ${majorSize}, ${majorSize}`,
+    backgroundPosition: `${pos}, ${pos}, ${pos}, ${pos}`,
   };
 }

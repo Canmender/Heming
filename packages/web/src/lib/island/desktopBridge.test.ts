@@ -1,7 +1,12 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 import type { HitlCall } from "../hitl/types.js";
-import type { IslandHitlActivity, IslandModelAlertActivity, IslandTurnUndoActivity } from "./types.js";
+import type {
+  IslandHitlActivity,
+  IslandModelAlertActivity,
+  IslandTeamActivity,
+  IslandTurnUndoActivity,
+} from "./types.js";
 import {
   installIslandDesktopBridge,
   toIslandDesktopActivity,
@@ -110,6 +115,31 @@ describe("toIslandDesktopSnapshot", () => {
     expect(wire.meta).toEqual(["TopBar.tsx", "a.ts"]);
     expect(wire.title).toContain("2 个文件");
     expect(wire.undo?.paths[0]).toContain("TopBar.tsx");
+  });
+
+  it("2.0 团队脉搏保留细分 kind 与结构化字段", () => {
+    const activity: IslandTeamActivity = {
+      kind: "team",
+      id: "delivery:team-1:node-1:proof",
+      priority: 1,
+      createdAt: NOW,
+      ttlMs: 6000,
+      eventType: "review_pending",
+      taskId: "delivery:team-1:node-1:proof",
+      title: "沈迟 交了新的交付",
+      summary: "#W-03 等你落印",
+      v2Kind: "work-submitted",
+      delivery: { actorName: "沈迟", nodeCode: "#W-03", nodeId: "node-1", sourcePlatform: "cursor" },
+    };
+    const wire = toIslandDesktopActivity(activity, NOW);
+    expect(wire.kind).toBe("work-submitted");
+    expect(wire.delivery).toEqual({
+      actorName: "沈迟",
+      nodeCode: "#W-03",
+      nodeId: "node-1",
+      sourcePlatform: "cursor",
+    });
+    expect(wire.team?.taskId).toBe(activity.taskId);
   });
 
   it("模型提醒带上绑定与候选（≤ 5 项），供岛窗单选切换", () => {

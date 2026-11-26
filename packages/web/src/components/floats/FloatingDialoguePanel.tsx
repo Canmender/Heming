@@ -1,8 +1,8 @@
 /**
- * 左侧「和鸣」对话悬浮板：绑住画桌上选中的那张卡，用本地句式解析把话落成 store 动作。
+ * 左侧「和鸣快捷指令」悬浮板：绑住画桌上选中的卡，把明确的短指令落成 store 动作。
  *
- * 这里没有后端、没有模型调用：输入 → `parseIntent`（纯函数）→ `runDialogueIntent`（只调
- * store 的已有动作）→ 把真实结果作为一条 heming 消息说回来。认不出的句子如实说认不出。
+ * 真正的对话统一走「打开会话」中的智能体会话；这里不再冒充聊天，只保留可预测的
+ * 建卡、连线、催办、落印等快捷动作，并把真实执行结果作为回执显示。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -15,7 +15,7 @@ import "../../styles/v2-floats.css";
 const PANEL_LEFT = 18;
 const PANEL_TOP = "50%";
 
-const UNKNOWN_REPLY = `${FLOAT_INTENT_UNKNOWN}、把 #W-01 连到 #R-01，或者说「全队诊断」。`;
+const UNKNOWN_REPLY = `${FLOAT_INTENT_UNKNOWN}。`;
 
 interface DialogueMessage {
   id: string;
@@ -29,13 +29,6 @@ function nextMessageId(): string {
   return `fl-msg-${messageSeq}`;
 }
 
-const INITIAL_MESSAGES: readonly DialogueMessage[] = [
-  {
-    id: "fl-msg-0",
-    role: "heming",
-    text: "我能替你改这张桌：建卡、连线、分列、催办、落印，一句话的事。先点一张卡，我就跟着它说。",
-  },
-];
 
 export function DialogueOrb(): ReactElement {
   const nodes = useBlueprintStore((state) => state.nodes);
@@ -78,7 +71,7 @@ export function FloatingDialoguePanel(): ReactElement {
 
   const { panelRef, handleProps, dragging } = useFloatDrag("dialogue");
   const bodyRef = useRef<HTMLDivElement | null>(null);
-  const [messages, setMessages] = useState<DialogueMessage[]>(() => [...INITIAL_MESSAGES]);
+  const [messages, setMessages] = useState<DialogueMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -128,11 +121,11 @@ export function FloatingDialoguePanel(): ReactElement {
         transform: `translateY(-50%) translate(${dialogueOffset.x}px, ${dialogueOffset.y}px)`,
       }}
       role="region"
-      aria-label="和鸣对话"
+      aria-label="和鸣快捷指令"
     >
       <div className="fl-head" data-testid="dialogue-drag" {...handleProps} title="按住拖动对话板">
-        <h2 className="fl-head-title">和鸣</h2>
-        <span className="fl-head-sub">{teamName || "本机草图"} · 桌边对话</span>
+        <h2 className="fl-head-title">快捷指令</h2>
+        <span className="fl-head-sub">{teamName || "个人桌面"}</span>
         <button
           type="button"
           className="fl-head-open"
@@ -171,7 +164,7 @@ export function FloatingDialoguePanel(): ReactElement {
             </button>
           </>
         ) : (
-          <span className="fl-bound-empty">先点一张卡，我就跟着它说</span>
+          <span className="fl-bound-empty">未选中卡片</span>
         )}
       </div>
 
@@ -179,7 +172,7 @@ export function FloatingDialoguePanel(): ReactElement {
         ref={bodyRef}
         className="fl-dialogue-body"
         role="log"
-        aria-label="和鸣对话记录"
+        aria-label="快捷指令记录"
         aria-live="polite"
       >
         {messages.map((message) => (
@@ -200,8 +193,8 @@ export function FloatingDialoguePanel(): ReactElement {
           className="fl-input"
           type="text"
           value={draft}
-          aria-label="给和鸣说一句话"
-          placeholder="建一张工作卡 会话续期"
+          aria-label="输入快捷指令"
+          placeholder="输入指令"
           onChange={(event) => setDraft(event.target.value)}
         />
         <button type="submit" className="fl-button fl-send" disabled={sending} aria-label="发送">

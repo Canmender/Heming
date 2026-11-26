@@ -98,7 +98,7 @@ describe("parseIntent", () => {
 
   it("建卡没给标题就认不出，不凭空造一张卡", () => {
     expect(parseIntent("建一张工作卡")).toBeNull();
-    expect(FLOAT_INTENT_UNKNOWN).toContain("建一张工作卡");
+    expect(FLOAT_INTENT_UNKNOWN).toBe("这句我还接不住");
   });
 
   it("连线支持把字句、连接 A 和 B、连接 A B 三种说法", () => {

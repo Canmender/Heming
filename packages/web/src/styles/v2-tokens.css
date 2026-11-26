@@ -71,9 +71,9 @@
 
   /* 字号刻度：整张桌只允许这五档（设计门禁按「单表面字号档位 ≤5」量）。
      组件与样式一律取 token / 下面五个类，不许再写 font-size 字面量。 */
-  --v2-text-display: 20px;
-  --v2-text-title: 15px;
-  --v2-text-body: 13px;
+  --v2-text-display: 22px;
+  --v2-text-title: 16px;
+  --v2-text-body: 14px;
   --v2-text-small: 12px;
   --v2-text-micro: 11px;
 }

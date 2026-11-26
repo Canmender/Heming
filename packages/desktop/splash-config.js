@@ -25,9 +25,7 @@ function splashCloseDelayMs(elapsedMs) {
   return Math.max(SPLASH_CLOSE_MIN_MS, BOOT_TOTAL_MS - WAVE_MS - elapsed);
 }
 
-// REQ-013：非首次启动（或用户开了减弱动态）不播完整的 6.25s 时间轴。
-// 主窗口 did-finish-load 后只留一段最短过渡；上限 600ms，实际基准 500ms。
-// 首次启动仍走上面的 splashCloseDelayMs()（4.95s 手写+粒子段完整保留）。
+// 兼容旧测试/旧调用保留快速路径常量；正式启动不再使用 fast 截断，每次完整播放。
 const FAST_SPLASH_CLOSE_MS = 500;
 const FAST_SPLASH_MAX_MS = 600;
 function fastSplashCloseDelayMs(elapsedMs) {
@@ -37,7 +35,7 @@ function fastSplashCloseDelayMs(elapsedMs) {
 
 // 主窗口加载既未 did-finish-load 也未 did-fail-load 时的硬上限：
 // 超时即关闭 splash 露出主窗口，杜绝 splash 永久遮挡。
-const LOAD_WATCHDOG_MS = 8000;
+const LOAD_WATCHDOG_MS = 12000;
 
 // Chromium 的 net error code：ERR_ABORTED。用户/代码发起的新导航会取消在途请求，
 // 此时也会抛 did-fail-load(-3)，但它不是「页面加载失败」。
@@ -57,14 +55,11 @@ function shouldShowSplash(env) {
   return e.HEMING_NO_SPLASH !== "1";
 }
 
-// splash 窗口配置：铺满传入的显示器工作区（用 workArea 的 x/y/width/height，兼容多显示器
-// 与主屏不在原点的情况；调用方传「主窗口所在显示器」的工作区，见 main.js），
-// 无边框透明置顶，show:false —— 先隐藏创建，待 splash.html 加载完成后再 show()，
-// 避免白屏闪烁。
-// REQ-005：底色跟随主题（浅色 #ffffff / 暗色 #16171a），由调用方传入
-// theme("light"|"dark"|"system") 与 systemDark；默认浅色保持既有行为与测试不变。
-function splashWindowOptions(workArea, theme = "light", systemDark = false) {
-  const area = workArea || { x: 0, y: 0, width: 800, height: 600 };
+// splash 窗口配置：真全屏铺满传入显示器的完整 bounds（覆盖任务栏，兼容多显示器）。
+// 不使用 transparent: true：splash.html 自身为不透明暖纸/深墨底，Windows 上 transparent: true
+// 会阻止真全屏并在高 DPI 下导致窗口缩水偏移。
+function splashWindowOptions(displayBounds, theme = "light", systemDark = false) {
+  const area = displayBounds || { x: 0, y: 0, width: 800, height: 600 };
   return {
     x: area.x,
     y: area.y,
@@ -73,15 +68,22 @@ function splashWindowOptions(workArea, theme = "light", systemDark = false) {
     show: false,
     backgroundColor: splashBackgroundColor(theme, systemDark),
     frame: false,
-    transparent: true,
+    fullscreen: true,
+    transparent: false,
     alwaysOnTop: true,
     resizable: false,
     minimizable: false,
     maximizable: false,
     skipTaskbar: true,
-    // backgroundThrottling:false —— splash 是覆盖整个工作区的 alwaysOnTop 窗口，
+    // backgroundThrottling:false —— splash 是覆盖全屏的 alwaysOnTop 窗口，
     // 开启节流时它自身会被判定为「不可见」而暂停 rAF/定时器，粒子聚拢动画直接卡住。
-    webPreferences: { offscreen: false, backgroundThrottling: false },
+    webPreferences: {
+      offscreen: false,
+      backgroundThrottling: false,
+      preload: require("node:path").join(__dirname, "splash-preload.js"),
+      contextIsolation: true,
+      sandbox: true,
+    },
   };
 }
 

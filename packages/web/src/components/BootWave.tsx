@@ -19,7 +19,7 @@ const COMPLETE_SLACK_MS = 80;
  * 正常路径信号在 ~4950ms 到达；7000 留出不只一秒的余量。真正的「信号永不到来」只在主进程
  * 出 bug 时发生，那时多等几秒也胜过把主界面永久挡在白遮罩后。
  */
-const FALLBACK_MS = 7000;
+const FALLBACK_MS = 12000;
 
 /**
  * 启动动画的硬上限（2026-11-14 审计 D4）。
@@ -30,7 +30,7 @@ const FALLBACK_MS = 7000;
  * 但**允许把动画本身跳过去**：任意点击 / Esc / Enter / 3s 封顶都等于 finish()，
  * finish() 只是立刻揭开遮罩并回调 onDone，不会把点击传给主界面。
  */
-/** 信号迟迟不来时的等待上限：超过就直接揭开，不补播动画（2026-11-14 审计 D4）。 */
+/** 仅浏览器预览使用：没有原生 splash 信号时，3s 后直接揭开。 */
 export const SKIP_AFTER_MS = 3000;
 
 /** 「可以跳过」提示的延迟：声波刚立住时提示，而不是动画快结束时闪一下。 */
@@ -325,7 +325,6 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
      * 3) 提示延迟 300ms 出现：手写段/波纹已经立住之后再提示「可以跳过」。
      */
     hintRef.current = window.setTimeout(() => setHintVisible(true), SKIP_HINT_DELAY_MS);
-    capRef.current = window.setTimeout(finish, SKIP_AFTER_MS);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" || event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -336,15 +335,19 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
 
     const heming = window.heming;
     if (typeof heming?.__onBootReady === "function") {
+      // 原生 splash 存在时，等待主进程在视频真实 ended 后发信号；
+      // 不再挂 3s 自杀定时器，只保留远宽于视频时长的 12s 异常兜底。
       heming.__onBootReady(() => startAnimation());
-      // 兜底：信号通道存在但信号永远不来时自动开播，否则白底遮罩会永久挡住界面
       fallbackRef.current = window.setTimeout(startAnimation, FALLBACK_MS);
-    } else if (writeFirst) {
-      // 浏览器/预览：没有 splash 窗口，手写段改在遮罩上自己播，播完再进声波段
-      setWriting(true);
     } else {
-      // 无可用信号通道（浏览器直接打开）且不需要手写段时直接开播
-      startAnimation();
+      if (writeFirst) {
+        // 浏览器/预览：没有 splash 窗口，手写段改在遮罩上自己播，播完再进声波段
+        setWriting(true);
+      } else {
+        // 无可用信号通道（浏览器直接打开）且不需要手写段时直接开播
+        startAnimation();
+      }
+      capRef.current = window.setTimeout(finish, SKIP_AFTER_MS);
     }
 
     return () => {
@@ -422,7 +425,7 @@ function bootSoundEnabled(): boolean {
   }
 }
 
-/** Web Audio 合成声波音效（零外部资源）；音频不可用时静默。 */
+/** Web Audio 合成声波揭幕和弦（温润低通五声和弦，零外部资源）；音频不可用时静默。 */
 function playSound(): void {
   try {
     const Ctor =
@@ -432,22 +435,33 @@ function playSound(): void {
     const ctx = new Ctor();
     // 自动播放策略：新建的 AudioContext 常处于 suspended，不 resume 就永远不出声。
     void ctx.resume().catch(() => {});
-    const osc = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const gain = ctx.createGain();
     const now = ctx.currentTime;
-    // 440 + 660（纯五度）：比原来的 440 + 880 少一层刺耳的高八度，更像「空气被推开」。
-    osc.type = "sine"; osc.frequency.value = 440;
-    osc2.type = "sine"; osc2.frequency.value = 660;
-    // 起音 60ms 淡入避免爆音；1.3s 内收干净，与波纹同寿，不拖到遮罩揭开之后。
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.075, now + 0.06);
-    gain.gain.linearRampToValueAtTime(0, now + 1.3);
-    osc.connect(gain); osc2.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now); osc2.start(now);
-    osc.stop(now + 1.3); osc2.stop(now + 1.3);
-    // 每次启动新建一个 AudioContext，不关会一直占着音频线程（Electron 里可累积成几十个）。
-    osc.onended = () => { void ctx.close().catch(() => {}); };
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.exponentialRampToValueAtTime(480, now + 1.15);
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.linearRampToValueAtTime(0.048, now + 0.045);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+    filter.connect(master);
+    master.connect(ctx.destination);
+
+    // D4 + A4 + E5 开放五声和弦：温润通透，与开屏琵琶调性一致，取代此前像电话忙音的纯正弦双音。
+    const freqs = [293.66, 440.0, 659.25];
+    let lastOsc: OscillatorNode | null = null;
+    for (const freq of freqs) {
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      osc.connect(filter);
+      osc.start(now);
+      osc.stop(now + 1.22);
+      lastOsc = osc;
+    }
+    if (lastOsc) {
+      lastOsc.onended = () => { void ctx.close().catch(() => {}); };
+    }
   } catch { /* 音频不可用静默 */ }
 }

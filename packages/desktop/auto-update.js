@@ -44,7 +44,7 @@ const DEFAULT_INTERVAL_MS = 6 * 60 * 60 * 1000;
  * 为什么兜底而不是「开发态不检查」：开发时也需要能验证更新链路是否通，
  * 只要显式给了地址就允许检查。
  */
-const DEFAULT_FEED_URL = process.env.HEMING_UPDATE_FEED || "http://47.92.39.184/updates";
+const DEFAULT_FEED_URL = require("./app-config").updateUrl();
 
 /**
  * 下载进度转发给界面订阅者的最小间隔。

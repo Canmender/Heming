@@ -18,6 +18,12 @@ vi.mock("../../../lib/api.js", () => ({
   fetchWorkspaceTeams: vi.fn(),
   fetchWorkspaceTeam: vi.fn(),
   createWorkspaceTeam: vi.fn(),
+  login: vi.fn(),
+  fetchMe: vi.fn(),
+  updateProfile: vi.fn(),
+  setToken: vi.fn(),
+  getToken: vi.fn(() => null),
+  setOnUnauthorized: vi.fn(),
 }));
 
 vi.mock("../../../lib/v2Api.js", () => ({

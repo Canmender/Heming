@@ -2,11 +2,11 @@
  * 精装双页卷宗：左页工程记录，右页工坊。
  * 不是居中弹窗——两页之间有一道毛边纸缝（书脊），背景柔焦退到后面。
  */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PIN_TYPE_LABEL } from "../../lib/v2Contract.js";
-import type { BlueprintNodeDTO } from "../../lib/v2Contract.js";
+import type { BlueprintNodeDTO, WorkItemStatus } from "../../lib/v2Contract.js";
 import type { MarginaliaNote } from "../../store/blueprint.js";
-import { KIND_LABEL, statusLabel, statusTone, wiresTouchingNode } from "../../lib/blueprint/derive.js";
+import { KIND_LABEL, statusLabel, wiresTouchingNode } from "../../lib/blueprint/derive.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { useModalA11y } from "../useModalA11y.js";
 
@@ -19,6 +19,16 @@ interface VerdictView {
   text: string;
   unlockedCodes: string[];
 }
+
+const EDITABLE_STATUSES: WorkItemStatus[] = [
+  "unclaimed",
+  "active",
+  "handoff_ready",
+  "in_review",
+  "changes_needed",
+  "accepted",
+  "blocked",
+];
 
 function valueOr(value: string | undefined | null, fallback: string): string {
   return value && value.length > 0 ? value : fallback;
@@ -33,19 +43,25 @@ function noteState(note: MarginaliaNote): string {
 
 export function DiveInDossier({ node }: DiveInDossierProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
   const [anchor, setAnchor] = useState("意图 Diff");
   const [draft, setDraft] = useState("");
   const [verdict, setVerdict] = useState<VerdictView | null>(null);
+  const [title, setTitle] = useState(node.title);
+  const [summary, setSummary] = useState(node.summary);
+  const [status, setStatus] = useState<string>(node.status ?? "");
+  const [ownerId, setOwnerId] = useState(node.ownerId ?? "");
+  const [dueLabel, setDueLabel] = useState(node.dueLabel ?? "");
+  const [path, setPath] = useState(typeof node.meta?.path === "string" ? node.meta.path : "");
+  const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
 
   const nodes = useBlueprintStore((state) => state.nodes);
   const wires = useBlueprintStore((state) => state.wires);
+  const members = useBlueprintStore((state) => state.members);
   const marginalia = useBlueprintStore((state) => state.marginalia[node.id]);
 
   const nodeMap = useMemo(() => new Map(nodes.map((entry) => [entry.id, entry])), [nodes]);
   const edges = useMemo(() => wiresTouchingNode(wires, node.id), [wires, node.id]);
-  const status = statusLabel(node.status);
-  const tone = statusTone(node.status);
-
   const canSeal = node.kind === "review" || node.status === "in_review" || node.status === "handoff_ready" || node.status === "changes_needed";
   const sealDisabledReason = !canSeal
     ? node.status === "accepted"
@@ -58,6 +74,34 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
     autoFocus: true,
     blockBackground: true,
   });
+
+  // 新建卡片后立即聚焦标题；从画桌再次打开已有卡片时也同样方便直接改名。
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      titleRef.current?.focus();
+      titleRef.current?.select();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [node.id]);
+
+  const saveCard = async () => {
+    const nextTitle = title.trim();
+    if (!nextTitle) {
+      setSaveState("error");
+      return;
+    }
+    const owner = members.find((member) => member.userId === ownerId);
+    const saved = await useBlueprintStore.getState().updateNode(node.id, {
+      title: nextTitle,
+      summary: summary.trim(),
+      ownerId: ownerId || null,
+      ownerName: owner?.displayName ?? "待认领",
+      ...(status ? { status: status as WorkItemStatus } : {}),
+      dueLabel: dueLabel.trim(),
+      meta: { ...(node.meta ?? {}), path: path.trim() },
+    });
+    setSaveState(saved ? "saved" : "error");
+  };
 
   const edgeText = (wireId: string): string => {
     const wire = edges.find((entry) => entry.id === wireId);
@@ -123,38 +167,91 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
         {/* 左页：工程记录 */}
         <section className="bp-dossier-page bp-dossier-page--left" aria-label="工程记录">
           <p className="bp-dossier-eyebrow">工程记录</p>
-          <h2 className="bp-dossier-title">{node.title}</h2>
           <p className="bp-dossier-code">
             {node.code} · {KIND_LABEL[node.kind]}
           </p>
 
-          <div className="bp-record">
-            <div className="bp-record-row">
-              <span className="bp-record-key">状态</span>
-              <span className="bp-record-val">
-                {status ? <span className={`bp-card-chip bp-card-chip--${tone}`}>{status}</span> : "还没标记状态"}
+          <form
+            className="bp-dossier-editor"
+            data-testid="dossier-editor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveCard();
+            }}
+          >
+            <label className="bp-field bp-field--wide">
+              <span>标题</span>
+              <input
+                ref={titleRef}
+                value={title}
+                maxLength={120}
+                onChange={(event) => {
+                  setTitle(event.target.value);
+                  setSaveState("idle");
+                }}
+              />
+            </label>
+            <label className="bp-field bp-field--wide">
+              <span>摘要</span>
+              <textarea
+                value={summary}
+                maxLength={120}
+                rows={3}
+                onChange={(event) => {
+                  setSummary(event.target.value);
+                  setSaveState("idle");
+                }}
+              />
+            </label>
+            <label className="bp-field">
+              <span>状态</span>
+              <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                <option value="">无状态</option>
+                {EDITABLE_STATUSES.map((item) => (
+                  <option key={item} value={item}>
+                    {statusLabel(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="bp-field">
+              <span>负责人</span>
+              <select value={ownerId} onChange={(event) => setOwnerId(event.target.value)}>
+                <option value="">待认领</option>
+                {members.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="bp-field">
+              <span>截止</span>
+              <input value={dueLabel} maxLength={40} onChange={(event) => setDueLabel(event.target.value)} />
+            </label>
+            <label className="bp-field">
+              <span>路径 / 代码位置</span>
+              <input value={path} onChange={(event) => setPath(event.target.value)} />
+            </label>
+            <div className="bp-dossier-save-row">
+              <button type="submit" className="bp-dossier-save" disabled={title.trim().length === 0}>
+                保存
+              </button>
+              <span className="bp-dossier-save-state" role="status">
+                {saveState === "saved" ? "已保存" : saveState === "error" ? "保存失败" : ""}
               </span>
             </div>
-            <div className="bp-record-row">
-              <span className="bp-record-key">负责人</span>
-              <span className="bp-record-val">{valueOr(node.ownerName, "待认领")}</span>
-            </div>
-            <div className="bp-record-row">
-              <span className="bp-record-key">截止</span>
-              <span className="bp-record-val">{valueOr(node.dueLabel, "未定")}</span>
-            </div>
-            <div className="bp-record-row">
-              <span className="bp-record-key">催办</span>
-              <span className="bp-record-val bp-record-val--mono">
-                {node.nudgeCount && node.nudgeCount > 0 ? `${node.nudgeCount} 次` : "还没催过"}
-              </span>
-            </div>
-          </div>
+          </form>
+
+          <p className="bp-dossier-record-foot">
+            {valueOr(node.ownerName, "待认领")}
+            {node.nudgeCount && node.nudgeCount > 0 ? ` · 已催 ${node.nudgeCount} 次` : ""}
+          </p>
 
           <div className="bp-dossier-section">
             <h3 className="bp-dossier-section-title">上下游连线</h3>
             {edges.length === 0 ? (
-              <p className="bp-empty-line">还没有上下游连线</p>
+              <p className="bp-empty-line">暂无</p>
             ) : (
               <ul className="bp-wire-list">
                 {edges.map((wire) => (
@@ -169,7 +266,7 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
           <div className="bp-dossier-section">
             <h3 className="bp-dossier-section-title">最近动态</h3>
             <p className={lastNote ? "bp-dossier-note" : "bp-empty-line"}>
-              {valueOr(lastNote, "还没有人留记录")}
+              {valueOr(lastNote, "暂无")}
             </p>
           </div>
         </section>
@@ -185,12 +282,12 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
           >
             <div className="bp-block-head">
               <h3 className="bp-block-title">意图 Diff</h3>
-              <span className="bp-block-anchor">{anchor === "意图 Diff" ? "批注落在这里" : ""}</span>
+
             </div>
             {diffSummary ? (
               <pre className="bp-block-mono">{diffSummary}</pre>
             ) : (
-              <p className="bp-empty-line">还没有实测凭证</p>
+              <p className="bp-empty-line">暂无</p>
             )}
           </div>
 
@@ -201,22 +298,22 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
           >
             <div className="bp-block-head">
               <h3 className="bp-block-title">实测凭证</h3>
-              <span className="bp-block-anchor">{anchor === "实测凭证" ? "批注落在这里" : ""}</span>
+
             </div>
             {proofSummary ? (
               <pre className="bp-block-mono">{proofSummary}</pre>
             ) : (
-              <p className="bp-empty-line">还没有贴实测凭证</p>
+              <p className="bp-empty-line">暂无</p>
             )}
           </div>
 
           <div className="bp-dossier-section" data-block="页边批注">
             <div className="bp-block-head">
               <h3 className="bp-dossier-section-title">页边批注</h3>
-              <span className="bp-block-anchor">落笔在「{anchor}」旁</span>
+
             </div>
             {noteList.length === 0 ? (
-              <p className="bp-empty-line">页边还是白的</p>
+              <p className="bp-empty-line">暂无</p>
             ) : (
               <ul className="bp-note-list">
                 {noteList.map((note) => (

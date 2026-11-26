@@ -122,7 +122,7 @@ if (WIDTHS.length === 0) {
 const SELECTORS = {
   shell: '[data-testid="v2-shell"]',
   island: '[data-testid="dynamic-island"]',
-  cabinTrigger: '[data-testid="island-cabin-trigger"]',
+  cabinTrigger: '[data-testid="island-dormant"], [data-testid="island-compact"], [data-testid="island-minimal"]',
   cabin: '[data-testid="island-cabin"]',
   knowledgeOverlay: '[data-testid="knowledge-overlay"]',
   pluginsOverlay: '[data-testid="plugins-overlay"]',
@@ -1033,6 +1033,7 @@ async function resetLayers(cdp, sid) {
 
 // v2 壳缺失是「一票否决」：缓存后后续表面立刻失败，不逐个空等 8s。
 let shellMissing = false;
+let bootRevealChecked = false;
 async function requireShell(cdp, sid) {
   if (shellMissing) {
     throw new Error('v2 壳不可用（已判定 [data-testid="v2-shell"] 缺失），跳过本表面交互');
@@ -1044,6 +1045,19 @@ async function requireShell(cdp, sid) {
     throw new Error(
       '找不到 [data-testid="v2-shell"]：可能没登录成功，或 v2 壳尚未接管已登录渲染（见上面的登录现场）',
     );
+  }
+  if (!bootRevealChecked) {
+    bootRevealChecked = true;
+    // BootWave 可能比 shell 晚半拍挂载。短线探测几次，确认它出现过就等它卸载；
+    // 否则真实鼠标会点在 ripple 上，而不是卡片。
+    for (let i = 0; i < 5; i += 1) {
+      const visible = await evalJs(cdp, sid, `!!document.querySelector('.boot-wave')`);
+      if (visible) {
+        await waitFor(cdp, sid, `!document.querySelector('.boot-wave')`, 12000, "启动揭示层卸载").catch(() => undefined);
+        break;
+      }
+      await sleep(250);
+    }
   }
 }
 
@@ -1082,7 +1096,7 @@ async function openCabinForEntry(cdp, sid) {
   const already = await evalJs(cdp, sid, `!!document.querySelector('[data-testid="island-cabin"]')`);
   if (already) return;
   const clickTrigger = `(() => {
-    const trigger = document.querySelector('[data-testid="island-cabin-trigger"]');
+    const trigger = document.querySelector('[data-testid="island-dormant"], [data-testid="island-compact"], [data-testid="island-minimal"]');
     if (!trigger) return "no-trigger";
     trigger.click();
     return "ok";
@@ -1235,6 +1249,25 @@ async function openDossierSurface(cdp, sid) {
   const reset = await resetLayers(cdp, sid);
   if (!reset.ok) throw new Error(`清场失败，仍有浮层未关闭：${reset.layers.join(", ")}`);
   await requireShell(cdp, sid);
+  const cardCount = await evalJs(
+    cdp,
+    sid,
+    `document.querySelectorAll('[data-testid^="node-"], [data-testid^="blueprint-node-"]').length`,
+  );
+  if (cardCount === 0) {
+    // 新开箱是空桌：通过真实「+ 新建卡片」创建一个工作项，再关闭自动打开的卷宗，
+    // 后续仍用真实双击验证进入路径。
+    await evalJs(cdp, sid, `document.querySelector('.bp-new-card')?.click()`);
+    await waitForSelector(cdp, sid, '[data-testid="node-palette"]', 5000, "新建卡片浮层");
+    await evalJs(cdp, sid, `document.querySelector('[data-testid="node-palette"] button')?.click()`);
+    await waitForSelector(cdp, sid, SELECTORS.nodeCard, 5000, "新建后的节点卡");
+    await waitForSelector(cdp, sid, SELECTORS.dossier, 3000, "新建后的卷宗").catch(() => undefined);
+    if (await evalJs(cdp, sid, `!!document.querySelector('[data-testid="dossier"]')`)) {
+      await evalJs(cdp, sid, `document.querySelector('[data-testid="dossier"] button[aria-label^="收起卷宗"]')?.click()`);
+      await waitFor(cdp, sid, `!document.querySelector(${JSON.stringify(SELECTORS.dossier)})`, 2500, "卷宗关闭");
+      await sleep(350);
+    }
+  }
   // 选第一张可双击的卡（work/review 才有 onDoubleClick），并检查它没被浮件挡住。
   const meta = await evalJs(
     cdp,
@@ -1258,12 +1291,14 @@ async function openDossierSurface(cdp, sid) {
         testid: pick.getAttribute("data-testid") || "",
         covered: !!hit && !(pick === hit || pick.contains(hit)),
         hitTag: hit ? hit.tagName.toLowerCase() : "",
+        hitClass: hit ? String(hit.className || "") : "",
+        hitTestid: hit ? String(hit.getAttribute("data-testid") || "") : "",
       };
     })()`,
   );
   if (!meta.ok) throw new Error(`工坊卷宗打不开：${meta.reason}`);
   if (meta.covered) {
-    throw new Error(`工坊卷宗打不开：第一张节点卡（${meta.testid}）被其它元素遮挡（${meta.hitTag}）`);
+    throw new Error(`工坊卷宗打不开：第一张节点卡（${meta.testid}）被其它元素遮挡（${meta.hitTag} ${meta.hitClass} ${meta.hitTestid}）`);
   }
   // 真鼠标事件（而不是 JS dispatch dblclick）：这样「点不到」也算失败，门禁才可信。
   for (const clickCount of [1, 2]) {
@@ -1490,7 +1525,9 @@ async function ensureLogin(cdp, sid, base) {
       const inputs = [...document.querySelectorAll("input")];
       setValue(inputs[0], ${JSON.stringify(USER)});
       setValue(inputs[1], ${JSON.stringify(PASS)});
-      const btn = [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "登录");
+      const btn = [...document.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "登录" || ["登录", "入桌"].includes(b.innerText.trim()),
+      );
       if (!btn) return "no-button";
       btn.click();
       return "clicked";
@@ -1500,7 +1537,7 @@ async function ensureLogin(cdp, sid, base) {
     return {
       ok: false,
       state: "login-form",
-      detail: '登录按钮没找到（button 文案不为「登录」）',
+      detail: '登录按钮没找到（可访问名或文案不为登录/入桌）',
       diag: await loginDiagnostics(cdp, sid),
     };
   }

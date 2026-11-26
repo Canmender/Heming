@@ -9,7 +9,7 @@
 import { useEffect } from "react";
 
 import { useLlmStore } from "../../../store/llm.js";
-import { useUiStore } from "../../../store/ui.js";
+import { useBlueprintStore } from "../../../store/blueprint.js";
 import { useProviders } from "../../../hooks/model/useProviders.js";
 import { useQuotaUsage } from "../../../hooks/model/useQuotaUsage.js";
 import { MergedQuotaStrip } from "../../model/MergedQuotaStrip.js";
@@ -42,7 +42,7 @@ export function ModelGatewayModal({ onClose, onOpenModelPage }: ModelGatewayModa
     if (onOpenModelPage) {
       onOpenModelPage();
     } else {
-      useUiStore.getState().setPage("model");
+      useBlueprintStore.getState().openOverlay("model");
     }
     onClose();
   };
@@ -53,7 +53,6 @@ export function ModelGatewayModal({ onClose, onOpenModelPage }: ModelGatewayModa
     <ModalFrame
       eyebrow="模型"
       title="模型网关"
-      subtitle="多个来源合成一条链路：一个不行，请求自动落到下一个。"
       size="wide"
       onClose={onClose}
     >
@@ -62,15 +61,7 @@ export function ModelGatewayModal({ onClose, onOpenModelPage }: ModelGatewayModa
           <h3 id="vm-gateway-heading" className="vm-section__title">
             复合网关
           </h3>
-          <span className="vm-section__hint">本机订阅 · 团队共享 · 自建端点</span>
         </div>
-        <div className="vm-card vm-card--flat">
-          <p className="vm-meta vm-meta--flush">
-            把本机订阅、团队共享和自建端点合成为一条可用链路。某个来源断线、额度用完或被限流时，
-            请求按顺序自动降级到下一个来源，不用手动切换；链路里每一段用了哪个模型，都能在完整模型页里查到。
-          </p>
-        </div>
-
         <div className="vm-summary" aria-label="网关概况">
           <div className="vm-summary__item">
             <div className="vm-summary__label">来源</div>
@@ -96,7 +87,6 @@ export function ModelGatewayModal({ onClose, onOpenModelPage }: ModelGatewayModa
           <h3 id="vm-sources-heading" className="vm-section__title">
             来源
           </h3>
-          <span className="vm-section__hint">按链路顺序排；没额度的会自动往后让</span>
         </div>
         {providers.length === 0 ? (
           <p className="vm-empty">还没接来源。打开完整模型页，在「来源」里加第一个。</p>
@@ -126,7 +116,6 @@ export function ModelGatewayModal({ onClose, onOpenModelPage }: ModelGatewayModa
           <h3 id="vm-quota-heading" className="vm-section__title">
             额度
           </h3>
-          <span className="vm-section__hint">同一家多个账号看合计，其余来源逐条列</span>
         </div>
         {hasQuota ? (
           <>

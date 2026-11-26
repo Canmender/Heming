@@ -3,14 +3,14 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type { Message } from "@heming/shared";
 import { setToken } from "./api.js";
 import {
-  LOCAL_GUEST_USER,
+  clearGuestIdentity,
   isDesktop,
-  isLocalGuest,
   isLocalGuestActive,
   loadGuestConversations,
   loadGuestMessages,
   loadGuestWorkspaces,
   readGuestIdentity,
+  saveGuestIdentity,
 } from "./localGuest.js";
 import { useAuthStore } from "../store/auth.js";
 import { useChatStore } from "../store/chat.js";
@@ -34,7 +34,7 @@ const okJson = (body: unknown) =>
     headers: { "Content-Type": "application/json" },
   });
 
-describe("REQ-007 · 本地单机身份入口", () => {
+describe("纯联网边界 · 旧本机身份迁移", () => {
   beforeEach(() => {
     localStorage.clear();
     setToken(null);
@@ -48,18 +48,6 @@ describe("REQ-007 · 本地单机身份入口", () => {
     });
   });
 
-  it("进入本机模式写入受限制的 LocalGuestUser（无 token、id=local-guest、localGuest 标记）", () => {
-    useAuthStore.getState().enterLocalGuest();
-    const s = useAuthStore.getState();
-    expect(isLocalGuest(s.user)).toBe(true);
-    expect(s.user).toEqual(LOCAL_GUEST_USER);
-    expect(s.token).toBeNull();
-    expect(s.status).toBe("authed");
-    expect(localStorage.getItem("heming.token")).toBeNull();
-    expect(readGuestIdentity()).toEqual(LOCAL_GUEST_USER);
-    expect(isLocalGuestActive()).toBe(true);
-  });
-
   it("桌面判定只在 window.heming 存在时为真；isDesktop 在浏览器环境返回 false", () => {
     expect(isDesktop()).toBe(false);
     const w = window as Window & { heming?: unknown };
@@ -68,8 +56,8 @@ describe("REQ-007 · 本地单机身份入口", () => {
     delete w.heming;
   });
 
-  it("真实登录会清掉访客身份（不会把 guest 标记带进真实账号）", async () => {
-    useAuthStore.getState().enterLocalGuest();
+  it("真实登录会清掉旧访客身份（不会把 guest 标记带进真实账号）", async () => {
+    saveGuestIdentity();
     expect(readGuestIdentity()).not.toBeNull();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       okJson({ token: "real-token", user: { id: "u1", username: "alice", displayName: "爱丽丝" } }),
@@ -80,25 +68,24 @@ describe("REQ-007 · 本地单机身份入口", () => {
     expect(useAuthStore.getState().user).not.toHaveProperty("localGuest");
   });
 
-  it("退出登录也会清掉访客身份（幂等）", () => {
-    useAuthStore.getState().enterLocalGuest();
+  it("退出登录也会清掉旧访客身份（幂等）", () => {
+    saveGuestIdentity();
     useAuthStore.getState().logout();
     expect(readGuestIdentity()).toBeNull();
     expect(isLocalGuestActive()).toBe(false);
   });
 
-  it("退出单机模式回到未登录（LoginPage 重新出现），身份从本机清除", () => {
-    useAuthStore.getState().enterLocalGuest();
-    useAuthStore.getState().exitLocalGuest();
-    const s = useAuthStore.getState();
-    expect(s.user).toBeNull();
-    expect(s.status).toBe("idle");
+  it("旧版本遗留身份可由单一清理函数移除，清后回到未登录", () => {
+    saveGuestIdentity();
+    clearGuestIdentity();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(useAuthStore.getState().status).toBe("idle");
     expect(readGuestIdentity()).toBeNull();
     expect(isLocalGuestActive()).toBe(false);
   });
 });
 
-describe("REQ-007 · 本机数据持久化与服务端旁路", () => {
+describe("无团队安全兜底 · 本机数据隔离与服务端旁路", () => {
   beforeEach(() => {
     localStorage.clear();
     setToken(null);
@@ -118,7 +105,7 @@ describe("REQ-007 · 本机数据持久化与服务端旁路", () => {
       workspaceError: null,
       conversationsHasMore: false,
     });
-    useAuthStore.getState().enterLocalGuest();
+    saveGuestIdentity();
   });
 
   it("工作区 / 会话 / 消息写入 heming.localGuest.*，模拟刷新后仍可读回", async () => {
@@ -180,7 +167,7 @@ describe("REQ-007 · 本机数据持久化与服务端旁路", () => {
   });
 
   it("真实登录用户（有 token）仍走 /api/*：会话与消息来自服务端", async () => {
-    useAuthStore.getState().exitLocalGuest();
+    clearGuestIdentity();
     signInRealUser();
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

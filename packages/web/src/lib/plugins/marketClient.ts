@@ -10,7 +10,7 @@ import {
   type MarketVersion,
   type PluginCatalogEntry,
 } from "@heming/shared";
-import { API_BASE } from "../api.js";
+import { getApiBase } from "../api.js";
 
 /**
  * 云端插件市场 v2 客户端（d.108 · 阶段 B）。
@@ -55,7 +55,7 @@ export interface MarketIndexResult {
 }
 
 function baseUrlOf(deps: MarketClientDeps): string {
-  return (deps.baseUrl ?? API_BASE).replace(/\/+$/, "");
+  return (deps.baseUrl ?? getApiBase()).replace(/\/+$/, "");
 }
 
 function reasonOf(err: unknown): string {

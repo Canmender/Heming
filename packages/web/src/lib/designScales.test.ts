@@ -355,12 +355,13 @@ describe("Editorial Ink 2.5：基础令牌层不倒退", () => {
     expect(wave).toContain("border: 1px solid");
   });
 
-  it("品牌反相地面与主题色解耦，前景恒定浅色", () => {
+  it("登录页使用 v2 蓝图地面，并保留明暗主题的纸墨对比", () => {
     const login = readFileSync(join(process.cwd(), SRC, "components", "LoginPage.tsx"), "utf8");
-    expect(login).toContain("bg-ground-inverse");
+    const loginCss = readFileSync(join(process.cwd(), SRC, "styles", "v2-login.css"), "utf8");
+    expect(login).toContain("v2-login");
     expect(login).not.toMatch(/bg-ink/);
-    expect(css).toMatch(/\.bg-ground-inverse \{[^}]*background-color: var\(--g-dark\)/);
-    expect(css).toContain("--on-ground-inverse: #f7f6f2");
+    expect(loginCss).toMatch(/\.v2-login \{[^}]*background: var\(--v2-ground\)/);
+    expect(loginCss).toMatch(/\.v2-login \{[^}]*color: var\(--v2-ink\)/);
   });
 
   it("正文自检类 .ui-body 达到 16px 绝对下限，标题为 500 字重", () => {

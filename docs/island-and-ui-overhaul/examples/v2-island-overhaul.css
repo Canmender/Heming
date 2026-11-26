@@ -1,0 +1,374 @@
+/**
+ * 新版流体灵动岛 + 瘦身协同舱 + 卡片轻量化样式表（参考实现）。
+ *
+ * 严格遵循 `packages/web/src/styles/v2-tokens.css`：
+ * - 零 #ffffff / #000000 / 紫色渐变；
+ * - 字号仅取 --v2-text-body / --v2-text-small / --v2-text-micro；
+ * - 动效仅取 --v2-ease 与 --v2-spring；
+ * - 彻底摆脱旧版 index.css 中冷黑 --island-* 样式。
+ */
+
+/* ── 顶部正中灵动岛胶囊 ──────────────────────────────────────────────── */
+
+.v2-di-anchor {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.v2-di-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 204px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--v2-surface) 92%, transparent);
+  backdrop-filter: blur(20px);
+  color: var(--v2-ink);
+  font-family: var(--v2-font-sans);
+  font-size: var(--v2-text-small);
+  box-shadow: var(--v2-card-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  transition:
+    border-color 180ms var(--v2-ease),
+    box-shadow 180ms var(--v2-ease),
+    transform 180ms var(--v2-ease);
+}
+
+.v2-di-pill::after {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+  border-radius: inherit;
+}
+
+.v2-di-pill:hover,
+.v2-di-pill--open {
+  border-color: var(--v2-line-strong);
+  box-shadow: var(--v2-card-shadow-lift);
+}
+
+.v2-di-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.v2-di-dot--sage {
+  background: var(--v2-sage);
+  box-shadow: 0 0 0 3px var(--v2-sage-bg);
+}
+
+.v2-di-dot--alert {
+  background: var(--v2-cinnabar);
+  box-shadow: 0 0 0 3px var(--v2-cinnabar-bg);
+}
+
+.v2-di-title {
+  font-weight: 600;
+  color: var(--v2-ink);
+  white-space: nowrap;
+}
+
+.v2-di-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--v2-line-strong);
+}
+
+.v2-di-meta {
+  color: var(--v2-ink-soft);
+  white-space: nowrap;
+}
+
+.v2-di-avatars {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+}
+
+.v2-di-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -6px;
+  border: 1.5px solid var(--v2-surface);
+  border-radius: 50%;
+  background: var(--v2-node-head);
+  color: var(--v2-ink);
+  font-size: var(--v2-text-micro);
+  font-weight: 600;
+}
+
+.v2-di-avatar:first-child {
+  margin-left: 0;
+}
+
+.v2-di-avatar--lg {
+  width: 26px;
+  height: 26px;
+  margin-left: 0;
+  border: 1px solid var(--v2-line);
+}
+
+/* ── 居中磨砂协同舱（420px） ─────────────────────────────────────────── */
+
+.v2-di-cabin {
+  width: min(420px, calc(100vw - 32px));
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--v2-surface) 95%, transparent);
+  backdrop-filter: blur(24px);
+  color: var(--v2-ink);
+  box-shadow: var(--v2-panel-shadow);
+  font-family: var(--v2-font-sans);
+  pointer-events: auto;
+  animation: v2-di-cabin-in 220ms var(--v2-ease) both;
+}
+
+@keyframes v2-di-cabin-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.v2-di-cabin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--v2-line);
+}
+
+.v2-di-cabin-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.v2-di-cabin-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--v2-text-body);
+  font-weight: 600;
+}
+
+.v2-di-cabin-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--v2-node-head);
+  color: var(--v2-ink-soft);
+  font-size: var(--v2-text-micro);
+}
+
+.v2-di-cabin-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+}
+
+.v2-di-personal-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  font-size: var(--v2-text-small);
+  color: var(--v2-ink-soft);
+}
+
+.v2-di-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-di-section-title {
+  padding: 0 4px;
+  font-size: var(--v2-text-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--v2-muted);
+}
+
+.v2-di-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.v2-di-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 6px;
+  border-radius: 10px;
+}
+
+.v2-di-row:hover {
+  background: var(--v2-node-head);
+}
+
+.v2-di-row--lit {
+  background: var(--v2-cinnabar-bg);
+}
+
+.v2-di-member-btn {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-di-member-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.v2-di-member-name {
+  font-size: var(--v2-text-small);
+  font-weight: 600;
+}
+
+.v2-di-member-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--v2-text-micro);
+  color: var(--v2-muted);
+}
+
+.v2-di-row-right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-di-online {
+  font-size: var(--v2-text-micro);
+  color: var(--v2-sage);
+}
+
+.v2-di-offline {
+  font-size: var(--v2-text-micro);
+  color: var(--v2-muted);
+}
+
+.v2-di-row-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--v2-text-small);
+}
+
+.v2-di-code {
+  margin-right: 6px;
+  font-family: var(--v2-font-mono);
+  font-size: var(--v2-text-micro);
+  color: var(--v2-cinnabar);
+}
+
+.v2-di-empty {
+  margin: 4px;
+  font-size: var(--v2-text-small);
+  color: var(--v2-muted);
+}
+
+.v2-di-cabin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-top: 1px solid var(--v2-line);
+  background: color-mix(in srgb, var(--v2-ground) 45%, transparent);
+}
+
+.v2-di-ghost-btn,
+.v2-di-chip-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v2-ink-soft);
+  font-family: inherit;
+  font-size: var(--v2-text-micro);
+  cursor: pointer;
+  transition: background 140ms var(--v2-ease), border-color 140ms var(--v2-ease), color 140ms var(--v2-ease);
+}
+
+.v2-di-ghost-btn:hover {
+  background: var(--v2-node-head);
+  color: var(--v2-ink);
+}
+
+.v2-di-chip-btn {
+  border-color: var(--v2-line);
+  background: var(--v2-surface);
+  color: var(--v2-ink);
+}
+
+.v2-di-chip-btn:hover {
+  border-color: var(--v2-cinnabar-border);
+  background: var(--v2-cinnabar-bg);
+  color: var(--v2-cinnabar);
+}
+
+.v2-di-chip-btn--cinnabar {
+  border-color: var(--v2-cinnabar-border);
+  background: var(--v2-cinnabar-bg);
+  color: var(--v2-cinnabar);
+}
+
+/* ── 蓝图卡片去厚重化补丁（叠加在 v2-blueprint.css 上） ──────────────── */
+
+.bp-card {
+  border-radius: 12px;
+}
+
+.bp-card-stripe {
+  height: 3px;
+  border-radius: 11px 11px 0 0;
+  opacity: 0.82;
+}

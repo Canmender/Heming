@@ -23,7 +23,7 @@ describe("悬浮团队看板", () => {
     expect(screen.getByText(/2 人在线/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "我" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "林晚" })).toBeInTheDocument();
-    expect(screen.getByText(/先在画桌上点一张卡/)).toBeInTheDocument();
+    expect(screen.getByText("未选中卡片")).toBeInTheDocument();
 
     const row = screen.getByRole("button", { name: "林晚" }).closest("li");
     expect(row).not.toBeNull();
@@ -73,14 +73,14 @@ describe("悬浮团队看板", () => {
     expect(boardState().nodes.find((node) => node.id === "w4")?.ownerId).toBe("member-lin");
   });
 
-  it("没有选中卡时派活只提示先点一张卡", async () => {
+  it("没有选中卡时派活只提示未选中卡片", async () => {
     render(<FloatingTeamBoard />);
     const row = screen.getByRole("button", { name: "林晚" }).closest("li") as HTMLElement;
 
     fireEvent.click(screen.getByRole("button", { name: "派活给 林晚" }));
 
     await waitFor(() => {
-      expect(within(row).getByText("先在画桌上点一张卡")).toBeInTheDocument();
+      expect(within(row).getByText("未选中卡片")).toBeInTheDocument();
     });
     expect(boardState().nodes.find((node) => node.id === "w4")?.ownerId).toBeNull();
   });

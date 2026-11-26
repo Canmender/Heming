@@ -37,7 +37,7 @@ const ENGINE_ID = "heming.infohub";
  * 更新源补下载，对不上就会去要一个下载源里不存在的版本。发布侧由 Lead 统一维护。
  */
 const ENGINE_VERSION = "1.1.0";
-const DEFAULT_FEED = process.env.HEMING_MODULE_FEED || "http://47.92.39.184/updates/modules";
+const DEFAULT_FEED = require("./app-config").moduleFeed();
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/;
 

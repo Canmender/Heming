@@ -1105,10 +1105,10 @@ test("默认根：两处都不可写时如实标 writable:false，不假装成�
   assert.match(info.note, /不可写/);
 });
 
-test("标准初始化：建齐目录与四个根文件，文档带 created+tags frontmatter", async (t) => {
+test("标准初始化（用户主动）：建齐目录与四个根文件，文档带 created+tags frontmatter", async (t) => {
   const ws = makeDefaultRootWorkspace(t);
   const root = path.join(ws.base, "默认库");
-  const first = await ensureStandardVault(root);
+  const first = await ensureStandardVault(root, { initializeFiles: true });
   assert.deepEqual(first.createdDirs.sort(), [...STANDARD_VAULT_DIRS].sort());
   assert.deepEqual(first.createdFiles.sort(), [...STANDARD_VAULT_FILES].sort());
   assert.deepEqual(first.failures, []);
@@ -1130,7 +1130,7 @@ test("标准初始化：建齐目录与四个根文件，文档带 created+tags 
   assert.ok(buildStandardFile("不存在的文件.md", "2026-01-01") === null);
 });
 
-test("标准初始化：幂等，已有文件一字不动（用户内容绝不覆盖）", async (t) => {
+test("标准初始化（用户主动）：幂等，已有文件一字不动（用户内容绝不覆盖）", async (t) => {
   const ws = makeDefaultRootWorkspace(t);
   const root = path.join(ws.base, "默认库");
   fs.mkdirSync(root, { recursive: true });
@@ -1139,14 +1139,14 @@ test("标准初始化：幂等，已有文件一字不动（用户内容绝不�
   // 用户把 log.md 建成目录：初始化不能因此崩掉，只能记一条失败
   fs.mkdirSync(path.join(root, "log.md"));
 
-  const first = await ensureStandardVault(root);
+  const first = await ensureStandardVault(root, { initializeFiles: true });
   assert.equal(fs.readFileSync(path.join(root, "index.md"), "utf8"), userIndex, "已有文件必须原样保留");
   assert.ok(first.createdFiles.includes("schema.md"), "缺的文件要补齐");
   assert.ok(first.createdFiles.includes("首页.md"));
   assert.ok(!first.createdFiles.includes("index.md"));
   assert.ok(first.failures.some((item) => item.rel === "log.md"), "log.md 被占成目录应如实报失败");
 
-  const second = await ensureStandardVault(root);
+  const second = await ensureStandardVault(root, { initializeFiles: true });
   assert.deepEqual(second.createdDirs, [], "第二次不应再建目录");
   assert.deepEqual(second.createdFiles, [], "第二次不应再写文件");
   assert.equal(fs.readFileSync(path.join(root, "index.md"), "utf8"), userIndex);
@@ -1168,8 +1168,8 @@ test("默认库：list() 自动登记（managed+rootNote），结构落盘；再
   assert.equal(first[0].managed, true);
   assert.equal(first[0].rootNote, "");
   assert.deepEqual(first[0].writeDirs, DEFAULT_VAULT_WRITE_DIRS);
-  assert.ok(fs.existsSync(path.join(defaultRoot, "schema.md")), "首启就要有标准结构");
-  assert.ok(fs.existsSync(path.join(defaultRoot, "wiki", "entities")));
+  assert.ok(!fs.existsSync(path.join(defaultRoot, "schema.md")), "首启只建空目录，不自动写规则文档");
+  assert.ok(fs.existsSync(path.join(defaultRoot, "wiki", "entities")), "首启仍要建标准目录");
 
   const second = await service.list();
   assert.equal(second.length, 1, "重复列库不能重复登记");

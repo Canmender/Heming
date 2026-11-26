@@ -31,7 +31,6 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
 
   const currentMember = members.find((member) => member.role === "owner") ?? members[0] ?? null;
   const isMine = Boolean(currentMember && node.ownerId === currentMember.userId);
-  const canDive = node.kind === "work" || node.kind === "review";
   const wireCount = wiresTouchingNode(wires, node.id).length;
   const lastNudgeAt = nudgedAt[node.id] ?? 0;
   const cooling = lastNudgeAt > 0 && Date.now() - lastNudgeAt < NUDGE_COOLDOWN_MS;
@@ -121,11 +120,9 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
         type="button"
         role="menuitem"
         className="bp-menu-item"
-        disabled={!canDive}
         onClick={handleDive}
       >
-        <span className="bp-menu-item-label">潜入工坊</span>
-        <span className="bp-menu-item-hint">{canDive ? "看工程记录与页边批注" : "只有工作项和编审能潜入"}</span>
+        <span className="bp-menu-item-label">编辑卡片</span>
       </button>
 
       <button
@@ -136,7 +133,6 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
         onClick={() => void handleClaim()}
       >
         <span className="bp-menu-item-label">认领到我</span>
-        <span className="bp-menu-item-hint">{isMine ? "已经在你手上" : `当前：${node.ownerName || "待认领"}`}</span>
       </button>
 
       <button
@@ -144,12 +140,10 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
         role="menuitem"
         className="bp-menu-item"
         disabled={cooling}
+        title={cooling ? "30 分钟内已催过" : undefined}
         onClick={() => void handleNudge()}
       >
         <span className="bp-menu-item-label">催办</span>
-        <span className="bp-menu-item-hint">
-          {cooling ? "30 分钟内已催过" : node.ownerName ? `提醒 ${node.ownerName}` : "还没有负责人"}
-        </span>
       </button>
 
       <div className="bp-menu-sep" aria-hidden="true" />
@@ -162,7 +156,6 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
         onClick={() => void handleDisconnectAll()}
       >
         <span className="bp-menu-item-label">断开全部连线</span>
-        <span className="bp-menu-item-hint">{wireCount === 0 ? "这条卡上还没有线" : `这个槽位上挂了 ${wireCount} 条`}</span>
       </button>
 
       <button
@@ -172,7 +165,6 @@ export function NodeContextMenu({ position, node, onClose }: NodeContextMenuProp
         onClick={handleDelete}
       >
         <span className="bp-menu-item-label">{armed ? "确认删除" : "删除"}</span>
-        <span className="bp-menu-item-hint">{armed ? "再点一次就删了" : "连同连线一起删掉"}</span>
       </button>
 
       {message ? (

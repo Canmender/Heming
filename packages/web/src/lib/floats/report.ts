@@ -153,7 +153,7 @@ export function blueprintWeeklyMarkdown(input: BlueprintWeeklyInput): string {
   const header = [
     "# 团队看板 · 本周周报",
     "",
-    `团队：${input.teamName || "本机草图"}｜窗口：最近 ${days} 天（${dayText(cutoff)} ~ ${dayText(now)}）`,
+    `团队：${input.teamName || "个人桌面"}｜窗口：最近 ${days} 天（${dayText(cutoff)} ~ ${dayText(now)}）`,
     "",
   ];
 

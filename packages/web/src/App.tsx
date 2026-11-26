@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useUiStore, type Page } from "./store/ui.js";
 import { initTheme } from "./store/theme.js";
 import { useAuthStore } from "./store/auth.js";
@@ -274,10 +274,35 @@ function AppShell() {
   const restoreError = useAuthStore((s) => s.restoreError);
   const restore = useAuthStore((s) => s.restore);
   const logout = useAuthStore((s) => s.logout);
+  const [deskPhase, setDeskPhase] = useState<"logged-out" | "entering-desk" | "in-desk">(
+    authUser ? "in-desk" : "logged-out",
+  );
+  // token 自恢复是“免登录直进”，不播插线转场；只有真正提交登录才播。
+  const resumedSessionRef = useRef(Boolean(authUser) || Boolean(getToken()));
 
   useEffect(() => {
     void restore();
   }, [restore]);
+
+  // 登录成功的第一帧还不能硬切：保留登录页覆盖层，底层先挂 V2Shell 预热数据。
+  useLayoutEffect(() => {
+    if (authUser && deskPhase === "logged-out") {
+      setDeskPhase(resumedSessionRef.current ? "in-desk" : "entering-desk");
+      resumedSessionRef.current = false;
+    } else if (!authUser && deskPhase !== "logged-out") {
+      setDeskPhase("logged-out");
+      if (!getToken()) resumedSessionRef.current = false;
+    }
+  }, [authUser, deskPhase]);
+
+  useEffect(() => {
+    if (deskPhase !== "entering-desk") return;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setDeskPhase("in-desk"), reduced ? 160 : 680);
+    return () => window.clearTimeout(timer);
+  }, [deskPhase]);
 
   /**
    * 团队共享设置按账号隔离（隐私边界）：同一台电脑换账号登录时，
@@ -422,38 +447,33 @@ function AppShell() {
     // token 仍在 = 只是暂时恢复不了（断网/服务重启）；显示重连面板而不是登录页，
     // 避免一次网络抖动就把已登录用户踢回登录。401 会清 token，这里自然回落登录页。
     const hasToken = Boolean(getToken());
+    if (!hasToken) return <LoginPage entering={false} />;
     return (
       <div className="flex h-screen flex-col overflow-hidden">
-        {/* 桌面壳自定义标题栏：浏览器端渲染 null，布局与原先一致（设计 §5） */}
         <TitleBar />
         <div className="flex min-h-0 flex-1">
-          {hasToken ? (
-            authStatus === "pending" && !restoreError ? (
-              <AuthStatusPanel>
-                <p role="status" className="ui-body-sm text-muted">
-                  正在恢复登录…
-                </p>
-              </AuthStatusPanel>
-            ) : (
-              <ReconnectPanel message={restoreError} onRetry={() => void restore()} onLogout={logout} />
-            )
+          {authStatus === "pending" && !restoreError ? (
+            <AuthStatusPanel>
+              <p role="status" className="ui-body-sm text-muted">
+                正在恢复登录…
+              </p>
+            </AuthStatusPanel>
           ) : (
-            <LoginPage />
+            <ReconnectPanel message={restoreError} onRetry={() => void restore()} onLogout={logout} />
           )}
         </div>
       </div>
     );
   }
 
+  const entering = deskPhase === "entering-desk";
   return (
-    <>
-      {/* 2.0 的已登录界面 = 一张共创桌 + 顶中灵动岛 + 左右悬浮件；没有顶栏/侧栏/底坞。 */}
-      <V2Shell desk={<BlueprintDesk />} />
-      {/* 安装确认是全局的：从插件浮层发起，但用户可能立刻收起浮层；
-          挂在根节点上，pending 在哪一屏都能弹出来。 */}
+    <div className="v2-auth-stack" data-phase={entering ? "entering" : "in-desk"}>
+      <V2Shell key="desk" desk={<BlueprintDesk />} />
+      {entering ? <LoginPage key="login" entering /> : null}
       <Suspense fallback={null}>
         <RegistryInstallCard />
       </Suspense>
-    </>
+    </div>
   );
 }

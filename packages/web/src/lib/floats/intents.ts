@@ -28,7 +28,7 @@ export type FloatIntent =
   | { kind: "diagnose" };
 
 /** 认不出时的回话开头（组件会在后面补例句）。 */
-export const FLOAT_INTENT_UNKNOWN = "这句我还接不住，试试：建一张工作卡 会话续期";
+export const FLOAT_INTENT_UNKNOWN = "这句我还接不住";
 
 const CREATE_KINDS: Record<string, BlueprintNodeKind> = {
   工作: "work",

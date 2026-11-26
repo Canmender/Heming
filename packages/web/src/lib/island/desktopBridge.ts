@@ -26,16 +26,21 @@ import type { IslandTone } from "./labels.js";
 import type {
   DesktopIslandMode,
   IslandActivity,
+  IslandConflictSignal,
+  IslandDeliverySignal,
+  IslandFriendSignal,
   IslandRemoteAction,
   IslandSnapshot,
+  IslandV2PulseKind,
 } from "./types.js";
 
 export type IslandDesktopTone = IslandTone;
+export type IslandDesktopKind = IslandActivity["kind"] | IslandV2PulseKind;
 
 /** 主进程 `sanitizeActivity` 认识的活动形状（字段名对齐 island-window.js）。 */
 export interface IslandDesktopActivity {
   id: string;
-  kind: IslandActivity["kind"];
+  kind: IslandDesktopKind;
   tone: IslandDesktopTone;
   label: string;
   trailing: string;
@@ -44,6 +49,9 @@ export interface IslandDesktopActivity {
   note: string;
   conversationId?: string;
   team?: { taskId?: string };
+  conflict?: IslandConflictSignal;
+  delivery?: IslandDeliverySignal;
+  friend?: IslandFriendSignal;
   hitl?: {
     requestId: string;
     calls: Array<{ callId: string; name: string; risk: "read" | "write" | "danger"; summary: string }>;
@@ -220,7 +228,7 @@ export function toIslandDesktopActivity(activity: IslandActivity, now: number): 
   const extra = detail(activity, now);
   const wire: IslandDesktopActivity = {
     id: activity.id,
-    kind: activity.kind,
+    kind: activity.kind === "team" && activity.v2Kind ? activity.v2Kind : activity.kind,
     tone: islandActivityTone(activity),
     label: text.label,
     trailing: text.trailing ?? "",
@@ -235,6 +243,9 @@ export function toIslandDesktopActivity(activity: IslandActivity, now: number): 
       break;
     case "team":
       wire.team = { taskId: activity.taskId };
+      if (activity.conflict) wire.conflict = activity.conflict;
+      if (activity.delivery) wire.delivery = activity.delivery;
+      if (activity.friend) wire.friend = activity.friend;
       break;
     case "model-alert":
       wire.model = modelWire(activity.agentId);

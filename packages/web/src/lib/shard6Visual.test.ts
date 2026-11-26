@@ -468,7 +468,7 @@ describe("Editorial Ink 2.5：桌面标题栏令牌与闪屏纸面（UPG-DESK-DE
     expect(html).toContain("--muted: #9aa0a8;");
 
     // 跳过提示：13px 地板、底部居中、200ms 入场曲线、400ms 后淡入
-    expect(html).toContain('<div class="skip-hint" id="skip-hint">点击或按 Esc 跳过</div>');
+    expect(html).toContain('<div class="skip-hint" id="skip-hint">按 Esc 跳过</div>');
     expect(html).toMatch(/\.skip-hint \{[\s\S]{0,420}font-size: 13px;/);
     expect(html).toMatch(
       /\.skip-hint \{[\s\S]{0,540}transition: opacity 200ms cubic-bezier\(\.2, \.8, \.2, 1\);/,
@@ -1305,10 +1305,10 @@ describe("启动时间轴保持工作台全长度 6.25s（3250 + 1500 + 200 + 13
     expect(mainTests).not.toContain("assert.equal(BOOT_TOTAL_MS, 1900);");
   });
 
-  it("web 声波段与手写段同一全长度，跳过封顶与提示延迟也随之放宽", () => {
+  it("web 声波段保留全长度，原生 splash 使用 12s 异常兜底", () => {
     const bootWave = repoText("packages/web/src/components/BootWave.tsx");
     expect(bootWave).toContain("const WAVE_MS = 1300;");
-    expect(bootWave).toContain("const FALLBACK_MS = 7000;");
+    expect(bootWave).toContain("const FALLBACK_MS = 12000;");
     expect(bootWave).toContain("export const SKIP_AFTER_MS = 3000;");
     expect(bootWave).toContain("const SKIP_HINT_DELAY_MS = 600;");
     expect(bootWave).toContain("window.setTimeout(() => setHintVisible(true), SKIP_HINT_DELAY_MS)");

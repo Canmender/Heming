@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { V2Shell } from "./V2Shell.js";
 import { useBlueprintStore, __setBlueprintBackendForTests } from "../../store/blueprint.js";
 import { createLocalBlueprintBackend } from "../../lib/v2Api.js";
-import { sampleBlueprint } from "../../lib/blueprint/seed.js";
+import { sampleBlueprint } from "../../lib/blueprint/seed.test-fixtures.js";
 
 // 两个大浮层（脉络/插件）复用 1.x 的整页组件：这里换成轻桩，
 // 只验「壳按 overlay 状态挂不挂那块面板」，页面内容由各自的测试负责。
@@ -77,18 +77,18 @@ describe("V2Shell（v2 根壳）", () => {
     expect(container.querySelector('[data-testid="toolbar-dock"]')).toBeNull();
   });
 
-  it("指挥舱把手常驻在岛上：点开后出现舱体，再点收起", async () => {
+  it("主胶囊本身是常驻入口：点开后出现指挥舱，再点收起", async () => {
     render(<V2Shell desk={<div>共创桌</div>} />);
-    const trigger = screen.getByTestId("island-cabin-trigger");
+    const trigger = screen.getByTestId("island-dormant");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(trigger);
     await waitFor(() => {
       expect(screen.getByTestId("island-cabin")).toBeTruthy();
     });
-    expect(screen.getByTestId("island-cabin-trigger").getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
-    fireEvent.click(screen.getByTestId("island-cabin-trigger"));
+    fireEvent.click(trigger);
     await waitFor(() => {
       expect(screen.queryByTestId("island-cabin")).toBeNull();
     });

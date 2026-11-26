@@ -47,10 +47,8 @@ export function DynamicIslandHost() {
   const preferences = useIslandPreferences();
   const now = useIslandStore((state) => state.now);
   const cabinOpen = useBlueprintStore((state) => state.cabinOpen);
-  const pendingSealCount = useBlueprintStore(
-    (state) => state.nodes.filter((node) => node.status === "in_review").length,
-  );
-  const conflictCount = useBlueprintStore((state) => state.conflicts.length);
+  const notices = useBlueprintStore((state) => state.notices);
+  const dismissNotice = useBlueprintStore((state) => state.dismissNotice);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const clusterRef = useRef<HTMLDivElement | null>(null);
@@ -98,7 +96,7 @@ export function DynamicIslandHost() {
   const restoreFocusToPill = useCallback(() => {
     window.requestAnimationFrame(() => {
       containerRef.current
-        ?.querySelector<HTMLElement>("[data-testid='island-compact'], [data-testid='island-minimal']")
+        ?.querySelector<HTMLElement>("[data-testid='island-compact'], [data-testid='island-minimal'], [data-testid='island-dormant']")
         ?.focus();
     });
   }, []);
@@ -148,18 +146,27 @@ export function DynamicIslandHost() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [expanded, close]);
 
-  // 点外部收起（不抢焦点，用户点的位置优先）。
+  // 点外部收起（不抢焦点，用户点的位置优先）。活动卡与指挥舱共用同一个容器边界。
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded && !cabinOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const container = containerRef.current;
       if (container === null) return;
       if (event.target instanceof Node && container.contains(event.target)) return;
-      close(false);
+      if (expanded) close(false);
+      if (cabinOpen) useBlueprintStore.getState().setCabinOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [expanded, close]);
+  }, [expanded, cabinOpen, close]);
+
+  // 蓝图提示只展示最新一条，4.5 秒后自动收起，避免提示堆叠遮住画桌。
+  const latestNotice = notices.at(-1) ?? null;
+  useEffect(() => {
+    if (!latestNotice) return;
+    const timer = window.setTimeout(() => dismissNotice(latestNotice.id), 4500);
+    return () => window.clearTimeout(timer);
+  }, [latestNotice, dismissNotice]);
 
   // Ctrl/⌘+Shift+I：聚焦并切换展开（避开 Ctrl+B / Ctrl+K / Alt+1..0）。
   useEffect(() => {
@@ -229,7 +236,8 @@ export function DynamicIslandHost() {
     // 舱与「活动卡片展开」互斥：舱要的是整块桌面，卡片要的是一条消息。
     if (!state.cabinOpen) useIslandStore.getState().setExpanded(false);
     state.setCabinOpen(!state.cabinOpen);
-  }, []);
+    if (state.cabinOpen) requestAnimationFrame(restoreFocusToPill);
+  }, [restoreFocusToPill]);
 
   // 指挥舱开着时 Esc 先收舱；输入框里的 Esc 让给输入法/浮层。
   useEffect(() => {
@@ -260,7 +268,7 @@ export function DynamicIslandHost() {
     >
       <div ref={clusterRef} className="island-cluster">
         {primary === null ? (
-          <IslandDormantPill />
+          <IslandDormantPill onOpen={toggleCabin} expanded={cabinOpen} />
         ) : expanded ? (
           <IslandExpandedView
             snapshot={snapshot}
@@ -275,7 +283,8 @@ export function DynamicIslandHost() {
               snapshot={snapshot}
               now={now}
               hoverHint={hoverHint}
-              onOpen={open}
+              onOpen={toggleCabin}
+              expanded={cabinOpen}
             />
             {snapshot.secondary !== null ? (
               <IslandSecondaryPill
@@ -286,27 +295,24 @@ export function DynamicIslandHost() {
           </>
         )}
       </div>
-      {expanded ? null : (
-        <div className="island-cabin-layer" data-open={cabinOpen ? "true" : "false"}>
+      {expanded ? null : cabinOpen ? (
+        <div className="island-cabin-layer" data-open="true">
+          <IslandCabin onClose={closeCabin} />
+        </div>
+      ) : null}
+      {latestNotice && !cabinOpen ? (
+        <div className="island-notice" data-tone={latestNotice.tone} role="status" aria-live="polite">
+          <span className="island-notice-text">{latestNotice.text}</span>
           <button
             type="button"
-            className="island-cabin-trigger"
-            data-testid="island-cabin-trigger"
-            aria-expanded={cabinOpen}
-            aria-haspopup="dialog"
-            aria-label="团队指挥舱"
-            onClick={toggleCabin}
+            className="island-notice-close"
+            aria-label="关闭提示"
+            onClick={() => dismissNotice(latestNotice.id)}
           >
-            指挥舱
-            {pendingSealCount + conflictCount > 0 ? (
-              <span className="island-cabin-trigger-count" aria-hidden="true">
-                {pendingSealCount + conflictCount}
-              </span>
-            ) : null}
+            关闭
           </button>
-          {cabinOpen ? <IslandCabin onClose={closeCabin} /> : null}
         </div>
-      )}
+      ) : null}
       <div role="status" aria-live="polite" className="sr-only" data-testid="island-live">
         {announcement}
       </div>

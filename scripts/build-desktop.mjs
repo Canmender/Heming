@@ -28,6 +28,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const desktopDir = join(root, "packages", "desktop");
 
 const pkg = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8"));
+const defaults = JSON.parse(readFileSync(join(root, "packages", "desktop", "app-defaults.json"), "utf8"));
+process.env.HEMING_UPDATE_URL =
+  (process.env.HEMING_UPDATE_URL || process.env.HEMING_UPDATE_FEED || defaults.updateUrl).replace(/\/+$/, "");
 const version = pkg.hemingVersion ?? pkg.version;
 if (!version) {
   console.error("读不到版本号：packages/desktop/package.json 缺 hemingVersion 与 version");
@@ -187,6 +190,21 @@ if (!args.some((a) => a.startsWith("--config.directories.output"))) {
 console.log(
   `[build-desktop] 产物输出：${releaseDir}${isOutsideRepo(releaseDir) ? "（仓库外，不占 C 盘）" : ""}`,
 );
+
+// 只保留最近一次正式产物：旧的 r1/r5/r6 和失败构建的 stale 目录全部回收。
+// 仅匹配本脚本自己使用的固定命名，绝不按用户路径或通配符跨目录删除。
+if (existsSync(releaseDir)) {
+  for (const name of readdirSync(releaseDir)) {
+    if (!/^(?:r\d+|win-unpacked\.stale-\d+)$/.test(name)) continue;
+    const target = join(releaseDir, name);
+    try {
+      rmSync(target, { recursive: true, force: true });
+      console.log(`[build-desktop] 已清理旧产物：${name}`);
+    } catch (err) {
+      console.warn(`[build-desktop] 旧产物清理失败（不阻断本次打包）：${name} · ${err.message}`);
+    }
+  }
+}
 
 // —— 旧产物让位 ——
 //

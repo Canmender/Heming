@@ -54,6 +54,7 @@ import "../../styles/v2-blueprint.css";
 const FALLBACK_SIZE: ViewportSize = { w: 1280, h: 800 };
 const EMPTY_PINS: ReadonlySet<string> = new Set();
 const EMPTY_WIRES: readonly never[] = [];
+const ALL_NODE_KINDS: readonly BlueprintNodeKind[] = ["work", "review", "repo", "rule", "handoff"];
 
 interface PointerSample {
   x: number;
@@ -176,7 +177,7 @@ export function BlueprintDesk({ className }: BlueprintDeskProps = {}) {
     setInlineError({ nodeId, message });
   }, []);
 
-  // 画桌自己保证有数据：没有团队上下文时 store 会落到本机草图与示例卡。
+  // 画桌自己保证有数据：没有团队上下文时落到干净的个人桌面。
   // 已经是 ready 时 init 直接返回，重复挂载也不会重拉。
   useEffect(() => {
     void useBlueprintStore.getState().init();
@@ -470,24 +471,38 @@ export function BlueprintDesk({ className }: BlueprintDeskProps = {}) {
         x: request.world.x + DROP_OFFSET,
         y: request.world.y + DROP_OFFSET,
       });
-      const active = useBlueprintStore.getState().pending;
-      if (!node || !active) {
+      if (!node) {
         if (useBlueprintStore.getState().pending) useBlueprintStore.getState().cancelWire();
         return;
       }
-      const toPin = firstInPinFor(kind, active.type);
-      if (toPin) {
-        const result = await useBlueprintStore.getState().connect({
-          fromNode: active.fromNode,
-          fromPin: active.fromPin,
-          toNode: node.id,
-          toPin,
-          type: active.type,
-        });
-        if (!result.ok) showInlineError(node.id, result.message);
+      const active = useBlueprintStore.getState().pending;
+      if (active) {
+        const toPin = firstInPinFor(kind, active.type);
+        if (toPin) {
+          const result = await useBlueprintStore.getState().connect({
+            fromNode: active.fromNode,
+            fromPin: active.fromPin,
+            toNode: node.id,
+            toPin,
+            type: active.type,
+          });
+          if (!result.ok) showInlineError(node.id, result.message);
+        }
+        if (useBlueprintStore.getState().pending) useBlueprintStore.getState().cancelWire();
       }
-      if (useBlueprintStore.getState().pending) useBlueprintStore.getState().cancelWire();
+      // 建卡后立即进入编辑态：标题输入框自动聚焦，用户不会留下半截占位标题。
+      store.openDossier(node.id);
     })();
+  };
+
+  const openCreateAtCenter = () => {
+    const world = screenToWorld({ x: sizeRef.current.w / 2, y: sizeRef.current.h / 2 }, viewportRef.current, sizeRef.current);
+    setPalette({
+      screen: { x: Math.max(24, sizeRef.current.w / 2 - 160), y: Math.max(72, sizeRef.current.h / 2 - 130) },
+      world,
+      kinds: ALL_NODE_KINDS,
+      pinType: null,
+    });
   };
 
   const zoomBy = (delta: number) => setViewport((current) => stepZoom(current, delta, sizeRef.current));
@@ -547,10 +562,13 @@ export function BlueprintDesk({ className }: BlueprintDeskProps = {}) {
 
       <header className="bp-titlebar">
         <span className="bp-titlebar-team">{teamName}</span>
-        {localOnly && teamName !== "本机草图" ? <span className="bp-titlebar-tag">本机草图</span> : null}
+        {localOnly ? <span className="bp-titlebar-tag">本机</span> : null}
         <span className="bp-titlebar-count">
           {nodes.length} 张卡 · {wires.length} 条线
         </span>
+        <button type="button" className="bp-new-card" onClick={openCreateAtCenter}>
+          + 新建卡片
+        </button>
         <span className="bp-titlebar-sep" aria-hidden="true" />
         <div className="bp-zoom-group" role="group" aria-label="画桌缩放与归位">
           <button
@@ -578,7 +596,7 @@ export function BlueprintDesk({ className }: BlueprintDeskProps = {}) {
         </div>
       </header>
 
-      {nodes.length === 0 ? <p className="bp-desk-empty">桌上还是空的——右键空白处，放第一张卡。</p> : null}
+      {nodes.length === 0 ? <p className="bp-desk-empty">点「+ 新建卡片」开始</p> : null}
 
       {palette ? (
         <CreateNodePalette

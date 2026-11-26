@@ -14,6 +14,7 @@ import { getThemeMode, setThemeMode, watchThemeMode, type ThemeMode } from "../.
 import { useThemeStore } from "../../store/theme.js";
 import { useIslandPreferences, useIslandStore } from "../../store/island.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
+import { buildExternalDocs } from "../../lib/v2ExternalDocs.js";
 import "../../styles/v2-island-cabin.css";
 
 const THEME_MODES: { id: ThemeMode; label: string }[] = [
@@ -30,34 +31,6 @@ async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function buildMcpConfig(teamId: string): string {
-  return [
-    "{",
-    '  "mcpServers": {',
-    '    "heming-team": {',
-    '      "command": "heming",',
-    '      "args": ["mcp", "serve"],',
-    '      "env": {',
-    `        "HEMING_TEAM_ID": "${teamId}",`,
-    '        "HEMING_OPEN_TOKEN": "hmk_live_<在开放平台签发的令牌>"',
-    "      }",
-    "    }",
-    "  }",
-    "}",
-  ].join("\n");
-}
-
-function buildSubmitExample(teamId: string): string {
-  return [
-    "# 统一提交：外部编辑器做完一项，把凭证交回来等落印",
-    `curl -X POST http://127.0.0.1:3000/api/v2/external/work-items/<nodeId>/submit \\`,
-    '  -H "Authorization: Bearer hmk_live_<令牌>" \\',
-    '  -H "Content-Type: application/json" \\',
-    '  -H "Idempotency-Key: $(uuidgen)" \\',
-    `  -d '{"teamId":"${teamId}","intentSummary":"改了什么、为什么","touchedFiles":[{"path":"src/app.ts","mode":"editing"}]}'`,
-  ].join("\n");
 }
 
 /**
@@ -225,10 +198,10 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
           <span className="ic-eyebrow">团队指挥舱</span>
           <h2 className="ic-title">
             {teamName}
-            {localOnly ? <em className="ic-tag">本机草图</em> : null}
+            {localOnly ? <em className="ic-tag">本机</em> : null}
           </h2>
           <p className="ic-sub">
-            {members.length > 0 ? `在线 ${onlineCount}/${members.length}` : "还没有队友"}
+            {members.length > 0 ? `在线 ${onlineCount}/${members.length}` : "暂无成员"}
             {overloaded > 0 ? ` · ${overloaded} 人手里压着 5 张以上` : ""}
             {conflicts.length > 0 ? ` · ${conflicts.length} 处撞车` : ""}
             {pendingSeals.length > 0 ? ` · ${pendingSeals.length} 张等落印` : ""}
@@ -243,10 +216,9 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
         <section className="ic-block" aria-label="席位负荷">
           <div className="ic-block-head">
             <h3 className="ic-block-title">席位负荷</h3>
-            <span className="ic-block-note">点名字，画桌只亮他的卡</span>
           </div>
           {seats.length === 0 ? (
-            <p className="ic-empty">还没有人入席。把画桌右下角的卡认领给自己，席位就出现了。</p>
+            <p className="ic-empty">暂无成员</p>
           ) : (
             <ul className="ic-seats">
               {seats.map(({ load: seat, online }) => {
@@ -288,10 +260,9 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
         <section className="ic-block" aria-label="待落印">
           <div className="ic-block-head">
             <h3 className="ic-block-title">待落印</h3>
-            <span className="ic-block-note">验收后同事务解锁下游</span>
           </div>
           {pendingSeals.length === 0 ? (
-            <p className="ic-empty">现在没有等验收的卡。</p>
+            <p className="ic-empty">无待验收</p>
           ) : (
             <ul className="ic-list">
               {pendingSeals.slice(0, 4).map((node) => (
@@ -318,10 +289,9 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
         <section className="ic-block" aria-label="撞车">
           <div className="ic-block-head">
             <h3 className="ic-block-title">撞车</h3>
-            <span className="ic-block-note">同一条路径被两个人改</span>
           </div>
           {conflicts.length === 0 ? (
-            <p className="ic-empty">眼下没有撞车。</p>
+            <p className="ic-empty">无冲突</p>
           ) : (
             <ul className="ic-list">
               {conflicts.slice(0, 4).map((conflict) => {
@@ -355,16 +325,15 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
         <section className="ic-block" aria-label="外围入口">
           <div className="ic-block-head">
             <h3 className="ic-block-title">外围入口</h3>
-            <span className="ic-block-note">都从这里挂载，不离开画桌</span>
           </div>
           <div className="ic-entries">
             {[
-              { key: "knowledge", label: "脉络", hint: "活记忆 · 工艺库", run: () => openOverlay("knowledge") },
-              { key: "plugins", label: "插件", hint: "技能 · 工具连接", run: () => openOverlay("plugins") },
-              { key: "team", label: "团队与好友", hint: "建队 · 好友 · 拉人入席", run: () => openModal("team") },
-              { key: "model", label: "模型网关", hint: "复合路由 · 配额", run: () => openModal("model") },
-              { key: "settings", label: "设置", hint: "外观 · 岛 · 小组件", run: () => openModal("settings") },
-              { key: "openPlatform", label: "开放平台", hint: "令牌 · MCP · 统一提交", run: () => openModal("openPlatform") },
+              { key: "knowledge", label: "脉络", run: () => openOverlay("knowledge") },
+              { key: "plugins", label: "插件", run: () => openOverlay("plugins") },
+              { key: "team", label: "团队与好友", run: () => openModal("team") },
+              { key: "model", label: "模型网关", run: () => openModal("model") },
+              { key: "settings", label: "设置", run: () => openModal("settings") },
+              { key: "openPlatform", label: "开放平台", run: () => openModal("openPlatform") },
             ].map((entry) => (
               <button
                 key={entry.key}
@@ -374,7 +343,6 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
                 aria-label={`打开${entry.label}`}
               >
                 <span className="ic-entry-label">{entry.label}</span>
-                <span className="ic-entry-hint">{entry.hint}</span>
               </button>
             ))}
           </div>
@@ -383,16 +351,15 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
         <section className="ic-block" aria-label="外部编辑器接入">
           <div className="ic-block-head">
             <h3 className="ic-block-title">外部编辑器接入</h3>
-            <span className="ic-block-note">合适的手感留在自己工具里</span>
           </div>
           <div className="ic-copy-row">
-            <button type="button" className="ic-copy" onClick={() => void copy(" MCP 配置", buildMcpConfig(teamId))}>
+            <button type="button" className="ic-copy" onClick={() => void copy(" MCP 配置", buildExternalDocs(teamId).mcp)}>
               复制 MCP 配置
             </button>
             <button
               type="button"
               className="ic-copy"
-              onClick={() => void copy("提交示例", buildSubmitExample(teamId))}
+              onClick={() => void copy("提交示例", buildExternalDocs(teamId).submit)}
             >
               复制统一提交示例
             </button>
@@ -437,7 +404,6 @@ export function IslandCabin({ onClose }: { onClose: () => void }) {
       </div>
 
       <footer className="ic-foot">
-        <span className="ic-foot-note">每张卡都能追到人、追到文件、追到落印那一刻</span>
         <span className="ic-flash" role="status" aria-live="polite">
           {hint}
         </span>

@@ -285,28 +285,28 @@ describe("BootWave", () => {
     expect(document.querySelectorAll(".boot-wave .ripple")).toHaveLength(3);
   });
 
-  // 回归：真实信号是 did-finish-load + 静默间隔后才到，远端慢时可远超 1s。
-  // 2026-11-14 审计 D4：等待期从「7s 兜底才开播」改成「3s 封顶直接揭开」——
-  // 用户不该为了看一段装饰动画干等 7 秒白屏。
-  it("有信号通道但信号不来：3s 封顶直接揭开，不再干等 7s", () => {
+  // 原生 splash 存在时，等待期不再用 3s 截断；只有远宽于视频时长的 12s 异常兜底。
+  it("有原生信号通道但信号不来：等到 12s 兜底才开播，不提前杀动画", () => {
     useWaveFakeTimers();
     installSignalChannel(); // 通道存在，但测试从不 fire
     const onDone = vi.fn();
     render(<BootWave onDone={onDone} />);
 
     act(() => {
-      vi.advanceTimersByTime(SKIP_AFTER_MS - 1);
+      vi.advanceTimersByTime(SKIP_AFTER_MS);
     });
-    // 仍在等信号：白板完整，没有揭示
-    expect(revealValue()).toBe("");
     expect(onDone).not.toHaveBeenCalled();
+    expect(revealValue()).toBe("");
 
     act(() => {
-      vi.advanceTimersByTime(1);
+      vi.advanceTimersByTime(12_000 - SKIP_AFTER_MS);
+    });
+    expect(document.querySelectorAll(".boot-wave .ripple")).toHaveLength(3);
+
+    act(() => {
+      vi.advanceTimersByTime(1300 + 80);
     });
     expect(onDone).toHaveBeenCalledTimes(1);
-    // 封顶是「直接揭开」而不是「补播动画」：不再出现波纹
-    expect(document.querySelectorAll(".boot-wave .ripple")).toHaveLength(0);
   });
 
   it("点击遮罩即跳过（D4）：finish 只回调一次，且不穿透到主界面", () => {

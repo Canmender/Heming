@@ -12,6 +12,7 @@ import { seatLoads } from "../../lib/blueprint/derive.js";
 import type { MemberSeatLoad } from "../../lib/blueprint/derive.js";
 import { blueprintWeeklyMarkdown } from "../../lib/floats/report.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
+import { useAuthStore } from "../../store/auth.js";
 import { useFloatDrag } from "./useFloatDrag.js";
 import "../../styles/v2-floats.css";
 
@@ -67,13 +68,16 @@ function pickNudgeTarget(
   return null;
 }
 
-/** 认领与派活都要求「自己」是本机成员：优先 owner 角色，其次本机默认席位。 */
-function resolveSelf(members: readonly TeamMemberBrief[], localOnly: boolean): TeamMemberBrief {
-  const local = members.find((member) => member.userId === "member-you");
+/** 认领与派活都要求「自己」是当前真实登录用户，不再回退到占位成员。 */
+function resolveSelf(members: readonly TeamMemberBrief[]): TeamMemberBrief {
+  const user = useAuthStore.getState().user;
+  const self = user ? members.find((member) => member.userId === user.id) : undefined;
   const owner = members.find((member) => member.role === "owner");
-  const fallback = localOnly ? (local ?? owner) : (owner ?? local);
   return (
-    fallback ?? members[0] ?? { userId: "member-you", displayName: "我", role: "owner", online: true }
+    self ??
+    (user
+      ? { userId: user.id, displayName: user.displayName, role: "owner", online: true }
+      : owner ?? members[0] ?? { userId: "local-user", displayName: "本地用户", role: "owner", online: true })
   );
 }
 
@@ -131,7 +135,7 @@ export function FloatingTeamBoard(): ReactElement {
     () => (selectedNodeId ? (nodes.find((node) => node.id === selectedNodeId) ?? null) : null),
     [nodes, selectedNodeId],
   );
-  const self = useMemo(() => resolveSelf(members, localOnly), [members, localOnly]);
+  const self = useMemo(() => resolveSelf(members), [members]);
   const report = useMemo(
     () => blueprintWeeklyMarkdown({ teamName, members, nodes, conflicts }),
     [teamName, members, nodes, conflicts],
@@ -151,7 +155,7 @@ export function FloatingTeamBoard(): ReactElement {
 
   const claimSelected = useCallback(async () => {
     if (!selectedNode) {
-      setHint("先在画桌上点一张卡，再认领。");
+      setHint("未选中卡片");
       return;
     }
     try {
@@ -194,7 +198,7 @@ export function FloatingTeamBoard(): ReactElement {
   const assignRow = useCallback(
     async (row: SeatRow) => {
       if (!selectedNode) {
-        setRowHint(row.member.userId, "先在画桌上点一张卡");
+        setRowHint(row.member.userId, "未选中卡片");
         return;
       }
       try {
@@ -258,7 +262,7 @@ export function FloatingTeamBoard(): ReactElement {
       <div className="fl-head" data-testid="team-board-drag" {...handleProps} title="按住拖动看板">
         <h2 className="fl-head-title">团队看板</h2>
         <span className="fl-head-sub">
-          {teamName || "本机草图"} · {onlineCount} 人在线{localOnly ? " · 本机" : ""}
+          {teamName || "个人桌面"} · {onlineCount} 人在线{localOnly ? " · 本机" : ""}
         </span>
         <button
           type="button"
@@ -288,7 +292,7 @@ export function FloatingTeamBoard(): ReactElement {
                     className="fl-seat-name"
                     aria-label={row.member.displayName}
                     aria-pressed={lit}
-                    title={lit ? "再点一次取消聚光" : "点名字，照亮他桌上的卡"}
+                    title={lit ? "取消聚焦" : "聚焦"}
                     onClick={() => toggleSpotlight(row.member.userId)}
                   >
                     <span
@@ -328,7 +332,7 @@ export function FloatingTeamBoard(): ReactElement {
               </li>
             );
           })}
-          {rows.length === 0 ? <li className="fl-empty">桌上还没有人</li> : null}
+          {rows.length === 0 ? <li className="fl-empty">暂无成员</li> : null}
         </ul>
 
         <section className="fl-board-actions" aria-label="看板动作">
@@ -338,11 +342,11 @@ export function FloatingTeamBoard(): ReactElement {
                 当前选中 <code className="fl-code">{selectedNode.code}</code> {selectedNode.title}
               </>
             ) : (
-              "先在画桌上点一张卡，认领和派活都跟着它走。"
+              "未选中卡片"
             )}
           </p>
           <div className="fl-action-row">
-            <button type="button" className="fl-button" onClick={() => void claimSelected()}>
+            <button type="button" className="fl-button" disabled={!selectedNode} onClick={() => void claimSelected()}>
               认领
             </button>
             <button

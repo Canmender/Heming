@@ -9,12 +9,20 @@
  * （`lib/island/types.ts`），v2 脉搏本质就是「团队高优动态」，
  * 复用 `team` 活动即可，不必为每类事件再造一张卡。
  */
-import type { IslandActivity, IslandTeamEventType } from "./types.js";
+import type {
+  IslandActivity,
+  IslandConflictSignal,
+  IslandDeliverySignal,
+  IslandFriendSignal,
+  IslandTeamEventType,
+  IslandV2PulseKind,
+} from "./types.js";
 
 /** 只取做文案需要的字段，其余一律忽略（外部载荷不可信）。 */
 interface RawConflict {
   filePath?: unknown;
   actors?: unknown;
+  nodeId?: unknown;
 }
 interface RawDelivery {
   nodeId?: unknown;
@@ -66,6 +74,12 @@ function make(
   summary: string,
   createdAt: number,
   actorName?: string,
+  extra: {
+    v2Kind?: IslandV2PulseKind;
+    conflict?: IslandConflictSignal;
+    delivery?: IslandDeliverySignal;
+    friend?: IslandFriendSignal;
+  } = {},
 ): IslandActivity {
   return {
     id,
@@ -78,6 +92,7 @@ function make(
     title,
     ...(summary ? { summary } : {}),
     ...(actorName ? { actorName } : {}),
+    ...extra,
   };
 }
 
@@ -97,6 +112,16 @@ export function v2IslandPulse(event: unknown, now: number = Date.now()): IslandA
     const first = conflicts[0] as RawConflict | undefined;
     const filePath = text(first?.filePath);
     const names = actorNames(first?.actors);
+    const actors = Array.isArray(first?.actors)
+      ? first.actors
+          .filter((actor): actor is Record<string, unknown> => Boolean(actor) && typeof actor === "object")
+          .slice(0, 4)
+          .map((actor) => ({
+            displayName: text(actor.displayName),
+            ...(text(actor.branch) ? { branch: text(actor.branch) } : {}),
+          }))
+          .filter((actor) => actor.displayName.length > 0)
+      : [];
     const who = names.length > 1 ? `${names.slice(0, 2).join("、")} 两边` : names[0] ?? "两位队友";
     return make(
       `radar:${teamId}:${filePath || "unknown"}`,
@@ -104,6 +129,15 @@ export function v2IslandPulse(event: unknown, now: number = Date.now()): IslandA
       "两条手同时改同一份文件",
       `${who} 撞在 ${filePath || "同一处路径"}，先对齐再动手`,
       now,
+      undefined,
+      {
+        v2Kind: "team-conflict",
+        conflict: {
+          filePath: filePath || "同一处路径",
+          ...(text(first?.nodeId) ? { nodeId: text(first?.nodeId) } : {}),
+          actors,
+        },
+      },
     );
   }
 
@@ -120,6 +154,15 @@ export function v2IslandPulse(event: unknown, now: number = Date.now()): IslandA
       `${code ? `${code} · ` : ""}${platform ? `来自 ${platform}，` : ""}等你落印`,
       now,
       actorName,
+      {
+        v2Kind: "work-submitted",
+        delivery: {
+          actorName,
+          nodeCode: code || "待落印",
+          ...(nodeId ? { nodeId } : {}),
+          ...(platform ? { sourcePlatform: platform } : {}),
+        },
+      },
     );
   }
 
@@ -133,6 +176,8 @@ export function v2IslandPulse(event: unknown, now: number = Date.now()): IslandA
       `上游落印，${count} 张卡解锁了`,
       "被卡住的工作项可以继续动手",
       now,
+      undefined,
+      { v2Kind: "work-unlocked" },
     );
   }
 
@@ -149,6 +194,10 @@ export function v2IslandPulse(event: unknown, now: number = Date.now()): IslandA
       accepted ? "可以直接把对方拉进队伍" : "在团队浮窗里通过或搁置",
       now,
       from,
+      {
+        v2Kind: "friend-signal",
+        friend: { kind: accepted ? "accepted" : "request", fromDisplayName: from },
+      },
     );
   }
 

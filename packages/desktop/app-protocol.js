@@ -124,8 +124,8 @@ const CSP_MODES = ["off", "report", "enforce"];
 /** 本轮默认 report-only：先观察一轮真实违例，再切 enforce。 */
 const DEFAULT_CSP_MODE = "report";
 
-/** 内置 API 源（与 `secure-origins.js` 的 APP_DEFAULT_URL、构建脚本的 DEFAULT_API 同源）。 */
-const DEFAULT_API_ORIGIN = "http://47.92.39.184";
+/** 内置 API 源：统一读取 app-config，避免 secure-origins / 构建脚本各自漂移。 */
+const DEFAULT_API_ORIGIN = require("./app-config").apiOrigin();
 
 /** 本机回环来源：Ollama（11434）、magpie（3425）等本地模型/网关，端口不限。
  *
@@ -134,6 +134,9 @@ const DEFAULT_API_ORIGIN = "http://47.92.39.184";
  *   docs/deploy.md §12.5）。只监听 IPv6 的本机服务，用 `HEMING_CSP_CONNECT` 显式加来源。
  */
 const LOOPBACK_SOURCES = ["http://127.0.0.1:*", "http://localhost:*"];
+
+/** 本机回环的 WebSocket：服务节点切到 localhost 后，实时协作不能只放行 HTTP。 */
+const LOOPBACK_WS_SOURCES = ["ws://127.0.0.1:*", "ws://localhost:*"];
 
 /** TLS 通配来源：用户自建 https 代理 / MCP / Registry（见文件头「已知边界」）。 */
 const TLS_SOURCES = ["https:", "wss:"];
@@ -168,7 +171,15 @@ function buildCsp(opts = {}) {
   const apiOrigin = typeof opts.apiOrigin === "string" && opts.apiOrigin.trim()
     ? opts.apiOrigin.trim()
     : DEFAULT_API_ORIGIN;
-  const connect = ["'self'", "app:", apiOrigin, wsOriginOf(apiOrigin), ...TLS_SOURCES, ...LOOPBACK_SOURCES]
+  const connect = [
+    "'self'",
+    "app:",
+    apiOrigin,
+    wsOriginOf(apiOrigin),
+    ...TLS_SOURCES,
+    ...LOOPBACK_SOURCES,
+    ...LOOPBACK_WS_SOURCES,
+  ]
     .filter(Boolean)
     .concat(Array.isArray(opts.extraConnect) ? opts.extraConnect.filter(Boolean) : []);
   const directives = [
@@ -515,6 +526,7 @@ module.exports = {
   DEFAULT_CSP_MODE,
   DEFAULT_API_ORIGIN,
   LOOPBACK_SOURCES,
+  LOOPBACK_WS_SOURCES,
   TLS_SOURCES,
   normalizeCspMode,
   wsOriginOf,

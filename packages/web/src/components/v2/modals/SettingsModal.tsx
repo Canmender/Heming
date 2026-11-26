@@ -11,11 +11,20 @@ import { BOOT_SOUND_KEY } from "../../BootWave.js";
 import { ThemeModeCard } from "../../settings/ThemeModeCard.js";
 import { IslandSettingsCard } from "../../settings/IslandSettingsCard.js";
 import { useChatStore } from "../../../store/chat.js";
+import { useAuthStore } from "../../../store/auth.js";
 import { ModalFrame } from "./ModalFrame.js";
 import { shortError } from "./errors.js";
 
 export interface SettingsModalProps {
   onClose: () => void;
+}
+
+function pickDirectoryBridge(): ((title?: string) => Promise<string | null>) | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as Window & {
+    heming?: { pickDirectory?: (title?: string) => Promise<string | null> };
+  }).heming;
+  return typeof bridge?.pickDirectory === "function" ? bridge.pickDirectory : null;
 }
 
 /** 启动提示音：设置页读的是同一把 localStorage 钥匙，缺省为开。 */
@@ -40,6 +49,8 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [bootSound, setBootSound] = useState<boolean>(() => readBootSound());
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
 
   useEffect(() => {
     if (!workspaceReady) void loadWorkspaces();
@@ -60,6 +71,17 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       setNotice({ tone: "error", text: shortError(error, "这个文件夹没加上，检查路径后再试。") });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePick = async () => {
+    const pick = pickDirectoryBridge();
+    if (!pick) return;
+    try {
+      const picked = await pick("选择工作区文件夹");
+      if (picked) setDraft(picked);
+    } catch {
+      setNotice({ tone: "error", text: "没有取得文件夹路径，请手动填写。" });
     }
   };
 
@@ -93,7 +115,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     <ModalFrame
       eyebrow="设置"
       title="设置"
-      subtitle="主题、灵动岛、工作区与启动提示音；改完立刻生效，和设置页共用同一份状态。"
       onClose={onClose}
     >
       {notice ? (
@@ -101,6 +122,21 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           {notice.text}
         </p>
       ) : null}
+
+      <section className="vm-section" aria-labelledby="vm-account-heading">
+        <div className="vm-section__head">
+          <h3 id="vm-account-heading" className="vm-section__title">账号</h3>
+        </div>
+        <div className="vm-card vm-card--flat vm-inline">
+          <span className="vm-row__main">
+            <span className="vm-name">{user?.displayName ?? "未登录"}</span>
+            <span className="vm-meta">{user?.username ?? ""}</span>
+          </span>
+          <button type="button" className="vm-btn" onClick={logout} disabled={!user}>
+            退出登录
+          </button>
+        </div>
+      </section>
 
       <ThemeModeCard />
       <IslandSettingsCard />
@@ -110,7 +146,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           <h3 id="vm-workspace-heading" className="vm-section__title">
             工作区与文件根
           </h3>
-          <span className="vm-section__hint">会话按这里的文件夹分组；路径可直接填绝对路径</span>
         </div>
 
         <div className="vm-inline">
@@ -125,10 +160,15 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
                 event.preventDefault();
                 void handleAdd();
               }}
-              placeholder="D:\\项目\\示例"
+              placeholder="选择或输入文件夹路径"
               aria-label="工作区文件夹路径"
             />
           </label>
+          {pickDirectoryBridge() ? (
+            <button type="button" className="vm-btn" onClick={() => void handlePick()} disabled={busy}>
+              选择文件夹…
+            </button>
+          ) : null}
           <button type="button" className="vm-btn vm-btn--primary" onClick={() => void handleAdd()} disabled={busy}>
             添加工作区
           </button>
@@ -140,7 +180,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           </p>
         ) : null}
         {workspaces.length === 0 ? (
-          <p className="vm-empty">还没有工作区。加一个文件夹，会话会按它分组。</p>
+          <p className="vm-empty">还没有工作区</p>
         ) : (
           <ul className="vm-list" aria-label="工作区列表">
             {workspaces.map((workspace) => (
@@ -169,7 +209,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           <h3 id="vm-sound-heading" className="vm-section__title">
             启动提示音
           </h3>
-          <span className="vm-section__hint">和设置页里的开关是同一份设置</span>
         </div>
         <div className="vm-card vm-card--flat vm-inline">
           <button
@@ -182,7 +221,6 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           >
             {bootSound ? "已开启" : "已关闭"}
           </button>
-          <span className="vm-meta">关掉之后，启动时不再发出提示音。</span>
         </div>
       </section>
 

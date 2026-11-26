@@ -133,23 +133,7 @@ export function buildStandardFile(rel: string, today: string): string | null {
 `;
     case "首页.md":
       return `${frontmatter("首页", "index")}
-# 欢迎使用知识库
-
-这里按卡帕西 LLM Wiki 标准组织：**人负责判断，LLM 负责整理**。
-
-## 从这里开始
-
-- [[索引]]：全库目录，回答提问前先查这里。
-- \`raw/\`：放原始材料（文章、论文、访谈记录）。**只读**——智能体读它但不改它。
-- \`wiki/\`：智能体维护的页面，按实体 / 概念 / 来源 / 综合 / 笔记分类。
-- \`schema.md\`：维护规约；\`log.md\`：时间流水。
-
-## 怎么用
-
-1. 把材料丢进 \`raw/\`；
-2. 在对话里让智能体「摄入」这份材料；
-3. 它会更新 \`wiki/\` 页面、\`index.md\` 与 \`log.md\`；
-4. 有疑问直接问；答案有长期价值时让它归档回 wiki。
+# 首页
 `;
     default:
       return null;

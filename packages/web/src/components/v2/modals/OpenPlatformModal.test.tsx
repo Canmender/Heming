@@ -58,13 +58,11 @@ describe("OpenPlatformModal", () => {
     expect(externalTokenApi.list).toHaveBeenCalledWith("team-1");
   });
 
-  it("本机草图下列表不请求，给一句中文空态", async () => {
+  it("本机模式下列表不请求，给一句中文空态", async () => {
     useBlueprintStore.setState({ teamId: LOCAL_TEAM_ID });
     render(<OpenPlatformModal onClose={() => {}} />);
 
-    expect(
-      await screen.findByText(/当前是本机草图，接入码需要团队身份/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("需要团队身份")).toBeInTheDocument();
     expect(externalTokenApi.list).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "签发接入码" })).not.toBeInTheDocument();
   });
@@ -90,7 +88,7 @@ describe("OpenPlatformModal", () => {
       }),
     );
     expect(await screen.findByText(createdToken.rawToken)).toBeInTheDocument();
-    expect(screen.getByText("关闭后无法再次查看")).toBeInTheDocument();
+    expect(screen.getByText("仅显示一次")).toBeInTheDocument();
     expect(externalTokenApi.list).toHaveBeenCalledTimes(2);
   });
 

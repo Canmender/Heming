@@ -25,6 +25,7 @@ import { useHitlStore } from "./hitl.js";
 import { useChatStore } from "./chat.js";
 import { useLlmStore } from "./llm.js";
 import { useUiStore } from "./ui.js";
+import { useBlueprintStore } from "./blueprint.js";
 import { getIslandControls } from "../lib/island/ctrlHooks.js";
 import { undoTurnPaths } from "../lib/island/undo.js";
 
@@ -379,9 +380,51 @@ export const useIslandStore = create<IslandState>((set, get) => {
           useUiStore.getState().openConversation(action.conversationId);
           return;
         case "nav:open-team":
-          // 团队活动只带 taskId（看板内部再定位），先走统一入口进团队页。
-          useUiStore.getState().setPage("team");
+          // 2.0 没有旧 team 页面：直接打开团队与好友浮窗。
+          useBlueprintStore.getState().openModal("team");
           return;
+        case "nav:open-blueprint": {
+          const blueprint = useBlueprintStore.getState();
+          blueprint.closeOverlay();
+          blueprint.closeModal();
+          blueprint.setCabinOpen(false);
+          if (action.nodeId) blueprint.openDossier(action.nodeId);
+          else blueprint.select(null);
+          return;
+        }
+        case "nav:open-board": {
+          const blueprint = useBlueprintStore.getState();
+          blueprint.setCabinOpen(false);
+          blueprint.setBoardExpanded(true);
+          return;
+        }
+        case "nav:open-dialogue": {
+          const blueprint = useBlueprintStore.getState();
+          blueprint.setCabinOpen(false);
+          blueprint.openOverlay("conversation");
+          return;
+        }
+        case "blueprint:nudge": {
+          const blueprint = useBlueprintStore.getState();
+          void blueprint.nudge(action.nodeId).then((result) => {
+            if (!result.ok) blueprint.pushNotice(result.message, "quiet");
+          });
+          return;
+        }
+        case "blueprint:seal": {
+          const blueprint = useBlueprintStore.getState();
+          void blueprint.reviewNode(action.nodeId, "accept").then((result) => {
+            if (!result.ok) blueprint.pushNotice(result.message, "quiet");
+          });
+          return;
+        }
+        case "radar:split-worktree": {
+          const blueprint = useBlueprintStore.getState();
+          void blueprint.splitWorktree(action.nodeId).then((result) => {
+            if (!result.ok) blueprint.pushNotice(result.message, "quiet");
+          });
+          return;
+        }
         case "turn:abort": {
           const conversationId = action.conversationId ?? useUiStore.getState().activeConversationId;
           const abort = getIslandControls().abort;

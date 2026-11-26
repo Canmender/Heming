@@ -303,7 +303,6 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
     <ModalFrame
       eyebrow="团队"
       title="团队与好友"
-      subtitle="建一个团队、把认识的人加进来；好友只用来找人，不发消息。"
       size="wide"
       onClose={onClose}
     >
@@ -319,7 +318,6 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           <h3 id="vm-team-heading" className="vm-section__title">
             我的团队
           </h3>
-          <span className="vm-section__hint">队名、目标、成员数；当前团队带朱砂记号</span>
         </div>
 
         {teamsState === "loading" ? <p className="vm-empty">正在读团队列表…</p> : null}
@@ -329,7 +327,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           </p>
         ) : null}
         {teamsState === "ready" && teams.length === 0 ? (
-          <p className="vm-empty">还没有团队。在下面起个名字，就能拉人一起画。</p>
+          <p className="vm-empty">还没有团队</p>
         ) : null}
 
         <ul className="vm-list" aria-label="团队列表">
@@ -337,21 +335,33 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
             const isCurrent = team.id === activeTeamId;
             const count = memberCounts[team.id];
             return (
-              <li key={team.id} className="vm-team-row" aria-current={isCurrent ? "true" : undefined}>
-                <span className="vm-row__main">
-                  <span className="vm-name">
-                    {team.name}
-                    {isCurrent ? (
-                      <span className="vm-badge" aria-label="当前团队">
-                        当前
-                      </span>
-                    ) : null}
+              <li key={team.id}>
+                <button
+                  type="button"
+                  className="vm-team-row"
+                  aria-current={isCurrent ? "true" : undefined}
+                  aria-label={`切换到团队 ${team.name}`}
+                  onClick={() => {
+                    if (isCurrent) return;
+                    if (onSelectTeam) onSelectTeam(team);
+                    else void useBlueprintStore.getState().switchTeam(team.id);
+                  }}
+                >
+                  <span className="vm-row__main">
+                    <span className="vm-name">
+                      {team.name}
+                      {isCurrent ? (
+                        <span className="vm-badge" aria-label="当前团队">
+                          当前
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="vm-meta">{team.goal?.trim() || "还没有写目标"}</span>
                   </span>
-                  <span className="vm-meta">{team.goal?.trim() || "还没有写目标"}</span>
-                </span>
-                <span className="vm-meta">
-                  {typeof count === "number" ? `${count} 位成员` : "成员数未知"}
-                </span>
+                  <span className="vm-meta">
+                    {typeof count === "number" ? `${count} 位成员` : "成员数未知"}
+                  </span>
+                </button>
               </li>
             );
           })}
@@ -365,7 +375,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
                 className="vm-input"
                 value={teamName}
                 onChange={(event) => setTeamName(event.target.value)}
-                placeholder="例如：周三晚班"
+                placeholder="输入团队名称"
                 maxLength={40}
               />
             </label>
@@ -375,7 +385,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
                 className="vm-input"
                 value={teamGoal}
                 onChange={(event) => setTeamGoal(event.target.value)}
-                placeholder="例如：把登录改造收尾"
+                placeholder="目标（可选）"
                 maxLength={500}
               />
             </label>
@@ -394,7 +404,6 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           <h3 id="vm-friends-heading" className="vm-section__title">
             好友
           </h3>
-          <span className="vm-section__hint">搜到人后可附一句备注，再递好友申请</span>
         </div>
 
         <div className="vm-inline">
@@ -468,9 +477,6 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
 
         <div className="vm-section__head">
           <h4 className="vm-section__title">好友列表</h4>
-          <span className="vm-section__hint">
-            {canInvite ? `邀请会加进「${inviteTarget?.name ?? ""}」` : "当前是本机草图，先有团队才能拉人"}
-          </span>
         </div>
 
         {friendsState === "loading" ? <p className="vm-empty">正在读好友列表…</p> : null}
@@ -528,7 +534,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
                     onClick={() => void inviteFriend(friend)}
                     disabled={!canInvite || invitingId === friend.userId}
                     aria-label={`邀请 ${friend.displayName || friend.username} 加入团队`}
-                    title={canInvite ? undefined : "当前是本机草图，接入团队后才能邀请"}
+                    title={canInvite ? undefined : "本机模式无法邀请"}
                   >
                     {invitingId === friend.userId ? "正在邀请…" : "邀请入队"}
                   </button>
@@ -553,7 +559,6 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           <h3 id="vm-requests-heading" className="vm-section__title">
             待处理
           </h3>
-          <span className="vm-section__hint">别人递来的申请，和你在等回应的那些</span>
         </div>
 
         {requestsState === "loading" ? <p className="vm-empty">正在读好友申请…</p> : null}

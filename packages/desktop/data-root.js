@@ -11,8 +11,8 @@
  * - 开发态不改变默认 userData（避免把开发机的登录态写进仓库）；
  * - 首次启用新根时，把旧 userData 里的「登录态 / 插件 / 模块 / 窗口状态」拷过去，
  *   只补目标不存在的条目，绝不覆盖新根里已有数据；
- * - 知识库落在 `<data>/wiki`，并复制官方 LLM Wiki 规则（`resources/llm-wiki.md`）作为参考；
- *   标准的 raw/wiki/index/log/schema 结构由 `vault-fs.ensureStandardVault()` 幂等补齐。
+ * - 知识库落在 `<data>/wiki`；首次只建空目录，不自动写入欢迎页或规则文档。
+ *   `vault-fs.ensureStandardVault()` 仅在用户主动初始化时生成标准文件。
  *
  * 本模块不 require electron，路径与文件操作都可注入，便于纯 node 单测。
  */

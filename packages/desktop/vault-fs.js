@@ -190,23 +190,7 @@ function buildStandardFile(rel, today) {
 `;
     case "首页.md":
       return `${frontmatter("首页", "index")}
-# 欢迎使用知识库
-
-这里按卡帕西 LLM Wiki 标准组织：**人负责判断，LLM 负责整理**。
-
-## 从这里开始
-
-- [[索引]]：全库目录，回答提问前先查这里。
-- \`raw/\`：放原始材料（文章、论文、访谈记录）。**只读**——智能体读它但不改它。
-- \`wiki/\`：智能体维护的页面，按实体 / 概念 / 来源 / 综合 / 笔记分类。
-- \`schema.md\`：维护规约；\`log.md\`：时间流水。
-
-## 怎么用
-
-1. 把材料丢进 \`raw/\`；
-2. 在对话里让智能体「摄入」这份材料；
-3. 它会更新 \`wiki/\` 页面、\`index.md\` 与 \`log.md\`；
-4. 有疑问直接问；答案有长期价值时让它归档回 wiki。
+# 首页
 `;
     default:
       return null;
@@ -328,7 +312,7 @@ async function probeWritableDir(dir) {
  * @param {string} root 库根绝对路径
  * @returns {Promise<{createdDirs: string[], createdFiles: string[], failures: {rel: string, message: string}[]}>}
  */
-async function ensureStandardVault(root) {
+async function ensureStandardVault(root, options = {}) {
   // 用本地日期而非 UTC：与 web 端 standard.ts 的 applyStandardRepair 同一处口径
   // （日键与 daily.ts / template.ts 一致）。UTC iso 日在本地午夜前后会差一天。
   // 两处清单与模板改一处必须改两处。
@@ -350,6 +334,8 @@ async function ensureStandardVault(root) {
       result.failures.push({ rel, message: describeWriteFailure(error) });
     }
   }
+  // 默认只建空目录；标准文档只在用户主动「初始化标准目录」时生成。
+  if (options.initializeFiles !== true) return result;
   for (const rel of STANDARD_VAULT_FILES) {
     const text = buildStandardFile(rel, today);
     if (text === null) continue;

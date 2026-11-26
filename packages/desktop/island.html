@@ -414,8 +414,8 @@
       }
 
       function render() {
-        var activity = activity();
-        if (!activity) {
+        var current = activity();
+        if (!current) {
           root.hidden = true;
           expanded = false;
           return;
@@ -425,8 +425,8 @@
           ? (active.getAttribute("data-focus") || active.getAttribute("data-act") || active.getAttribute("data-call") || null)
           : null;
         root.hidden = false;
-        if (expanded) renderExpanded(activity);
-        else renderPill(activity);
+        if (expanded) renderExpanded(current);
+        else renderPill(current);
         restoreFocus();
       }
 
@@ -452,24 +452,25 @@
         if (!target || !target.closest) return;
         var btn = target.closest("[data-act]");
         var act = btn ? btn.getAttribute("data-act") : null;
-        var activity = activity();
+        var current = activity();
         if (!act) {
-          if (!expanded && activity) expand();
+          if (!expanded && current) expand();
           return;
         }
         if (act === "collapse") { collapse(); return; }
         if (act === "dismiss") {
-          sendAction({ type: "island:dismiss", activityId: activity.id });
+          if (!current) return;
+          sendAction({ type: "island:dismiss", activityId: current.id });
           collapse();
           return;
         }
         if (act === "open") {
-          if (activity.conversationId) sendAction({ type: "nav:open-conversation", conversationId: activity.conversationId });
+          if (current && current.conversationId) sendAction({ type: "nav:open-conversation", conversationId: current.conversationId });
           collapse();
           return;
         }
         if (act === "open-team") {
-          sendAction({ type: "nav:open-team", taskId: activity.team && activity.team.taskId });
+          sendAction({ type: "nav:open-team", taskId: current && current.team && current.team.taskId });
           collapse();
           return;
         }
@@ -484,49 +485,59 @@
           return;
         }
         if (act === "open-node") {
-          var nodeId = activity.delivery && activity.delivery.nodeId;
+          if (!current || !current.delivery) return;
+          var nodeId = current.delivery.nodeId;
           sendAction(nodeId ? { type: "nav:open-blueprint", nodeId: nodeId } : { type: "nav:open-blueprint" });
           collapse();
           return;
         }
         if (act === "seal") {
-          if (activity.delivery && activity.delivery.nodeId) {
-            sendAction({ type: "blueprint:seal", nodeId: activity.delivery.nodeId });
+          if (current && current.delivery && current.delivery.nodeId) {
+            sendAction({ type: "blueprint:seal", nodeId: current.delivery.nodeId });
             collapse();
           }
           return;
         }
         if (act === "split") {
-          if (activity.conflict && activity.conflict.nodeId) {
+          if (current && current.conflict && current.conflict.nodeId) {
             sendAction({
               type: "radar:split-worktree",
-              nodeId: activity.conflict.nodeId,
-              filePath: activity.conflict.filePath,
+              nodeId: current.conflict.nodeId,
+              filePath: current.conflict.filePath,
             });
             collapse();
           }
           return;
         }
         if (act === "undo-all") {
-          sendAction({ type: "turn:undo-all", paths: activity.undo.paths, conversationId: activity.conversationId });
+          if (current && current.undo) {
+            sendAction({ type: "turn:undo-all", paths: current.undo.paths, conversationId: current.conversationId });
+          }
           return;
         }
         if (act === "undo-one") {
-          sendAction({ type: "turn:undo-one", path: btn.getAttribute("data-path"), conversationId: activity.conversationId });
+          if (current) {
+            sendAction({ type: "turn:undo-one", path: btn.getAttribute("data-path"), conversationId: current.conversationId });
+          }
           return;
         }
         if (act === "pick-model") {
-          sendAction({ type: "model:switch", profileId: btn.getAttribute("data-profile"), agentId: activity.model && activity.model.agentId });
+          if (current) {
+            sendAction({ type: "model:switch", profileId: btn.getAttribute("data-profile"), agentId: current.model && current.model.agentId });
+          }
           return;
         }
         if (act === "deny-all") {
-          sendAction({ type: "hitl:decide", requestId: activity.hitl.requestId, verdicts: hitlVerdicts(activity, false) });
-          collapse();
+          if (current && current.hitl) {
+            sendAction({ type: "hitl:decide", requestId: current.hitl.requestId, verdicts: hitlVerdicts(current, false) });
+            collapse();
+          }
           return;
         }
         if (act === "allow") {
+          if (!current || !current.hitl) return;
           // 单条时「允许执行」= 放行该条；多条时只放行用户勾选的项（未勾选一律 deny）。
-          sendAction({ type: "hitl:decide", requestId: activity.hitl.requestId, verdicts: hitlVerdicts(activity, activity.hitl.calls.length === 1) });
+          sendAction({ type: "hitl:decide", requestId: current.hitl.requestId, verdicts: hitlVerdicts(current, current.hitl.calls.length === 1) });
           collapse();
         }
       });

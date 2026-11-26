@@ -1,16 +1,15 @@
 /**
- * 本地单机模式（REQ-007）的共享基元。
+ * 2.0 纯联网产品的“无团队安全兜底”基元。
  *
- * 桌面端没有团队账号时，用户可以选择「离线使用本地工作台」：这里给出一个受限的
- * 本机身份（id=local-guest），以及一组 `heming.localGuest.*` 命名空间下的
- * localStorage 读写。Phase-0 不引入 IndexedDB（REQ-018 的 idb.ts），只用本机
- * 同步存储，刷新后仍在。
+ * 登录页不再提供本地工作台入口，auth store 也不会恢复旧版本遗留的本机身份。
+ * 这里仅保留底层数据隔离能力，供历史数据迁移与无团队预览路径安全降级；任何产品
+ * 入口都不得再次写入或恢复本机身份。
  *
  * 设计约束：
  * - 这个模块**不 import 任何 store**（避免 auth/chat 循环依赖），只依赖 shared 类型。
  * - "是否处于单机模式" 由 `isLocalGuestActive()` 单点判定：identity 存在且没有
  *   真实 token。因此真实登录用户的路径永远不会被这里的数据影响。
- * - 进入单机模式的入口由 LoginPage 的 `isDesktop()` 守卫；本模块不做 UI 决策。
+ * - 本模块不提供任何 UI 入口；LoginPage 与 auth store 都不得调用写身份 API。
  */
 import { SYSTEM_AGENT, type Conversation, type Message, type User, type Workspace } from "@heming/shared";
 
@@ -23,7 +22,7 @@ export const LOCAL_GUEST_ID = "local-guest";
 export const LOCAL_GUEST_USER: LocalGuestUser = {
   id: LOCAL_GUEST_ID,
   username: LOCAL_GUEST_ID,
-  displayName: "本地用户",
+  displayName: "本机用户",
   localGuest: true,
 };
 
@@ -31,7 +30,7 @@ export function isLocalGuest(user: User | null | undefined): user is LocalGuestU
   return !!user && (user as Partial<LocalGuestUser>).localGuest === true;
 }
 
-/** 仅有本地桌面壳（Electron）才有 heming 注入；浏览器里不显示单机入口。 */
+/** 是否运行在 Electron 桌面壳内（仅作环境判断，不再驱动单机入口）。 */
 export function isDesktop(): boolean {
   return typeof window !== "undefined" && !!(window as Window & { heming?: unknown }).heming;
 }

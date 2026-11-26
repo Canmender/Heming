@@ -38,21 +38,21 @@ test("HEMING_NO_SPLASH=1 时不显示 splash", () => {
   assert.equal(shouldShowSplash({ HEMING_NO_SPLASH: "1" }), false);
 });
 
-test("splash 窗口配置：无边框透明置顶 + 铺满主显示器", () => {
-  const cfg = splashWindowOptions({ width: 1920, height: 1040 });
-  // 无边框透明置顶
+test("splash 窗口配置：无边框真全屏置顶 + 实心底板（避免 Windows transparent 破坏全屏）", () => {
+  const cfg = splashWindowOptions({ width: 1920, height: 1080 });
+  // 无边框真全屏置顶，实心暖纸底板（不再用 transparent:true）
   assert.equal(cfg.frame, false);
-  assert.equal(cfg.transparent, true);
+  assert.equal(cfg.fullscreen, true);
+  assert.equal(cfg.transparent, false);
   assert.equal(cfg.alwaysOnTop, true);
   assert.equal(cfg.skipTaskbar, true);
-  // 铺满主显示器工作区
+  // 铺满主显示器完整 bounds
   assert.equal(cfg.width, 1920);
-  assert.equal(cfg.height, 1040);
-  // 先隐藏创建，避免白屏闪烁；底色跟随暖纸（UPG-DESK-DESIGN-003 / 第 102 轮
-  // 把 SPLASH_BACKGROUND_LIGHT 从 #ffffff 改成 #fbfaf7，冷白是旧版）
+  assert.equal(cfg.height, 1080);
+  // 先隐藏创建，避免白屏闪烁；底色跟随暖纸
   assert.equal(cfg.show, false);
   assert.equal(cfg.backgroundColor, "#fbfaf7");
-  // 关掉后台节流：splash 是覆盖整个工作区的 alwaysOnTop 窗口，开启节流会让它的
+  // 关掉后台节流：splash 是覆盖全屏的 alwaysOnTop 窗口，开启节流会让它的
   // rAF/定时器被暂停，粒子聚拢动画卡死
   assert.equal(cfg.webPreferences.backgroundThrottling, false);
 });
@@ -77,8 +77,8 @@ test("启动动画总时长 6250ms（3.25s 手写 + 1.5s 粒子 + 0.2s 静默 + 
   assert.equal(BOOT_TOTAL_MS, WRITE_MS + SPLASH_MS + GAP_MS + WAVE_MS);
 });
 
-test("加载看门狗硬上限 8s（既不 finish 也不 fail 时兜底收掉 splash）", () => {
-  assert.equal(LOAD_WATCHDOG_MS, 8000);
+test("加载看门狗硬上限 12s（视频/页面均无事件时兜底收掉 splash）", () => {
+  assert.equal(LOAD_WATCHDOG_MS, 12000);
 });
 
 // ── splashCloseDelayMs：远端 ~86ms 就加载完时不能立刻关 splash（会截断前两段动画） ──
@@ -414,6 +414,8 @@ test("main.js：受信通道清单覆盖能力型 IPC，且经 guardIpc 按主�
 // 要么出现在显式白名单里并写明理由。新增通道忘了登记 → 这里变红。
 const IPC_UNGUARDED_BY_DESIGN = [
   "app:version", // preload 顶层 sendSync 取版本：任何窗口的 preload 都要能问
+  "splash:video-ready", // splash 专用；createSplashWindow 内校验 event.sender === splash.webContents
+  "splash:video-ended", // 同上，只接受当前 splash 窗口
 ];
 const IPC_WIDGET_PREFIX = "widget:"; // widget 窗口控制通道由 plugin-host.js 内部按 sender 自校验
 // file-fs 的文件通道用自己的 `isTrustedSender`（fail-closed）收口，不走 secureIpc 门面；

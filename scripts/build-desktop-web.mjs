@@ -10,7 +10,7 @@
  * 打进 resources/web。该目录是构建产物，不入库。
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,9 +18,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const WEB_DIST = join(ROOT, "packages", "web", "dist");
 const OUT = join(ROOT, "packages", "desktop", "web-dist");
 
-/** 与 secure-origins.js 的 APP_DEFAULT_URL 同源，避免两处常量漂移。 */
-const DEFAULT_API = "http://47.92.39.184";
-const apiBase = process.env.HEMING_WEB_URL || DEFAULT_API;
+/** 与桌面配置同源：config/defaults.json 是唯一默认值。 */
+const defaults = JSON.parse(readFileSync(join(ROOT, "packages", "desktop", "app-defaults.json"), "utf8"));
+const apiBase = (process.env.HEMING_WEB_URL || process.env.HEMING_API_ORIGIN || defaults.apiOrigin).replace(/\/+$/, "");
 
 /**
  * Windows 上 pnpm 是 .cmd，**必须**经 shell 启动（Node 不能用 execFile 直接跑 .cmd）。

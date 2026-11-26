@@ -10,18 +10,26 @@ import { describeIslandActivity } from "../../lib/island/labels.js";
 import type { IslandActivity, IslandSnapshot } from "../../lib/island/types.js";
 import { IslandCompactView, islandActivityTone } from "./IslandCompactView.js";
 
-/** 无活动：84×26 的静态墨点，非交互（role=img 让读屏跳过它）。 */
-export function IslandDormantPill() {
+/** 无活动：84×26 的静息胶囊，仍是可点击的指挥舱入口。 */
+export function IslandDormantPill({
+  onOpen,
+  expanded = false,
+}: {
+  onOpen: () => void;
+  expanded?: boolean;
+}) {
   return (
-    <div
+    <button
+      type="button"
       className="island island-dormant"
-      role="img"
-      aria-label="和鸣 · 暂无进行中的任务"
+      aria-label="和鸣 · 打开团队指挥舱"
+      aria-expanded={expanded}
       data-testid="island-dormant"
+      onClick={onOpen}
     >
       <span className="island-dot island-dot--muted" aria-hidden="true" />
       <span className="island-wordmark">和鸣</span>
-    </div>
+    </button>
   );
 }
 
@@ -29,17 +37,19 @@ export function IslandDormantPill() {
 export function IslandMinimalPill({
   activity,
   onOpen,
+  expanded = false,
 }: {
   activity: IslandActivity;
   onOpen: () => void;
+  expanded?: boolean;
 }) {
   const text = describeIslandActivity(activity, Date.now());
   return (
     <button
       type="button"
       className="island island-minimal"
-      aria-label={`${text.label}。点击展开灵动岛`}
-      aria-expanded={false}
+      aria-label={`${text.label}。点击打开团队指挥舱`}
+      aria-expanded={expanded}
       data-testid="island-minimal"
       onClick={onOpen}
     >
@@ -57,29 +67,31 @@ export function DynamicIslandPill({
   now,
   hoverHint,
   onOpen,
+  expanded = false,
 }: {
   snapshot: IslandSnapshot;
   now: number;
   hoverHint: boolean;
   onOpen: () => void;
+  expanded?: boolean;
 }) {
   const activity = snapshot.primary;
   if (activity === null) return null;
 
   if (snapshot.presentation === "minimal") {
-    return <IslandMinimalPill activity={activity} onOpen={onOpen} />;
+    return <IslandMinimalPill activity={activity} onOpen={onOpen} expanded={expanded} />;
   }
 
   const text = describeIslandActivity(activity, now);
   const queued = snapshot.queuedCount;
-  const ariaLabel = `${text.label}${text.trailing !== null ? `，${text.trailing}` : ""}。点击展开灵动岛`;
+  const ariaLabel = `${text.label}${text.trailing !== null ? `，${text.trailing}` : ""}。点击打开团队指挥舱`;
 
   return (
     <button
       type="button"
       className={`island island-compact${hoverHint ? " is-hover-hint" : ""}`}
       aria-label={ariaLabel}
-      aria-expanded={false}
+      aria-expanded={expanded}
       data-testid="island-compact"
       onClick={onOpen}
     >

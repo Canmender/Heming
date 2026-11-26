@@ -18,7 +18,8 @@ describe("LoginPage", () => {
     expect(screen.getByLabelText("用户名")).toBeInTheDocument();
     expect(screen.getByLabelText("密码")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "登录" })).toBeInTheDocument();
-    expect(screen.getByText("登录你的账号")).toBeInTheDocument();
+    expect(screen.getByTestId("login-auth-card")).toBeInTheDocument();
+    expect(screen.getByTestId("login-team-card")).toBeInTheDocument();
   });
 
   it("仅登录：不渲染注册切换按钮与昵称输入（服务端注册默认 403）", () => {
@@ -88,69 +89,45 @@ describe("LoginPage", () => {
     expect(useAuthStore.getState().status).toBe("idle");
   });
 
-  it("登录页说明账号来源（没有注册入口时不把新用户晾在原地）", () => {
+  it("登录页不再塞入冗余的账号来源说明", () => {
     render(<LoginPage />);
-    expect(screen.getByText(/账号由团队管理员开通/)).toBeInTheDocument();
+    expect(screen.queryByText(/账号由团队管理员开通/)).toBeNull();
   });
 
-  // ── 左右分栏（左卡右字样） ──
+  // ── 蓝图插线布局 ──
 
-  it("根节点显式占满父容器宽度（w-full）：父容器是 row flex，缺它整页会塌到左侧", () => {
-    const { container } = render(<LoginPage />);
-    const root = container.firstElementChild as HTMLElement;
-
-    // 防回归断言：LoginPage 的父容器（App.tsx 登录分支 <div class="flex min-h-0 flex-1">）
-    // 是 row 方向的 flex 容器，根节点作为其 flex 子项默认 flex-basis:auto，
-    // 宽度按 max-content 收缩 → 根节点若退回 shrink-to-fit，整页会塌到左侧、右半屏空白
-    // （曾经发生过：1440 宽下登录页仅占 0..758）。jsdom 不做真实布局，只能断言 class 语义。
-    expect(root.className).toContain("w-full");
-    // min-width:auto 会让 flex 子项无法收缩到内容宽度以下，配 min-w-0 兜住窄窗口
-    expect(root.className).toContain("min-w-0");
-    // 同一节点必须保留宽屏分栏语义（否则 w-full 撑开的仍是一整条单栏）
-    expect(root.className).toContain("min-[900px]:flex-row");
-    // 窄屏基线仍是纵向单栏
-    expect(root.className).toContain("flex-col");
-  });
-
-  it("宽屏左右分栏：两栏等宽，左栏放卡片、右栏放字样", () => {
-    const { container } = render(<LoginPage />);
-    const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain("min-[900px]:flex-row");
-
-    const cols = [...root.children] as HTMLElement[];
-    expect(cols).toHaveLength(2);
-    for (const c of cols) expect(c.className).toContain("flex-1");
-
-    // 左栏是登录卡片，右栏是字样（不是反过来）
-    expect(cols[0].querySelector("form")).not.toBeNull();
-    expect(cols[0].querySelector('svg[aria-label="Heming"]')).toBeNull();
-    expect(cols[1].querySelector('svg[aria-label="Heming"]')).not.toBeNull();
-  });
-
-  it("右栏字样窄屏隐藏（<900px 退化为单栏，避免两块都被挤扁）", () => {
+  it("使用全屏蓝图底布与两张可交互卡片", () => {
     render(<LoginPage />);
-    const svg = screen.getByRole("img", { name: "Heming" });
-    const brandCol = svg.closest("div") as HTMLElement;
-    expect(brandCol.className).toContain("hidden");
-    expect(brandCol.className).toContain("min-[900px]:flex");
-    expect(brandCol.className).toContain("items-center");
-    expect(brandCol.className).toContain("justify-center");
+    const root = screen.getByTestId("v2-login");
+    expect(root.className).toContain("v2-login");
+    expect(root.querySelector(".v2-login-grid")).not.toBeNull();
+    expect(screen.getByTestId("login-drag-strip")).toBeInTheDocument();
+    expect(screen.getByTestId("login-auth-card")).toHaveAttribute("aria-label", "成员身份");
+    expect(screen.getByTestId("login-team-card")).toHaveAttribute("aria-label", "团队共创桌");
+    expect(screen.getByRole("button", { name: "拖出导线接入团队共创桌" })).toBeInTheDocument();
   });
 
-  it("卡片与字样都垂直居中（各自栏内）", () => {
-    const { container } = render(<LoginPage />);
-    const cols = [...(container.firstElementChild as HTMLElement).children] as HTMLElement[];
-    for (const c of cols) {
-      expect(c.className).toContain("items-center");
-      expect(c.className).toContain("justify-center");
-    }
+  it("左侧身份卡显示真实输入首字，右侧只显示抽象席位，不写假成员", () => {
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "alice" } });
+    expect(screen.getByText("alice")).toBeInTheDocument();
+    expect(screen.getAllByText("A")).toHaveLength(2);
+    expect(screen.queryByText(/林晚|周叙|沈迟/)).not.toBeInTheDocument();
   });
 
-  it("卡片文案不变（标题「和鸣」+ 副标题仍在卡内）", () => {
-    const { container } = render(<LoginPage />);
-    const form = container.querySelector("form")!;
-    expect(form.textContent).toContain("和鸣");
-    expect(form.textContent).toContain("登录你的账号");
+  it("不再提供离线/本机工作台入口", () => {
+    render(<LoginPage />);
+    expect(screen.queryByText(/离线|本地工作台|本机草图/)).toBeNull();
+  });
+
+  it("密码可显隐切换", () => {
+    render(<LoginPage />);
+    const password = screen.getByLabelText("密码");
+    expect(password).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "显示密码" }));
+    expect(password).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "隐藏密码" }));
+    expect(password).toHaveAttribute("type", "password");
   });
 });
 
@@ -196,11 +173,9 @@ describe("LoginPage 无障碍（③-2）", () => {
 
   it("输入框与提交按钮带可见焦点环（键盘 Tab 能看到）", () => {
     render(<LoginPage />);
-    expect(screen.getByLabelText("用户名").className).toContain("focus-visible:outline-2");
-    expect(screen.getByLabelText("密码").className).toContain("focus-visible:outline-2");
-    expect(screen.getByRole("button", { name: "登录" }).className).toContain(
-      "focus-visible:outline-2",
-    );
+    expect(screen.getByLabelText("用户名").className).toContain("v2-login-input");
+    expect(screen.getByLabelText("密码").className).toContain("v2-login-input");
+    expect(screen.getByRole("button", { name: "登录" }).className).toContain("v2-login-enter");
   });
 });
 

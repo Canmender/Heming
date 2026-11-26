@@ -34,7 +34,7 @@ import {
   resetViewportToContent,
   viewportCssTransform,
 } from "./geometry.js";
-import { makeNode, makeWire } from "./fixtures.js";
+import { makeNode, makeWire } from "./fixtures.test-fixtures.js";
 
 const KINDS: BlueprintNodeKind[] = ["work", "review", "repo", "rule", "handoff"];
 
@@ -195,11 +195,15 @@ describe("画桌几何 · 归位与网格", () => {
     expect(resetViewportToContent([], size)).toEqual({ zoom: 1, pan: { x: 0, y: 0 } });
   });
 
-  it("网格随缩放变化，并跟着世界原点走", () => {
+  it("网格随缩放变化，四层尺寸与 .bp-grid 四层梯度一一对应（保持正方形而非 1:5 长方形）", () => {
     const grid = gridBackground({ zoom: 2, pan: { x: 10, y: -10 } }, { w: 1280, h: 800 });
-    expect(grid.backgroundSize).toBe(`${GRID_MINOR * 2}px ${GRID_MINOR * 2}px, ${GRID_MAJOR * 2}px ${GRID_MAJOR * 2}px`);
+    const minor = `${GRID_MINOR * 2}px ${GRID_MINOR * 2}px`;
+    const major = `${GRID_MAJOR * 2}px ${GRID_MAJOR * 2}px`;
+    expect(grid.backgroundSize).toBe(`${minor}, ${minor}, ${major}, ${major}`);
     const originX = 1280 / 2 + 10 - 2 * (1280 / 2);
-    expect(grid.backgroundPosition.startsWith(`${originX}px `)).toBe(true);
+    const originY = 800 / 2 - 10 - 2 * (800 / 2);
+    const pos = `${originX}px ${originY}px`;
+    expect(grid.backgroundPosition).toBe(`${pos}, ${pos}, ${pos}, ${pos}`);
   });
 
   it("画桌容器的 transform 补上 px，浏览器才认这段 CSS", () => {

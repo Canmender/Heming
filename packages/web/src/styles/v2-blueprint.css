@@ -11,6 +11,8 @@
 .bp-desk {
   position: relative;
   flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -100,7 +102,8 @@
 }
 
 .bp-wire:hover .bp-wire-line,
-.bp-wire:focus-within .bp-wire-line {
+.bp-wire:focus-within .bp-wire-line,
+.bp-wire--selected .bp-wire-line {
   stroke-width: 3.2;
 }
 
@@ -625,6 +628,24 @@
   background: var(--v2-line);
 }
 
+.bp-new-card {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--v2-cinnabar-border);
+  border-radius: 4px;
+  background: var(--v2-cinnabar-bg);
+  color: var(--v2-ink);
+  font-family: var(--v2-font-sans);
+  font-size: var(--v2-text-small);
+  cursor: pointer;
+  transition: border-color 160ms var(--v2-ease), background 160ms var(--v2-ease);
+}
+
+.bp-new-card:hover {
+  border-color: var(--v2-cinnabar);
+  background: color-mix(in oklab, var(--v2-cinnabar-bg) 72%, var(--v2-surface));
+}
+
 .bp-zoom-group {
   display: flex;
   align-items: center;
@@ -968,6 +989,97 @@
   font-size: var(--v2-text-micro);
   font-weight: 500;
   letter-spacing: 0.14em;
+}
+
+.bp-dossier-editor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--v2-line);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--v2-surface) 86%, var(--v2-ground));
+}
+
+.bp-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--v2-muted);
+  font-size: var(--v2-text-micro);
+}
+
+.bp-field--wide {
+  grid-column: 1 / -1;
+}
+
+.bp-field input,
+.bp-field textarea,
+.bp-field select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid var(--v2-line);
+  border-radius: 5px;
+  background: var(--v2-surface);
+  color: var(--v2-ink);
+  font: inherit;
+  font-size: var(--v2-text-small);
+}
+
+.bp-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.bp-field input:focus-visible,
+.bp-field textarea:focus-visible,
+.bp-field select:focus-visible {
+  outline: 2px solid var(--v2-cinnabar);
+  outline-offset: 1px;
+}
+
+.bp-dossier-save-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bp-dossier-save {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-cinnabar-border);
+  border-radius: 5px;
+  background: var(--v2-cinnabar-bg);
+  color: var(--v2-ink);
+  font: inherit;
+  font-size: var(--v2-text-small);
+  cursor: pointer;
+}
+
+.bp-dossier-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bp-dossier-save-state,
+.bp-dossier-record-foot {
+  color: var(--v2-muted);
+  font-size: var(--v2-text-small);
+}
+
+.bp-dossier-record-foot {
+  margin: 0 0 12px;
+}
+
+@media (max-width: 760px) {
+  .bp-dossier-editor {
+    grid-template-columns: 1fr;
+  }
 }
 
 .bp-record-row {

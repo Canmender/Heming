@@ -31,6 +31,7 @@ import {
   LOCAL_TEAM_ID,
   createLocalBlueprintBackend,
   deriveMemberLoadsFromNodes,
+  localBlueprintStorageKey,
   isBackendUnavailable,
   remoteBlueprintBackend,
   resolveTeamContext,
@@ -38,7 +39,6 @@ import {
   type LocalBlueprintBackend,
   type TeamMemberBrief,
 } from "../lib/v2Api.js";
-import { SAMPLE_MEMBERS, sampleBlueprint } from "../lib/blueprint/seed.js";
 import {
   checkWire,
   conflictNodeIds,
@@ -48,13 +48,14 @@ import {
   type WireRejection,
 } from "../lib/blueprint/derive.js";
 import { getWorktreeBridge, hasWorktreeBridge } from "../lib/worktree/bridge.js";
+import { useAuthStore } from "./auth.js";
 
 /* ── 类型 ─────────────────────────────────────────────────────────────── */
 
 /** 从灵动岛展开舱挂载的四个轻量浮窗。 */
 export type V2Modal = "team" | "model" | "settings" | "openPlatform";
 /** 从指挥舱挂载的两块大浮层：脉络（团队活记忆 + 工艺库）与插件。 */
-export type V2Overlay = "knowledge" | "plugins" | "conversation";
+export type V2Overlay = "knowledge" | "plugins" | "conversation" | "model";
 
 export interface PendingWire {
   fromNode: string;
@@ -130,6 +131,7 @@ interface BlueprintState {
   overlay: V2Overlay | null;
 
   init: (options?: { force?: boolean }) => Promise<void>;
+  switchTeam: (teamId: string) => Promise<void>;
   refresh: () => Promise<void>;
   select: (nodeId: string | null) => void;
   setSpotlight: (userId: string | null) => void;
@@ -145,7 +147,7 @@ interface BlueprintState {
   disconnectAll: (nodeId: string) => Promise<void>;
 
   createNode: (input: CreateNodeInput) => Promise<BlueprintNodeDTO | null>;
-  updateNode: (nodeId: string, patch: PatchNodeInput) => Promise<void>;
+  updateNode: (nodeId: string, patch: PatchNodeInput) => Promise<boolean>;
   deleteNode: (nodeId: string) => Promise<void>;
   /** 拖拽过程只改本地坐标（不请求），松手才落库。 */
   moveNodeTo: (nodeId: string, x: number, y: number) => void;
@@ -219,17 +221,26 @@ function errorMessage(error: unknown): string {
 
 /* ── store ────────────────────────────────────────────────────────────── */
 
-const initialExpanded = () => {
-  if (typeof window === "undefined") return { dialogue: true, board: true };
-  const width = window.innerWidth ?? 1440;
-  return { dialogue: width >= 1180, board: width >= 1024 };
-};
+const initialExpanded = () => ({ dialogue: false, board: false });
+
+/** 当前真实用户 → 本机席位。没有登录用户时宁可留空，也不补虚构成员。 */
+function currentUserMember(): TeamMemberBrief | null {
+  const user = useAuthStore.getState().user;
+  if (!user) return null;
+  return {
+    userId: user.id,
+    displayName: user.displayName,
+    role: "owner",
+    online: true,
+  };
+}
+
 
 export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
   phase: "idle",
   localOnly: true,
   teamId: LOCAL_TEAM_ID,
-  teamName: "本机草图",
+  teamName: "个人桌面",
   members: [],
   nodes: [],
   wires: [],
@@ -260,21 +271,24 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
       set({ phase: "loading" });
       const context = await resolveTeamContext();
       if (!context) {
-        // 没有团队：本机草图，示例卡摆上，界面上明确标注「本机草图」。
-        const local = createLocalBlueprintBackend({ seed: sampleBlueprint(LOCAL_TEAM_ID) });
+        // 没有团队：干净的个人桌面，只读取该真实用户自己的本机数据。
+        const local = createLocalBlueprintBackend({
+          persistKey: localBlueprintStorageKey(LOCAL_TEAM_ID, useAuthStore.getState().user?.id),
+        });
         backend = local;
         const snapshot = await local.load(LOCAL_TEAM_ID);
+        const self = currentUserMember();
         set({
           phase: "ready",
           localOnly: true,
           teamId: LOCAL_TEAM_ID,
-          teamName: "本机草图",
-          members: SAMPLE_MEMBERS.map((member) => ({ ...member, online: member.userId === "member-you" })),
+          teamName: "个人桌面",
+          members: self ? [self] : [],
           nodes: snapshot.nodes,
           wires: snapshot.wires,
           conflicts: [],
           memberLoads: snapshot.memberLoads,
-          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+          selectedNodeId: null,
         });
         return;
       }
@@ -293,7 +307,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
           wires: snapshot.wires,
           conflicts: snapshot.conflicts,
           memberLoads: snapshot.memberLoads.length > 0 ? snapshot.memberLoads : deriveMemberLoadsFromNodes(snapshot.nodes),
-          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+          selectedNodeId: null,
         });
       } catch (error) {
         if (!isBackendUnavailable(error)) {
@@ -301,20 +315,23 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
           throw error;
         }
         // 团队在、2.0 端点还没上：本机开工，但如实标成「未同步」。
-        const local = createLocalBlueprintBackend({ seed: sampleBlueprint(context.teamId) });
+        const local = createLocalBlueprintBackend({
+          persistKey: localBlueprintStorageKey(context.teamId, useAuthStore.getState().user?.id),
+        });
         backend = local;
         const snapshot = await local.load(context.teamId);
+        const self = currentUserMember();
         set({
           phase: "ready",
           localOnly: true,
           teamId: context.teamId,
           teamName: `${context.teamName} · 本机`,
-          members: context.members.length > 0 ? context.members : SAMPLE_MEMBERS.map((member) => ({ ...member, online: false })),
+          members: context.members.length > 0 ? context.members : self ? [self] : [],
           nodes: snapshot.nodes,
           wires: snapshot.wires,
           conflicts: [],
           memberLoads: snapshot.memberLoads,
-          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+          selectedNodeId: null,
         });
       }
     };
@@ -324,6 +341,62 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
       await initPromise;
     } finally {
       initPromise = null;
+    }
+  },
+
+  async switchTeam(teamId) {
+    if (!teamId || teamId === get().teamId) return;
+    set({ phase: "loading", cabinOpen: false, modal: null, overlay: null });
+    const context = await resolveTeamContext(teamId);
+    if (!context) {
+      set({ phase: "ready" });
+      get().pushNotice("没有找到这个团队，仍在当前画桌。", "quiet");
+      return;
+    }
+    try {
+      const snapshot = await remoteBlueprintBackend.load(context.teamId);
+      backend = remoteBlueprintBackend;
+      set({
+        phase: "ready",
+        localOnly: false,
+        teamId: context.teamId,
+        teamName: context.teamName,
+        members: context.members,
+        nodes: snapshot.nodes,
+        wires: snapshot.wires,
+        conflicts: snapshot.conflicts,
+        memberLoads: snapshot.memberLoads.length > 0 ? snapshot.memberLoads : deriveMemberLoadsFromNodes(snapshot.nodes),
+        selectedNodeId: null,
+        dossierNodeId: null,
+        pending: null,
+        spotlightUserId: null,
+      });
+    } catch (error) {
+      if (!isBackendUnavailable(error)) {
+        set({ phase: "ready" });
+        throw error;
+      }
+      const local = createLocalBlueprintBackend({
+        persistKey: localBlueprintStorageKey(context.teamId, useAuthStore.getState().user?.id),
+      });
+      backend = local;
+      const snapshot = await local.load(context.teamId);
+      const self = currentUserMember();
+      set({
+        phase: "ready",
+        localOnly: true,
+        teamId: context.teamId,
+        teamName: `${context.teamName} · 本机`,
+        members: context.members.length > 0 ? context.members : self ? [self] : [],
+        nodes: snapshot.nodes,
+        wires: snapshot.wires,
+        conflicts: [],
+        memberLoads: snapshot.memberLoads,
+        selectedNodeId: null,
+        dossierNodeId: null,
+        pending: null,
+        spotlightUserId: null,
+      });
     }
   },
 
@@ -452,14 +525,16 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
   },
 
   async updateNode(nodeId, patch) {
-    if (!backend) return;
+    if (!backend) return false;
     try {
       const result = await backend.patchNode(get().teamId, nodeId, patch);
       set((current) => ({
         nodes: current.nodes.map((node) => (node.id === nodeId ? result.node : node)),
       }));
+      return true;
     } catch (error) {
       get().pushNotice(errorMessage(error), "quiet");
+      return false;
     }
   },
 

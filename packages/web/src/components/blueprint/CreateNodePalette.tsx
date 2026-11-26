@@ -9,11 +9,11 @@ import type { BlueprintNodeKind, BlueprintPinType } from "../../lib/v2Contract.j
 import { KIND_LABEL } from "../../lib/blueprint/derive.js";
 
 const KIND_DESC: Record<BlueprintNodeKind, string> = {
-  work: "需要有人认领并交付的一件事",
-  review: "把做完的东西摆上台面，验过才算数",
-  repo: "几个人的手同时改的同一块代码",
-  rule: "大家都得守的工程约定",
-  handoff: "把活交给下一个人接着干",
+  work: "待办",
+  review: "验收",
+  repo: "代码",
+  rule: "约束",
+  handoff: "交接",
 };
 
 const ALL_KINDS: BlueprintNodeKind[] = ["work", "review", "repo", "rule", "handoff"];
@@ -97,7 +97,6 @@ export function CreateNodePalette({ position, kinds, pinType, onCreate, onClose 
     >
       <div className="bp-palette-head">
         <span className="bp-palette-title">{pinType ? `悬空建卡 · 接${PIN_TYPE_LABEL[pinType]}` : "新建卡片"}</span>
-        <span className="bp-palette-hint">↑↓ 选 · Enter 建 · Esc 收</span>
       </div>
       <input
         ref={inputRef}

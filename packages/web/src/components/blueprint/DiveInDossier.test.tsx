@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { DiveInDossier } from "./DiveInDossier.js";
-import { makeNode, makeNote, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.js";
+import { makeNode, makeNote, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.test-fixtures.js";
 
 function reviewNode(): ReturnType<typeof makeNode> {
   return makeNode({
@@ -45,11 +45,11 @@ describe("卷宗 · 左页工程记录", () => {
     const dossier = screen.getByTestId("dossier");
     expect(dossier.getAttribute("role")).toBe("dialog");
     expect(dossier.getAttribute("aria-modal")).toBe("true");
-    expect(within(dossier).getByText("验收续期链路")).toBeTruthy();
+    expect(within(dossier).getByDisplayValue("验收续期链路")).toBeTruthy();
     expect(within(dossier).getByText("#R-01 · 编审")).toBeTruthy();
-    expect(within(dossier).getByText("待验收")).toBeTruthy();
-    expect(within(dossier).getByText("周五")).toBeTruthy();
-    expect(within(dossier).getByText("2 次")).toBeTruthy();
+    expect((within(dossier).getByRole("combobox", { name: "状态" }) as HTMLSelectElement).value).toBe("in_review");
+    expect(within(dossier).getByDisplayValue("周五")).toBeTruthy();
+    expect(within(dossier).getByText(/已催 2 次/)).toBeTruthy();
     expect(within(dossier).getByText("来自 会话续期弱网 · 执行流")).toBeTruthy();
   });
 
@@ -57,8 +57,7 @@ describe("卷宗 · 左页工程记录", () => {
     const node = makeNode({ id: "work-a", kind: "work", title: "会话续期弱网", x: 0, y: 0 });
     seedDesk([node], [], { dossierNodeId: node.id });
     render(<DiveInDossier node={node} />);
-    expect(screen.getByText("还没有上下游连线")).toBeTruthy();
-    expect(screen.getByText("还没有人留记录")).toBeTruthy();
+    expect(screen.getAllByText("暂无").length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -74,8 +73,7 @@ describe("卷宗 · 右页工坊", () => {
     const bare = makeNode({ id: "review-2", kind: "review", status: "in_review", x: 0, y: 0 });
     seedDesk([bare], [], { dossierNodeId: bare.id });
     render(<DiveInDossier node={bare} />);
-    expect(screen.getByText("还没有实测凭证")).toBeTruthy();
-    expect(screen.getByText("还没有贴实测凭证")).toBeTruthy();
+    expect(screen.getAllByText("暂无").length).toBeGreaterThanOrEqual(2);
   });
 
   it("页边批注显示作者、正文与未决状态，可标为已处理", () => {
@@ -85,7 +83,7 @@ describe("卷宗 · 右页工坊", () => {
       marginalia: { [node.id]: [makeNote({ id: "note-1", nodeId: node.id, body: "弱网重试要退避" })] },
     });
     render(<DiveInDossier node={node} />);
-    expect(screen.getByText("周叙")).toBeTruthy();
+    expect(screen.getByText("周叙", { selector: ".bp-note-author" })).toBeTruthy();
     expect(screen.getByText("弱网重试要退避")).toBeTruthy();
     expect(screen.getByText("悬而未决")).toBeTruthy();
 

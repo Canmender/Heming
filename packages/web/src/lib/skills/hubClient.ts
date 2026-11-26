@@ -11,7 +11,7 @@ import {
   type SkillHubRegisterResult,
   type SkillHubStatus,
 } from "@heming/shared";
-import { API_BASE } from "../api.js";
+import { getApiBase } from "../api.js";
 
 /**
  * 技能社区（虾评）客户端（d.109）。
@@ -60,7 +60,7 @@ export interface FetchHubSkillsOptions extends SkillHubClientDeps {
 }
 
 function baseUrlOf(deps: SkillHubClientDeps): string {
-  return (deps.baseUrl ?? API_BASE).replace(/\/+$/, "");
+  return (deps.baseUrl ?? getApiBase()).replace(/\/+$/, "");
 }
 
 function reasonOf(err: unknown): string {

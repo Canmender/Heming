@@ -54,7 +54,7 @@ if (!app.isPackaged && !process.env.HEMING_ALLOW_DEV_PLUGIN_KEYS) {
 
 const pkg = require("./package.json");
 // 数据根模块必须在下面立即使用前 require（不能等文件后部的 import 行，否则 TDZ）。
-const { ensureDataLayout, migrateUserData, resolveDataRoot, seedWikiRules } = require("./data-root");
+const { ensureDataLayout, migrateUserData, resolveDataRoot } = require("./data-root");
 
 /**
  * 数据根（d.133）：打包版默认 <安装目录>/data（数据库/插件/知识库/日志都在这里），
@@ -702,21 +702,34 @@ function displayWorkAreas() {
 // 关闭时机 + 启动信号的事件接线在 splash-lifecycle.js（与 Electron 解耦、可单测）：
 //   did-finish-load 首次 → 等满粒子段 → 关 splash + 发信号；之后每次加载 → 只重发信号；
 //   did-fail-load（非 ERR_ABORTED 主 frame）/ 8s 看门狗 / 主窗口 closed → 兜底关闭。
-function createSplashWindow(mainWin, theme = "light", fast = false) {
+function createSplashWindow(mainWin, theme = "light", options = {}) {
   if (!shouldShowSplash()) return;
+  const restoreMaximized = options.restoreMaximized === true;
 
-  // 多显示器：主窗口可能被 window-state 恢复到副屏，splash 跟随主窗口所在显示器，
-  // 否则副屏用户只能看到主屏上一块无关的白板。
+  // 多显示器：取主窗口所在显示器的完整 bounds（含任务栏区域）实现真全屏开屏。
+  const displayBounds = screen.getDisplayMatching(mainWin.getBounds()).bounds;
   const splash = new BrowserWindow(
     splashWindowOptions(
-      screen.getDisplayMatching(mainWin.getBounds()).workArea,
+      displayBounds,
       theme,
       nativeTheme.shouldUseDarkColors === true,
     )
   );
+  // 提升至 screen-saver 层级并显式落位到目标显示器全屏边界，压住任务栏且不被主窗抢层。
+  splash.setAlwaysOnTop(true, "screen-saver");
+  try {
+    splash.setBounds(displayBounds);
+  } catch {
+    // 部分无头环境不接受 setBounds
+  }
   splashWindow = splash;
   splash.once("closed", () => {
     if (splashWindow === splash) splashWindow = null;
+  });
+
+  // 首帧画完立刻全屏展示，不等主窗或 8MB 视频慢解码，杜绝启动先闪主界面。
+  splash.once("ready-to-show", () => {
+    if (!splash.isDestroyed() && !splash.isVisible()) splash.show();
   });
 
   const lifecycle = attachSplashLifecycle({
@@ -725,13 +738,16 @@ function createSplashWindow(mainWin, theme = "light", fast = false) {
     now: Date.now,
     setTimer: setTimeout,
     clearTimer: clearTimeout,
-    // REQ-013：非首次启动只等 did-finish-load + 一段最短过渡（≤600ms）；
-    // 首次启动仍走完整 3.2s 手写+粒子段，动画一点没少。
-    fast,
-    // REQ-013：splash 遮挡期间主窗口关掉了后台节流；一旦收尾（正常关闭 / 主动跳过 /
-    // 加载失败兜底 / 看门狗）就恢复标准节能策略。幂等由 splash-lifecycle 保证。
+    onSplashReady: () => {
+      if (splash.isDestroyed()) return;
+      if (!splash.isVisible()) splash.show();
+    },
+    // 开屏收尾时再露出并最大化主窗口，并恢复主窗口标准后台节流。
     onBootDone: () => {
-      if (mainWin.isDestroyed() || mainWin.webContents.isDestroyed()) return;
+      if (mainWin.isDestroyed()) return;
+      if (!mainWin.isVisible()) mainWin.show();
+      if (restoreMaximized && !mainWin.isMaximized()) mainWin.maximize();
+      if (mainWin.webContents.isDestroyed()) return;
       try {
         mainWin.webContents.setBackgroundThrottling(true);
       } catch {
@@ -740,21 +756,22 @@ function createSplashWindow(mainWin, theme = "light", fast = false) {
     },
   });
 
-  // REQ-013：splash 上点击 / Esc / Space / Enter 立即跳过，不必等满动画。
-  // splash.html 不属于本改动范围，故在主进程侧观察输入事件；不 preventDefault，
-  // 不改变 splash 自身的任何脚本与 REQ-005 主题底色。
+  const onSplashVideoReady = (event) => {
+    if (event.sender === splash.webContents) lifecycle.markVideoReady();
+  };
+  const onSplashVideoEnded = (event) => {
+    if (event.sender === splash.webContents) lifecycle.markVideoEnded();
+  };
+  ipcMain.on("splash:video-ready", onSplashVideoReady);
+  ipcMain.on("splash:video-ended", onSplashVideoEnded);
+  splash.once("closed", () => {
+    ipcMain.removeListener("splash:video-ready", onSplashVideoReady);
+    ipcMain.removeListener("splash:video-ended", onSplashVideoEnded);
+  });
+
+  // 只保留 Esc 跳过，避免鼠标误点直接截断开屏。
   splash.webContents.on("before-input-event", (_event, input) => {
-    if (!input) return;
-    if (input.type === "mouseDown") {
-      lifecycle.skip();
-      return;
-    }
-    if (
-      input.type === "keyDown" &&
-      (input.key === "Escape" || input.key === " " || input.key === "Space" || input.key === "Enter")
-    ) {
-      lifecycle.skip();
-    }
+    if (input && input.type === "keyDown" && input.key === "Escape") lifecycle.skip();
   });
 
   // 减弱动态偏好只有渲染进程能查到（matchMedia）。这里异步回填给生命周期：
@@ -769,15 +786,12 @@ function createSplashWindow(mainWin, theme = "light", fast = false) {
   // 则直接收尾，避免留下一块没人管的全屏空白置顶层。
   // REQ-005：把解析后的主题作为 ?theme=light|dark 传给 splash.html，
   // 让第一帧的墨色笔画与原生窗口底色一致（system 主题按系统偏好解析）。
+  const splashBase = app.isPackaged
+    ? path.join(process.resourcesPath, "app.asar.unpacked")
+    : __dirname;
   splash
-    .loadFile(path.join(__dirname, "splash.html"), {
+    .loadFile(path.join(splashBase, "splash.html"), {
       query: { theme: resolveTheme(theme, nativeTheme.shouldUseDarkColors === true) },
-    })
-    .then(() => {
-      if (splash.isDestroyed()) return;
-      splash.show();
-      // splash 已在最上层可见，此刻再 show 主窗口，用户看到的是 splash 而非白底主窗口
-      if (!mainWin.isDestroyed() && !mainWin.isVisible()) mainWin.show();
     })
     .catch(() => {
       lifecycle.abort();
@@ -920,9 +934,9 @@ if (!gotLock) {
       },
     });
 
-    // 首次启动/上次是最大化 → 铺满屏幕但保留自定义标题栏与原生窗口控件（不用
-    // fullscreen，真全屏会把标题栏一起隐藏）。上次用户还原了 → 保持还原态。
-    if (restoreMaximized) {
+    // 有开屏时不能在此调用 win.maximize()：Windows 上对 show:false 的窗口调 maximize()
+    // 会强制立刻显示主窗并抢焦点，导致开屏前先闪出主界面。最大化延后到 onBootDone 执行。
+    if (restoreMaximized && !withSplash) {
       win.maximize();
     }
 
@@ -1027,9 +1041,9 @@ if (!gotLock) {
       });
     }
 
-    // 先挂 splash 再 loadURL：确保 did-finish-load/did-fail-load 监听器不会漏掉极快的首次加载
-    // REQ-013：只有首次启动播完整动画；之后（含已开「减弱动态」的场景）走最短过渡
-    createSplashWindow(win, currentTheme, !firstLaunch);
+    // 先挂 splash 再 loadURL：确保 did-finish-load/did-fail-load 监听器不会漏掉极快的首次加载。
+    // 每次启动都完整播放；自动化/无头环境仍可用 HEMING_NO_SPLASH=1 跳过。
+    createSplashWindow(win, currentTheme, { restoreMaximized });
 
     // 来电时停止任务栏闪烁（窗口获得焦点 = 用户已看到来电）
     win.loadURL(appUrl);

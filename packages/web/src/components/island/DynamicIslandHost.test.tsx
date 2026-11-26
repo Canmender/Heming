@@ -64,7 +64,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.queryByTestId("island-compact")).toBeNull();
   });
 
-  it("轮次活动到达后变 Compact，点击展开", () => {
+  it("轮次活动到达后变 Compact，点击主胶囊打开指挥舱", () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
 
@@ -73,18 +73,14 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(pill.getAttribute("aria-label")).toContain("正在执行 file_grep");
 
     fireEvent.click(pill);
-    expect(screen.getByTestId("dynamic-island")).toHaveAttribute(
-      "data-presentation",
-      "expanded",
-    );
-    expect(screen.getByTestId("island-expanded")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "打开会话" })).toBeInTheDocument();
+    expect(screen.getByTestId("island-cabin")).toBeInTheDocument();
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("Esc 收起并把形态还给 Compact", () => {
+  it("Esc 收起活动卡并把形态还给 Compact", () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
-    fireEvent.click(screen.getByTestId("island-compact"));
+    fireEvent.keyDown(window, { key: "i", ctrlKey: true, shiftKey: true });
 
     fireEvent.keyDown(screen.getByTestId("island-expanded"), { key: "Escape" });
     expect(screen.queryByTestId("island-expanded")).toBeNull();
@@ -105,7 +101,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
   it("点岛外收起，但活动本身不消失", () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
-    fireEvent.click(screen.getByTestId("island-compact"));
+    fireEvent.keyDown(window, { key: "i", ctrlKey: true, shiftKey: true });
 
     fireEvent.pointerDown(document.body);
     expect(screen.queryByTestId("island-expanded")).toBeNull();

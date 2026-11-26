@@ -33,6 +33,9 @@ describe("v2Pulse · 2.0 协同事件到灵动岛", () => {
     expect(activity).not.toBeNull();
     const team = asTeam(activity);
     expect(team.eventType).toBe("overdue_urgent");
+    expect(team.v2Kind).toBe("team-conflict");
+    expect(team.conflict?.filePath).toBe("src/lib/session/store.ts");
+    expect(team.conflict?.actors.map((actor) => actor.displayName)).toEqual(["林晚", "周叙"]);
     expect(team.title).toContain("同一份文件");
     expect(team.summary).toContain("林晚");
     expect(team.summary).toContain("src/lib/session/store.ts");
@@ -54,6 +57,8 @@ describe("v2Pulse · 2.0 协同事件到灵动岛", () => {
     );
     const delivered = asTeam(activity);
     expect(delivered.eventType).toBe("review_pending");
+    expect(delivered.v2Kind).toBe("work-submitted");
+    expect(delivered.delivery).toMatchObject({ actorName: "沈迟", nodeCode: "#W-03", sourcePlatform: "cursor" });
     expect(delivered.title).toBe("沈迟 交了新的交付");
     expect(delivered.summary).toContain("#W-03");
     expect(delivered.summary).toContain("cursor");
@@ -65,6 +70,7 @@ describe("v2Pulse · 2.0 协同事件到灵动岛", () => {
       { type: "work_unlocked", teamId: "team-1", unlockedNodeIds: ["a", "b"], byNodeId: "a" },
       NOW,
     );
+    expect(asTeam(unlocked).v2Kind).toBe("work-unlocked");
     expect(asTeam(unlocked).title).toContain("2 张卡解锁");
     expect(v2IslandPulse({ type: "work_unlocked", teamId: "team-1", unlockedNodeIds: [] }, NOW)).toBeNull();
   });
@@ -77,6 +83,8 @@ describe("v2Pulse · 2.0 协同事件到灵动岛", () => {
     const friendRequest = asTeam(request);
     expect(friendRequest.title).toContain("陈默");
     expect(friendRequest.eventType).toBe("review_pending");
+    expect(friendRequest.v2Kind).toBe("friend-signal");
+    expect(friendRequest.friend).toEqual({ kind: "request", fromDisplayName: "陈默" });
     const accepted = v2IslandPulse(
       { type: "friend_signal", kind: "accepted", fromDisplayName: "陈默" },
       NOW,

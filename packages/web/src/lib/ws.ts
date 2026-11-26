@@ -1,5 +1,5 @@
 import type { WsClientEvent, WsServerEvent } from "@heming/shared";
-import { getToken, API_BASE, parseApiBase } from "./api.js";
+import { getToken, getApiBase, parseApiBase } from "./api.js";
 import { utf8Length } from "./memory/storage.js";
 
 export interface WsHandlers {
@@ -37,7 +37,7 @@ const QUEUE_MAX_BYTES = 4 * 1024 * 1024;
  * - 两者皆空 → 抛清晰错误提示配置 VITE_API_BASE。
  */
 export function resolveWsUrl(
-  apiBase: string = API_BASE,
+  apiBase: string = getApiBase(),
   loc: { protocol: string; host: string } = location,
 ): string {
   if (apiBase) {
