@@ -212,6 +212,8 @@ export interface MessageSearchOptions {
 }
 
 export interface Store {
+  /** 持久化文件路径；v2 协同库据此派生同目录的 heming-v2.db（测试内存库为 ":memory:"）。 */
+  readonly dbPath?: string;
   createUser(username: string, passwordHash: string, displayName: string): User;
   findUserByUsername(username: string): { user: User; passwordHash: string } | null;
   findUserById(id: string): User | null;
@@ -1516,6 +1518,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
   };
 
   return {
+    dbPath,
     close() {
       db.close();
       // 内存库专用的临时 blobs 目录是 store 私有的：关库时一并清掉，避免测试反复跑留下垃圾。

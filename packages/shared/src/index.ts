@@ -4,3 +4,4 @@ export * from "./pluginCatalog.js";
 export * from "./moduleCatalog.js";
 export * from "./plugin/index.js";
 export * from "./skillHub.js";
+export * from "./v2.js";

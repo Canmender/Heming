@@ -12,6 +12,7 @@ import { describeMcpTools, serveMcp, type McpContext } from "./mcp.js";
 import { createCliTooling } from "./tooling.js";
 import { collectCliMcpCatalog, describeCliMcpCatalog, readWorkspaceResource } from "./mcpCatalog.js";
 import { createMcpCatalogWatcher } from "./mcpWatch.js";
+import { createTeamBridge } from "./teamBridge.js";
 import { describeCliWorkspaceRules, loadCliWorkspaceRules } from "./workspaceRules.js";
 import { createCliHookRunner, createCliPostHookRunner, describeCliHooks, loadCliHooks } from "./toolHooks.js";
 
@@ -74,6 +75,13 @@ export async function startMcpServe(options: McpOptions, io: McpServeIO): Promis
     // --no-rewind 终于能生效：长驻的 mcp serve 里回退日志只抓不落盘，显式关掉可省去反复读盘。
     rewind: options.rewind,
   });
+  let ctxTeam: ReturnType<typeof createTeamBridge> | undefined;
+  /** 团队协同桥：只有团队 id + 服务地址 + 令牌三者齐全才注入，否则保持单机工具集。 */
+  const token = process.env.HEMING_API_TOKEN?.trim() ?? "";
+  if (options.team && options.server && token) {
+    ctxTeam = createTeamBridge({ teamId: options.team, server: options.server, token, cwd });
+  }
+
   const ctx: McpContext = {
     tools: tooling.toolBridge,
     confirm: tooling.confirm,
@@ -89,6 +97,7 @@ export async function startMcpServe(options: McpOptions, io: McpServeIO): Promis
      * 只读，与 --read-only 无关（读本来就不受只读模式影响）。
      */
     readResource: (uri) => readWorkspaceResource({ cwd, uri }),
+    ...(ctxTeam ? { team: ctxTeam } : {}),
   };
 
   /*
@@ -133,6 +142,7 @@ export async function startMcpServe(options: McpOptions, io: McpServeIO): Promis
 
   // 启动信息写 stderr：stdout 是协议通道，混一行裸文本就会让客户端解析失败并断连。
   const names = describeMcpTools(ctx).map((tool) => tool.name);
+  if (ctxTeam) io.stderr.write(`[heming] 团队协同已接入：${options.team}（${names.length - 9} 个本机工具 + 9 个团队工具）。\n`);
   io.stderr.write(
     `[heming] mcp serve 已就绪：工作区 ${ctx.cwd}，${names.length} 个工具（${names.join("、") || "无"}）；` +
       (options.readOnly

@@ -1,6 +1,6 @@
 import express, { type Request, type Response, type NextFunction } from "express";
 import { scryptSync, randomBytes, randomUUID, timingSafeEqual, createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   RegisterBodySchema,
   LoginBodySchema,
@@ -58,6 +58,8 @@ import { dayKeyUtc, parseDayKey, summarizeTeamUsage, usageRangeBounds } from "./
 import { createPluginCatalog } from "./pluginCatalog.js";
 import { createPluginMarketRouter } from "./pluginMarket.js";
 import { createSkillHubRouter } from "./skillHub.js";
+import { createV2Store, type V2Store } from "./v2/store.js";
+import { createV2Router } from "./v2/routes.js";
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -247,6 +249,9 @@ export interface CreateAppOptions {
   loginRateLimit?: { windowMs: number; max: number };
   /** 注册按 IP 限流覆盖。 */
   registerRateLimit?: { windowMs: number; max: number };
+  /** 2.0 协同库注入（测试用内存库隔离；生产默认与 v1 库同目录）。 */
+  v2Store?: V2Store;
+  v2DbPath?: string;
 }
 
 export function createApp(store: Store, opts?: CreateAppOptions): express.Express {
@@ -298,6 +303,23 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
    * 上游 base / 开关由 `HEMING_SKILL_HUB_BASE` / `HEMING_SKILL_HUB` 控制（见 skillHub.ts）。
    */
   app.use("/api/skill-hub", createSkillHubRouter());
+
+  /**
+   * 和鸣 2.0 协同路由：好友 / 蓝图 / 雷达 / 约定 / 外部交付。
+   * 与 v1 路由并存于同一个 Express app，前端按契约 URL 直接命中；
+   * 内存库测试各自持有一份隔离的 v2 数据，不会污染生产库。
+   */
+  const v2DbPath = opts?.v2DbPath
+    ?? (store.dbPath && store.dbPath !== ":memory:" ? join(dirname(store.dbPath), "heming-v2.db") : ":memory:");
+  const v2Store = opts?.v2Store ?? createV2Store(v2DbPath);
+  if (!opts?.v2Store) {
+    const closable = store as Store & { close?: () => void };
+    if (typeof closable.close === "function") {
+      const originalClose = closable.close.bind(closable);
+      closable.close = () => { try { v2Store.close(); } finally { originalClose(); } };
+    }
+  }
+  app.use(createV2Router({ store, v2: v2Store }));
 
   // 注：req 参数类型不能用默认的 Request（P=ParamsDictionary，值为 string|string[]），
   // 否则会作为 P 的推断候选把路由参数拖成 string|string[]，导致 req.params.id 类型报错。

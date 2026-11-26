@@ -13,6 +13,7 @@ import { parseArgs } from "./args.js";
 import { resolveModelConfig } from "./config.js";
 import { createEventSink } from "./events.js";
 import { startMcpServe } from "./mcpServe.js";
+import { createTeamBridge } from "./teamBridge.js";
 import { collectCliProjectRules, describeCliProjectRules } from "./projectRules.js";
 import { outcomeExitCode, startAgentRun } from "./run.js";
 import { describeCliWorkspaceRules, loadCliWorkspaceRules } from "./workspaceRules.js";
@@ -380,6 +381,18 @@ async function main(argv: string[]): Promise<number> {
     const text = describeCliRewindResult(plan, apply, dropped);
     (apply.ok ? process.stdout : process.stderr).write(`${text}` + "\n");
     return apply.ok ? 0 : 1;
+  }
+  if (parsed.action === "submit") {
+    const options = parsed.options;
+    const token = process.env.HEMING_API_TOKEN?.trim() ?? "";
+    const team = options.team ?? process.env.HEMING_TEAM_ID?.trim() ?? "";
+    const server = options.server ?? process.env.HEMING_SERVER_URL?.trim() ?? "http://127.0.0.1:8686";
+    if (!team) { writeErr("heming: submit 需要 --team <团队 id> 或 HEMING_TEAM_ID\n"); return 2; }
+    if (!token) { writeErr("heming: submit 需要 HEMING_API_TOKEN（团队作用域令牌）\n"); return 2; }
+    const bridge = createTeamBridge({ teamId: team, server, token, cwd: options.cwd ?? process.cwd(), platform: options.platform });
+    const result = await bridge.submit({ workId: options.work, checks: options.checks, platform: options.platform });
+    (result.ok ? process.stdout : process.stderr).write(`${result.text}\n`);
+    return result.ok ? 0 : 1;
   }
   // `mcp serve` 不调模型：它只把文件工具按 MCP 协议暴露给别的编辑器，所以走单独的装配。
   if (parsed.action === "mcp") {

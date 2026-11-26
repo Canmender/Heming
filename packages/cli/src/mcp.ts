@@ -93,6 +93,8 @@ export interface McpToolDescriptor {
 }
 
 /** 处理一条消息需要的全部依赖（没有进程全局状态，测试可注入）。 */
+import type { TeamBridge } from "./teamBridge.js";
+
 export interface McpContext {
   tools: ToolBridge;
   confirm: ToolConfirmFn;
@@ -140,6 +142,8 @@ export interface McpContext {
    * 只有 stdio 主循环知道自己往哪儿写，所以由它注入；纯协议层只负责组装消息。
    */
   notify?: (message: McpNotification) => void;
+  /** 2.0 团队协同桥：配了 --team/--server/HEMING_API_TOKEN 才注入。 */
+  team?: TeamBridge;
 }
 
 /** 一条服务端主动通知：`notifications/resources/updated` 之类。 */
@@ -198,6 +202,7 @@ export function describeMcpTools(ctx: McpContext): McpToolDescriptor[] {
     const descriptor = toDescriptor(spec, meta);
     if (descriptor) out.push(descriptor);
   }
+  if (ctx.team) out.push(...ctx.team.tools);
   return out;
 }
 
@@ -292,6 +297,12 @@ async function callTool(ctx: McpContext, params: unknown): Promise<ToolCallOutco
     }
     argObject = rawArgs as Record<string, unknown>;
   }
+  /** 团队工具走 REST，不经过本机文件闸门（它不碰磁盘）。 */
+  if (ctx.team?.tools.some((tool) => tool.name === toolName)) {
+    const result = await ctx.team.execute(toolName, argObject);
+    return { kind: "result", text: result.text, isError: !result.ok };
+  }
+
   const argsJson = JSON.stringify(argObject);
 
   const call = {
@@ -342,7 +353,7 @@ export async function handleMcpRequest(request: McpRequest, ctx: McpContext): Pr
         const canPush = typeof ctx.notify === "function";
         capabilities.prompts = { listChanged: canPush };
         capabilities.resources = { listChanged: canPush, subscribe: ctx.subscriptions !== undefined };
-      } else if (ctx.readResource) {
+      } else if (ctx.readResource || ctx.team) {
         /*
          * 没有固定名单、但有模板时，resources 这一项仍然要声明：MCP 客户端只有看到
          * `resources` 能力才会去问 `resources/templates/list`。模板本身不推送，所以
@@ -412,16 +423,17 @@ export async function handleMcpRequest(request: McpRequest, ctx: McpContext): Pr
     }
     case "resources/list": {
       const catalog = await catalogOf(ctx);
-      if (!catalog) return noCatalog(id, "resources");
-      return okResponse(id, {
-        resources: catalog.resources.map((resource) => ({
+      const listed: Array<{ uri: string; name: string; title?: string; description?: string; mimeType: string }> =
+        (catalog?.resources ?? []).map((resource) => ({
           uri: resource.uri,
           name: resource.name,
           ...(resource.title ? { title: resource.title } : {}),
           ...(resource.description ? { description: resource.description } : {}),
           mimeType: resource.mimeType,
-        })),
-      });
+        }));
+      if (ctx.team) listed.push(...ctx.team.resources);
+      if (listed.length === 0) return noCatalog(id, "resources");
+      return okResponse(id, { resources: listed });
     }
     case "resources/read": {
       const catalog = await catalogOf(ctx);
@@ -432,6 +444,11 @@ export async function handleMcpRequest(request: McpRequest, ctx: McpContext): Pr
        * 先查固定名单：那几份文件的内容已经在采集时读好了，直接回。
        * 名单里没有、但客户端填的是模板 URI 时，再走一次真正的读盘（d.342）。
        */
+      if (ctx.team && uri.startsWith("heming://team/")) {
+        const read = await ctx.team.readResource(uri);
+        if (read.ok) return okResponse(id, { contents: [{ uri: read.uri, mimeType: read.mimeType, text: read.text }] });
+        return errorResponse(id, MCP_ERROR.invalidParams, read.text);
+      }
       const resource = catalog?.resources.find((entry) => entry.uri === uri);
       if (resource) {
         return okResponse(id, {

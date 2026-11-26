@@ -12,6 +12,17 @@ export interface ReleaseNoteEntry {
 /** 用户版发布说明（与 CHANGELOG 同版本号；未收录的版本，应用内只显示标题）。 */
 export const RELEASE_NOTES: ReleaseNoteEntry[] = [
   {
+    "version": "d.417.4.199.15",
+    "date": "2026-11-26",
+    "title": "2.0 协同主链落地",
+    "bullets": [
+      "服务端补齐好友、蓝图、防撞车雷达、工程约定与外部交付接口，前端共创桌不再只靠本机草图运行。",
+      "工作项连线会拦环与错引脚；验收落印后自动解锁下游；同文件编辑冲突实时可见。",
+      "外部编辑器通过 scoped 令牌与 9 个 MCP 工具参与同一条团队流程；`heming submit` 真跑验证命令并带凭证上桌。"
+    ],
+    "paragraphs": []
+  },
+  {
     "version": "d.416.4.199.15",
     "date": "2026-11-25",
     "title": "终端与桌面继续共用同一套执行入口",

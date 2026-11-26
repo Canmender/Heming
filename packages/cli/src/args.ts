@@ -138,6 +138,16 @@ export interface RewindOptions {
   runs?: number;
 }
 
+/** `heming submit`：把本机真实凭证提交到团队待验收。 */
+export interface SubmitOptions {
+  work: string;
+  platform?: string;
+  checks: string[];
+  server?: string;
+  team?: string;
+  cwd?: string;
+}
+
 export interface McpOptions {
   /** 显式给出的工作目录；缺省由 index 用 `process.cwd()` 兜底。 */
   cwd?: string;
@@ -154,6 +164,10 @@ export interface McpOptions {
    * mcp serve 暴露写工具、会抓原文进回退日志，且它是长驻进程不落盘——用户显式关掉就该生效。
    */
   rewind: boolean;
+  /** 团队 id：配了它、--server 与 HEMING_API_TOKEN 才暴露团队工具。 */
+  team?: string;
+  /** 和鸣服务地址（如 http://127.0.0.1:8686）。 */
+  server?: string;
 }
 
 export type ParsedArgs =
@@ -161,6 +175,7 @@ export type ParsedArgs =
   | { ok: true; action: "version" }
   | { ok: true; action: "run"; options: PromptOptions }
   | { ok: true; action: "mcp"; options: McpOptions }
+  | { ok: true; action: "submit"; options: SubmitOptions }
   | { ok: true; action: "sessions"; options: SessionsOptions }
   | { ok: true; action: "memory"; options: MemoryOptions }
   | { ok: true; action: "commands"; options: CommandsOptions }
@@ -178,7 +193,44 @@ function takeValue(argv: string[], index: number, inline: string | undefined): {
   return { value: candidate, next };
 }
 
+/** submit 是独立子命令：只认自己的开关，避免与 run 的 --cwd/--json 语义混在一起。 */
+function parseSubmitArgs(argv: string[]): { ok: true; options: SubmitOptions } | { ok: false; error: string } {
+  const options: SubmitOptions = { work: "", checks: [] };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=");
+    const name = arg.startsWith("--") ? arg.slice(2, eq >= 0 ? eq : undefined) : "";
+    const inline = eq >= 0 ? arg.slice(eq + 1) : undefined;
+    const value = (): string | undefined => {
+      if (inline !== undefined) return inline;
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) return undefined;
+      i += 1;
+      return next;
+    };
+    if (name === "work" || name === "platform" || name === "server" || name === "team" || name === "cwd" || name === "check") {
+      const v = value();
+      if (!v) return { ok: false, error: `--${name} 需要一个值` };
+      if (name === "work") options.work = v;
+      else if (name === "platform") options.platform = v;
+      else if (name === "server") options.server = v;
+      else if (name === "team") options.team = v;
+      else if (name === "cwd") options.cwd = v;
+      else options.checks.push(v);
+      continue;
+    }
+    if (arg === "--help" || arg === "-h") return { ok: false, error: "submit 用法：heming submit --work <id> [--check <命令>]... [--team <id>] [--server <url>]" };
+    return { ok: false, error: `submit 未知选项：${arg}` };
+  }
+  if (!options.work) return { ok: false, error: "submit 缺少 --work <工作项 id>" };
+  return { ok: true, options };
+}
+
 export function parseArgs(argv: string[]): ParsedArgs {
+  if (argv[0] === "submit") {
+    const parsed = parseSubmitArgs(argv.slice(1));
+    return parsed.ok ? { ok: true, action: "submit", options: parsed.options } : { ok: false, error: parsed.error };
+  }
   let command: "run" | "exec" | "mcp" | "sessions" | "memory" | "commands" | "rewind" | null = null;
   let json = false;
   let outputFormat: "text" | "json" | "stream-json" = "text";
@@ -203,6 +255,8 @@ export function parseArgs(argv: string[]): ParsedArgs {
   let subagent = true;
   let keepRewind = true;
   let lastMessageFile: string | undefined;
+  let team: string | undefined;
+  let server: string | undefined;
   const promptParts: string[] = [];
   let flagsEnded = false;
 
@@ -253,6 +307,18 @@ export function parseArgs(argv: string[]): ParsedArgs {
           }
           outputFormat = value;
           json = value === "json";
+          break;
+        }
+        case "team": {
+          const taken = takeValue(argv, i, inline);
+          i = taken.next;
+          team = taken.value;
+          break;
+        }
+        case "server": {
+          const taken = takeValue(argv, i, inline);
+          i = taken.next;
+          server = taken.value;
           break;
         }
         case "allow-danger": {
