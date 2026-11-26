@@ -19,9 +19,9 @@
  * 读不到（没这份文件、没权限、不是文本）就是「这一轮没有约定」，不阻断运行。
  */
 
-import { collectProjectRules, type CollectedProjectRules } from "../../../packages/web/src/lib/agentRuntime/projectRules.js";
-import type { FileFsBridge } from "../../../packages/web/src/lib/fileEdit/bridge.js";
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
+import { collectProjectRules, type CollectedProjectRules } from "./hostRuntime.js";
+import type { FileFsBridge } from "./hostRuntime.js";
+import type { FileRoot } from "@heming/agent-core";
 import { createNodeFsBridge } from "@heming/agent-core";
 
 /** CLI 的唯一根名（与 `tooling.ts` 里保持一致）。 */

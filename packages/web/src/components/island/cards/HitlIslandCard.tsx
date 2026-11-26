@@ -92,7 +92,7 @@ export function HitlIslandCard({ activity, mainModalBlocking = false, onDecide }
   return (
     <div className="island-card">
       <p className="island-meta">
-        来自会话「{activity.conversationLabel}」 · 智能体「{activity.agentName}」
+        来自会话「{activity.conversationLabel}」 · 由「{activity.agentName}」动手
       </p>
       {mainModalBlocking ? (
         <p className="island-note island-note--warn">

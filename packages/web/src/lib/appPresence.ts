@@ -2,7 +2,10 @@ import { useEffect } from "react";
 import { connectWs } from "./ws.js";
 import { useAuthStore } from "../store/auth.js";
 import { useIslandStore } from "../store/island.js";
+import { useBlueprintStore } from "../store/blueprint.js";
 import { handleTeamSignal } from "./team/teamSignals.js";
+import { v2IslandPulse } from "./island/v2Pulse.js";
+import { V2_EVENT_TYPES } from "./v2Contract.js";
 
 /**
  * 应用级「在场」连接（d.88）。
@@ -34,6 +37,15 @@ export function useAppPresence(enabled = true): void {
           handleTeamSignal(event, {
             publishIsland: (activity) => useIslandStore.getState().upsertActivity(activity),
           });
+          return;
+        }
+        // 2.0 协同事件（契约 CONTRACT.md「新增 WS 事件」）：先让画桌静默校准，
+        // 再挑需要人抬眼的几类在岛上留一句——`blueprint_updated` 只刷新不打扰。
+        if (V2_EVENT_TYPES.has(event.type)) {
+          const blueprint = useBlueprintStore.getState();
+          blueprint.applyRealtime(event);
+          const pulse = v2IslandPulse(event);
+          if (pulse) useIslandStore.getState().upsertActivity(pulse);
         }
       },
     });

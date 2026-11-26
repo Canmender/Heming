@@ -12,12 +12,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { FileFsBridge } from "../../../packages/web/src/lib/fileEdit/bridge.js";
+import type { FileFsBridge } from "./hostRuntime.js";
 import {
   MAX_PROJECT_RULE_CHARS,
   MAX_PROJECT_RULES_TOTAL_CHARS,
   PROJECT_RULES_HEADING,
-} from "../../../packages/web/src/lib/agentRuntime/projectRules.js";
+} from "./hostRuntime.js";
 import { collectCliProjectRules, describeCliProjectRules } from "./projectRules.js";
 
 const TMP: string[] = [];

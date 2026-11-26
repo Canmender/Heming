@@ -23,8 +23,22 @@ const ISLAND_HANDOFF_MS = 150;
 
 const PRESENTATIONS = ["dormant", "minimal", "compact", "expanded"];
 const THEMES = ["light", "dark"];
-const KINDS = ["hitl", "team", "model-alert", "turn-progress", "turn-undo", "context-warn", "job-ready"];
-const TONES = ["accent", "danger", "warn", "ok"];
+const KINDS = [
+  // 1.x 的会话/团队/模型活动
+  "hitl",
+  "team",
+  "model-alert",
+  "turn-progress",
+  "turn-undo",
+  "context-warn",
+  "job-ready",
+  // 2.0 协同桌的四类脉搏：撞车、解锁、交付待落印、好友信号
+  "team-conflict",
+  "work-unlocked",
+  "work-submitted",
+  "friend-signal",
+];
+const TONES = ["accent", "danger", "warn", "ok", "seal"];
 const DESKTOP_MODES = ["auto-handoff", "always-on", "off"];
 const ACTION_TYPES = [
   "hitl:decide",
@@ -36,6 +50,13 @@ const ACTION_TYPES = [
   "turn:undo-one",
   "model:switch",
   "island:dismiss",
+  // 2.0：桌面岛直接把人送回共创桌的某个位置，或就地做一步协同动作
+  "nav:open-blueprint",
+  "nav:open-board",
+  "nav:open-dialogue",
+  "blueprint:nudge",
+  "blueprint:seal",
+  "radar:split-worktree",
 ];
 
 function isFiniteNumber(value) {
@@ -223,8 +244,53 @@ function sanitizeModel(model, cleanText) {
   };
 }
 
-function sanitizeActivity(activity, cleanText) {
-  if (!activity || typeof activity !== "object") return null;
+/**
+ * 撞车：同一条路径上同时有两个人动手。桌面上只留一行能读的摘要——
+ * 「谁 · 哪个分支」最多 4 条，路径截到 400 字符。
+ */
+function sanitizeConflict(conflict, cleanText) {
+  if (!conflict || typeof conflict !== "object") return undefined;
+  const filePath = cleanString(conflict.filePath, 400, cleanText);
+  if (!filePath) return undefined;
+  const actors = Array.isArray(conflict.actors)
+    ? conflict.actors
+        .slice(0, 4)
+        .map((actor) => {
+          if (typeof actor === "string") return cleanString(actor, 60, cleanText);
+          const name = cleanString(actor && (actor.displayName || actor.name), 60, cleanText);
+          const branch = cleanString(actor && actor.branch, 80, cleanText);
+          if (!name) return "";
+          return branch ? `${name} · ${branch}` : name;
+        })
+        .filter(Boolean)
+    : [];
+  const nodeId = cleanString(conflict.nodeId, 128, cleanText);
+  if (!actors.length) return undefined;
+  return nodeId ? { filePath, actors, nodeId } : { filePath, actors };
+}
+
+/** 外部交付：谁从哪个工具把活交回来了，交的是哪张卡。 */
+function sanitizeDelivery(delivery, cleanText) {
+  if (!delivery || typeof delivery !== "object") return undefined;
+  const actorName = cleanString(delivery.actorName, 60, cleanText);
+  const nodeCode = cleanString(delivery.nodeCode, 40, cleanText);
+  if (!actorName || !nodeCode) return undefined;
+  const nodeId = cleanString(delivery.nodeId, 128, cleanText);
+  const platform = cleanString(delivery.sourcePlatform, 40, cleanText);
+  const base = nodeId ? { actorName, nodeCode, nodeId } : { actorName, nodeCode };
+  return platform ? { ...base, platform } : base;
+}
+
+/** 好友信号：申请还是通过，来自谁。桌面只做一次轻提醒，不展开。 */
+function sanitizeFriend(friend, cleanText) {
+  if (!friend || typeof friend !== "object") return undefined;
+  const kind = friend.kind === "request" || friend.kind === "accepted" ? friend.kind : null;
+  if (!kind) return undefined;
+  const fromDisplayName = cleanString(friend.fromDisplayName, 60, cleanText);
+  return fromDisplayName ? { kind, fromDisplayName } : undefined;
+}
+
+function sanitizeActivity(activity, cleanText) {  if (!activity || typeof activity !== "object") return null;
   const kind = KINDS.includes(activity.kind) ? activity.kind : null;
   if (!kind) return null;
   const tone = TONES.includes(activity.tone) ? activity.tone : "accent";
@@ -244,6 +310,9 @@ function sanitizeActivity(activity, cleanText) {
     hitl: sanitizeHitl(activity.hitl, cleanText),
     undo: sanitizeUndo(activity.undo, cleanText),
     model: sanitizeModel(activity.model, cleanText),
+    conflict: sanitizeConflict(activity.conflict, cleanText),
+    delivery: sanitizeDelivery(activity.delivery, cleanText),
+    friend: sanitizeFriend(activity.friend, cleanText),
   };
   if (!cleaned.id || !cleaned.label) return null;
   return cleaned;
@@ -303,6 +372,26 @@ function sanitizeIslandAction(action, cleanText) {
       const taskId = id(action.taskId);
       return taskId ? { type: action.type, taskId } : { type: action.type };
     }
+    case "nav:open-blueprint": {
+      // 桌面岛点开一张卡：带 nodeId 就直接潜入那张卡的工坊。
+      const nodeId = id(action.nodeId);
+      return nodeId ? { type: action.type, nodeId } : { type: action.type };
+    }
+    case "nav:open-board":
+    case "nav:open-dialogue": {
+      return { type: action.type };
+    }
+    case "blueprint:nudge":
+    case "blueprint:seal": {
+      const nodeId = id(action.nodeId);
+      return nodeId ? { type: action.type, nodeId } : null;
+    }
+    case "radar:split-worktree": {
+      const nodeId = id(action.nodeId);
+      if (!nodeId) return null;
+      const filePath = cleanString(action.filePath, 400, cleanText);
+      return filePath ? { type: action.type, nodeId, filePath } : { type: action.type, nodeId };
+    }
     case "turn:abort":
     case "turn:compact": {
       const conversationId = id(action.conversationId);
@@ -342,6 +431,8 @@ module.exports = {
   ISLAND_HANDOFF_MS,
   PRESENTATIONS,
   DESKTOP_MODES,
+  KINDS,
+  TONES,
   ACTION_TYPES,
   normalizeRect,
   islandBoundsFor,
@@ -350,4 +441,7 @@ module.exports = {
   shouldShowIsland,
   sanitizeIslandSnapshot,
   sanitizeIslandAction,
+  sanitizeConflict,
+  sanitizeDelivery,
+  sanitizeFriend,
 };

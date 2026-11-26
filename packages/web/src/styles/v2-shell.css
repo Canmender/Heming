@@ -1,0 +1,182 @@
+/**
+ * v2 根壳与浮层外壳样式。
+ *
+ * 壳：一张铺满视口的宣纸/端砚底，除岛与两侧悬浮件之外不放任何常驻栏位。
+ * 浮层：居中纸卡，遮罩只压一层薄墨，不做毛玻璃彩色扩散。
+ */
+@import "./v2-tokens.css";
+
+.v2-shell {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--v2-ground);
+  color: var(--v2-ink);
+  font-family: var(--v2-font-sans);
+}
+
+.v2-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* 岛挂在顶部正中：只占 56px 高的横条，不参与桌面点击。 */
+.v2-island-anchor {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 62;
+  width: min(100%, 1000px);
+  height: 56px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ---------- 大浮层（脉络 / 插件） ---------- */
+
+.v2-overlay-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-overlay-veil {
+  position: absolute;
+  inset: 0;
+  background: rgb(20 19 17 / 34%);
+  animation: v2-veil-in 180ms var(--v2-ease);
+}
+
+.v2-overlay-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(940px, calc(100vw - 64px));
+  height: min(84vh, 860px);
+  overflow: hidden;
+  border: 1px solid var(--v2-line);
+  border-radius: 20px;
+  background: var(--v2-surface);
+  box-shadow: var(--v2-panel-shadow);
+  animation: v2-panel-in 220ms var(--v2-ease);
+}
+
+.v2-overlay-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 22px 13px;
+  border-bottom: 1px solid var(--v2-line);
+}
+
+.v2-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.24em;
+  color: var(--v2-cinnabar);
+}
+
+.v2-overlay-title {
+  margin: 3px 0 0;
+  font-family: var(--v2-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--v2-ink);
+}
+
+.v2-overlay-hint {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--v2-ink-soft);
+}
+
+.v2-overlay-close {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--v2-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--v2-ink-soft);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.v2-overlay-close:hover {
+  border-color: var(--v2-cinnabar-border);
+  color: var(--v2-cinnabar);
+}
+
+.v2-overlay-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 22px 22px;
+}
+
+.v2-overlay-body > * {
+  min-height: 100%;
+}
+
+.v2-overlay-loading {
+  margin: 28px 0;
+  font-size: 13px;
+  color: var(--v2-muted);
+}
+
+/* 会话浮层：比阅读型浮层更宽更高，内容自己撑满，不套滚动内边距。 */
+.v2-overlay-panel--wide {
+  width: min(1080px, calc(100vw - 48px));
+  height: min(86vh, 900px);
+}
+
+.v2-overlay-body--conversation {
+  overflow: hidden;
+  padding: 0;
+}
+
+.v2-overlay-body--conversation > * {
+  height: 100%;
+  min-height: 0;
+}
+
+.v2-overlay-panel :focus-visible {
+  outline: 2px solid var(--v2-cinnabar);
+  outline-offset: 2px;
+}
+
+@keyframes v2-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes v2-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-overlay-veil,
+  .v2-overlay-panel {
+    animation: none;
+  }
+}

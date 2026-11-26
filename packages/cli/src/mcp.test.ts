@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
+import type { ToolBridge } from "./hostRuntime.js";
 import {
   describeMcpTools,
   handleMcpLine,

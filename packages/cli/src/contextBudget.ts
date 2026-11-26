@@ -15,13 +15,13 @@
  * 桌面端可以为了质量多发一次摘要请求，终端不该在「我让你跑个活」的时候
  * 偷偷多花一次调用——而且那次调用的结果不会显示在任何地方，用户看不见。
  */
-import type { ChatMessage } from "../../../packages/web/src/lib/llmClient.js";
-import type { TriggerDeps } from "../../../packages/web/src/lib/agentStream.js";
-import type { ContextSettings } from "../../../packages/web/src/lib/agentContext/settings.js";
+import type { ChatMessage } from "./hostRuntime.js";
+import type { TriggerDeps } from "./hostRuntime.js";
+import type { ContextSettings } from "./hostRuntime.js";
 import {
   countFoldedMessages,
   prepareHistory,
-} from "../../../packages/web/src/lib/agentContext/history.js";
+} from "./hostRuntime.js";
 
 /** 默认预算：CLI 的系统提示词比桌面端短得多（没有记忆/技能/工作区注入），12k 够长又不至于烧钱。 */
 export const CLI_CONTEXT_BUDGET_DEFAULT = 12_000;

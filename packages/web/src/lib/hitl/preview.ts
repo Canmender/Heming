@@ -10,7 +10,14 @@
  * 「预览算不出来」而打不开**，用户仍需要看到「将写入 N 行」并做决定。
  */
 
-import { FILE_WRITE_TOOL } from "../fileEdit/ruleTargets.js";
+/**
+ * 工具名常量与 `@heming/agent-core` 里 `FILE_WRITE_TOOL = "file_write"` 同值。
+ *
+ * 这里不 import 那个 leaf：它的重导出壳（`lib/fileEdit/ruleTargets.ts`）会求值
+ * agent-core 的根 barrel，而 barrel 里的 Node 专用文件桥在浏览器 dev 下会当场抛
+ * `node:fs externalized`，整页白屏。预览只认这一个字符串，就地定义更安全。
+ */
+const FILE_WRITE_TOOL = "file_write";
 
 /** 单行预览：`add` / `del` / `ctx`（上下文）。 */
 export interface PreviewLine {

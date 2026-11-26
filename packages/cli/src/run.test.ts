@@ -4,9 +4,9 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createScriptedApprover } from "./approvals.js";
 import { outcomeExitCode, startAgentRun, type StreamChatFn } from "./run.js";
-import { CONSECUTIVE_ERROR_FUSE, DEFAULT_MAX_ROUNDS } from "../../../packages/web/src/lib/agentStream.js";
+import { CONSECUTIVE_ERROR_FUSE, DEFAULT_MAX_ROUNDS } from "./hostRuntime.js";
 import type { CliEvent } from "./events.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import type { LlmProfile } from "./hostRuntime.js";
 
 /** 测试用的假模型档案：不会发出任何网络请求（chat 全部注入）。 */
 const profile: LlmProfile = {

@@ -13,7 +13,7 @@ import {
   resolveCliCommand,
   summarizeCliCommands,
 } from "./commands.js";
-import type { CustomCommand } from "../../../packages/web/src/lib/agentRuntime/customCommands.js";
+import type { CustomCommand } from "./hostRuntime.js";
 
 const dirs: string[] = [];
 

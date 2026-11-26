@@ -29,15 +29,15 @@ import {
   type FileRoot,
   type GateOutcome,
 } from "@heming/agent-core";
-import { matchWorkspaceRules } from "../../../packages/web/src/lib/hitl/workspaceRules.js";
-import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
-import { SHELL_TOOL } from "../../../packages/web/src/lib/shell/tool.js";
+import { matchWorkspaceRules } from "@heming/agent-core";
+import type { ToolBridge } from "./hostRuntime.js";
+import { SHELL_TOOL } from "./hostRuntime.js";
 import { createCliToolBridge } from "./toolBridge.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import type { LlmProfile } from "./hostRuntime.js";
 import type { CliWorkspaceRuleSet } from "./workspaceRules.js";
 import { approvalDetail, type ApprovalChoice, type CliApprover } from "./approvals.js";
 import { cliHookDeniedText, type CliHookVerdict } from "./toolHooks.js";
-import { postHookNoteText, type ToolPostHookNote } from "../../../packages/web/src/lib/hitl/hooks.js";
+import { postHookNoteText, type ToolPostHookNote } from "./hostRuntime.js";
 import { mcpToolName, type McpConnection } from "./mcpClient.js";
 import { REMEMBER_TOOL, addCliMemory, rememberResultText, rememberSpec } from "./memory.js";
 import { createCliRewindJournal, type CliRewindJournal } from "./rewind.js";

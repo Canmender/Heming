@@ -34,9 +34,9 @@ import {
   CUSTOM_COMMANDS_DIR,
   parseCustomCommands,
   type CustomCommandSource,
-} from "../../../packages/web/src/lib/agentRuntime/customCommands.js";
-import { PROJECT_RULE_FILES } from "../../../packages/web/src/lib/agentRuntime/projectRules.js";
-import type { FileFsBridge, FileReadResponse } from "../../../packages/web/src/lib/fileEdit/bridge.js";
+} from "./hostRuntime.js";
+import { PROJECT_RULE_FILES } from "./hostRuntime.js";
+import type { FileFsBridge, FileReadResponse } from "./hostRuntime.js";
 import { createNodeFsBridge } from "@heming/agent-core";
 import { cliProjectRuleRoots } from "./projectRules.js";
 import path from "node:path";

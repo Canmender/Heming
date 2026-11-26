@@ -50,9 +50,40 @@ function katexWoff2Only(): Plugin {
 // 所以它属于环境噪音，不要在这里试各种绕法；server/shared 两包同理。
 
 
+/**
+ * 浏览器 dev/构建下剔除 `@heming/agent-core` 的 Node 专用桥。
+ *
+ * 背景（8e2d16f4「引擎下沉」遗留的回归）：agent-core 的根 barrel 里
+ * `export * from "./bridge/nodeFsBridge.js"`，而那个模块顶层
+ * `import { constants } from "node:fs"` / `node:fs/promises` / `node:path`。
+ * Vite 在浏览器环境把 node 内建模块换成会**取值即抛**的 external proxy，
+ * 于是整包一被求值就 `Cannot access "node:fs/promises.access"`，
+ * React 还没挂载整页就白屏（首屏、design:audit 全部打不开）。
+ *
+ * 为什么在 web 侧兜：那三个桥只给 CLI / 评测在 Node 里用，web 从不引用
+ * （全仓 web 侧对 `nodeFsBridge/nodeToolBridge/shellBridgeRunner` 零引用）。
+ * 它们属于别的包的边界，不在本仓 v2 施工允许改动的范围内，
+ * 所以在 web 的打包配置里把这三行出口摘掉，最窄地解掉浏览器求值。
+ */
+function browserSafeAgentCore(): Plugin {
+  const BRIDGE_EXPORTS =
+    /^export \* from "\.\/bridge\/(?:nodeFsBridge|nodeToolBridge|shellBridgeRunner)\.js";\s*$/gm;
+
+  return {
+    name: "browser-safe-agent-core",
+    enforce: "pre",
+    transform(code, id) {
+      // 只认 agent-core 的根入口（dev 下是 /@fs/.../dist/index.js，构建下是绝对路径）
+      if (!/[\\/]agent-core[\\/]dist[\\/]index\.js$/.test(id)) return null;
+      const next = code.replace(BRIDGE_EXPORTS, "");
+      return next === code ? null : { code: next, map: null };
+    },
+  };
+}
+
 export default defineConfig({
   cacheDir: "../../.tmp/vite/web",
-  plugins: [katexWoff2Only(), react()],
+  plugins: [browserSafeAgentCore(), katexWoff2Only(), react()],
   define: {
     // 注入**应用**版本（5 段 d.x.y.z.w），不是 web 包自己的 version。
     // 早先这里读 `./package.json`，拿到的是 @heming/web 的版本，主页徽标因此

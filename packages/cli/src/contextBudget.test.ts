@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatMessage } from "../../../packages/web/src/lib/llmClient.js";
+import type { ChatMessage } from "./hostRuntime.js";
 import {
   CLI_CONTEXT_BUDGET_DEFAULT,
   CLI_CONTEXT_BUDGET_MAX,

@@ -8,10 +8,15 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.416.4.198.15";
+export const CURRENT_CHANGELOG_VERSION: string = "d.416.4.199.15";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.416.4.199.15",
+    "date": "2026-11-25",
+    "title": "终端与桌面继续共用同一套执行入口"
+  },
   {
     "version": "d.416.4.198.15",
     "date": "2026-11-25",
@@ -106,10 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.412.4.185.14",
     "date": "2026-11-21",
     "title": "并行派活不串台，升级后老消息仍解得开"
-  },
-  {
-    "version": "d.412.4.184.14",
-    "date": "2026-11-21",
-    "title": "知识库同步不再挤掉记忆，守卫钩子真正生效"
   }
 ];

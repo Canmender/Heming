@@ -21,8 +21,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { clipCodePoints } from "../../../packages/web/src/lib/memory/extract.js";
-import { tokenize } from "../../../packages/web/src/lib/memory/tokenize.js";
+import { clipCodePoints } from "./hostRuntime.js";
+import { tokenize } from "./hostRuntime.js";
 
 /** 记忆文件：跟着仓库走，位置与 `.heming/*` 其余配置一致。 */
 export const CLI_MEMORY_FILE = ".heming/memory.json";

@@ -10,12 +10,8 @@
  * （之所以各自 `createRequire`，是因为两边的模块解析起点不同，硬共享路径会互相绑死）。
  */
 
-import { createRequire } from "node:module";
-import { createShellBridgeFromDesktop, type DesktopShellModuleLike } from "@heming/agent-core";
-import type { ShellBridge } from "../../../packages/web/src/lib/shell/bridge.js";
-
-const requireDesktop = createRequire(import.meta.url);
-const desktopShell = requireDesktop("../../desktop/shell-run.js") as DesktopShellModuleLike;
+import { createShellBridgeFromDesktop } from "@heming/agent-core";
+import { loadDesktopShellModule, type ShellBridge } from "./hostRuntime.js";
 
 export interface CliShellBridgeOptions {
   /** 缺省 `cli-<ts>-<seq>`；测试要断言取消时传固定值。 */
@@ -24,7 +20,7 @@ export interface CliShellBridgeOptions {
 
 export function createCliShellBridge(options: CliShellBridgeOptions = {}): ShellBridge {
   return createShellBridgeFromDesktop({
-    desktop: desktopShell,
+    desktop: loadDesktopShellModule(),
     ...(options.runId ? { runId: options.runId } : {}),
   }) as unknown as ShellBridge;
 }

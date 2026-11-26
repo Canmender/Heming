@@ -1,6 +1,6 @@
-﻿import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { StreamTail } from "../ChatPage.js";
+import { StreamTail } from "./ConversationSurface.js";
 import { useChatStore } from "../../store/chat.js";
 
 /**

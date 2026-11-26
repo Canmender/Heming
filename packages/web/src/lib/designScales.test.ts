@@ -410,7 +410,7 @@ describe("Editorial Ink 2.5：CHAT BADGE 徽标族不倒退", () => {
 
   it("「我的任务」角标用 18px 圆形 + 11px 字，不再是无下限的 4 单位", () => {
     const page = readFileSync(
-      join(process.cwd(), SRC, "components", "chat", "ChatPageRuntime.tsx"),
+      join(process.cwd(), SRC, "components", "chat", "ConversationSurface.tsx"),
       "utf8",
     );
     const badge = (page.match(/data-testid="my-task-badge"[\s\S]*?>/)?.[0] ?? "");
@@ -1536,7 +1536,7 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
   });
 
   it("首屏骨架按消息形态占位，不再用等宽呼吸块", () => {
-    const src = read("components/chat/ChatPageRuntime.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+    const src = read("components/chat/ConversationSurface.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(src).toContain("MESSAGE_SKELETON_ROWS");
     expect(src).toContain("w-[62%]");
     expect(src).toContain("w-[38%]");
@@ -1549,14 +1549,14 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
   it("三个输入区浮层与 EmojiPicker 都有入场", () => {
     // 第三十七轮把「更多操作 / 安全范围 / 语音输入方式」三个浮层收口到 MenuPopover，
     // 入场动画因此从内联类串搬到基元面板上（.ui-menu-pop，200ms --m-ease-enter）。
-    const src = read("components/chat/ChatPageRuntime.tsx");
+    const src = read("components/chat/ConversationSurface.tsx");
     expect(src.match(/<MenuPopover/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(read("components/ui/MenuPopover.tsx")).toContain("ui-menu-pop");
     expect(read("components/EmojiPicker.tsx")).toContain("ui-enter-pop ui-pop-enter");
   });
 
   it("搜索条与命中列表落下、回底浮条可抬起、右侧栏滑入", () => {
-    const src = read("components/chat/ChatPageRuntime.tsx");
+    const src = read("components/chat/ConversationSurface.tsx");
     expect(src).toMatch(/ui-enter-pop ui-drop-enter [^"]*border-b border-line-soft bg-subtle-2/);
     expect(src).toMatch(/ui-enter-pop ui-drop-enter max-h-44 overflow-y-auto/);
     expect(src).toMatch(/ui-enter-pop ui-pop-enter ui-lift[^"]*absolute bottom-4 right-4/);
@@ -1564,7 +1564,7 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
   });
 
   it("上下文折叠说明走 .ui-disclosure，无原生三角与 40% 底色", () => {
-    const src = read("components/chat/ChatPageRuntime.tsx");
+    const src = read("components/chat/ConversationSurface.tsx");
     const at = src.indexOf('data-testid="context-fold-marker"');
     const win = src.slice(at - 200, at + 400);
     expect(win).toContain("ui-disclosure");
@@ -1779,7 +1779,7 @@ describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-C
     expect(style).toMatch(/\.ui-composer-shell:focus-within \{[^}]*0 0 0 1px var\(--heming-accent\)/);
     expect(style).toMatch(/\.ui-composer-shell:focus-within \{[^}]*0 0 0 4px color-mix\(in oklab, var\(--heming-accent\) 14%/);
 
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain('className="ui-composer-shell"');
     // 旧的手写 24px 圆角 + rgba 双层阴影必须消失（先剥注释：注释里提到旧值不应误报）
     const runtimeCode = runtime.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -1789,18 +1789,14 @@ describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-C
   });
 
   it("输入区字号回到地板：composer 16px、周边小字 13px，不再有 12px", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain("text-ui-body leading-6");
     expect(runtime).not.toContain("text-ui-xs");
     expect(runtime).not.toContain("text-ui-base leading-7");
-
-    const assistant = read("components/AssistantPage.tsx");
-    expect(assistant).toContain("text-ui-body leading-6 text-ink");
-    expect(assistant).not.toContain("text-ui-xs");
   });
 
   it("横幅不再与外层 gutter 叠加双缩进：E2E 告警走 .ui-alert 骨架", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain('className="ui-alert ui-alert-danger mb-2"');
     // 旧的 mx-6 + 手搓 border-l-2 border-danger 组合已消失
     expect(runtime).not.toContain("mx-6 mt-2");
@@ -1808,7 +1804,7 @@ describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-C
   });
 
   it("收起的草稿提示是「卡片」而不是虚线框：1px 描边 + 2px 左 warn 规则线", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain("border-l-2 border-l-warn bg-panel");
     expect(runtime).not.toContain("border-dashed border-line-strong bg-subtle/40");
   });
@@ -2019,7 +2015,7 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
   });
 
   it("减少动态效果时平滑滚动与焦点环都立刻停/出现（MOTION-006）", () => {
-    const runtime = strip(read("components/chat/ChatPageRuntime.tsx"));
+    const runtime = strip(read("components/chat/ConversationSurface.tsx"));
     expect(runtime).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches');
     expect(runtime).toContain('prefersReduced ? "auto" : "smooth"');
     expect(runtime).toContain("ui-reveal-soft");
@@ -2034,7 +2030,7 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
 describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT-BADGE-001..005）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
   const icons = () => strip(read("components/icons.tsx"));
 
   it("安全范围：警示/盾牌/折角/选中都走矢量图标，裸字形清零", () => {
@@ -2085,7 +2081,7 @@ describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT
 describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UPG-CHAT-MOTION-004/005）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
   const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
 
   it("识别/录音/上传三个异步态各有可动信号（MOTION-004）", () => {
@@ -2129,19 +2125,17 @@ describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UP
   });
 
   it("AssistantPage 首句提交按钮有 busy 转圈，失败提示走语义条（MOTION-005 / BUTTON-007）", () => {
-    const src = strip(read("components/AssistantPage.tsx"));
-    // BUTTON-007 之后提交键不再用 <Button busy>，而是与会话页同款的圆形朱砂键 + ui-spin
+    // 2.0 里「首句页」已并入对话浮板，同一个输入壳承担首句与后续轮次。
+    const src = strip(read("components/chat/ConversationSurface.tsx"));
     expect(src).toContain("ui-composer-btn ui-composer-send");
-    expect(src).toContain('{sending ? (');
-    expect(src).toContain('<span className="ui-spin" aria-hidden="true" />');
-    expect(src).toContain("ui-alert ui-alert-danger ui-enter-pop ui-drop-enter mt-2");
+    expect(src).toContain("ui-spin");
     expect(src).not.toContain('className="mt-2 text-ui-sm text-danger"');
   });
 });
 describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SELECT-001/002/003/004）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
   const menu = () => strip(read("components/ui/MenuPopover.tsx"));
   const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
 
@@ -2217,7 +2211,7 @@ describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UP
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const rules = () =>
     readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const runtime = () => strip(read("components/chat/ChatPageRuntime.tsx"));
+  const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
 
   it("中断草稿的两个动作走 Button 主次分级，不再用 24px 裸按钮", () => {
     const src = runtime();
@@ -2466,7 +2460,7 @@ describe("Editorial Ink 2.5：会话内搜索与模型单选不倒退（UPG-CHAT
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
 
   it("会话内搜索：输入框是 combobox，命中列表是 listbox/option（SELECT-006）", () => {
-    const src = strip(read("components/chat/ChatPageRuntime.tsx"));
+    const src = strip(read("components/chat/ConversationSurface.tsx"));
     expect(src).toContain('role="combobox"');
     expect(src).toContain('aria-autocomplete="list"');
     expect(src).toContain("aria-activedescendant");
@@ -2482,7 +2476,7 @@ describe("Editorial Ink 2.5：会话内搜索与模型单选不倒退（UPG-CHAT
   });
 
   it("会话内搜索：上下键与回车走同一套步进（SELECT-006）", () => {
-    const src = strip(read("components/chat/ChatPageRuntime.tsx"));
+    const src = strip(read("components/chat/ConversationSurface.tsx"));
     expect(src).toContain('e.key === "ArrowDown" || e.key === "ArrowUp"');
     expect(src).toContain('goSearch(e.key === "ArrowDown" ? 1 : -1)');
     expect(src).toMatch(/e\.key === "ArrowDown"[\s\S]{0,120}e\.preventDefault\(\)/);
@@ -2563,12 +2557,8 @@ describe("Editorial Ink 2.5：对话阅读列宽统一不倒退（UPG-CHAT-DESIG
   });
 
   it("空状态页与会话页共用同一列宽与同一个输入壳（不再 600px 跳 1080px）", () => {
-    const assistant = read("components/AssistantPage.tsx");
-    expect(assistant).toContain('<div className="ui-chat-col">');
-    expect(assistant).toContain('className="ui-composer-shell p-2"');
-    expect(assistant).not.toContain("max-w-[600px]");
-
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    // 2.0 没有独立空状态页；对话浮板里的会话就是唯一入口，列宽口径只此一份。
+    const runtime = read("components/chat/ConversationSurface.tsx");
     // 消息流与输入区用阅读列，轨迹/上下文用宽档
     expect((runtime.match(/className="ui-chat-col"/g) ?? []).length).toBe(2);
     expect((runtime.match(/className="ui-chat-col ui-chat-col--wide"/g) ?? []).length).toBe(2);
@@ -2584,7 +2574,7 @@ describe("Editorial Ink 2.5：分支切换与首句 CTA 不倒退（UPG-CHAT-BUT
       .replace(/^\s*\/\/.*$/gm, "");
 
   it("分支切换：28px 图标键 + 8px 间距 + 显式焦点环，编辑重发升 13px 药丸", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     // 分支条里两颗 Chevron 键是 h-7 w-7（28px），并带 FOCUS_RING_TIGHT
     expect(runtime).toContain('data-testid="branch-switcher"');
     expect(runtime).toContain('className="flex items-center gap-2" data-testid="branch-switcher"');
@@ -2597,16 +2587,14 @@ describe("Editorial Ink 2.5：分支切换与首句 CTA 不倒退（UPG-CHAT-BUT
   });
 
   it("首句 CTA 与会话页对齐：圆形 40px 朱砂发送键 + 转圈 busy，重试升 36px 带图标", () => {
-    const assistant = read("components/AssistantPage.tsx");
-    expect(assistant).toContain('aria-label="发送"\n');
-    expect(assistant).toContain("ui-composer-btn ui-composer-send");
-    expect(assistant).toContain("inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full");
-    expect(assistant).toContain("<span className=\"ui-spin\" aria-hidden=\"true\" />");
-    expect(assistant).toContain("disabled:opacity-40");
-    // 老的 28px 文本提交键与 28px 重试键都不再出现
-    expect(assistant).not.toContain("<Button type=\"submit\"");
-    expect(assistant).toContain('size="md"');
-    expect(assistant).toContain("leadingIcon={<RefreshIcon width={14} height={14} />}");
+    // 2.0 取消了独立首句页：会话只有一条路（对话浮板），首句与后续轮次共用同一枚发送键。
+    const runtime = read("components/chat/ConversationSurface.tsx");
+    expect(runtime).toContain("ui-composer-btn ui-composer-send");
+    expect(runtime).toContain("rounded-full");
+    expect(runtime).toContain("sm:h-10 sm:w-10");
+    expect(runtime).toContain("ui-spin");
+    expect(runtime).toContain("disabled:opacity-40");
+    expect(runtime).not.toContain('<Button type="submit"');
   });
 });
 
@@ -2804,7 +2792,7 @@ describe("Editorial Ink 2.5：输入容器不再卡里套卡不倒退（UPG-CHAT
       .replace(/^\s*\/\/.*$/gm, "");
 
   it("辅助动作条（撤回本轮改动、接着做）都在 .ui-composer-shell 之外", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     const shellAt = runtime.indexOf('className="ui-composer-shell"');
     const undoAt = runtime.indexOf("<TurnUndoBar");
     const resumeAt = runtime.indexOf("<ResumeBar");
@@ -2819,13 +2807,13 @@ describe("Editorial Ink 2.5：输入容器不再卡里套卡不倒退（UPG-CHAT
   });
 
   it("排队插话压成发丝分隔的状态行，不再是一张带边框小卡", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain("border-b border-line-soft bg-subtle/50 px-4 py-1.5");
     expect(runtime).not.toContain("rounded-md border border-line-soft bg-subtle px-3 py-1");
   });
 
   it("待发附件与引用文件都是 .ui-chip 药丸，不再是带边框子卡", () => {
-    const runtime = read("components/chat/ChatPageRuntime.tsx");
+    const runtime = read("components/chat/ConversationSurface.tsx");
     expect(runtime).toContain("ui-chip ui-chip--plain flex max-w-full items-center gap-1.5 py-0 pl-2 pr-1");
     expect(runtime).toContain("ui-chip ui-chip--plain inline-flex max-w-[240px] items-center gap-1 py-0 pl-2 pr-1");
     expect(runtime).not.toContain("rounded-lg border border-line bg-subtle-2 py-1 pl-2 pr-1");
@@ -4324,50 +4312,28 @@ describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE
     expect(read("components/team/TeamSchedulePanel.tsx")).toContain('<span className="ui-chip ui-chip--danger">高</span>');
     expect(read("components/team/TeamActivityPanel.tsx")).toContain('<span className="ui-chip ui-chip--plain">');
     expect(read("components/team/TeamActivityPanel.tsx")).not.toContain("rounded-sm bg-subtle-2 px-1 text-ui-xs");
-    const workspace = read("components/team/TeamWorkspace.tsx");
-    expect(workspace).toContain('? "ui-chip ui-chip--danger mt-1"');
-    expect(workspace).not.toContain("rounded-full bg-danger-soft px-2 py-0.5 ui-caption text-danger");
   });
 });
 
 describe("Editorial Ink 2.5：团队页图标与计数徽标（UPG-TEAM-BADGE-002 / 003）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
-  it("共享提示图标回到 icons.tsx，36px 图标砖里放 18px / 1.5px 描边", () => {
+  it("共享提示图标留在 icons.tsx 的矢量基元里", () => {
     expect(read("components/icons.tsx")).toContain("export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (");
-    const page = read("components/TeamPage.tsx");
-    expect(page).not.toContain("function ShareGlyph()");
-    expect(page).not.toContain('strokeWidth="1.6"');
-    expect(page).toContain('<span aria-hidden="true" className="ui-icon-tile h-9 w-9 shrink-0">');
-    expect(page).toContain("<ShareIcon width={18} height={18} />");
+    expect(read("components/icons.tsx")).toContain("strokeWidth");
   });
 
   it("六处栏目计数都走 22px 的 .ui-chip--plain，不再用 12px 裸数字", () => {
     const counts: Array<[string, string]> = [
-      ["components/TeamPage.tsx", "ui-chip ui-chip--plain align-middle"],
-      ["components/TeamBoardPage.tsx", "ui-chip ui-chip--plain"],
       ["components/team/TeamTaskBoard.tsx", "ui-chip ui-chip--plain"],
       ["components/team/TeamPlanPanel.tsx", "ui-chip ui-chip--plain"],
       ["components/team/TeamTaskPanel.tsx", "ui-chip ui-chip--plain"],
-      ["components/team/TeamWorkspace.tsx", "ui-chip ui-chip--plain"],
     ];
     for (const [file, needle] of counts) {
       const src = read(file);
       expect(src, file).toContain(needle);
       expect(src, file).not.toContain("ui-micro font-normal");
     }
-  });
-
-  it("成员不再把迷你按钮塞进徽标：头像 + 名字 + 队长标记 + 两个 32px 图标按钮", () => {
-    const src = read("components/team/TeamWorkspace.tsx");
-    expect(src).toContain("<Avatar user={m.user} size={24} />");
-    expect(src).toContain('{m.role === "owner" ? <span className="ui-chip ui-chip--accent">队长</span> : null}');
-    expect(src).toContain("转让队长给 ${m.user.displayName}");
-    expect(src).toContain("移除成员 ${m.user.displayName}");
-    expect(src).toContain('tone="danger"');
-    expect(src).toContain("<XIcon width={14} height={14} />");
-    expect(src).not.toContain("text-muted hover:text-accent");
-    expect(src).not.toContain('{m.role === "owner" ? " · 队长" : ""}');
   });
 
   it("图标按钮基元自带 tone，颜色不再由调用方手写", () => {
@@ -4429,7 +4395,6 @@ describe("Editorial Ink 2.5：团队页入场与进度条（UPG-TEAM-MOTION-002�
       ["components/team/TeamTaskPanel.tsx", "ui-panel-enter"],
       ["components/team/TeamSchedulePanel.tsx", "ui-panel-enter"],
       ["components/team/TeamActivityPanel.tsx", "ui-panel-enter"],
-      ["components/team/TeamWorkspace.tsx", "ui-panel-enter"],
       ["components/team/TeamTaskBoard.tsx", "ui-panel-enter"],
     ];
     for (const [file, needle] of mounts) {
@@ -4454,9 +4419,6 @@ describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", (
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("保存 / 发布 / 清除不再靠换文案，改为按钮 busy 态（宽度不抖）", () => {
-    const page = read("components/TeamPage.tsx");
-    expect(page).toContain('busy={clearing}');
-    expect(page).not.toContain('清除中…');
     const plan = read("components/team/TeamPlanPanel.tsx");
     expect(plan).toContain('busy={saving}');
     expect(plan).not.toContain('保存中…');
@@ -4466,31 +4428,16 @@ describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", (
   });
 
   it("首次同步仍用 12px 转圈；拉动态/加载团队/搜索团队改骨架（DESIGN-004 收口）", () => {
-    const page = read("components/TeamPage.tsx");
-    expect(page).toContain('正在首次同步…');
-    expect(page).toContain('ui-spin');
-    // 第 94 轮起这三处不再是一行「正在…」文字 + 转圈，而是与内容同形的骨架。
+    // 第 94 轮起这几处不再是一行「正在…」文字 + 转圈，而是与内容同形的骨架。
     const activity = read("components/team/TeamActivityPanel.tsx");
     expect(activity).not.toContain('正在拉动态…');
     expect(activity).toContain('aria-label="正在加载动态"');
     expect(activity).toContain("<SkeletonLine");
     expect(activity).toContain('busy={loading}');
-    const workspace = read("components/team/TeamWorkspace.tsx");
-    expect(workspace).not.toContain('正在加载团队…');
-    expect(workspace).not.toContain('正在搜索…');
-    expect(workspace).toContain('aria-label="正在加载团队"');
-    expect(workspace).toContain('aria-label="正在搜索团队"');
-    expect(workspace).toContain("<SkeletonCard");
   });
 
   it("骨架加载态用 role=status + aria-label 播报一次，不再重复 announce", () => {
-    const page = read("components/TeamPage.tsx");
-    expect(page).toContain('ui-loading');
-    expect(page).toContain('aria-busy=');
-    for (const file of [
-      "components/team/TeamActivityPanel.tsx",
-      "components/team/TeamWorkspace.tsx",
-    ]) {
+    for (const file of ["components/team/TeamActivityPanel.tsx"]) {
       const src = read(file);
       expect(src, file).toContain('role="status" aria-label="正在加载');
       expect(src, file).toContain("<SkeletonLine");
@@ -4506,19 +4453,13 @@ describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELE
     readFileSync(join(here(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("四处团队界面里再没有原生 select（统一走自绘 Select）", () => {
-    const files = [
-      "components/TeamPage.tsx",
-      "components/team/TeamTaskBoard.tsx",
-      "components/team/TeamTaskPanel.tsx",
-      "components/team/TeamWorkspace.tsx",
-    ];
+    const files = ["components/team/TeamTaskBoard.tsx", "components/team/TeamTaskPanel.tsx"];
     for (const file of files) {
       expect(read(file), file).not.toContain("<select");
     }
   });
 
   it("九处选择点都落到 Select 上，行内两个是无边框药丸", () => {
-    expect(read("components/TeamPage.tsx")).toContain('label="切换团队"');
     const board = read("components/team/TeamTaskBoard.tsx");
     expect(board).toContain('label="按负责人筛选看板"');
     expect(board).toContain('label="按方案筛选看板"');
@@ -4533,7 +4474,6 @@ describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELE
     // 第 88 轮又多了「任务状态」一颗内联下拉（第 87 轮是优先级 / 负责人两颗）。
     expect(panel.split('variant="inline"').length - 1).toBe(3);
     expect(read("components/team/TeamPlanPanel.tsx").split('variant="inline"').length - 1).toBe(1);
-    expect(read("components/team/TeamWorkspace.tsx")).toContain('label="周报回看天数"');
   });
 
   it("Select 基元与 CSS 带 inline 变体", () => {
@@ -4554,13 +4494,6 @@ describe("Editorial Ink 2.5：团队勾选框与状态下拉（UPG-TEAM-SELECT-0
       .replace(/\r\n/g, "\n")
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
       .replace(/^\s*\/\/.*$/gm, "");
-
-  it("仅看在线走 .ui-check，14px 原生小方块清零", () => {
-    const page = read("components/TeamPage.tsx");
-    expect(page).toContain('className="ui-check"');
-    expect(page).toContain("ui-hit inline-flex cursor-pointer items-center gap-2 text-ui-sm text-body");
-    expect(page).not.toContain("h-3.5 w-3.5 accent-ink");
-  });
 
   it("截止时间抬高到 40px 并带日历图标", () => {
     const task = read("components/team/TeamTaskPanel.tsx");
@@ -4597,15 +4530,6 @@ describe("Editorial Ink 2.5：动态筛选轨与看板搜索（UPG-TEAM-SELECT-0
     expect(panel).toContain('className="ui-filter-chip"');
     expect(panel).not.toContain("ui-segment-group mb-2 flex-wrap");
     expect(panel).not.toContain('className="ui-segment"');
-  });
-
-  it("看板搜索框走共享 SearchInput，不再手写 28px 裸输入", () => {
-    const board = src("components/TeamBoardPage.tsx");
-    expect(board).toContain('import { SearchInput } from "./ui/SearchInput.js";');
-    expect(board).toMatch(/<SearchInput\s+label="搜索看板"/);
-    expect(board).toContain("onChange={setQuery}");
-    expect(board).not.toContain("w-[200px] rounded-md border border-line-strong");
-    expect(board).not.toContain('className="w-[200px] rounded-md border');
   });
 
   it("任务筛选仍留在分段轨道里：三档单行、不折行也不横向滚动", () => {
@@ -4665,14 +4589,6 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
   const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n");
 
-  it("看板的刷新键走基元，活动行用全站统一焦点环", () => {
-    const board = src("components/TeamBoardPage.tsx");
-    expect(board).toMatch(/<Button[\s\S]{0,200}leadingIcon=\{<RefreshIcon width=\{14\} height=\{14\} \/>\}/);
-    expect(board).not.toContain('className="ui-hit inline-flex min-h-8 items-center rounded-lg border border-line bg-surface');
-    expect(board).toContain("${FOCUS_RING}");
-    expect(board).not.toContain("focus-visible:ring-2");
-  });
-
   it("任务卡去掉字面量箭头、整张卡都能点开详情", () => {
     const task = src("components/team/TeamTaskBoard.tsx");
     expect(task).not.toContain("到团队列表处理 →");
@@ -4684,9 +4600,6 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
   });
 
   it("删除团队降级为 ghost 危险色，箭头动效有指针门控与减少动效兜底", () => {
-    const ws = src("components/team/TeamWorkspace.tsx");
-    expect(ws).toMatch(/variant="ghost"[\s\S]{0,160}className="text-danger hover:bg-danger-soft hover:text-danger"/);
-    expect(ws).not.toMatch(/size="sm" variant="danger"[\s\S]{0,120}删除团队/);
     const styles = css();
     expect(styles).toContain(".m-arrow {");
     expect(styles).toContain("transform: translateX(3px);");
@@ -4697,15 +4610,6 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
 describe("Editorial Ink 2.5：团队任务平面版面（UPG-TEAM-DESIGN-001）", () => {
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
-
-  it("任务面板与动态时间线跨满两列，任务面板排在最前", () => {
-    const ws = src("components/team/TeamWorkspace.tsx");
-    const spans = ws.split('className="min-w-0 xl:col-span-2"').length - 1;
-    expect(spans).toBe(2);
-    expect(ws.indexOf("<TeamTaskPanel")).toBeGreaterThan(-1);
-    expect(ws.indexOf("<TeamTaskPanel")).toBeLessThan(ws.indexOf("<TeamPlanPanel"));
-    expect(ws).toContain("xl:grid-cols-2");
-  });
 
   it("任务行与子块只留两级嵌套：发丝分隔行 + 左竖线缩进", () => {
     const task = src("components/team/TeamTaskPanel.tsx");
@@ -4735,9 +4639,6 @@ describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIG
   const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
   const TEAM_SURFACES = [
-    "components/TeamPage.tsx",
-    "components/TeamBoardPage.tsx",
-    "components/team/TeamWorkspace.tsx",
     "components/team/TeamTaskBoard.tsx",
     "components/team/TeamPlanPanel.tsx",
     "components/team/TeamTaskPanel.tsx",
@@ -4749,19 +4650,6 @@ describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIG
       const body = src(rel);
       const wash = body.match(/bg-subtle\/(?:[2-9]\d?|0)/g);
       expect(wash, `${rel} 仍有半透明地面：${wash?.join(", ")}`).toBeNull();
-    }
-  });
-
-  it("两个侧栏都收到 256px 实色地面", () => {
-    const page = src("components/TeamPage.tsx");
-    const ws = src("components/team/TeamWorkspace.tsx");
-    for (const [name, body] of [
-      ["TeamPage", page],
-      ["TeamWorkspace", ws],
-    ] as const) {
-      expect(body, `${name} 侧栏应为 w-64`).toContain("flex w-64 shrink-0 flex-col border-r border-line-soft bg-subtle");
-      expect(body, `${name} 不应再写死像素宽`).not.toContain("w-[256px]");
-      expect(body, `${name} 不应再写死像素宽`).not.toContain("w-[252px]");
     }
   });
 
@@ -4790,33 +4678,12 @@ describe("Editorial Ink 2.5：看板响应式网格与卡片几何（UPG-TEAM-DE
     expect(board).toContain("ui-drag-card relative rounded-xl border border-line-soft bg-surface p-3");
     expect(board).toMatch(/min-h-8 min-w-0 flex-1 truncate text-left text-ui-md font-medium text-ink/);
     expect(board).not.toContain("ui-micro");
-    const page = read("components/TeamBoardPage.tsx");
-    expect(page).toContain("w-full rounded-xl border border-line-soft bg-surface p-3 text-left transition-colors hover:border-line-strong hover:bg-panel");
-    expect(page).toContain("block truncate text-ui-md font-medium text-ink");
-    expect(page).not.toContain("text-ui-xs");
   });
 
-  it("两块面板的标题图标对齐 CalendarIcon / TaskIcon，不再拿圆点当图标", () => {
-    const page = read("components/TeamBoardPage.tsx");
-    expect(page).not.toContain("h-2 w-2 rounded-full bg-line-strong");
-    expect(page).toMatch(/<TaskIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}任务/);
-    expect(page).toMatch(/<CalendarIcon width=\{14\} height=\{14\} \/>[\s\S]{0,40}日程/);
-  });
 });
 describe("Editorial Ink 2.5：团队骨架与空态落点（UPG-TEAM-DESIGN-004）", () => {
   const read = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8").replace(/\r\n/g, "\n");
-
-  it("加载态给内容形状的骨架，而不是一行「正在加载…」", () => {
-    const ws = read("components/team/TeamWorkspace.tsx");
-    expect(ws).toContain('aria-label="正在加载团队"');
-    expect(ws).toContain("<SkeletonCard lines={2} />");
-    expect(ws).toContain("<SkeletonCard lines={3} />");
-    expect(ws).toContain('aria-label="正在搜索团队"');
-    expect(ws).toContain('<SkeletonLine key={i} className="h-11 rounded-lg" />');
-    expect(ws).not.toContain("正在加载团队…");
-    expect(ws).not.toContain("正在搜索…");
-  });
 
   it("动态时间线用骨架行撑高，空态走统一 .ui-empty", () => {
     const panel = read("components/team/TeamActivityPanel.tsx");

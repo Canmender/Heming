@@ -37,7 +37,7 @@ import {
   type ToolHookPayload,
   type ToolHookRule,
   type ToolPostHookNote,
-} from "../../../packages/web/src/lib/hitl/hooks.js";
+} from "./hostRuntime.js";
 
 /** 配置文件大小上限：一份钩子清单不该有几百 KB。 */
 export const CLI_HOOKS_MAX_BYTES = 256 * 1024;

@@ -11,14 +11,11 @@ import { setToken, fetchMe, ApiError } from "./lib/api.js";
 // 组件自身的揭示行为见 components/BootWave.test.tsx。
 vi.mock("./lib/appPresence.js", () => ({ useAppPresence: () => undefined }));
 vi.mock("./components/LoginPage.js", () => ({ LoginPage: () => <div>LoginPage</div> }));
-vi.mock("./components/TopBar.js", () => ({
-  TopBar: () => <div>TopBar</div>,
+// 2.0 的已登录界面是 V2Shell（共创桌 + 灵动岛 + 悬浮件）：这里只桩掉整块壳，
+// 启动动画的时序才是本文件要验的东西。
+vi.mock("./components/v2/V2Shell.js", () => ({
+  V2Shell: () => <div>V2Shell</div>,
 }));
-vi.mock("./components/HomePage.js", () => ({ HomePage: () => <div>HomePage</div> }));
-vi.mock("./components/TeamBoardPage.js", () => ({ TeamBoardPage: () => <div>TeamBoardPage</div> }));
-vi.mock("./components/ChatPage.js", () => ({ ChatPage: () => <div>ChatPage</div> }));
-vi.mock("./components/RadarContacts.js", () => ({ RadarContacts: () => <div>RadarContacts</div> }));
-vi.mock("./components/SettingsPage.js", () => ({ SettingsPage: () => <div>SettingsPage</div> }));
 
 // 只桩掉网络函数：getToken/setToken/restore 走真实实现（getToken 读模块内 token）。
 vi.mock("./lib/api.js", async (importOriginal) => {
@@ -94,8 +91,8 @@ describe("App 启动动画集成", () => {
     expect(screen.getByText("BootWave")).toBeTruthy();
 
     await act(async () => { bootDoneFns[0]?.(); });
-    // 遮罩一撤就是主界面，中间没有任何「加载中…」
-    expect(screen.getByText("TopBar")).toBeTruthy();
+    // 遮罩一撤就是主界面（V2Shell），中间没有任何「加载中…」
+    expect(screen.getByText("V2Shell")).toBeTruthy();
     expect(screen.queryByText("加载中…")).toBeNull();
     expect(screen.queryByText("BootWave")).toBeNull();
   });

@@ -216,6 +216,9 @@ import {
   type PlanKind,
 } from "../../lib/magpiePresets.js";
 import { TABS, AGENT_CUSTOM, type TabKey } from "./modelPageBits.js";
+import { useProviders } from "../../hooks/model/useProviders.js";
+import { useQuotaUsage } from "../../hooks/model/useQuotaUsage.js";
+import { useRouting } from "../../hooks/model/useRouting.js";
 
 // REQ-024: ModelPage state/effects/handlers moved verbatim into a hook; the returned
 // object is the single model consumed by the extracted view components.
@@ -227,6 +230,108 @@ export function useModelPage() {
   const gatewayConfig = useLlmStore((s) => s.gateway);
 
   const cli = useMemo<MagpieCliBridge | null>(() => getMagpieCliBridge(), []);
+
+  /**
+   * 同一个加载器同时只跑一份。
+   *
+   * 每次加载都要起一个内核进程（实测 `providers` 629ms、`accounts` 425ms、
+   * 其余 280–430ms），首屏与「刷新」撞在一起时重复起进程既慢又会让旧读数
+   * 覆盖新读数。同键的并发请求直接复用前一份。
+   */
+  const inflight = useRef(new Map<string, Promise<void>>());
+  const once = useCallback((key: string, run: () => Promise<void>): Promise<void> => {
+    const pending = inflight.current.get(key);
+    if (pending) return pending;
+    const task = run().finally(() => inflight.current.delete(key));
+    inflight.current.set(key, task);
+    return task;
+  }, []);
+
+  /**
+   * 记下这一段读失败的原因；读成功时把它抹掉。
+   *
+   * state 之外再留一份 ref：一批读完之后要立刻总结「哪几段没读到」，
+   * 而那时 state 还没重新渲染，闭包里读到的是旧值。
+   */
+  const readErrorsRef = useRef<ReadErrors>({});
+  const reportRead = useCallback((section: ReadSection, result: { ok: boolean; stderr?: string; error?: string }) => {
+    const next = setReadError(
+      readErrorsRef.current,
+      section,
+      result.ok ? null : readFailureDetail(result.stderr || "", result.error),
+    );
+    readErrorsRef.current = next;
+    setReadErrors(next);
+  }, []);
+
+  /**
+   * 「来源 / 额度 / 路由」三片状态与读取器拆到 hooks/model/*（见
+   * docs/v2/CODE-AUDIT-AND-CLEANUP.md 的拆分要求）。注入同一份 once/reportRead，
+   * 于是拆分前后仍是「一个加载器同时只跑一份、失败原因汇总到一处」。
+   */
+  const providersSlice = useProviders({ runtime: { cli, once, reportRead } });
+  const {
+    providers,
+    setProviders,
+    accounts,
+    setAccounts,
+    pluginProviders,
+    setPluginProviders,
+    discovery,
+    setDiscovery,
+    loadProviders,
+    loadAccounts,
+    loadPlugins,
+    loadDiscovery,
+  } = providersSlice;
+
+  const quotaSlice = useQuotaUsage({ accounts, providers, runtime: { cli, once, reportRead } });
+  const {
+    quotaCards,
+    setQuotaCards,
+    history,
+    setHistory,
+    historyDays,
+    setHistoryDays,
+    autoResetLevels,
+    setAutoResetLevels,
+    resetLead,
+    setResetLead,
+    accountCaps,
+    setAccountCaps,
+    now,
+    setNow,
+    agentQuotas,
+    mergedAccounts,
+    swapHints,
+    accountRank,
+    capOf,
+    keyQuotas,
+    quotaByProvider,
+    orphanQuotas,
+    loadQuotas,
+    loadHistory,
+    loadAutoReset,
+    capAgents,
+    capAgentsKey,
+    capsLoaded,
+    loadCaps,
+  } = quotaSlice;
+
+  const routingSlice = useRouting();
+  const {
+    groupForm,
+    setGroupForm,
+    groupSettings,
+    setGroupSettings,
+    ruleForm,
+    setRuleForm,
+    searchForm,
+    setSearchForm,
+    searchRoute,
+    setSearchRoute,
+  } = routingSlice;
+
   const [tab, setTab] = useState<TabKey>("sources");
 
   // 命令面板的二级视图入口（d.142）：见 store/ui.ts 的 `focus-tab`。
@@ -252,117 +357,27 @@ export function useModelPage() {
     setNoticeState({ text: engineText(text), failed });
   }, []);
   /**
-   * 先用上一次读到的原话画一版。
-   *
-   * `providers` 要 600ms 上下、`accounts` 400ms 上下，每次打开都空等这半秒不划算；
-   * 有缓存就先画出来，真正的读取一回来就把它替换掉。缓存里存的是内核原话，
-   * 解析规则变了它会跟着失效，不会出现「旧形状 + 新逻辑」。
-   */
-  const [providers, setProviders] = useState<ProviderRow[]>(() =>
-    parseProviders(readCache("providers") || ""),
-  );
-  const [accounts, setAccounts] = useState<AccountRow[]>(() =>
-    parseAccounts(readCache("accounts") || ""),
-  );
-  /**
-   * 订阅以外的额度（Key、套餐、钱包余额，内核 `quota --json`）。
-   *
-   * `accounts --json` 只讲订阅账号；按量付费的 Key 花到哪儿去了、还剩多少，
-   * 原先页面上完全看不到，只能开终端敲命令。
-   */
-  const [quotaCards, setQuotaCards] = useState<QuotaCard[]>(() =>
-    parseQuotaCards(readCache("quotas") || ""),
-  );
-  /**
    * 哪一段这次没读到、内核怎么说的。
    *
    * 读失败（内核没起来、缺运行文件、超时）与「真的没有」在界面上必须分开：
    * 前者要说「没读到」并给一句原因，否则用户会按「去登录一个账号」去修一个服务问题。
    */
   const [readErrors, setReadErrors] = useState<ReadErrors>({});
-  /** 自动收取本机登录的开关状态；空 = 这次没读到。 */
-  const [discovery, setDiscovery] = useState<DiscoveryState | null>(null);
-  /** 额度走向：内核记下的历史读数（只在真有两条以上读数的窗口上画）。 */
-  const [history, setHistory] = useState<QuotaHistoryRow[]>([]);
-  /** 额度走向看几天（内核 `quota history --days n`，默认一周）。 */
-  const [historyDays, setHistoryDays] = useState(7);
   /**
-   * Codex 账号「重置谁花」（账号 → 档位）。
-   *
-   * 内核把这个开关存在 settings 里，但 `settings list --json` 与 `accounts --json` 都不报它，
-   * 只能读 `quota auto-reset` 的散文输出：没读过就当作关闭，绝不替用户猜一个「开着」。
+   * 同一家有几个人：只有这一家有第二份额度时，「用到多少换下一个」才有意义。
    */
-  const [autoResetLevels, setAutoResetLevels] = useState<Map<string, AutoResetLevel>>(() => new Map());
-  /**
-   * 每个账号「用到百分之几就换下一个」（`provider account-cap`）：键是小写账号名。
-   * 内核按 provider 报一遍所有账号的档位，所以读的时候按 agent 去重、合并成一张表。
-   */
-  const [accountCaps, setAccountCaps] = useState<Map<string, number>>(() => new Map());
-  /** 同一家有几个人：只有这一家有第二份额度时，「用到多少换下一个」才有意义。 */
   const agentAccountCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of accounts) counts.set(row.agent, (counts.get(row.agent) ?? 0) + 1);
     return counts;
   }, [accounts]);
-  /** 「快过期时提前多久花」（分钟，`quota auto-reset lead`）；null = 这次没读到。 */
-  const [resetLead, setResetLead] = useState<number | null>(null);
   /** 订阅账号上正在跑的动作（`agent:user`；刷新全量时是 `refresh`）：只忙那一处。 */
   const [accountBusy, setAccountBusy] = useState<string | null>(null);
-  /**
-   * 已经接进来的国内端 agent id。WorkBuddy、Qoder 这些端的登录与额度由接入组件
-   * 供给，内核自己的登录流只认 Claude/ChatGPT/Copilot/Gemini/Antigravity；
-   * 这张表决定点下去是「直接登录」还是「先接进来再登录」，页面上不区分这两种情况。
-   */
-  const [pluginProviders, setPluginProviders] = useState<Set<string>>(() => new Set());
   /**
    * settings 的现值（key → value）：国内端的「每天自动签到」是四个厂商开关，
    * 读一次 `settings list --json` 就有全部，不必逐个 get。
    */
   const [settingValues, setSettingValues] = useState<Map<string, unknown>>(() => new Map());
-  /**
-   * 重置倒计时与「读数几分钟前」都要跟着时间走。集中一个时钟：
-   * 每分钟跳一次，没有账号就不开定时器（不白跑）。
-   */
-  const [now, setNow] = useState(() => Date.now());
-  /**
-   * 「运行 → 本机智能体」每行贴的额度徽标（d.282）：和「来源 → 订阅账号」是同一份数据，
-   * 这样选模型时就能看见「这个智能体的免费额度还剩多少」。
-   */
-  const agentQuotas = useMemo(() => agentQuotaMap(accounts, now), [accounts, now]);
-  /** 同一家两三个账号的窗口合计：一个账号自己的已经在下面那行。 */
-  const mergedAccounts = useMemo(() => mergeAccounts(accounts, now), [accounts, now]);
-  /** 有账号用完、同门还有余量的：问一句要不要换过去（内核只替 Claude / Codex 换号）。 */
-  const swapHints = useMemo(() => swapSuggestions(accounts), [accounts]);
-  /** 哪个账号最宽裕、哪个最紧：账号多时不必自己一行行扫进度条。 */
-  const accountRank = useMemo(() => rankText(accounts), [accounts]);
-  /**
-   * 一个账号的「用到多少换下一个」：内核报的是账号本身的名字，有些人给账号起了别名，
-   * 所以先按账号名找、再按别名找；两处都没有就是不设上限。
-   */
-  const capOf = (row: AccountRow): number => {
-    const direct = accountCaps.get((row.user ?? "").toLowerCase());
-    if (direct !== undefined) return direct;
-    return (row.alias ? accountCaps.get(row.alias.toLowerCase()) : undefined) ?? 0;
-  };
-  /** 订阅以外（Key / 套餐 / 余额）的额度：订阅已经在「订阅账号」卡里按账号列过。 */
-  const keyQuotas = useMemo(() => nonSubscriptionCards(quotaCards), [quotaCards]);
-  /**
-   * provider id → 这份额度（d.340）。
-   *
-   * 「已添加的来源」每一行本来就是那个 provider 的操作位（测试、换 Key、删除），
-   * 额度写在那儿才挨着能动手的地方；所以额度卡只留没有来源行的那些（钱包余额、
-   * 没有 Key 的套餐），同一个 provider 不再在两张卡里各说一遍。
-   */
-  const quotaByProvider = useMemo(() => {
-    const map = new Map<string, QuotaCard>();
-    for (const card of keyQuotas) map.set(card.provider, card);
-    return map;
-  }, [keyQuotas]);
-  /** 没有对应来源行的额度卡（钱包余额、没有 Key 的套餐）。 */
-  const orphanQuotas = useMemo(
-    () => keyQuotas.filter((card) => !providers.some((provider) => provider.id === card.provider)),
-    [keyQuotas, providers],
-  );
   /**
    * 账号列表的筛选项（`all` = 不筛）。
    *
@@ -452,8 +467,6 @@ export function useModelPage() {
   // 网络代理（d.402）：三选一 + 一个地址。值来自设置里那份表，改完立刻重读。
   const [proxyMode, setProxyMode] = useState<ProxyMode>("system");
   const [proxyAddress, setProxyAddress] = useState("");
-  /** 网页搜索交给谁、先问谁、想多深（`settings` 的三项）。 */
-  const [searchRoute, setSearchRoute] = useState<SearchRoute>({ searcher: "", effort: "", first: "" });
   /** 名字 / 说明 / id 里任一处含这个词就算匹配（不区分大小写）；空搜索词一律算匹配。 */
   const matchesSourceFilter = (id: string, name: string, desc: string) => {
     const query = sourceFilter.trim().toLowerCase();
@@ -464,9 +477,6 @@ export function useModelPage() {
   const liveRef = useRef("");
   const [runId, setRunId] = useState<string | null>(null);
   const [terminalInput, setTerminalInput] = useState("");
-  const [groupForm, setGroupForm] = useState({ name: "", models: "", routing: "smart", target: "" });
-  /** 组的设置项（会话亲和 / 是否列出 / 推理档 / 上下文 / 族），空字符串＝不改。 */
-  const [groupSettings, setGroupSettings] = useState<Record<string, string>>({});
   /** 来源高级设置（只在展开某个来源时显示）。 */
   const [advancedProvider, setAdvancedProvider] = useState<string | null>(null);
   const [providerForm, setProviderForm] = useState<ProviderFormState>(() => ({ ...EMPTY_PROVIDER_FORM }));
@@ -480,16 +490,6 @@ export function useModelPage() {
   const wireSetters = createFieldSetters(SOURCE_WIRE_KEYS, setProviderForm);
   /** 每个来源「添加模型」输入框里的内容。 */
   const [modelAdd, setModelAdd] = useState<Record<string, string>>({});
-  /** 路由分组规则（可选）：把某一类请求先交给组里指定模型。 */
-  const [ruleForm, setRuleForm] = useState({
-    group: "",
-    use: "",
-    tokens: "",
-    folders: "",
-    time: "",
-    intent: "",
-  });
-  const [searchForm, setSearchForm] = useState({ api: "", key: "", target: "" });
   const [termCommand, setTermCommand] = useState("");
   /** 网关密钥（共享给其他设备/CI 用）的输入。 */
   const [gatewayKeyForm, setGatewayKeyForm] = useState({ name: "", readOnly: false, target: "" });
@@ -514,68 +514,6 @@ export function useModelPage() {
     });
   }, [cli]);
 
-  /**
-   * 同一个加载器同时只跑一份。
-   *
-   * 每次加载都要起一个内核进程（实测 `providers` 629ms、`accounts` 425ms、
-   * 其余 280–430ms），首屏与「刷新」撞在一起时重复起进程既慢又会让旧读数
-   * 覆盖新读数。同键的并发请求直接复用前一份。
-   */
-  const inflight = useRef(new Map<string, Promise<void>>());
-  const once = useCallback((key: string, run: () => Promise<void>): Promise<void> => {
-    const pending = inflight.current.get(key);
-    if (pending) return pending;
-    const task = run().finally(() => inflight.current.delete(key));
-    inflight.current.set(key, task);
-    return task;
-  }, []);
-
-  /**
-   * 记下这一段读失败的原因；读成功时把它抹掉。
-   *
-   * state 之外再留一份 ref：一批读完之后要立刻总结「哪几段没读到」，
-   * 而那时 state 还没重新渲染，闭包里读到的是旧值。
-   */
-  const readErrorsRef = useRef<ReadErrors>({});
-  const reportRead = useCallback((section: ReadSection, result: { ok: boolean; stderr?: string; error?: string }) => {
-    const next = setReadError(
-      readErrorsRef.current,
-      section,
-      result.ok ? null : readFailureDetail(result.stderr || "", result.error),
-    );
-    readErrorsRef.current = next;
-    setReadErrors(next);
-  }, []);
-
-  const loadProviders = useCallback(
-    () =>
-      once("providers", async () => {
-        if (!cli) return;
-        const result = await cli.cli(["providers"]);
-        reportRead("providers", result);
-        // 读失败时留住上一次的读数：一次超时不该把已经看到的列表抹成空。
-        if (!result.ok) return;
-        setProviders(parseProviders(result.stdout || ""));
-        // 留一份原话给下一次打开先画：读取本身要半秒多，页面不必空等。
-        writeCache("providers", result.stdout || "");
-      }),
-    [cli, once, reportRead],
-  );
-
-  const loadAccounts = useCallback(
-    () =>
-      once("accounts", async () => {
-        if (!cli) return;
-        const result = await cli.cli(["accounts", "--json"]);
-        reportRead("accounts", result);
-        // 读失败时留住上一次的读数：一次超时不该把已经看到的列表抹成空。
-        if (!result.ok) return;
-        setAccounts(parseAccounts(result.stdout || ""));
-        writeCache("accounts", result.stdout || "");
-      }),
-    [cli, once, reportRead],
-  );
-
   const loadAgents = useCallback(
     () =>
       once("agents", async () => {
@@ -588,16 +526,6 @@ export function useModelPage() {
         setAgents(parseAgents(result.stdout || ""));
       }),
     [cli, once, reportRead],
-  );
-
-  const loadPlugins = useCallback(
-    () =>
-      once("plugins", async () => {
-        if (!cli) return;
-        const result = await cli.cli(["plugin", "list", "--json"]);
-        setPluginProviders(parsePluginProviders(result.stdout || ""));
-      }),
-    [cli, once],
   );
 
   const loadSettings = useCallback(
@@ -639,107 +567,6 @@ export function useModelPage() {
         setVisibility(parseAgentVisibility(result.stdout || ""));
       }),
     [cli, once],
-  );
-
-  /** 其余来源（Key/套餐/钱包）的额度：`accounts` 只讲订阅，这些只在这里出现。 */
-  const loadQuotas = useCallback(
-    () =>
-      once("quotas", async () => {
-        if (!cli) return;
-        const result = await cli.cli(["quota", "--json"]);
-        reportRead("quotas", result);
-        // 读失败时留住上一次的读数：一次超时不该把已经看到的列表抹成空。
-        if (!result.ok) return;
-        setQuotaCards(parseQuotaCards(result.stdout || ""));
-        writeCache("quotas", result.stdout || "");
-      }),
-    [cli, once, reportRead],
-  );
-
-  /**
-   * 自动收取开关的状态。它是「订阅账号从哪来」的前提：关掉之后下拉里一个账号都不会出现，
-   * 页面得说清这件事，否则用户只会以为账号丢了。
-   */
-  const loadDiscovery = useCallback(
-    () =>
-      once("discovery", async () => {
-        if (!cli) return;
-        const result = await cli.cli(["accounts", "discovery"]);
-        setDiscovery(parseDiscovery(`${result.stdout || ""}${result.stderr || ""}`));
-      }),
-    [cli, once],
-  );
-
-  /**
-   * 额度走向：内核记下的历史读数（`quota history --days n --json`，默认最近 7 天）。
-   *
-   * 与 `quota --json` 分开取：历史读的是本地记录，不必等厂商；
-   * 它又只在真有历史时才画，所以放第二波、失败也不吵。
-   * 天数由用户选（7/14/30），所以去重键里带上天数：同一档并发只发一条，换档照常重读。
-   */
-  const loadHistory = useCallback(
-    (days: number = historyDays) =>
-      once(`history:${days}`, async () => {
-        if (!cli) return;
-        const result = await cli.cli(["quota", "history", "--days", String(days), "--json"]);
-        setHistory(drawableRows(parseQuotaHistory(result.stdout || "")));
-      }),
-    [cli, once, historyDays],
-  );
-
-  /**
-   * Codex 的「重置谁花」：内核只以散文报告（见 `lib/autoReset.ts`），读一次很便宜，放第二波。
-   */
-  const loadAutoReset = useCallback(
-    () =>
-      once("autoReset", async () => {
-        if (!cli) return;
-        const [levels, lead] = await Promise.all([
-          cli.cli(["quota", "auto-reset"]),
-          cli.cli(["quota", "auto-reset", "lead"]),
-        ]);
-        setAutoResetLevels(parseAutoReset(`${levels.stdout || ""}${levels.stderr || ""}`));
-        setResetLead(parseResetLead(`${lead.stdout || ""}${lead.stderr || ""}`));
-      }),
-    [cli, once],
-  );
-
-  /**
-   * 每个账号「用到百分之几就换下一个」：内核按 provider 报告（带账号名与档位），
-   * 所以按账号里的 agent 去重后各问一次，合并成一张表。
-   */
-  const capAgents = useMemo(
-    () => [...new Set(accounts.map((row) => row.agent))].filter(Boolean).sort(),
-    [accounts],
-  );
-  // 档位是按来源存的：同一批来源下多一个账号，答案不会变，不必再问一遍。
-  // 这个键记的就是「上回问过的来源集合」，未变时 loadCaps 直接返回。
-  const capAgentsKey = capAgents.join(",");
-  const capsLoaded = useRef<string | null>(null);
-  const loadCaps = useCallback(
-    (force = false) => {
-      if (cli && !force && capsLoaded.current === capAgentsKey) return Promise.resolve();
-      return once("caps", async () => {
-        if (!cli) return;
-        if (capAgents.length === 0) {
-          capsLoaded.current = capAgentsKey;
-          setAccountCaps(new Map());
-          return;
-        }
-        const results = await Promise.all(
-          capAgents.map((agent) => cli.cli(["provider", "account-cap", agent])),
-        );
-        const merged = new Map<string, number>();
-        for (const result of results) {
-          for (const [key, value] of parseAccountCaps(`${result.stdout || ""}${result.stderr || ""}`)) {
-            merged.set(key, value);
-          }
-        }
-        capsLoaded.current = capAgentsKey;
-        setAccountCaps(merged);
-      });
-    },
-    [capAgents, capAgentsKey, cli, once],
   );
 
   const loadGlobals = useCallback(async () => {

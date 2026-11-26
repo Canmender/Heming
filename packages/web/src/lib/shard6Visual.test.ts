@@ -658,19 +658,15 @@ describe("Editorial Ink 2.5：安装器 NSIS 调色板与设计门禁收紧（UP
     // 12px 违反 13px 标签地板；16px 混在 12/13px 的规则行里，让「高级」页凭空多出两档
     for (const file of [
       "packages/web/src/components/HitlPolicyCard.tsx",
-      "packages/web/src/components/home/UsageCard.tsx",
-      "packages/web/src/components/home/TeamActivityCard.tsx",
-      "packages/web/src/components/HomeTeamUsage.tsx",
       "packages/web/src/components/ContextSettingsCard.tsx",
       "packages/web/src/components/StorageUsageCard.tsx",
       "packages/web/src/components/ux/OnboardingCard.tsx",
     ]) {
       expect(repoText(file), `${file} 应改用 13px 档`).not.toContain("text-ui-xs");
     }
-    // 12px 的另一个来源是 .ui-micro：首页页脚与团队卡片的元信息曾经用它
-    // （只看 className 里的用法——注释里提到旧值不算违规）
-    expect(repoText("packages/web/src/components/HomePage.tsx")).not.toMatch(/className="[^"]*ui-micro/);
-    expect(repoText("packages/web/src/components/home/TeamActivityCard.tsx")).not.toMatch(/className="[^"]*ui-micro/);
+    // 12px 的另一个来源是 .ui-micro：旧首页曾用它放页脚元信息
+    // （只看 className 里的用法——注释里提到旧值不算违规）。
+    expect(repoText("packages/web/src/components/SettingsPage.tsx")).not.toMatch(/className="[^"]*ui-micro/);
     const hitl = repoText("packages/web/src/components/HitlPolicyCard.tsx");
     expect(hitl).not.toContain("font-mono text-body");
     expect(hitl).toContain("font-mono text-ui-sm");
@@ -1424,9 +1420,10 @@ describe("Editorial Ink 2.5：主窗原生菜单栏与关于页（UPG-DESK-SELEC
     expect(host).toContain('type: "checkbox",\n            checked: Boolean(visible),');
     expect(host).toContain('label: "设置…"');
 
-    // 主窗侧白名单跳页最终落到应用内「关于」（SettingsPage 的 about 页签）
+    // 主窗侧白名单跳页最终落到应用内「设置」浮窗（2.0 里设置页降级为浮窗，
+    // 浮窗里仍是 SettingsPage 那张卡，含 about 页签）
     const app = repoText("packages/web/src/App.tsx");
-    expect(app).toContain('ui.openSettings(request.settingsTab ?? "appearance")');
+    expect(app).toContain('desk.openModal("settings")');
     const settings = repoText("packages/web/src/components/SettingsPage.tsx");
     expect(settings).toContain('{ id: "about", label: "关于" }');
     expect(settings).toContain("<AboutSection highlightedId={highlightId} />");

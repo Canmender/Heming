@@ -15,8 +15,8 @@
  */
 
 import path from "node:path";
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import type { FileRoot } from "@heming/agent-core";
+import type { LlmProfile } from "./hostRuntime.js";
 import {
   MAX_TOOL_ROUNDS,
   runAgentMentions,
@@ -24,27 +24,27 @@ import {
   type ToolBridge,
   type TriggerDeps,
   type TurnProgressEvent,
-} from "../../../packages/web/src/lib/agentStream.js";
+} from "./hostRuntime.js";
 import {
-  streamChat as realStreamChat,
+  realStreamChat,
   type ChatMessage,
   type StreamChatOpts,
-} from "../../../packages/web/src/lib/llmClient.js";
-import { buildAgentContext } from "../../../packages/web/src/lib/agentRuntime/context.js";
-import { resolveBasePrompt } from "../../../packages/web/src/lib/agentRuntime/defaultPrompt.js";
+} from "./hostRuntime.js";
+import { buildAgentContext } from "./hostRuntime.js";
+import { resolveBasePrompt } from "./hostRuntime.js";
 import {
   buildRuntimeSection,
   runtimeToolsFromSpecs,
-} from "../../../packages/web/src/lib/agentRuntime/runtimePrompt.js";
-import { SHELL_TOOL } from "../../../packages/web/src/lib/shell/tool.js";
+} from "./hostRuntime.js";
+import { SHELL_TOOL } from "./hostRuntime.js";
 import { createCliTooling, shellDeniedText } from "./tooling.js";
 import { createCliHistoryPrep, type CliContextStats } from "./contextBudget.js";
-import { estimateTokens } from "../../../packages/web/src/lib/agentContext/tokens.js";
+import { estimateTokens } from "@heming/agent-core";
 import type { CliWorkspaceRuleSet } from "./workspaceRules.js";
 import type { CliApprover } from "./approvals.js";
 import type { RewindRun } from "./rewind.js";
 import type { CliHookVerdict } from "./toolHooks.js";
-import type { ToolPostHookNote } from "../../../packages/web/src/lib/hitl/hooks.js";
+import type { ToolPostHookNote } from "./hostRuntime.js";
 import type { McpConnection } from "./mcpClient.js";
 import type { CliEvent } from "./events.js";
 

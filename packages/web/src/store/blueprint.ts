@@ -1,0 +1,729 @@
+/**
+ * 共创桌的状态中枢（2.0）。
+ *
+ * 分工边界：
+ * - `lib/v2Api.ts`   负责「跟谁说话」（远端 / 本机后备）
+ * - `lib/blueprint/derive.ts` 负责「什么算合法」（引脚、成环、撞车、席位）
+ * - 这里只负责「现在是什么状态、用户点了之后按什么顺序改」
+ *
+ * 所有写操作都先走 backend，再用返回值校正本地快照：服务端是唯一真源，
+ * 本地不做「先改后对账」的乐观路径——画桌的数据量小到不值得为它引入一致性风险。
+ */
+import { create } from "zustand";
+import { ApiError } from "../lib/api.js";
+import {
+  NUDGE_COOLDOWN_MS,
+  PIN_SLOTS,
+  clampSummary,
+  type BlueprintNodeDTO,
+  type BlueprintNodeKind,
+  type BlueprintPinType,
+  type BlueprintSnapshotDTO,
+  type BlueprintWireDTO,
+  type CreateNodeInput,
+  type MarginaliaInput,
+  type PatchNodeInput,
+  type RadarConflictDTO,
+  type ReviewDecision,
+  type WireEndpoints,
+} from "../lib/v2Contract.js";
+import {
+  LOCAL_TEAM_ID,
+  createLocalBlueprintBackend,
+  deriveMemberLoadsFromNodes,
+  isBackendUnavailable,
+  remoteBlueprintBackend,
+  resolveTeamContext,
+  type BlueprintBackend,
+  type LocalBlueprintBackend,
+  type TeamMemberBrief,
+} from "../lib/v2Api.js";
+import { SAMPLE_MEMBERS, sampleBlueprint } from "../lib/blueprint/seed.js";
+import {
+  checkWire,
+  conflictNodeIds,
+  nodeById,
+  repoCollisionWires,
+  type BlueprintPoint,
+  type WireRejection,
+} from "../lib/blueprint/derive.js";
+import { getWorktreeBridge, hasWorktreeBridge } from "../lib/worktree/bridge.js";
+
+/* ── 类型 ─────────────────────────────────────────────────────────────── */
+
+/** 从灵动岛展开舱挂载的四个轻量浮窗。 */
+export type V2Modal = "team" | "model" | "settings" | "openPlatform";
+/** 从指挥舱挂载的两块大浮层：脉络（团队活记忆 + 工艺库）与插件。 */
+export type V2Overlay = "knowledge" | "plugins" | "conversation";
+
+export interface PendingWire {
+  fromNode: string;
+  fromPin: string;
+  type: BlueprintPinType;
+  /** 线头当前所在的世界坐标（松手落点判断与线尾绘制都用它）。 */
+  to: BlueprintPoint;
+  /** 悬停中的目标卡（兼容卡），只影响高亮，不参与提交。 */
+  hoverNodeId: string | null;
+}
+
+export type NoticeTone = "quiet" | "conflict" | "unlock" | "seal";
+
+export interface IslandNotice {
+  id: string;
+  text: string;
+  tone: NoticeTone;
+  at: number;
+}
+
+export interface MarginaliaNote {
+  id: string;
+  nodeId: string;
+  author: string;
+  body: string;
+  kind: "note" | "change_request" | "approval";
+  anchor: string;
+  createdAt: number;
+  resolved: boolean;
+}
+
+export type ConnectResult =
+  | { ok: true; wire: BlueprintWireDTO }
+  | { ok: false; code: WireRejection | "unknown"; message: string };
+
+export type NudgeResult =
+  | { ok: true; nudgeCount: number }
+  | { ok: false; message: string };
+
+export type ReviewResult =
+  | { ok: true; status: string; unlockedNodeIds: string[] }
+  | { ok: false; message: string };
+
+export type SplitWorktreeResult = { ok: true; branch: string; path: string } | { ok: false; message: string };
+
+interface BlueprintState {
+  phase: "idle" | "loading" | "ready";
+  /** 没有团队 / 服务端 2.0 端点未就绪时：本机草图，界面上要说清楚。 */
+  localOnly: boolean;
+  teamId: string;
+  teamName: string;
+  members: TeamMemberBrief[];
+  nodes: BlueprintNodeDTO[];
+  wires: BlueprintWireDTO[];
+  conflicts: RadarConflictDTO[];
+  memberLoads: BlueprintSnapshotDTO["memberLoads"];
+
+  selectedNodeId: string | null;
+  spotlightUserId: string | null;
+  dossierNodeId: string | null;
+  pending: PendingWire | null;
+  notices: IslandNotice[];
+  marginalia: Record<string, MarginaliaNote[]>;
+  /** 已催办时刻，做 30 分钟冷却的前端预判（服务端仍会兜底 429）。 */
+  nudgedAt: Record<string, number>;
+
+  dialogueExpanded: boolean;
+  boardExpanded: boolean;
+  dialogueOffset: { x: number; y: number };
+  boardOffset: { x: number; y: number };
+  cabinOpen: boolean;
+  modal: V2Modal | null;
+  overlay: V2Overlay | null;
+
+  init: (options?: { force?: boolean }) => Promise<void>;
+  refresh: () => Promise<void>;
+  select: (nodeId: string | null) => void;
+  setSpotlight: (userId: string | null) => void;
+  openDossier: (nodeId: string) => void;
+  closeDossier: () => void;
+
+  startWire: (nodeId: string, pinId: string, at: BlueprintPoint) => void;
+  moveWire: (at: BlueprintPoint, hoverNodeId?: string | null) => void;
+  cancelWire: () => void;
+
+  connect: (endpoints: WireEndpoints) => Promise<ConnectResult>;
+  disconnect: (wireId: string) => Promise<void>;
+  disconnectAll: (nodeId: string) => Promise<void>;
+
+  createNode: (input: CreateNodeInput) => Promise<BlueprintNodeDTO | null>;
+  updateNode: (nodeId: string, patch: PatchNodeInput) => Promise<void>;
+  deleteNode: (nodeId: string) => Promise<void>;
+  /** 拖拽过程只改本地坐标（不请求），松手才落库。 */
+  moveNodeTo: (nodeId: string, x: number, y: number) => void;
+  commitNodePosition: (nodeId: string) => Promise<void>;
+
+  nudge: (nodeId: string) => Promise<NudgeResult>;
+  reviewNode: (nodeId: string, decision: ReviewDecision, marginalia?: MarginaliaInput[]) => Promise<ReviewResult>;
+  splitWorktree: (nodeId: string) => Promise<SplitWorktreeResult>;
+
+  addMarginalia: (nodeId: string, body: string, kind?: MarginaliaNote["kind"], anchor?: string) => void;
+  resolveMarginalia: (nodeId: string, noteId: string) => void;
+
+  pushNotice: (text: string, tone?: NoticeTone) => void;
+  dismissNotice: (id: string) => void;
+
+  setDialogueExpanded: (expanded: boolean) => void;
+  setBoardExpanded: (expanded: boolean) => void;
+  moveFloat: (which: "dialogue" | "board", x: number, y: number) => void;
+  setCabinOpen: (open: boolean) => void;
+  openModal: (modal: V2Modal) => void;
+  closeModal: () => void;
+  openOverlay: (overlay: V2Overlay) => void;
+  closeOverlay: () => void;
+
+  /** WS 帧入口：契约 §3 的五类事件。 */
+  applyRealtime: (event: unknown) => void;
+}
+
+/* ── 模块级：后端选择（不进 store，避免把可序列化状态和连接混在一起） ── */
+
+let backend: BlueprintBackend | null = null;
+let initPromise: Promise<void> | null = null;
+let idleNodes: BlueprintNodeDTO[] = [];
+
+/** 单测钩子：注入确定性的后备后端/种子，不让用例依赖网络与时钟。 */
+export function __setBlueprintBackendForTests(next: BlueprintBackend | null, seedNodes: BlueprintNodeDTO[] = []): void {
+  backend = next;
+  idleNodes = [...seedNodes];
+  initPromise = null;
+}
+
+function nextNoticeId(): string {
+  return `notice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function messageForRejection(code: WireRejection | "unknown"): string {
+  switch (code) {
+    case "pin_type_mismatch":
+      return "这两种线接不上：执行流只接执行流，交接只接交接。";
+    case "dependency_cycle":
+      return "这样接会绕成一个环——换个方向，或者中间加一道交接。";
+    case "duplicate":
+      return "这条线已经画过了。";
+    default:
+      return "没连上，稍后再试一次。";
+  }
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.message === "nudge_cooldown") return "刚催过：同一个人同一件事，半小时内只提醒一次。";
+    if (error.message === "pin_type_mismatch") return messageForRejection("pin_type_mismatch");
+    if (error.message === "dependency_cycle") return messageForRejection("dependency_cycle");
+    if (error.status === 403) return "这件事不归你管：需要团队管理员权限。";
+    if (error.status === 404) return "这张卡已经不在桌上了，刷新一下。";
+    return error.message || "操作没成功。";
+  }
+  if (error instanceof TypeError) return "连不上协同服务，改动先留在本机。";
+  return "操作没成功。";
+}
+
+/* ── store ────────────────────────────────────────────────────────────── */
+
+const initialExpanded = () => {
+  if (typeof window === "undefined") return { dialogue: true, board: true };
+  const width = window.innerWidth ?? 1440;
+  return { dialogue: width >= 1180, board: width >= 1024 };
+};
+
+export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
+  phase: "idle",
+  localOnly: true,
+  teamId: LOCAL_TEAM_ID,
+  teamName: "本机草图",
+  members: [],
+  nodes: [],
+  wires: [],
+  conflicts: [],
+  memberLoads: [],
+
+  selectedNodeId: null,
+  spotlightUserId: null,
+  dossierNodeId: null,
+  pending: null,
+  notices: [],
+  marginalia: {},
+  nudgedAt: {},
+
+  dialogueExpanded: initialExpanded().dialogue,
+  boardExpanded: initialExpanded().board,
+  dialogueOffset: { x: 0, y: 0 },
+  boardOffset: { x: 0, y: 0 },
+  cabinOpen: false,
+  modal: null,
+  overlay: null,
+
+  async init(options) {
+    if (get().phase === "ready" && !options?.force) return;
+    if (initPromise && !options?.force) return initPromise;
+
+    const run = async () => {
+      set({ phase: "loading" });
+      const context = await resolveTeamContext();
+      if (!context) {
+        // 没有团队：本机草图，示例卡摆上，界面上明确标注「本机草图」。
+        const local = createLocalBlueprintBackend({ seed: sampleBlueprint(LOCAL_TEAM_ID) });
+        backend = local;
+        const snapshot = await local.load(LOCAL_TEAM_ID);
+        set({
+          phase: "ready",
+          localOnly: true,
+          teamId: LOCAL_TEAM_ID,
+          teamName: "本机草图",
+          members: SAMPLE_MEMBERS.map((member) => ({ ...member, online: member.userId === "member-you" })),
+          nodes: snapshot.nodes,
+          wires: snapshot.wires,
+          conflicts: [],
+          memberLoads: snapshot.memberLoads,
+          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+        });
+        return;
+      }
+
+      const remoteAttempt = remoteBlueprintBackend;
+      try {
+        const snapshot = await remoteAttempt.load(context.teamId);
+        backend = remoteAttempt;
+        set({
+          phase: "ready",
+          localOnly: false,
+          teamId: context.teamId,
+          teamName: context.teamName,
+          members: context.members,
+          nodes: snapshot.nodes,
+          wires: snapshot.wires,
+          conflicts: snapshot.conflicts,
+          memberLoads: snapshot.memberLoads.length > 0 ? snapshot.memberLoads : deriveMemberLoadsFromNodes(snapshot.nodes),
+          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+        });
+      } catch (error) {
+        if (!isBackendUnavailable(error)) {
+          set({ phase: "idle" });
+          throw error;
+        }
+        // 团队在、2.0 端点还没上：本机开工，但如实标成「未同步」。
+        const local = createLocalBlueprintBackend({ seed: sampleBlueprint(context.teamId) });
+        backend = local;
+        const snapshot = await local.load(context.teamId);
+        set({
+          phase: "ready",
+          localOnly: true,
+          teamId: context.teamId,
+          teamName: `${context.teamName} · 本机`,
+          members: context.members.length > 0 ? context.members : SAMPLE_MEMBERS.map((member) => ({ ...member, online: false })),
+          nodes: snapshot.nodes,
+          wires: snapshot.wires,
+          conflicts: [],
+          memberLoads: snapshot.memberLoads,
+          selectedNodeId: snapshot.nodes.find((node) => node.kind === "work")?.id ?? null,
+        });
+      }
+    };
+
+    initPromise = run();
+    try {
+      await initPromise;
+    } finally {
+      initPromise = null;
+    }
+  },
+
+  async refresh() {
+    const state = get();
+    if (!backend) return;
+    try {
+      const snapshot = await backend.load(state.teamId);
+      // 拖拽中不覆盖坐标：用户的手指还在拖，别把卡拽回原位。
+      set({ nodes: snapshot.nodes, wires: snapshot.wires, conflicts: snapshot.conflicts, memberLoads: snapshot.memberLoads });
+    } catch (error) {
+      get().pushNotice(errorMessage(error), "quiet");
+    }
+  },
+
+  select(nodeId) {
+    set({ selectedNodeId: nodeId });
+  },
+
+  setSpotlight(userId) {
+    set({ spotlightUserId: userId });
+  },
+
+  openDossier(nodeId) {
+    set({ dossierNodeId: nodeId, selectedNodeId: nodeId, cabinOpen: false });
+  },
+
+  closeDossier() {
+    set({ dossierNodeId: null });
+  },
+
+  startWire(nodeId, pinId, at) {
+    const node = nodeById(get().nodes, nodeId);
+    if (!node) return;
+    const pinType = pinTypeOf(node.kind, pinId);
+    if (!pinType) return;
+    set({ pending: { fromNode: nodeId, fromPin: pinId, type: pinType, to: at, hoverNodeId: null } });
+  },
+
+  moveWire(at, hoverNodeId = null) {
+    const pending = get().pending;
+    if (!pending) return;
+    set({ pending: { ...pending, to: at, hoverNodeId } });
+  },
+
+  cancelWire() {
+    if (get().pending) set({ pending: null });
+  },
+
+  async connect(endpoints) {
+    const state = get();
+    const verdict = checkWire(state.nodes, state.wires, endpoints);
+    if (!verdict.ok) {
+      // 本地能判出来的错不打扰服务端；界面据此退暗/提示，不弹错误模态。
+      return { ok: false, code: verdict.code, message: messageForRejection(verdict.code) };
+    }
+    if (!backend) return { ok: false, code: "unknown", message: messageForRejection("unknown") };
+    try {
+      const result = await backend.createWire(state.teamId, endpoints);
+      set((current) => ({
+        wires: [...current.wires, result.wire],
+        conflicts: result.conflicts.length > 0 ? result.conflicts : current.conflicts,
+        pending: null,
+      }));
+      for (const conflict of result.conflicts) {
+        get().pushNotice(`两条手同时改 ${conflict.filePath}`, "conflict");
+      }
+      return { ok: true, wire: result.wire };
+    } catch (error) {
+      const code = error instanceof ApiError && error.message === "dependency_cycle"
+        ? "dependency_cycle"
+        : error instanceof ApiError && error.message === "pin_type_mismatch"
+          ? "pin_type_mismatch"
+          : "unknown";
+      const message = errorMessage(error);
+      set({ pending: null });
+      get().pushNotice(message, "quiet");
+      return { ok: false, code, message };
+    }
+  },
+
+  async disconnect(wireId) {
+    const state = get();
+    if (!backend) return;
+    const snapshotBefore = state.wires;
+    set({ wires: state.wires.filter((wire) => wire.id !== wireId) });
+    try {
+      const result = await backend.deleteWire(state.teamId, wireId);
+      set((current) => ({ conflicts: result.conflicts.length > 0 ? result.conflicts : current.conflicts }));
+    } catch (error) {
+      set({ wires: snapshotBefore });
+      get().pushNotice(errorMessage(error), "quiet");
+    }
+  },
+
+  async disconnectAll(nodeId) {
+    const state = get();
+    if (!backend) return;
+    const wires = state.wires.filter((wire) => wire.fromNode === nodeId || wire.toNode === nodeId);
+    for (const wire of wires) {
+      await get().disconnect(wire.id);
+    }
+  },
+
+  async createNode(input) {
+    if (!backend) return null;
+    try {
+      const result = await backend.createNode(get().teamId, {
+        ...input,
+        summary: input.summary ? clampSummary(input.summary) : input.summary,
+        ownerName: input.ownerId ? get().members.find((member) => member.userId === input.ownerId)?.displayName ?? "队友" : "待认领",
+      });
+      set((current) => ({
+        nodes: [...current.nodes, result.node],
+        selectedNodeId: result.node.id,
+        memberLoads: deriveMemberLoadsFromNodes([...current.nodes, result.node]),
+      }));
+      if (result.overloadWarning) {
+        get().pushNotice(`${result.overloadWarning.displayName} 手上已经 ${result.overloadWarning.activeCount} 件在动，这张卡要压给别人吗？`, "quiet");
+      }
+      return result.node;
+    } catch (error) {
+      get().pushNotice(errorMessage(error), "quiet");
+      return null;
+    }
+  },
+
+  async updateNode(nodeId, patch) {
+    if (!backend) return;
+    try {
+      const result = await backend.patchNode(get().teamId, nodeId, patch);
+      set((current) => ({
+        nodes: current.nodes.map((node) => (node.id === nodeId ? result.node : node)),
+      }));
+    } catch (error) {
+      get().pushNotice(errorMessage(error), "quiet");
+    }
+  },
+
+  async deleteNode(nodeId) {
+    if (!backend) return;
+    try {
+      const result = await backend.deleteNode(get().teamId, nodeId);
+      const removed = new Set(result.removedWireIds);
+      set((current) => ({
+        nodes: current.nodes.filter((node) => node.id !== nodeId),
+        wires: current.wires.filter((wire) => !removed.has(wire.id)),
+        selectedNodeId: current.selectedNodeId === nodeId ? null : current.selectedNodeId,
+        dossierNodeId: current.dossierNodeId === nodeId ? null : current.dossierNodeId,
+        pending: current.pending && current.pending.fromNode === nodeId ? null : current.pending,
+      }));
+    } catch (error) {
+      get().pushNotice(errorMessage(error), "quiet");
+    }
+  },
+
+  moveNodeTo(nodeId, x, y) {
+    set((current) => ({
+      nodes: current.nodes.map((node) => (node.id === nodeId ? { ...node, x, y } : node)),
+    }));
+  },
+
+  async commitNodePosition(nodeId) {
+    const node = nodeById(get().nodes, nodeId);
+    if (!node || !backend) return;
+    try {
+      const result = await backend.patchNode(get().teamId, nodeId, { x: Math.round(node.x), y: Math.round(node.y) });
+      set((current) => ({ nodes: current.nodes.map((item) => (item.id === nodeId ? result.node : item)) }));
+    } catch {
+      // 位置没落库不打断人：下次刷新会回到服务端的坐标，但拖动本身不报错。
+    }
+  },
+
+  async nudge(nodeId) {
+    const state = get();
+    const last = state.nudgedAt[nodeId] ?? 0;
+    if (Date.now() - last < NUDGE_COOLDOWN_MS) {
+      return { ok: false, message: "刚催过：同一个人同一件事，半小时内只提醒一次。" };
+    }
+    if (!backend) return { ok: false, message: messageForRejection("unknown") };
+    try {
+      const result = await backend.nudge(state.teamId, nodeId);
+      set((current) => ({
+        nudgedAt: { ...current.nudgedAt, [nodeId]: Date.now() },
+        nodes: current.nodes.map((node) => (node.id === nodeId ? { ...node, nudgeCount: result.nudgeCount } : node)),
+      }));
+      const target = nodeById(state.nodes, nodeId);
+      get().pushNotice(`已提醒 ${target?.ownerName ?? "对方"}：${target?.title ?? "这件事"}`, "quiet");
+      return { ok: true, nudgeCount: result.nudgeCount };
+    } catch (error) {
+      return { ok: false, message: errorMessage(error) };
+    }
+  },
+
+  async reviewNode(nodeId, decision, marginalia) {
+    if (!backend) return { ok: false, message: messageForRejection("unknown") };
+    try {
+      const result = await backend.review(get().teamId, nodeId, decision, marginalia);
+      set((current) => ({
+        nodes: current.nodes.map((node) => {
+          if (node.id === nodeId) return { ...node, status: result.status as BlueprintNodeDTO["status"] };
+          if (result.unlockedNodeIds.includes(node.id) && node.status === "blocked") return { ...node, status: "active" };
+          return node;
+        }),
+      }));
+      if (decision === "accept") {
+        get().pushNotice(
+          result.unlockedNodeIds.length > 0 ? `已落印，连带解锁 ${result.unlockedNodeIds.length} 张下游卡` : "已落印",
+          "seal",
+        );
+      } else {
+        get().pushNotice("已退回，页边批注随卡带走", "quiet");
+      }
+      void get().refresh();
+      return { ok: true, status: result.status, unlockedNodeIds: result.unlockedNodeIds };
+    } catch (error) {
+      return { ok: false, message: errorMessage(error) };
+    }
+  },
+
+  async splitWorktree(nodeId) {
+    const node = nodeById(get().nodes, nodeId);
+    if (!node || node.kind !== "repo") return { ok: false, message: "只有仓库模块能分列。" };
+    if (!hasWorktreeBridge()) {
+      return { ok: false, message: "当前环境没有工作树能力：在桌面端打开才能分列，网页里只能提醒。" };
+    }
+    const bridge = getWorktreeBridge();
+    if (!bridge) return { ok: false, message: "当前环境没有工作树能力。" };
+    // 可写根的读取来自 @heming/agent-core 的宿主注入层：它的 barrel 里有 Node 专用桥，
+    // 浏览器端静态求值会整页崩。这条路径本来只在桌面端点得到，所以按需加载。
+    const { currentFileRoots } = await import("../lib/fileEdit/roots.js");
+    const roots = currentFileRoots();
+    if (roots.length === 0) {
+      return { ok: false, message: "还没配置可写目录：到设置里加上仓库根目录，再回来分列。" };
+    }
+    const writeRoot = roots.find((root) => root.mode === "write") ?? roots[0];
+    const relative = typeof node.meta?.path === "string" ? node.meta.path : "";
+    const absolute = /^[a-zA-Z]:[\\/]/.test(relative) || relative.startsWith("/")
+      ? relative
+      : `${writeRoot.path.replace(/[\\/]+$/, "")}/${relative.replace(/^[\\/]+/, "")}`.replace(/\/$/, "");
+
+    try {
+      const result = await bridge.create({ roots, path: absolute });
+      if (!result.ok) return { ok: false, message: result.error || "工作树没建起来。" };
+      const meta = {
+        ...(node.meta ?? {}),
+        worktreeId: result.id,
+        worktreeBranch: result.branch,
+        worktreePath: result.path,
+      };
+      set((current) => ({
+        nodes: current.nodes.map((item) => (item.id === nodeId ? { ...item, meta } : item)),
+      }));
+      void get().updateNode(nodeId, { meta });
+      get().pushNotice(`已分列到 ${result.branch}`, "quiet");
+      return { ok: true, branch: result.branch, path: result.path };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : "工作树没建起来。" };
+    }
+  },
+
+  addMarginalia(nodeId, body, kind = "note", anchor = "") {
+    const trimmed = body.trim();
+    if (!trimmed) return;
+    const note: MarginaliaNote = {
+      id: `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      nodeId,
+      author: "我",
+      body: clampSummary(trimmed),
+      kind,
+      anchor,
+      createdAt: Date.now(),
+      resolved: false,
+    };
+    set((current) => ({
+      marginalia: { ...current.marginalia, [nodeId]: [...(current.marginalia[nodeId] ?? []), note] },
+    }));
+  },
+
+  resolveMarginalia(nodeId, noteId) {
+    set((current) => ({
+      marginalia: {
+        ...current.marginalia,
+        [nodeId]: (current.marginalia[nodeId] ?? []).map((note) =>
+          note.id === noteId ? { ...note, resolved: true } : note,
+        ),
+      },
+    }));
+  },
+
+  pushNotice(text, tone = "quiet") {
+    const notice: IslandNotice = { id: nextNoticeId(), text, tone, at: Date.now() };
+    set((current) => ({ notices: [...current.notices, notice].slice(-3) }));
+  },
+
+  dismissNotice(id) {
+    set((current) => ({ notices: current.notices.filter((notice) => notice.id !== id) }));
+  },
+
+  setDialogueExpanded(expanded) {
+    set({ dialogueExpanded: expanded });
+  },
+
+  setBoardExpanded(expanded) {
+    set({ boardExpanded: expanded });
+  },
+
+  moveFloat(which, x, y) {
+    set(which === "dialogue" ? { dialogueOffset: { x, y } } : { boardOffset: { x, y } });
+  },
+
+  setCabinOpen(open) {
+    set({ cabinOpen: open });
+  },
+
+  openModal(modal) {
+    // 模态浮窗与大浮层互斥：一次只让一块盖在画桌上，关掉的路径也统一。
+    set({ modal, cabinOpen: false, overlay: null });
+  },
+
+  closeModal() {
+    set({ modal: null });
+  },
+
+  openOverlay(overlay) {
+    // 大浮层与四浮窗、指挥舱互斥，同一时刻只留一层。
+    set({ overlay, modal: null, cabinOpen: false });
+  },
+
+  closeOverlay() {
+    set({ overlay: null });
+  },
+
+  applyRealtime(event) {
+    const state = get();
+    if (!event || typeof event !== "object") return;
+    const frame = event as { type?: string; teamId?: string; conflicts?: RadarConflictDTO[]; unlockedNodeIds?: string[]; actorName?: string; fromDisplayName?: string; kind?: string };
+    if (frame.type === undefined) return;
+    // 只处理当前桌的帧：别的团队的推送不该打断这里。
+    if (frame.teamId && state.teamId !== LOCAL_TEAM_ID && frame.teamId !== state.teamId) return;
+    switch (frame.type) {
+      case "blueprint_updated":
+        void state.refresh();
+        break;
+      case "radar_conflict":
+        if (Array.isArray(frame.conflicts)) {
+          set({ conflicts: frame.conflicts });
+          const hit = conflictNodeIds(state.nodes, frame.conflicts);
+          if (frame.conflicts.length > 0) {
+            const first = frame.conflicts[0];
+            get().pushNotice(
+              hit.size > 0 ? `两条手同时改 ${first.filePath}` : `有人在改 ${first.filePath}`,
+              "conflict",
+            );
+          }
+        }
+        break;
+      case "work_unlocked":
+        if (Array.isArray(frame.unlockedNodeIds)) {
+          const unlocked = new Set(frame.unlockedNodeIds);
+          set({
+            nodes: state.nodes.map((node) =>
+              unlocked.has(node.id) && node.status === "blocked" ? { ...node, status: "active" } : node,
+            ),
+          });
+          get().pushNotice(`解锁了 ${frame.unlockedNodeIds.length} 张下游卡`, "unlock");
+        }
+        break;
+      case "work_submitted":
+        get().pushNotice(`${frame.actorName ?? "外部平台"} 交了新的交付，等你落印`, "seal");
+        void state.refresh();
+        break;
+      case "friend_signal":
+        get().pushNotice(frame.kind === "request" ? `${frame.fromDisplayName ?? "有人"} 想加你为常用协作者` : `${frame.fromDisplayName ?? "对方"} 通过了你的申请`, "quiet");
+        break;
+      default:
+        break;
+    }
+  },
+}));
+
+/** 读某个槽位的线类型：画线头与校验都走它，不各自解释一遍 PIN_SLOTS。 */
+export function pinTypeOf(kind: BlueprintNodeKind, pinId: string): BlueprintPinType | null {
+  return PIN_SLOTS[kind].find((slot) => slot.id === pinId)?.type ?? null;
+}
+
+/* ── 选择器（组件读状态只走这里，方便单测固定形状） ────────────────────── */
+
+export function useBlueprintNodes(): BlueprintNodeDTO[] {
+  return useBlueprintStore((state) => state.nodes);
+}
+
+export function useSelectedNode(): BlueprintNodeDTO | null {
+  const nodes = useBlueprintStore((state) => state.nodes);
+  const selectedNodeId = useBlueprintStore((state) => state.selectedNodeId);
+  return selectedNodeId ? nodeById(nodes, selectedNodeId) : null;
+}
+
+export function useRepoSplits(): Map<string, BlueprintWireDTO[]> {
+  const nodes = useBlueprintStore((state) => state.nodes);
+  const wires = useBlueprintStore((state) => state.wires);
+  return repoCollisionWires(nodes, wires);
+}

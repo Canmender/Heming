@@ -174,6 +174,10 @@
         "turn-undo": "可撤回",
         "context-warn": "上下文",
         "job-ready": "后台",
+        "team-conflict": "撞车",
+        "work-unlocked": "已解锁",
+        "work-submitted": "待落印",
+        "friend-signal": "好友",
       };
 
       function esc(text) {
@@ -314,11 +318,52 @@
         return html;
       }
 
+      /** 撞车：同一条路径上的两个人，桌面只给「回桌处理」或「就地分列」。 */
+      function renderConflict(activity) {
+        var conflict = activity.conflict;
+        var html = '<p class="meta">同一条路径被两个人同时改</p>';
+        html += '<p class="card-title mono">' + esc(conflict.filePath) + "</p>";
+        if (conflict.actors && conflict.actors.length) {
+          html += '<ul class="meta-list">';
+          for (var i = 0; i < conflict.actors.length; i += 1) {
+            html += "<li>" + esc(conflict.actors[i]) + "</li>";
+          }
+          html += "</ul>";
+        }
+        if (activity.note) html += '<p class="note">' + esc(activity.note) + "</p>";
+        return html;
+      }
+
+      /** 外部交付：谁把活交回来了，等着落印。 */
+      function renderDelivery(activity) {
+        var delivery = activity.delivery;
+        var html = '<p class="meta">外部编辑器交回了交付</p>';
+        html += '<p class="card-title">' + esc(delivery.nodeCode) + " · " + esc(activity.title || "等你落印") + "</p>";
+        html += '<ul class="meta-list">';
+        html += "<li>交付人：" + esc(delivery.actorName) + "</li>";
+        if (delivery.platform) html += "<li>来源：" + esc(delivery.platform) + "</li>";
+        html += "</ul>";
+        if (activity.note) html += '<p class="note">' + esc(activity.note) + "</p>";
+        return html;
+      }
+
+      /** 好友信号：只提醒一次，不在这里展开社交。 */
+      function renderFriend(activity) {
+        var friend = activity.friend;
+        var html = '<p class="meta">' + esc(friend.kind === "request" ? "收到好友申请" : "好友关系已通过") + "</p>";
+        html += '<p class="card-title">' + esc(friend.fromDisplayName) + "</p>";
+        if (activity.note) html += '<p class="note">' + esc(activity.note) + "</p>";
+        return html;
+      }
+
       function renderExpanded(activity) {
         var body;
         if (activity.kind === "hitl" && activity.hitl) body = renderHitl(activity);
         else if (activity.kind === "turn-undo" && activity.undo) body = renderUndo(activity);
         else if (activity.kind === "model-alert" && activity.model) body = renderModel(activity);
+        else if (activity.kind === "team-conflict" && activity.conflict) body = renderConflict(activity);
+        else if (activity.kind === "work-submitted" && activity.delivery) body = renderDelivery(activity);
+        else if (activity.kind === "friend-signal" && activity.friend) body = renderFriend(activity);
         else body = renderGeneric(activity);
 
         var foot = '<div class="panel-foot">';
@@ -327,6 +372,22 @@
         }
         if (activity.kind === "team" && activity.team && activity.team.taskId) {
           foot += '<button type="button" class="btn" data-act="open-team">直达团队看板</button>';
+        }
+        if (activity.kind === "team-conflict" && activity.conflict) {
+          // 有仓库卡就就地分列，没有就回桌当面处理——不在桌面窗里假装能解决。
+          foot += activity.conflict.nodeId
+            ? '<button type="button" class="btn primary" data-act="split">✂ 分列工作树</button>'
+            : '<button type="button" class="btn primary" data-act="open-blueprint">回共创桌处理</button>';
+        }
+        if (activity.kind === "work-submitted" && activity.delivery) {
+          if (activity.delivery.nodeId) foot += '<button type="button" class="btn primary" data-act="seal">落印验收</button>';
+          foot += '<button type="button" class="btn" data-act="open-node">看这张卡</button>';
+        }
+        if (activity.kind === "work-unlocked") {
+          foot += '<button type="button" class="btn primary" data-act="open-blueprint">回共创桌</button>';
+        }
+        if (activity.kind === "friend-signal") {
+          foot += '<button type="button" class="btn primary" data-act="open-board">打开团队看板</button>';
         }
         foot += '<button type="button" class="btn ghost" data-act="dismiss">' + (activity.kind === "hitl" ? "稍后处理" : "知道了") + "</button></div>";
 
@@ -410,6 +471,40 @@
         if (act === "open-team") {
           sendAction({ type: "nav:open-team", taskId: activity.team && activity.team.taskId });
           collapse();
+          return;
+        }
+        if (act === "open-blueprint") {
+          sendAction({ type: "nav:open-blueprint" });
+          collapse();
+          return;
+        }
+        if (act === "open-board") {
+          sendAction({ type: "nav:open-board" });
+          collapse();
+          return;
+        }
+        if (act === "open-node") {
+          var nodeId = activity.delivery && activity.delivery.nodeId;
+          sendAction(nodeId ? { type: "nav:open-blueprint", nodeId: nodeId } : { type: "nav:open-blueprint" });
+          collapse();
+          return;
+        }
+        if (act === "seal") {
+          if (activity.delivery && activity.delivery.nodeId) {
+            sendAction({ type: "blueprint:seal", nodeId: activity.delivery.nodeId });
+            collapse();
+          }
+          return;
+        }
+        if (act === "split") {
+          if (activity.conflict && activity.conflict.nodeId) {
+            sendAction({
+              type: "radar:split-worktree",
+              nodeId: activity.conflict.nodeId,
+              filePath: activity.conflict.filePath,
+            });
+            collapse();
+          }
           return;
         }
         if (act === "undo-all") {

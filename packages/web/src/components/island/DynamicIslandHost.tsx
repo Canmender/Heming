@@ -23,6 +23,8 @@ import {
   IslandSecondaryPill,
 } from "./DynamicIslandPill.js";
 import { IslandExpandedView } from "./IslandExpandedView.js";
+import { IslandCabin } from "./IslandCabin.js";
+import { useBlueprintStore } from "../../store/blueprint.js";
 
 /** hover 去抖：280ms 内不响应，超过才点亮 1px 描边（§8.1 第 5 条）。 */
 const HOVER_HINT_DELAY_MS = 280;
@@ -44,6 +46,11 @@ export function DynamicIslandHost() {
   const snapshot = useIslandSnapshot();
   const preferences = useIslandPreferences();
   const now = useIslandStore((state) => state.now);
+  const cabinOpen = useBlueprintStore((state) => state.cabinOpen);
+  const pendingSealCount = useBlueprintStore(
+    (state) => state.nodes.filter((node) => node.status === "in_review").length,
+  );
+  const conflictCount = useBlueprintStore((state) => state.conflicts.length);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const clusterRef = useRef<HTMLDivElement | null>(null);
@@ -213,6 +220,29 @@ export function DynamicIslandHost() {
     [handleAction, open],
   );
 
+  const closeCabin = useCallback(() => {
+    useBlueprintStore.getState().setCabinOpen(false);
+  }, []);
+
+  const toggleCabin = useCallback(() => {
+    const state = useBlueprintStore.getState();
+    // 舱与「活动卡片展开」互斥：舱要的是整块桌面，卡片要的是一条消息。
+    if (!state.cabinOpen) useIslandStore.getState().setExpanded(false);
+    state.setCabinOpen(!state.cabinOpen);
+  }, []);
+
+  // 指挥舱开着时 Esc 先收舱；输入框里的 Esc 让给输入法/浮层。
+  useEffect(() => {
+    if (!cabinOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || isTypingTarget(event.target)) return;
+      event.preventDefault();
+      closeCabin();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [cabinOpen, closeCabin]);
+
   if (!preferences.enabledInApp) return null;
 
   const primary = snapshot.primary;
@@ -256,6 +286,27 @@ export function DynamicIslandHost() {
           </>
         )}
       </div>
+      {expanded ? null : (
+        <div className="island-cabin-layer" data-open={cabinOpen ? "true" : "false"}>
+          <button
+            type="button"
+            className="island-cabin-trigger"
+            data-testid="island-cabin-trigger"
+            aria-expanded={cabinOpen}
+            aria-haspopup="dialog"
+            aria-label="团队指挥舱"
+            onClick={toggleCabin}
+          >
+            指挥舱
+            {pendingSealCount + conflictCount > 0 ? (
+              <span className="island-cabin-trigger-count" aria-hidden="true">
+                {pendingSealCount + conflictCount}
+              </span>
+            ) : null}
+          </button>
+          {cabinOpen ? <IslandCabin onClose={closeCabin} /> : null}
+        </div>
+      )}
       <div role="status" aria-live="polite" className="sr-only" data-testid="island-live">
         {announcement}
       </div>

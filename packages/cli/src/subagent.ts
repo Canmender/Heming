@@ -22,8 +22,8 @@
  * 接受（模型习惯这么写），但会被逐个串行执行。
  */
 
-import type { ChatMessage, StreamChatOpts, ToolCall } from "../../../packages/web/src/lib/llmClient.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import type { ChatMessage, StreamChatOpts, ToolCall } from "./hostRuntime.js";
+import type { LlmProfile } from "./hostRuntime.js";
 
 /** 工具名：与桌面端同名，模型在两边行为一致。 */
 export const SUBAGENT_TOOL = "agent_task";

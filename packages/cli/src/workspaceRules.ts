@@ -22,7 +22,7 @@ import {
   WORKSPACE_RULES_FILE,
   parseWorkspaceRules,
   type WorkspaceRulesConfig,
-} from "../../../packages/web/src/lib/hitl/workspaceRules.js";
+} from "@heming/agent-core";
 
 /** 规则文件大小上限：一份权限规则不该有几百 KB。 */
 export const CLI_WORKSPACE_RULES_MAX_BYTES = 256 * 1024;

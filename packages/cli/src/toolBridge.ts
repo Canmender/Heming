@@ -12,13 +12,13 @@
  */
 
 import { createNodeToolBridge, type ComposableToolBridge } from "@heming/agent-core";
-import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import type { FileFsBridge } from "../../../packages/web/src/lib/fileEdit/bridge.js";
-import { buildFileToolBridge } from "../../../packages/web/src/lib/fileEdit/tools.js";
-import { buildTodoToolBridge } from "../../../packages/web/src/lib/todo/tool.js";
-import { buildToolOutputBridge } from "../../../packages/web/src/lib/spill/tool.js";
-import { buildShellToolBridgeIfAvailable, SHELL_TOOL } from "../../../packages/web/src/lib/shell/tool.js";
+import type { ToolBridge } from "./hostRuntime.js";
+import type { FileRoot } from "@heming/agent-core";
+import type { FileFsBridge } from "./hostRuntime.js";
+import { buildFileToolBridge } from "./hostRuntime.js";
+import { buildTodoToolBridge } from "./hostRuntime.js";
+import { buildToolOutputBridge } from "./hostRuntime.js";
+import { buildShellToolBridgeIfAvailable, SHELL_TOOL } from "./hostRuntime.js";
 import { createCliShellBridge } from "./shellBridge.js";
 
 type ToolResult = Awaited<ReturnType<ToolBridge["execute"]>>;

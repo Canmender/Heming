@@ -45,8 +45,8 @@ import {
   type SessionRecord,
 } from "./sessions.js";
 import { readPromptFromStdin } from "./stdin.js";
-import { MAX_TOOL_ROUNDS } from "../../../packages/web/src/lib/agentStream.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import { MAX_TOOL_ROUNDS } from "./hostRuntime.js";
+import type { LlmProfile } from "./hostRuntime.js";
 
 const USAGE = `用法：
   heming run [选项] <prompt...>              跑一轮，最终回答流式写到 stdout

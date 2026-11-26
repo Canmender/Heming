@@ -9,7 +9,6 @@
  * 这里刻意不引 ChatPageRuntime：那个文件是会话页的巨型组件，岛不能反向依赖它。
  */
 import { getFileBridge, hasUndoBridge } from "../fileEdit/bridge.js";
-import { fileRootsFor } from "../fileEdit/roots.js";
 import { useChatStore } from "../../store/chat.js";
 
 export interface UndoTurnSuccess {
@@ -56,6 +55,9 @@ export async function undoTurnPaths(
   const workspace =
     useChatStore.getState().conversations.find((conversation) => conversation.id === conversationId)
       ?.workspace ?? null;
+  // `fileEdit/roots` 的重导出会求值 agent-core 根 barrel（含 Node 专用文件桥），
+  // 静态导入会让浏览器 dev 首屏当场抛 `node:fs externalized`。这里本来就在 async 流程里。
+  const { fileRootsFor } = await import("../fileEdit/roots.js");
   const roots = fileRootsFor(workspace);
 
   for (const path of paths) {

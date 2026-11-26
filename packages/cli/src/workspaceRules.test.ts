@@ -11,8 +11,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import type { WorkspaceRulesConfig } from "../../../packages/web/src/lib/hitl/workspaceRules.js";
+import type { FileRoot } from "@heming/agent-core";
+import type { WorkspaceRulesConfig } from "@heming/agent-core";
 import { createCliGate } from "./tooling.js";
 import {
   CLI_WORKSPACE_RULES_MAX_BYTES,

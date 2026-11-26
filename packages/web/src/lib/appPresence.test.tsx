@@ -4,6 +4,7 @@ import { useAppPresence } from "./appPresence.js";
 import { connectWs } from "./ws.js";
 import { useAuthStore } from "../store/auth.js";
 import { useIslandStore } from "../store/island.js";
+import { useBlueprintStore } from "../store/blueprint.js";
 
 vi.mock("./ws.js", () => ({ connectWs: vi.fn() }));
 
@@ -49,6 +50,29 @@ describe("lib/appPresence", () => {
     } as never);
     expect(upsertActivity).toHaveBeenCalledTimes(1);
     expect(upsertActivity.mock.calls[0][0]).toMatchObject({ kind: "team", eventType: "rejected" });
+  });
+
+  it("2.0 协同事件：画桌当场校准，撞车与交付在岛上留一句", () => {
+    const upsertActivity = vi.fn();
+    const applyRealtime = vi.fn();
+    useIslandStore.setState({ upsertActivity } as never);
+    useBlueprintStore.setState({ applyRealtime } as never);
+    renderHook(() => useAppPresence());
+    const handlers = vi.mocked(connectWs).mock.calls[0][0];
+
+    handlers.onEvent({
+      type: "radar_conflict",
+      teamId: "t1",
+      conflicts: [{ filePath: "src/a.ts", actors: [{ displayName: "林晚" }] }],
+    } as never);
+    expect(applyRealtime).toHaveBeenCalledTimes(1);
+    expect(upsertActivity).toHaveBeenCalledTimes(1);
+    expect(upsertActivity.mock.calls[0][0]).toMatchObject({ eventType: "overdue_urgent" });
+
+    // 静默刷新类不上岛，只校准画桌
+    handlers.onEvent({ type: "blueprint_updated", teamId: "t1", kind: "node", entityId: "n1" } as never);
+    expect(applyRealtime).toHaveBeenCalledTimes(2);
+    expect(upsertActivity).toHaveBeenCalledTimes(1);
   });
 
   it("未登录：不建连；登出后关闭", () => {

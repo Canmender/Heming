@@ -3173,8 +3173,8 @@ samp {
   --island-surface-sub: #1e2024;
   --island-ink: #f7f6f2;
   --island-muted: #9aa0a8;
-  --island-border: rgb(255 255 255 / 0.1);
-  --island-top-hi: rgb(255 255 255 / 0.08);
+  --island-border: color-mix(in srgb, var(--island-ink) 14%, transparent);
+  --island-top-hi: color-mix(in srgb, var(--island-ink) 10%, transparent);
   --island-accent: #e0785f;
   --island-danger: #ff8a80;
   --island-ok: #6bd08a;
@@ -3193,8 +3193,8 @@ samp {
   --island-surface-sub: #16181c;
   --island-ink: #f2f4f7;
   --island-muted: #a4aab3;
-  --island-border: rgb(255 255 255 / 0.14);
-  --island-top-hi: rgb(255 255 255 / 0.1);
+  --island-border: color-mix(in srgb, var(--island-ink) 18%, transparent);
+  --island-top-hi: color-mix(in srgb, var(--island-ink) 12%, transparent);
   --island-seal: #e0785f;
   --island-seal-ink: #17100e;
   --island-shadow-expanded: 0 16px 36px rgb(0 0 0 / 0.65);

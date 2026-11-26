@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import type { FileFsBridge } from "../../../packages/web/src/lib/fileEdit/bridge.js";
+import type { FileFsBridge } from "./hostRuntime.js";
 import {
   collectCliMcpCatalog,
   describeCliMcpCatalog,

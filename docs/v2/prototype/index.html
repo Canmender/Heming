@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>和鸣 2.0 · 蓝图共创桌 × 灵动岛 × 悬浮球看板 × 智能体对话面板</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* ── Editorial Ink 3.5 × UE 蓝图触觉美学（严禁纯白、纯黑、紫色）── */
+  .desk-app {
+    --font-display: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    position: relative; width: 100vw; height: 100vh; overflow: hidden;
+    font-family: var(--font-sans); font-size: 13.5px;
+    background: var(--ground); color: var(--ink);
+    transition: background 240ms var(--ease), color 240ms var(--ease);
+  }
+
+  .desk-app[data-theme="paper"] {
+    --ground: #F2ECE1;
+    --grid-minor: rgba(31, 29, 26, 0.055);
+    --grid-major: rgba(31, 29, 26, 0.11);
+    --surface: #FAF6EE;
+    --surface-2: #EDE5D7;
+    --node-head: #EFE8DA;
+    --ink: #1E1C19;
+    --ink-soft: #5A5349;
+    --muted: #847B6F;
+    --line: #D8CFC0;
+    --line-strong: #BFB3A0;
+    --island-bg: #1B1917;
+    --island-ink: #F2ECE1;
+    --island-muted: #A49B8E;
+    --island-line: rgba(242, 236, 225, 0.14);
+    --pin-flow: #1E1C19;
+    --pin-handoff: #2B546B;
+    --pin-rule: #27694C;
+    --pin-repo: #A66516;
+    --cinnabar: #B23A2A;
+    --cinnabar-bright: #E57A60;
+    --cinnabar-bg: rgba(178, 58, 42, 0.09);
+    --cinnabar-border: rgba(178, 58, 42, 0.44);
+    --sage: #27694C;
+    --sage-bg: rgba(39, 105, 76, 0.10);
+    --amber: #A66516;
+    --amber-bg: rgba(166, 101, 22, 0.11);
+    --slate: #2B546B;
+    --slate-bg: rgba(43, 84, 107, 0.10);
+    --card-shadow: 0 10px 26px rgba(30, 28, 25, 0.08), 0 1px 3px rgba(30, 28, 25, 0.06);
+    --card-shadow-lift: 0 22px 48px rgba(30, 28, 25, 0.16), 0 4px 12px rgba(30, 28, 25, 0.08);
+    --dock-bg: rgba(250, 246, 238, 0.94);
+    --key-face: #FAF6EE;
+    --key-edge: #CFC4B2;
+  }
+
+  .desk-app[data-theme="inkstone"] {
+    --ground: #141311;
+    --grid-minor: rgba(234, 228, 217, 0.045);
+    --grid-major: rgba(234, 228, 217, 0.095);
+    --surface: #1D1B18;
+    --surface-2: #11100E;
+    --node-head: #24211D;
+    --ink: #ECE6DB;
+    --ink-soft: #B9B0A1;
+    --muted: #7F776B;
+    --line: #2F2B25;
+    --line-strong: #453F37;
+    --island-bg: #0B0A09;
+    --island-ink: #F2ECE1;
+    --island-muted: #988F83;
+    --island-line: rgba(236, 230, 219, 0.14);
+    --pin-flow: #ECE6DB;
+    --pin-handoff: #75AAC7;
+    --pin-rule: #62B88F;
+    --pin-repo: #E0A24C;
+    --cinnabar: #E57A60;
+    --cinnabar-bright: #E57A60;
+    --cinnabar-bg: rgba(229, 122, 96, 0.14);
+    --cinnabar-border: rgba(229, 122, 96, 0.50);
+    --sage: #62B88F;
+    --sage-bg: rgba(98, 184, 143, 0.13);
+    --amber: #E0A24C;
+    --amber-bg: rgba(224, 162, 76, 0.13);
+    --slate: #75AAC7;
+    --slate-bg: rgba(117, 170, 199, 0.13);
+    --card-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 1px 4px rgba(0, 0, 0, 0.35);
+    --card-shadow-lift: 0 26px 58px rgba(0, 0, 0, 0.68), 0 6px 16px rgba(0, 0, 0, 0.45);
+    --dock-bg: rgba(29, 27, 24, 0.94);
+    --key-face: #26231F;
+    --key-edge: #0B0A09;
+  }
+
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .serif { font-family: var(--font-display); }
+  button, input, select, textarea { font-family: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: transparent; padding: 0; }
+
+  /* ══════════════════════════════════════════════════
+     顶部中央：流体灵动岛（分裂冲突副泡 + 展开团队指挥舱）
+  ══════════════════════════════════════════════════ */
+  .di-anchor { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 42; display: flex; align-items: flex-start; gap: 10px; }
+  .di-pill {
+    background: var(--island-bg); color: var(--island-ink); border: 1px solid var(--island-line);
+    border-radius: 24px; box-shadow: 0 16px 40px rgba(15,14,12,0.32), 0 2px 6px rgba(15,14,12,0.22);
+    width: 344px; min-height: 42px; padding: 6px 14px; overflow: hidden;
+    transition: width 360ms var(--spring), border-radius 300ms var(--ease), padding 260ms var(--ease);
+    display: flex; flex-direction: column;
+  }
+  .di-pill.morph-toast { width: 448px; }
+  .di-pill.expanded { width: min(560px, 92vw); border-radius: 22px; padding: 12px 16px 16px; }
+  .di-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 28px; cursor: pointer; }
+  .di-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .di-seal { width: 24px; height: 24px; border-radius: 6px; border: 1.5px solid var(--cinnabar-bright); color: var(--cinnabar-bright); font-family: var(--font-display); font-weight: 700; font-size: 11px; display: grid; place-items: center; flex-shrink: 0; }
+  .di-status-text { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .di-wave { display: inline-flex; align-items: center; gap: 2.5px; height: 14px; flex-shrink: 0; }
+  .di-bar { width: 2.5px; border-radius: 2px; background: #62B88F; height: 5px; animation: eq 1.2s ease-in-out infinite; }
+  .di-bar:nth-child(2) { animation-delay: 0.18s; height: 11px; } .di-bar:nth-child(3) { animation-delay: 0.36s; height: 7px; } .di-bar:nth-child(4) { animation-delay: 0.52s; height: 10px; }
+  .di-wave.busy .di-bar { background: var(--cinnabar-bright); animation-duration: 0.55s; }
+  @keyframes eq { 0%,100% { transform: scaleY(0.45); opacity: 0.7; } 50% { transform: scaleY(1.15); opacity: 1; } }
+
+  .di-body { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 320ms var(--ease), opacity 220ms var(--ease), margin-top 240ms var(--ease); }
+  .di-pill.expanded .di-body { max-height: 380px; opacity: 1; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--island-line); }
+  .di-roster { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .di-member { padding: 9px 11px; border-radius: 12px; background: rgba(242,236,225,0.06); border: 1px solid var(--island-line); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .di-member-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .di-member-name { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .di-member-sub { font-size: 11px; color: var(--island-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .di-mini-btn { padding: 4px 8px; border-radius: 999px; font-size: 11px; background: rgba(242,236,225,0.11); color: var(--island-ink); flex-shrink: 0; }
+  .di-mini-btn:hover { background: var(--cinnabar-bright); color: #141311; }
+  .di-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .di-chip-btn { padding: 6px 11px; border-radius: 999px; font-size: 12px; background: rgba(242,236,225,0.08); border: 1px solid var(--island-line); color: var(--island-ink); display: inline-flex; align-items: center; gap: 5px; }
+  .di-chip-btn:hover { background: rgba(242,236,225,0.16); }
+  .di-chip-btn.on { background: var(--cinnabar-bright); color: #141311; border-color: var(--cinnabar-bright); font-weight: 600; }
+
+  .di-split-bubble { height: 42px; padding: 0 14px; border-radius: 24px; background: var(--island-bg); border: 1.5px solid var(--cinnabar-bright); color: var(--cinnabar-bright); box-shadow: 0 12px 28px rgba(178,58,42,0.34); display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; transition: all 240ms var(--spring); }
+  .di-split-bubble:hover { transform: scale(1.05); }
+  .di-split-bubble.resolved { border-color: #62B88F; color: #62B88F; box-shadow: 0 10px 24px rgba(39,105,76,0.22); }
+
+  /* ══════════════════════════════════════════════════
+     悬浮面板通用样式 + 收起后的「实体悬浮球（Floating Orbs）」
+  ══════════════════════════════════════════════════ */
+  .float-panel {
+    position: fixed;
+    z-index: 32;
+    border-radius: 14px;
+    background: var(--dock-bg);
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--card-shadow-lift);
+    backdrop-filter: blur(14px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: opacity 220ms var(--ease), transform 280ms var(--spring);
+  }
+  .float-panel.collapsed {
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.75);
+  }
+  .fp-handle {
+    padding: 10px 13px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: grab;
+    background: var(--surface);
+  }
+  .fp-handle:active { cursor: grabbing; }
+  .fp-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .fb-act { padding: 3px 8px; border-radius: 5px; font-size: 11px; border: 1px solid var(--line-strong); background: var(--ground); color: var(--ink); transition: all 140ms; }
+  .fb-act:hover { background: var(--cinnabar); color: #FAF6EE; border-color: var(--cinnabar); }
+
+  /* ── 悬浮球（右边团队看板收起态 & 左边对话面板收起态）── */
+  .float-orb {
+    position: fixed;
+    z-index: 36;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--island-bg);
+    color: var(--island-ink);
+    border: 1.5px solid var(--line-strong);
+    box-shadow: 0 14px 34px rgba(15, 14, 12, 0.34), inset 0 1px 0 rgba(255,255,255,0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.5);
+    transition: opacity 220ms var(--ease), transform 300ms var(--spring), border-color 160ms;
+  }
+  .float-orb.visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+  .float-orb:hover {
+    transform: scale(1.09) translateY(-2px);
+    border-color: var(--cinnabar-bright);
+  }
+  .orb-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--cinnabar);
+    color: #FAF6EE;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--ground);
+  }
+  .orb-right { right: 22px; top: 50%; margin-top: -28px; }
+  .orb-left { left: 22px; top: 50%; margin-top: -28px; border-color: var(--cinnabar-border); }
+
+  /* ── 右侧：悬浮团队看板 ── */
+  .float-board {
+    top: 72px; right: 20px; width: 300px; max-height: calc(100vh - 96px);
+    transform-origin: right center;
+  }
+  .fb-filters { padding: 7px 11px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 5px; }
+  .fb-pill { padding: 3px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); }
+  .fb-pill.active { border-color: var(--cinnabar); background: var(--cinnabar-bg); color: var(--cinnabar); font-weight: 600; }
+  .fb-list { flex: 1; overflow-y: auto; padding: 9px 11px; display: flex; flex-direction: column; gap: 7px; }
+  .fb-sec-label { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; margin: 3px 2px 0; display: flex; justify-content: space-between; }
+  .fb-card { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 4px; cursor: pointer; transition: border-color 140ms, transform 140ms; }
+  .fb-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+  .fb-card.urgent { border-left: 3px solid var(--cinnabar); }
+  .fb-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .fb-card-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+  .fb-card-foot { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+  .fb-assign { padding: 9px 11px; border-top: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+  .fb-input { width: 100%; padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--ground); font-size: 12.5px; outline: none; }
+  .fb-input:focus { border-color: var(--cinnabar); }
+  .fb-assign-row { display: flex; gap: 6px; align-items: center; }
+  .fb-select { flex: 1; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--ground); font-size: 11.5px; outline: none; }
+
+  /* ── 左侧：和鸣智能体对话悬浮面板（直接操控画桌与团队！）── */
+  .float-chat {
+    top: 72px; left: 20px; width: 320px; height: min(560px, calc(100vh - 96px));
+    transform-origin: left center;
+  }
+  .chat-ctx-bar {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--ground);
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .chat-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: text;
+  }
+  .chat-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 12.5px;
+    line-height: 1.55;
+    animation: nodePop 200ms var(--spring);
+  }
+  .chat-entry.user {
+    border-color: var(--line-strong);
+    background: var(--ground);
+    border-left: 2.5px solid var(--ink);
+  }
+  .chat-entry.heming {
+    border-left: 2.5px solid var(--cinnabar);
+  }
+  .chat-entry-head {
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .chat-receipt {
+    margin-top: 3px;
+    padding: 4px 8px;
+    border-radius: 5px;
+    background: var(--sage-bg);
+    color: var(--sage);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+  .chat-quick {
+    padding: 7px 11px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    background: var(--ground);
+  }
+  .qchip {
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink-soft);
+    transition: all 140ms;
+  }
+  .qchip:hover { border-color: var(--cinnabar); color: var(--cinnabar); background: var(--cinnabar-bg); }
+  .chat-compose {
+    padding: 9px 11px 10px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .chat-send {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 7px;
+    background: var(--cinnabar);
+    color: #FAF6EE;
+    font-size: 12px;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .chat-send:hover { filter: brightness(1.07); }
+
+  /* ══════════════════════════════════════════════════
+     UE 蓝图级全屏工程画桌（底部 100% 干净留白！）
+  ══════════════════════════════════════════════════ */
+  .viewport { position: absolute; inset: 0; overflow: hidden; cursor: grab; }
+  .viewport.panning { cursor: grabbing; }
+  .viewport.mode-stamp { cursor: copy; }
+  .bp-grid {
+    position: absolute; inset: -200%; pointer-events: none;
+    background-image:
+      linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+    background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  }
+  .world { position: absolute; top: 0; left: 0; width: 3200px; height: 2200px; transform-origin: 0 0; will-change: transform; }
+
+  .wire-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 4; }
+  .wire-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+  .wire-path { fill: none; stroke-linecap: round; pointer-events: none; transition: stroke-width 140ms; }
+  .wire-group:hover .wire-path { stroke-width: 4 !important; filter: drop-shadow(0 0 6px var(--cinnabar-border)); }
+  .wire-flow { stroke: var(--pin-flow); stroke-width: 2.6; }
+  .wire-handoff { stroke: var(--pin-handoff); stroke-width: 2.4; stroke-dasharray: 7 4; }
+  .wire-rule { stroke: var(--pin-rule); stroke-width: 2.3; }
+  .wire-repo { stroke: var(--pin-repo); stroke-width: 2.4; }
+  .wire-conflict { stroke: var(--cinnabar); stroke-width: 3; filter: drop-shadow(0 0 6px var(--cinnabar-border)); animation: wPulse 1.1s ease-in-out infinite; }
+  @keyframes wPulse { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.45; } }
+
+  /* ── UE 蓝图强类型卡片 ── */
+  .bp-node {
+    position: absolute; min-width: 254px; max-width: 288px; border-radius: 10px;
+    background: var(--surface); border: 1.5px solid var(--line); box-shadow: var(--card-shadow);
+    z-index: 10; overflow: visible;
+    transition: box-shadow 180ms var(--ease), border-color 180ms var(--ease), opacity 200ms, transform 180ms var(--spring);
+  }
+  .bp-node:hover { border-color: var(--line-strong); box-shadow: var(--card-shadow-lift); }
+  .bp-node.selected { border-color: var(--ink); }
+  .bp-node.dragging { z-index: 26; box-shadow: var(--card-shadow-lift); transform: scale(1.015); transition: none; }
+  .bp-node.dimmed { opacity: 0.25; }
+  .bp-node.spotlight { border-color: var(--cinnabar) !important; box-shadow: 0 0 0 4px var(--cinnabar-bg), var(--card-shadow-lift); }
+  .bp-node.conflict-node { border-color: var(--cinnabar); box-shadow: 0 0 0 3px var(--cinnabar-bg), var(--card-shadow); }
+  .bp-node.spawn-pop { animation: nodePop 340ms var(--spring); }
+  @keyframes nodePop { 0% { opacity: 0; transform: scale(0.76); } 100% { opacity: 1; transform: scale(1); } }
+
+  .bp-head { padding: 9px 13px; border-radius: 8.5px 8.5px 0 0; background: var(--node-head); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: grab; position: relative; }
+  .bp-head:active { cursor: grabbing; }
+  .bp-head::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 8px 0 0 0; background: var(--node-accent, var(--ink)); }
+  .bp-type-tag { font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; color: var(--node-accent, var(--muted)); }
+  .bp-title { font-family: var(--font-display); font-size: 15.5px; font-weight: 600; color: var(--ink); padding: 8px 13px 2px; line-height: 1.3; }
+  .bp-sub { font-size: 12px; color: var(--ink-soft); padding: 0 13px 6px; }
+
+  .bp-pins { display: flex; justify-content: space-between; gap: 10px; padding: 7px 11px 10px; border-top: 1px dashed var(--line); margin-top: 4px; }
+  .pin-col { display: flex; flex-direction: column; gap: 7px; }
+  .pin-col.right { align-items: flex-end; }
+  .pin-row { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-soft); cursor: crosshair; padding: 2px 3px; border-radius: 5px; transition: background 120ms, opacity 160ms, transform 150ms var(--spring); }
+  .pin-row:hover { background: var(--surface-2); color: var(--ink); }
+  .pin-row.compat-glow { background: var(--sage-bg); color: var(--sage); font-weight: 600; transform: scale(1.06); }
+  .pin-row.incompat-dim { opacity: 0.25; }
+  .pin-socket { width: 12px; height: 12px; flex-shrink: 0; position: relative; display: inline-flex; align-items: center; justify-content: center; transition: transform 140ms var(--spring); }
+  .pin-row:hover .pin-socket { transform: scale(1.25); }
+  .sock-flow { width: 13px; height: 11px; background: transparent; border: 2px solid var(--pin-flow); clip-path: polygon(0% 0%, 62% 0%, 100% 50%, 62% 100%, 0% 100%); }
+  .pin-row.connected .sock-flow { background: var(--pin-flow); }
+  .sock-handoff { border-radius: 50%; border: 2px solid var(--pin-handoff); }
+  .pin-row.connected .sock-handoff { background: var(--pin-handoff); }
+  .sock-rule { width: 10px; height: 10px; border: 2px solid var(--pin-rule); transform: rotate(45deg); }
+  .pin-row.connected .sock-rule { background: var(--pin-rule); }
+  .sock-repo { border-radius: 50%; border: 2px solid var(--pin-repo); box-shadow: inset 0 0 0 2px var(--surface); }
+  .pin-row.connected .sock-repo { background: var(--pin-repo); }
+  .pin-row.conflict-pin .sock-repo { border-color: var(--cinnabar); background: var(--cinnabar); box-shadow: 0 0 0 3px var(--cinnabar-bg); }
+
+  .bp-foot { padding: 7px 12px 9px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .dive-btn { padding: 3px 9px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); font-size: 11.5px; font-weight: 500; }
+  .dive-btn:hover { background: var(--cinnabar); color: #FAF6EE; border-color: var(--cinnabar); }
+  .led { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); display: inline-block; flex-shrink: 0; }
+  .led.cinnabar { background: var(--cinnabar); box-shadow: 0 0 0 3px var(--cinnabar-bg); animation: pulseLed 1.5s infinite; }
+  .led.slate { background: var(--slate); } .led.amber { background: var(--amber); }
+  @keyframes pulseLed { 0%,100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+
+  /* 右键蓝图上下文菜单 */
+  .ctx-menu { position: fixed; z-index: 65; width: 256px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--card-shadow-lift); padding: 8px; display: none; flex-direction: column; gap: 5px; animation: nodePop 160ms var(--spring); }
+  .ctx-menu.open { display: flex; }
+  .ctx-head { font-size: 11px; color: var(--muted); padding: 2px 6px 4px; display: flex; align-items: center; justify-content: space-between; }
+  .ctx-search { width: 100%; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--ground); font-size: 12.5px; outline: none; }
+  .ctx-search:focus { border-color: var(--cinnabar); }
+  .ctx-list { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; }
+  .ctx-item { padding: 7px 9px; border-radius: 6px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--ink); }
+  .ctx-item:hover { background: var(--cinnabar-bg); color: var(--cinnabar); }
+  .ctx-item-desc { font-size: 11px; color: var(--muted); }
+  .ctx-sep { height: 1px; background: var(--line); margin: 3px 2px; }
+  .wire-tip { position: fixed; z-index: 70; pointer-events: none; display: none; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--island-bg); color: var(--island-ink); box-shadow: var(--card-shadow); }
+  .wire-tip.show { display: block; }
+
+  .peer-cursor { position: absolute; z-index: 28; display: flex; align-items: flex-start; gap: 5px; transition: left 1.8s cubic-bezier(0.45,0.05,0.55,0.95), top 1.8s cubic-bezier(0.45,0.05,0.55,0.95); cursor: pointer; }
+  .peer-tag { margin-top: 12px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500; color: #FAF6EE; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.18); }
+  .placed-stamp { position: absolute; z-index: 26; pointer-events: none; transform: translate(-50%,-50%) rotate(var(--srot,-8deg)); padding: 5px 11px; border-radius: 6px; border: 2px solid var(--cinnabar); background: var(--cinnabar-bg); color: var(--cinnabar); font-family: var(--font-display); font-weight: 700; font-size: 14px; animation: nodePop 340ms var(--spring); }
+
+  /* 潜入工坊 / 周报浮窗 */
+  .dive-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(20,19,17,0.42); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 28px; }
+  .dive-backdrop.open { display: flex; }
+  .dive-sheet { width: min(940px, 94vw); height: min(640px, 86vh); border-radius: 14px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--card-shadow-lift); display: flex; flex-direction: column; overflow: hidden; position: relative; animation: nodePop 240ms var(--spring); }
+  .dive-head { padding: 18px 26px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; background: var(--ground); }
+  .dive-grid { flex: 1; display: grid; grid-template-columns: 1.15fr 0.85fr; min-height: 0; }
+  .dive-col { padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .dive-col:first-child { border-right: 1px solid var(--line); background: var(--ground); }
+  .folio-mini { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 7px; }
+  .code-well { font-family: var(--font-mono); font-size: 12px; line-height: 1.65; padding: 10px 12px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow-x: auto; }
+  .dl-add { color: var(--sage); } .dl-del { color: var(--cinnabar); }
+  .marg-card { border-left: 3px solid var(--cinnabar); background: var(--cinnabar-bg); padding: 10px 12px; border-radius: 0 6px 6px 0; font-size: 13px; }
+  .marg-card.done { border-left-color: var(--sage); background: var(--sage-bg); }
+  .big-seal { position: absolute; top: 72px; right: 32px; width: 88px; height: 88px; border: 3px solid var(--cinnabar); border-radius: 8px; color: var(--cinnabar); background: var(--cinnabar-bg); font-family: var(--font-display); font-weight: 700; font-size: 24px; display: grid; grid-template-columns: 1fr 1fr; place-items: center; padding: 6px; transform: rotate(-12deg) scale(2.2); opacity: 0; pointer-events: none; }
+  .big-seal.stamped { animation: stampPopBig 420ms var(--spring) forwards; }
+  @keyframes stampPopBig { 0% { opacity: 0; transform: rotate(-22deg) scale(2.4); } 65% { opacity: 0.96; transform: rotate(-10deg) scale(0.94); } 100% { opacity: 0.92; transform: rotate(-12deg) scale(1); } }
+  .report-modal { width: min(560px, 92vw); border-radius: 14px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--card-shadow-lift); padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; animation: nodePop 220ms var(--spring); }
+  .report-pre { margin: 0; padding: 14px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 12px; line-height: 1.65; white-space: pre-wrap; max-height: 320px; overflow-y: auto; }
+  .btn-primary { height: 32px; padding: 0 14px; border-radius: 7px; background: var(--cinnabar); color: #FAF6EE; font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-outline { height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .spark { position: fixed; width: 7px; height: 7px; border-radius: 50%; pointer-events: none; z-index: 80; animation: flySpark 560ms var(--ease) forwards; }
+  @keyframes flySpark { 0% { opacity: 1; transform: translate(0,0) scale(1); } 100% { opacity: 0; transform: translate(var(--dx),var(--dy)) scale(0.2); } }
+</style>
+</head>
+<body>
+<div class="desk-app" id="app" data-theme="paper">
+
+  <!-- ══ 顶部中央：流体灵动岛 ══ -->
+  <div class="di-anchor">
+    <div class="di-pill" id="dynamicIsland">
+      <div class="di-head" onclick="toggleIslandExpand()">
+        <div class="di-left"><div class="di-seal">和鸣</div><span class="di-status-text" id="diStatusText">核心研发组 · 4 人同桌协作中</span></div>
+        <div class="di-wave" id="diWave"><span class="di-bar"></span><span class="di-bar"></span><span class="di-bar"></span><span class="di-bar"></span></div>
+      </div>
+      <div class="di-body">
+        <div style="font-size:11.5px;color:var(--island-muted);margin-bottom:8px;display:flex;justify-content:space-between;"><span>团队席位与实时负荷</span><span class="mono">heming-core</span></div>
+        <div class="di-roster">
+          <div class="di-member"><div class="di-member-meta"><span class="di-member-name"><span class="led"></span>你 · 负荷 1</span><span class="di-member-sub">feat/pay-idemp · callback.ts</span></div><button class="di-mini-btn" onclick="filterBoardBy('you', event)">聚光</button></div>
+          <div class="di-member"><div class="di-member-meta"><span class="di-member-name"><span class="led cinnabar" id="diLiLed"></span>小李 · 负荷 2</span><span class="di-member-sub">feat/oauth · auth.ts</span></div><button class="di-mini-btn" onclick="nudgeMember('小李', event)">催办</button></div>
+          <div class="di-member"><div class="di-member-meta"><span class="di-member-name"><span class="led slate"></span>小王 · Cursor</span><span class="di-member-sub">已送审 #W-38 待落印</span></div><button class="di-mini-btn" onclick="openDive('n-review', event);toggleIslandExpand(false)">去验收</button></div>
+          <div class="di-member"><div class="di-member-meta"><span class="di-member-name"><span class="led amber"></span>阿鸣 · 组长</span><span class="di-member-sub">巡桌审校中</span></div><button class="di-mini-btn" onclick="highFive('阿鸣', event)">击掌</button></div>
+        </div>
+        <div class="di-actions">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="di-chip-btn" onclick="openHubModal('team')">团队与好友</button>
+            <button class="di-chip-btn" onclick="openHubModal('model')">复合模型网关</button>
+            <button class="di-chip-btn" onclick="openHubModal('openApi')">开放接口</button>
+            <button class="di-chip-btn" onclick="openHubModal('settings')">设置</button>
+            <button class="di-chip-btn" onclick="openWeeklyReport()">实况周报</button>
+            <button class="di-chip-btn" id="diStampBtn" onclick="toggleStampMode()">盖章</button>
+            <button class="di-chip-btn" onclick="resetCamera();toggleIslandExpand(false)">归位</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="di-chip-btn" onclick="toggleSound()"><span id="soundLbl">声效开</span></button>
+            <button class="di-chip-btn" onclick="toggleTheme()"><span id="themeLbl">端砚暗色</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="di-split-bubble" id="diSplitBubble" onclick="focusNode('n-repo-auth')"><span class="led cinnabar" id="splitLed"></span><span id="splitText">auth.ts 双线冲突</span></button>
+  </div>
+
+  <!-- ══ 左侧：和鸣智能体对话悬浮面板（可拖拽 + 收起为左侧悬浮球）══ -->
+  <aside class="float-panel float-chat" id="floatChat">
+    <div class="fp-handle" id="chatHandle" title="按住拖动对话面板">
+      <span class="fp-title"><span class="di-seal" style="width:20px;height:20px;font-size:10px;border-color:var(--cinnabar);color:var(--cinnabar);">鸣</span> 和鸣对话</span>
+      <div style="display:flex;gap:6px;">
+        <button class="fb-act" onclick="clearChatLog()">清空</button>
+        <button class="fb-act" onclick="toggleChat(false)">收为球</button>
+      </div>
+    </div>
+    <div class="chat-ctx-bar">
+      <span id="chatContextLabel">当前焦点：#W-42 支付回调幂等重构</span>
+      <span class="mono" style="color:var(--sage);">就绪</span>
+    </div>
+    <div class="chat-log" id="chatLog">
+      <div class="chat-entry heming">
+        <div class="chat-entry-head"><strong>和鸣</strong><span class="mono">刚刚</span></div>
+        <div>直接告诉我你要对画桌或团队做什么——建卡连线、分列 Worktree、催办队友、落印验收或诊断阻塞，我会直接动手改图并同步看板。</div>
+      </div>
+    </div>
+    <div class="chat-quick">
+      <button class="qchip" onclick="sendQuickCommand('帮我分列 auth.ts 的 Worktree 解除冲突')">分列 auth.ts 冲突</button>
+      <button class="qchip" onclick="sendQuickCommand('新建接口压测任务并连到 #W-38 验收')">建压测卡并连线</button>
+      <button class="qchip" onclick="sendQuickCommand('催一下小李更新进展')">催办小李</button>
+      <button class="qchip" onclick="sendQuickCommand('把 #W-38 落印验收解锁下游')">验收 #W-38</button>
+      <button class="qchip" onclick="sendQuickCommand('汇总当前全队阻塞与冲突')">全队诊断</button>
+    </div>
+    <div class="chat-compose">
+      <input class="fb-input" id="chatInput" placeholder="吩咐和鸣操作画布或团队（回车发送）…" />
+      <button class="chat-send" onclick="submitChat()">执行</button>
+    </div>
+  </aside>
+
+  <!-- 左侧对话悬浮球（面板收起后浮现）-->
+  <button class="float-orb orb-left" id="chatOrb" onclick="toggleChat(true)" title="展开和鸣对话面板">
+    <span class="serif" style="font-size:16px;font-weight:700;color:var(--cinnabar-bright);line-height:1;">和鸣</span>
+    <span style="font-size:10px;color:var(--island-muted);">对话</span>
+  </button>
+
+  <!-- ══ 右侧：悬浮团队看板（可拖拽 + 收起为右侧悬浮球）══ -->
+  <aside class="float-panel float-board" id="floatBoard">
+    <div class="fp-handle" id="fbHandle" title="按住拖动悬浮看板">
+      <span class="fp-title">团队看板 <span class="mono" style="font-size:11.5px;color:var(--muted);" id="fbSummary">4 项未完</span></span>
+      <div style="display:flex;gap:6px;">
+        <button class="fb-act" onclick="openWeeklyReport()">周报</button>
+        <button class="fb-act" onclick="toggleBoard(false)">收为球</button>
+      </div>
+    </div>
+    <div class="fb-filters" id="fbFilters">
+      <button class="fb-pill active" data-who="all" onclick="filterBoardBy('all')">全部</button>
+      <button class="fb-pill" data-who="you" onclick="filterBoardBy('you')">你</button>
+      <button class="fb-pill" data-who="li" onclick="filterBoardBy('li')">小李</button>
+      <button class="fb-pill" data-who="wang" onclick="filterBoardBy('wang')">小王</button>
+      <button class="fb-pill" data-who="unclaimed" onclick="filterBoardBy('unclaimed')">待认领</button>
+    </div>
+    <div class="fb-list" id="fbList"></div>
+    <div class="fb-assign">
+      <input class="fb-input" id="newTaskTitle" placeholder="派一条新活（回车上看板并在桌建卡）…" />
+      <div class="fb-assign-row">
+        <select class="fb-select" id="newTaskOwner"><option value="unclaimed">放进待认领池</option><option value="you">派给：你</option><option value="li">派给：小李</option><option value="wang">派给：小王 (Cursor)</option></select>
+        <select class="fb-select" id="newTaskDue" style="max-width:86px;"><option value="今天截止">今天截止</option><option value="明天截止">明天截止</option><option value="本周五">本周五</option></select>
+        <button class="chat-send" style="height:28px;padding:0 10px;" onclick="assignNewTask()">派活</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右侧看板悬浮球（收起后浮现，带未完计数红点！）-->
+  <button class="float-orb orb-right" id="boardOrb" onclick="toggleBoard(true)" title="展开团队悬浮看板">
+    <span class="orb-badge" id="boardOrbCount">4</span>
+    <span class="serif" style="font-size:14px;font-weight:600;line-height:1.1;">看板</span>
+    <span style="font-size:10px;color:var(--island-muted);">团队</span>
+  </button>
+
+  <!-- ══ 100% 全屏 UE 蓝图画桌（底部完全净空）══ -->
+  <div class="viewport" id="viewport">
+    <div class="bp-grid" id="bpGrid"></div>
+    <div class="world" id="world">
+      <svg class="wire-layer" id="wireLayer"></svg>
+      <div id="nodesRoot"></div>
+      <div class="peer-cursor" id="peer-li" style="left:500px;top:510px;" onclick="highFive('小李', event)" title="点击和小李空中击掌"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M1 1l5 15 2.5-5.5L14 8 1 1z" fill="#B23A2A" stroke="#FAF6EE" stroke-width="1.3"/></svg><span class="peer-tag" style="background:#B23A2A;">小李 · auth.ts</span></div>
+      <div class="peer-cursor" id="peer-wang" style="left:1010px;top:240px;" onclick="highFive('小王', event)" title="点击和小王空中击掌"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M1 1l5 15 2.5-5.5L14 8 1 1z" fill="#2B546B" stroke="#FAF6EE" stroke-width="1.3"/></svg><span class="peer-tag" style="background:#2B546B;">小王 · Cursor</span></div>
+      <div class="peer-cursor" id="peer-ming" style="left:720px;top:120px;" onclick="highFive('阿鸣', event)" title="点击和阿鸣空中击掌"><svg width="16" height="18" viewBox="0 0 16 18"><path d="M1 1l5 15 2.5-5.5L14 8 1 1z" fill="#27694C" stroke="#FAF6EE" stroke-width="1.3"/></svg><span class="peer-tag" style="background:#27694C;">阿鸣 · 巡桌中</span></div>
+    </div>
+  </div>
+
+  <!-- 右键蓝图上下文菜单 -->
+  <div class="ctx-menu" id="ctxMenu">
+    <div class="ctx-head"><span id="ctxTitle">右键创建蓝图卡片</span><span class="mono" style="font-size:10px;">ESC</span></div>
+    <input class="ctx-search" id="ctxSearch" placeholder="搜索节点类型…" oninput="renderCtxItems(this.value)" />
+    <div class="ctx-list" id="ctxList"></div>
+  </div>
+  <div class="wire-tip" id="wireTip"></div>
+
+  <!-- 潜入工坊 / 编审浮窗 -->
+  <div class="dive-backdrop" id="diveBackdrop" onclick="if(event.target===this)closeDive()">
+    <div class="dive-sheet">
+      <div class="big-seal" id="diveSeal"><span>和</span><span>鸣</span><span>已</span><span>验</span></div>
+      <div class="dive-head">
+        <div><span class="mono" id="diveSub" style="font-size:12px;color:var(--cinnabar);">#W-42 · 工作卷宗</span><h2 class="serif" id="diveTitle" style="margin:3px 0 0;font-size:22px;">支付回调幂等重构</h2></div>
+        <button class="btn-outline" onclick="closeDive()">浮出回桌 Esc</button>
+      </div>
+      <div class="dive-grid" id="diveBody"></div>
+    </div>
+  </div>
+
+  <!-- 团队周报浮窗 -->
+  <div class="dive-backdrop" id="reportBackdrop" onclick="if(event.target===this)closeWeeklyReport()">
+    <div class="report-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><h3 class="serif" style="margin:0;font-size:20px;">核心研发组 · 本周工程实况周报</h3><button class="fb-act" onclick="closeWeeklyReport()">关闭</button></div>
+      <pre class="report-pre" id="reportPre"></pre>
+      <div style="display:flex;justify-content:flex-end;"><button class="btn-primary" onclick="copyReport()">复制 Markdown 发群</button></div>
+    </div>
+  </div>
+
+  <!-- 预留四大系统入口通用浮窗（团队与好友 / 复合模型网关 / 开放接口 / 设置）-->
+  <div class="dive-backdrop" id="hubBackdrop" onclick="if(event.target===this)closeHubModal()">
+    <div class="report-modal" style="width:min(660px,94vw);max-height:86vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px;">
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="fb-pill" id="htab-team" onclick="openHubModal('team')">团队与好友</button>
+          <button class="fb-pill" id="htab-model" onclick="openHubModal('model')">复合模型网关</button>
+          <button class="fb-pill" id="htab-openApi" onclick="openHubModal('openApi')">开放接口</button>
+          <button class="fb-pill" id="htab-settings" onclick="openHubModal('settings')">设置</button>
+        </div>
+        <button class="fb-act" onclick="closeHubModal()">关闭 Esc</button>
+      </div>
+      <div id="hubBody" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const app = document.getElementById("app");
+  const viewport = document.getElementById("viewport");
+  const world = document.getElementById("world");
+  const bpGrid = document.getElementById("bpGrid");
+  const wireLayer = document.getElementById("wireLayer");
+  const nodesRoot = document.getElementById("nodesRoot");
+  const diPill = document.getElementById("dynamicIsland");
+  const ctxMenu = document.getElementById("ctxMenu");
+  const wireTip = document.getElementById("wireTip");
+
+  const NODE_TYPES = {
+    work: {
+      label: "工作项卡", desc: "执行与改动主节点（执行/交接/约定/路径槽）", accent: "var(--ink)",
+      inPins: [{ id: "flow_in", label: "前置就绪", type: "flow" }, { id: "rule_in", label: "注入约定", type: "rule" }, { id: "handoff_in", label: "接手上下文", type: "handoff" }],
+      outPins: [{ id: "flow_out", label: "完成后触发", type: "flow" }, { id: "repo_out", label: "改动路径", type: "repo" }, { id: "handoff_out", label: "交接递棒", type: "handoff" }],
+    },
+    review: {
+      label: "编审落印卡", desc: "汇总实测凭证、批注打回与朱砂落印", accent: "var(--cinnabar)",
+      inPins: [{ id: "flow_in", label: "送审交付", type: "flow" }],
+      outPins: [{ id: "flow_out", label: "验收解锁", type: "flow" }],
+    },
+    repo: {
+      label: "仓库模块卡", desc: "监听代码目录，双线接入自动报撞车", accent: "var(--amber)",
+      inPins: [{ id: "repo_in", label: "改动接入", type: "repo" }, { id: "rule_in", label: "模块约定", type: "rule" }],
+      outPins: [{ id: "repo_wt", label: "分列 Worktree", type: "repo" }],
+    },
+    rule: {
+      label: "团队约定卡", desc: "踩坑经验与红线规则（只出不进，插谁谁生效）", accent: "var(--sage)",
+      inPins: [],
+      outPins: [{ id: "rule_out", label: "生效约定", type: "rule" }],
+    },
+    handoff: {
+      label: "交接折笺卡", desc: "封存已验证结论与死胡同，连线递给下一棒", accent: "var(--slate)",
+      inPins: [{ id: "handoff_in", label: "打包来源", type: "handoff" }],
+      outPins: [{ id: "handoff_out", label: "递给接手方", type: "handoff" }],
+    },
+  };
+  const PIN_TYPE_NAME = { flow: "执行流 ▷", handoff: "交接流 ●", rule: "工程约定 ◆", repo: "代码路径 ◉" };
+
+  const state = {
+    theme: "paper", sound: true, stampMode: false,
+    boardOpen: true, chatOpen: true,
+    boardFilter: "all", selectedNodeId: "n-w42",
+    cam: { x: 10, y: 12, scale: 0.85 },
+    w38Accepted: false, conflictResolved: false, nodeSeq: 47, diTimer: null,
+    nodes: [
+      { id: "n-rule-1", kind: "rule", code: "#R-09", title: "订单表禁止长事务锁", sub: "高并发回调统一走独立幂等键表 · 3人认可", owner: "all", ownerName: "全队", x: 120, y: 105, badge: "生效约定" },
+      { id: "n-w42", kind: "work", code: "#W-42", title: "支付回调幂等重构", sub: "callback.ts +42 · 本地自测 18/18 过", owner: "you", ownerName: "你", due: "今天截止", status: "active", x: 155, y: 265, badge: "你 · 第2轮" },
+      { id: "n-w40", kind: "work", code: "#W-40", title: "OAuth 登录态无感刷新", sub: "feat/oauth · 2 分钟前活跃", owner: "li", ownerName: "小李", due: "明天截止", status: "active", nudges: 0, x: 155, y: 500, badge: "小李" },
+      { id: "n-repo-auth", kind: "repo", code: "REPO", title: "server/src/auth.ts", sub: "⚠ 双线接入撞车（#W-42 ↔ #W-40）", owner: "all", ownerName: "仓库模块", x: 510, y: 465, badge: "双线撞车" },
+      { id: "n-handoff", kind: "handoff", code: "折笺", title: "接口字段交接笺", sub: "含已排除死胡同 · 小王(Cursor) 已收", owner: "wang", ownerName: "小王", x: 510, y: 115, badge: "已脱敏" },
+      { id: "n-review", kind: "review", code: "#W-38", title: "协议字段升级 · 待落印", sub: "小王(Cursor) · 实测 24/24 过 · 复核1建议", owner: "wang", ownerName: "小王", due: "今天截止", status: "review", x: 820, y: 185, badge: "待落印" },
+      { id: "n-w44", kind: "work", code: "#W-44", title: "对账导出接入新协议字段", sub: "等待前置 #W-38 落印解锁", owner: "li", ownerName: "小李", due: "本周五", status: "blocked", x: 830, y: 455, badge: "前置阻塞" },
+    ],
+    unclaimedTasks: [{ id: "w45", code: "#W-45", title: "导出日志敏感字段脱敏", due: "本周五" }],
+    wires: [
+      { id: "e1", fromNode: "n-rule-1", fromPin: "rule_out", toNode: "n-w42", toPin: "rule_in", type: "rule" },
+      { id: "e2", fromNode: "n-w42", fromPin: "repo_out", toNode: "n-repo-auth", toPin: "repo_in", type: "repo" },
+      { id: "e3", fromNode: "n-w40", fromPin: "repo_out", toNode: "n-repo-auth", toPin: "repo_in", type: "repo" },
+      { id: "e4", fromNode: "n-w42", fromPin: "handoff_out", toNode: "n-handoff", toPin: "handoff_in", type: "handoff" },
+      { id: "e5", fromNode: "n-w42", fromPin: "flow_out", toNode: "n-review", toPin: "flow_in", type: "flow" },
+      { id: "e6", fromNode: "n-review", fromPin: "flow_out", toNode: "n-w44", toPin: "flow_in", type: "flow" },
+    ],
+  };
+
+  /* ── 音效与火花 ── */
+  let actx = null;
+  function sfx(type) {
+    if (!state.sound) return;
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.connect(g); g.connect(actx.destination);
+      if (type === "thock") { o.type = "triangle"; o.frequency.setValueAtTime(280, t); o.frequency.exponentialRampToValueAtTime(95, t + 0.04); g.gain.setValueAtTime(0.085, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.045); o.start(t); o.stop(t + 0.05); }
+      else if (type === "snip") { o.type = "sawtooth"; o.frequency.setValueAtTime(920, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.09); g.gain.setValueAtTime(0.075, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); o.start(t); o.stop(t + 0.11); }
+      else if (type === "stamp") { o.type = "sine"; o.frequency.setValueAtTime(175, t); o.frequency.exponentialRampToValueAtTime(52, t + 0.11); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14); o.start(t); o.stop(t + 0.15); }
+      else if (type === "chime") { o.type = "sine"; o.frequency.setValueAtTime(587, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.14); g.gain.setValueAtTime(0.058, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.start(t); o.stop(t + 0.23); }
+    } catch (_) {}
+  }
+  function burstSparks(cx, cy, color, n = 10) {
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement("div"); sp.className = "spark";
+      const a = (Math.PI * 2 * i) / n + Math.random() * 0.4, d = 22 + Math.random() * 32;
+      sp.style.left = cx + "px"; sp.style.top = cy + "px"; sp.style.background = color;
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px"); sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      document.body.appendChild(sp); setTimeout(() => sp.remove(), 580);
+    }
+  }
+  function islandNotify(text, busy = false) {
+    const label = document.getElementById("diStatusText"), wave = document.getElementById("diWave");
+    label.textContent = text;
+    if (!diPill.classList.contains("expanded")) diPill.classList.add("morph-toast");
+    wave.classList.toggle("busy", busy);
+    clearTimeout(state.diTimer);
+    state.diTimer = setTimeout(() => {
+      diPill.classList.remove("morph-toast"); wave.classList.remove("busy");
+      label.textContent = state.conflictResolved ? "核心研发组 · 4 人平稳合奏中" : "核心研发组 · 4 人同桌协作中";
+    }, 3400);
+  }
+  function toggleIslandExpand(force) { sfx("thock"); const n = typeof force === "boolean" ? force : !diPill.classList.contains("expanded"); diPill.classList.toggle("expanded", n); if (n) diPill.classList.remove("morph-toast"); }
+
+  /* ── 面板 ⇄ 悬浮球收折与拖拽 ── */
+  const floatBoard = document.getElementById("floatBoard"), boardOrb = document.getElementById("boardOrb");
+  const floatChat = document.getElementById("floatChat"), chatOrb = document.getElementById("chatOrb");
+
+  function toggleBoard(open) {
+    sfx("thock");
+    state.boardOpen = typeof open === "boolean" ? open : !state.boardOpen;
+    floatBoard.classList.toggle("collapsed", !state.boardOpen);
+    boardOrb.classList.toggle("visible", !state.boardOpen);
+  }
+  function toggleChat(open) {
+    sfx("thock");
+    state.chatOpen = typeof open === "boolean" ? open : !state.chatOpen;
+    floatChat.classList.toggle("collapsed", !state.chatOpen);
+    chatOrb.classList.toggle("visible", !state.chatOpen);
+  }
+
+  function makePanelDraggable(panelEl, handleEl) {
+    let d = null;
+    handleEl.addEventListener("pointerdown", e => {
+      if (e.target.closest("button")) return;
+      const r = panelEl.getBoundingClientRect();
+      d = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      panelEl.style.right = "auto";
+      panelEl.style.left = r.left + "px";
+      panelEl.style.top = r.top + "px";
+    });
+    window.addEventListener("pointermove", e => {
+      if (!d) return;
+      panelEl.style.left = Math.max(12, Math.min(window.innerWidth - panelEl.offsetWidth - 12, e.clientX - d.dx)) + "px";
+      panelEl.style.top = Math.max(66, Math.min(window.innerHeight - 140, e.clientY - d.dy)) + "px";
+    });
+    window.addEventListener("pointerup", () => { d = null; });
+  }
+  makePanelDraggable(floatBoard, document.getElementById("fbHandle"));
+  makePanelDraggable(floatChat, document.getElementById("chatHandle"));
+
+  /* ══════════════════════════════════════════════════
+     和鸣对话悬浮面板：真实操控蓝图卡片、连线与团队状态
+  ══════════════════════════════════════════════════ */
+  function escapeHtml(s) { return s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+  function appendChat(role, text, receipt) {
+    const log = document.getElementById("chatLog");
+    const div = document.createElement("div");
+    div.className = "chat-entry " + role;
+    const now = new Date();
+    const tm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    div.innerHTML = `<div class="chat-entry-head"><strong>${role === "user" ? "你" : "和鸣"}</strong><span class="mono">${tm}</span></div><div>${escapeHtml(text)}</div>${receipt ? `<div class="chat-receipt">${escapeHtml(receipt)}</div>` : ""}`;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+  function clearChatLog() {
+    sfx("thock");
+    document.getElementById("chatLog").innerHTML = `<div class="chat-entry heming"><div class="chat-entry-head"><strong>和鸣</strong><span class="mono">刚刚</span></div><div>记录已清空。选中画桌卡片或直接说出你要做的团队协作操作即可。</div></div>`;
+  }
+  function sendQuickCommand(cmd) {
+    document.getElementById("chatInput").value = cmd;
+    submitChat();
+  }
+  function submitChat() {
+    const inp = document.getElementById("chatInput");
+    const text = inp.value.trim();
+    if (!text) return;
+    inp.value = "";
+    appendChat("user", text);
+    sfx("thock");
+    setTimeout(() => executeChatCommand(text), 220);
+  }
+  document.getElementById("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") submitChat(); });
+
+  function executeChatCommand(cmd) {
+    // 1. 分列 Worktree 解除冲突
+    if (/worktree|冲突|auth|隔离/i.test(cmd)) {
+      if (state.conflictResolved) {
+        appendChat("heming", "当前 auth.ts 已完成隔离，全队无文件冲突。", "状态校验：0 冲突");
+      } else {
+        splitWorktree("n-repo-auth");
+        appendChat("heming", "已为 #W-42 分列出独立分支沙箱 .worktrees/w42-auth，并把改动路径引脚重连过去，与小李的 feat/oauth 互不干扰。", "画桌变更：+1 Worktree 卡 · 重连 1 条路径线");
+      }
+      return;
+    }
+    // 2. 落印验收 #W-38
+    if (/验收|落印|38/i.test(cmd)) {
+      if (state.w38Accepted) {
+        appendChat("heming", "#W-38 已经完成朱砂落印归档，下游 #W-44 已处于可动工状态。", "已归档");
+      } else {
+        approveReview();
+        appendChat("heming", "已对 #W-38（协议字段升级）完成朱砂落印验收；沿执行流引脚自动解锁下游 #W-44，并已向小李与小王推送回执。", "画桌变更：#W-38 已验 · #W-44 解锁");
+      }
+      return;
+    }
+    // 3. 催办队友
+    if (/催|小李/i.test(cmd)) {
+      const n = state.nodes.find(x => x.id === "n-w40");
+      if (n) {
+        n.nudges = (n.nudges || 0) + 1;
+        renderNodes(); renderBoard();
+        sfx("chime");
+        islandNotify(`已定向催办 @小李：#W-40（第 ${n.nudges} 次）`, true);
+        appendChat("heming", "已向小李发出 #W-40（OAuth 登录态无感刷新）进展催办，并在悬浮看板与卡片左下角记入痕迹。", `催办记录：#W-40 催×${n.nudges}`);
+      }
+      return;
+    }
+    // 4. 新建任务并连线
+    if (/新建|压测|建卡|创建|加一个/i.test(cmd)) {
+      const title = cmd.replace(/.*?(新建|创建|加一个)(一个)?/g, "").replace(/并连.*/g, "").trim() || "接口并发压测验证";
+      const num = state.nodeSeq++;
+      const nid = "n-w" + num;
+      state.nodes.push({ id: nid, kind: "work", code: "#W-" + num, title, sub: "通过和鸣对话建卡 · 已自动连向验收点", owner: "you", ownerName: "你", due: "明天截止", status: "active", x: 475, y: 265, badge: "你", _justSpawned: true });
+      if (state.nodes.some(x => x.id === "n-review")) {
+        state.wires.push({ id: "e-" + Date.now(), fromNode: nid, fromPin: "flow_out", toNode: "n-review", toPin: "flow_in", type: "flow" });
+      }
+      renderNodes(); renderBoard(); focusNode(nid);
+      sfx("chime");
+      islandNotify(`已建卡 #W-${num}「${title}」并接通至 #W-38 验收流`);
+      appendChat("heming", `已在蓝图桌中央创建工作项 #W-${num}「${title}」，并将它的「完成后触发 ▷」引脚连入了 #W-38 编审卡，悬浮看板已同步。`, `画桌变更：+1 工作项卡 · +1 执行流连线`);
+      return;
+    }
+    // 5. 全队诊断 / 汇总
+    if (/汇总|诊断|阻塞|状态|周报/i.test(cmd)) {
+      const conf = state.conflictResolved ? "0 处冲突" : "1 处撞车（server/src/auth.ts：#W-42 ↔ #W-40）";
+      const rev = state.w38Accepted ? "0 项待验收" : "1 项待你落印（#W-38，卡着下游 #W-44）";
+      sfx("chime");
+      appendChat("heming", `当前全队实况：桌上共 ${state.nodes.length} 张蓝图卡、${state.wires.length} 条连线；文件态势为 ${conf}；审校队列为 ${rev}；待认领池还有 ${state.unclaimedTasks.length} 项。`, "诊断完成 · 实时口径");
+      return;
+    }
+    // 6. 默认：对当前选中卡片追加工作记录
+    const cur = state.nodes.find(x => x.id === state.selectedNodeId);
+    sfx("chime");
+    if (cur) {
+      cur.sub = "最新记录：" + cmd.slice(0, 22);
+      renderNodes();
+      islandNotify(`已更新 ${cur.code} 的工作记录`);
+      appendChat("heming", `已将你的要求记入当前焦点卡 ${cur.code}（${cur.title}），并同步刷新桌面摘要。双击该卡可随时查看完整卷宗。`, `已同步至 ${cur.code}`);
+    } else {
+      appendChat("heming", "已收到你的指令。你可以点选任意卡片绑定上下文，或直接让我「建卡连线 / 分列冲突 / 催办队友 / 落印验收」。");
+    }
+  }
+
+  /* ── 检查仓库双线冲突 ── */
+  function isRepoConflict(id) { return state.wires.filter(w => w.toNode === id && w.type === "repo").length >= 2; }
+  function syncConflictStatus() {
+    const has = state.nodes.some(n => n.kind === "repo" && isRepoConflict(n.id));
+    state.conflictResolved = !has;
+    const sp = document.getElementById("diSplitBubble");
+    sp.classList.toggle("resolved", !has);
+    document.getElementById("splitLed").className = has ? "led cinnabar" : "led";
+    document.getElementById("splitText").textContent = has ? "auth.ts 双线冲突" : "全队零冲突";
+    document.getElementById("diLiLed").className = has ? "led cinnabar" : "led";
+  }
+  function pinConnected(nid, pid, dir) { return state.wires.some(w => dir === "out" ? (w.fromNode === nid && w.fromPin === pid) : (w.toNode === nid && w.toPin === pid)); }
+
+  function selectNode(nid) {
+    state.selectedNodeId = nid;
+    const n = state.nodes.find(x => x.id === nid);
+    if (n) document.getElementById("chatContextLabel").textContent = `当前焦点：${n.code} ${n.title}`;
+    document.querySelectorAll(".bp-node").forEach(el => el.classList.toggle("selected", el.dataset.nodeId === nid));
+  }
+
+  /* ── 渲染全部 UE 蓝图卡片 ── */
+  function renderNodes() {
+    nodesRoot.innerHTML = "";
+    for (const n of state.nodes) {
+      const tpl = NODE_TYPES[n.kind], conflict = n.kind === "repo" && isRepoConflict(n.id);
+      const el = document.createElement("article");
+      el.className = "bp-node" + (conflict ? " conflict-node" : "") + (n.id === state.selectedNodeId ? " selected" : "") + (n._justSpawned ? " spawn-pop" : "");
+      delete n._justSpawned;
+      el.id = "node-" + n.id; el.dataset.nodeId = n.id; el.dataset.owner = n.owner || "all";
+      el.style.left = n.x + "px"; el.style.top = n.y + "px";
+      el.style.setProperty("--node-accent", conflict ? "var(--cinnabar)" : tpl.accent);
+
+      const inHtml = tpl.inPins.map(p => `<div class="pin-row ${pinConnected(n.id, p.id, "in") ? "connected" : ""} ${conflict && p.type === "repo" ? "conflict-pin" : ""}" data-node="${n.id}" data-pin="${p.id}" data-dir="in" data-type="${p.type}" title="输入引脚（${PIN_TYPE_NAME[p.type]}）· Alt+点击断开"><span class="pin-socket sock-${p.type}"></span><span>${p.label}</span></div>`).join("");
+      const outHtml = tpl.outPins.map(p => `<div class="pin-row ${pinConnected(n.id, p.id, "out") ? "connected" : ""}" data-node="${n.id}" data-pin="${p.id}" data-dir="out" data-type="${p.type}" title="按住拖线（${PIN_TYPE_NAME[p.type]}）· 空白松手自动建卡"><span>${p.label}</span><span class="pin-socket sock-${p.type}"></span></div>`).join("");
+
+      let foot = "";
+      if (n.kind === "work") foot = `<button class="dive-btn" onclick="openDive('${n.id}', event)">潜入卷宗 ⤢</button>`;
+      else if (n.kind === "review") foot = `<button class="dive-btn" onclick="openDive('${n.id}', event)">${state.w38Accepted ? "已落印" : "潜入落印"}</button>`;
+      else if (n.kind === "repo" && conflict) foot = `<button class="dive-btn" style="background:var(--cinnabar);color:#FAF6EE;border-color:var(--cinnabar);" onclick="splitWorktree('${n.id}', event)">✂ 分列 Worktree</button>`;
+      else if (n.kind === "repo") foot = `<span style="color:var(--sage);">● 单线安全</span>`;
+      else if (n.kind === "rule") foot = `<span style="color:var(--sage);">拖右菱形注入</span>`;
+      else if (n.kind === "handoff") foot = `<span style="color:var(--slate);">已脱敏加密</span>`;
+
+      el.innerHTML = `<div class="bp-head"><span class="bp-type-tag">${tpl.label} · <span class="mono">${n.code}</span></span><span class="mono" style="font-size:11px;color:${conflict ? "var(--cinnabar)" : "var(--muted)"};">${conflict ? "⚠ 冲突" : (n.badge || "")}</span></div><div class="bp-title">${n.title}</div><div class="bp-sub">${conflict ? "⚠ 检测到 2 条改动线连入同一文件" : n.sub}</div><div class="bp-pins"><div class="pin-col">${inHtml}</div><div class="pin-col right">${outHtml}</div></div><div class="bp-foot"><span>${n.ownerName || "团队"}${n.nudges ? ` · 催×${n.nudges}` : ""}</span>${foot}</div>`;
+      nodesRoot.appendChild(el);
+    }
+    syncConflictStatus(); applySpotlight(); renderWires();
+  }
+
+  let activeWireDrag = null;
+  function getPinCenter(nid, pid, dir) { const s = nodesRoot.querySelector(`.pin-row[data-node="${nid}"][data-pin="${pid}"][data-dir="${dir}"] .pin-socket`); if (!s) return null; const r = s.getBoundingClientRect(); return screenToWorld(r.left + r.width / 2, r.top + r.height / 2); }
+  function bpCurve(x1, y1, x2, y2, dir) { const dx = Math.max(58, Math.abs(x2 - x1) * 0.48), c1x = dir === "in" ? x1 - dx : x1 + dx, c2x = dir === "in" ? x2 + dx : x2 - dx; return `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`; }
+  function renderWires() {
+    let svg = "";
+    for (const w of state.wires) {
+      const p1 = getPinCenter(w.fromNode, w.fromPin, "out"), p2 = getPinCenter(w.toNode, w.toPin, "in");
+      if (!p1 || !p2) continue;
+      const d = bpCurve(p1.x, p1.y, p2.x, p2.y, "out"), cls = (w.type === "repo" && isRepoConflict(w.toNode)) ? "wire-conflict" : `wire-${w.type}`;
+      svg += `<g class="wire-group" onclick="disconnectWire('${w.id}', event)"><path class="wire-hit" d="${d}"><title>点击剪断此连线</title></path><path class="wire-path ${cls}" d="${d}" /></g>`;
+    }
+    if (activeWireDrag) { const p1 = getPinCenter(activeWireDrag.fromNode, activeWireDrag.fromPin, activeWireDrag.dir); if (p1) svg += `<path class="wire-path wire-${activeWireDrag.type}" style="stroke-dasharray:5 4;" d="${bpCurve(p1.x, p1.y, activeWireDrag.x2, activeWireDrag.y2, activeWireDrag.dir)}" />`; }
+    wireLayer.innerHTML = svg;
+  }
+  function disconnectWire(wid, e) { if (e) e.stopPropagation(); sfx("snip"); state.wires = state.wires.filter(w => w.id !== wid); renderNodes(); islandNotify("已咔嚓断开连线"); }
+  function splitWorktree(rid, e) {
+    if (e) { e.stopPropagation(); burstSparks(e.clientX, e.clientY, "#B23A2A", 16); }
+    sfx("snip");
+    const rn = state.nodes.find(n => n.id === rid), w42 = state.wires.find(w => w.toNode === rid && w.fromNode === "n-w42"), wtId = "n-wt-" + state.nodeSeq++;
+    state.nodes.push({ id: wtId, kind: "repo", code: "WORKTREE", title: ".worktrees/w42-auth", sub: "独立沙箱分支 · 已与小李隔离", owner: "you", ownerName: "独立沙箱", x: (rn?.x || 510) + 15, y: (rn?.y || 465) - 165, badge: "零冲突", _justSpawned: true });
+    if (w42) w42.toNode = wtId;
+    state.wires.push({ id: "e-wt-" + Date.now(), fromNode: rid, fromPin: "repo_wt", toNode: wtId, toPin: "repo_in", type: "repo" });
+    renderNodes(); islandNotify("已分列出独立 Worktree 模块卡，auth.ts 冲突解除");
+  }
+
+  /* ── UE 蓝图右键菜单 ── */
+  let ctxState = null;
+  function openCtxMenu(cx, cy, cfg) {
+    ctxState = cfg; ctxMenu.style.left = Math.min(window.innerWidth - 272, Math.max(12, cx)) + "px"; ctxMenu.style.top = Math.min(window.innerHeight - 330, Math.max(62, cy)) + "px"; ctxMenu.classList.add("open");
+    const s = document.getElementById("ctxSearch"); s.value = "";
+    document.getElementById("ctxTitle").textContent = cfg.mode === "wire_drop" ? `接通「${PIN_TYPE_NAME[cfg.pendingWire.type]}」并建卡` : cfg.mode === "node" ? "卡片快捷操作" : "右键新建蓝图卡片";
+    s.style.display = cfg.mode === "node" ? "none" : "block"; renderCtxItems(""); if (s.style.display !== "none") setTimeout(() => s.focus(), 20);
+  }
+  function closeCtxMenu() { ctxMenu.classList.remove("open"); ctxState = null; }
+  function renderCtxItems(q) {
+    const list = document.getElementById("ctxList"); if (!ctxState) return;
+    if (ctxState.mode === "node") {
+      const nid = ctxState.nodeId;
+      list.innerHTML = `<button class="ctx-item" onclick="openDive('${nid}');closeCtxMenu()"><span>潜入编辑 / 查看详情</span><span class="ctx-item-desc">双击</span></button><button class="ctx-item" onclick="selectNode('${nid}');toggleChat(true);closeCtxMenu()"><span>送到和鸣对话处理</span><span class="ctx-item-desc">对话</span></button><button class="ctx-item" onclick="unplugAllFromNode('${nid}');closeCtxMenu()"><span>断开此卡全部连线</span><span class="ctx-item-desc">剪线</span></button><div class="ctx-sep"></div><button class="ctx-item" style="color:var(--cinnabar);" onclick="deleteNode('${nid}');closeCtxMenu()"><span>从共创桌移除卡片</span><span class="ctx-item-desc">Del</span></button>`;
+      return;
+    }
+    const s = q.trim().toLowerCase(); let kinds = Object.keys(NODE_TYPES);
+    if (ctxState.mode === "wire_drop") { const wd = ctxState.pendingWire.dir === "out" ? "inPins" : "outPins"; kinds = kinds.filter(k => NODE_TYPES[k][wd].some(p => p.type === ctxState.pendingWire.type)); }
+    list.innerHTML = kinds.filter(k => !s || NODE_TYPES[k].label.toLowerCase().includes(s) || NODE_TYPES[k].desc.toLowerCase().includes(s)).map(k => `<button class="ctx-item" onclick="spawnNodeFromCtx('${k}')"><div><div style="font-weight:600;">${NODE_TYPES[k].label}</div><div class="ctx-item-desc">${NODE_TYPES[k].desc}</div></div><span style="width:8px;height:8px;border-radius:50%;background:${NODE_TYPES[k].accent};flex-shrink:0;"></span></button>`).join("") + (ctxState.mode === "create" ? `<div class="ctx-sep"></div><button class="ctx-item" onclick="toggleStampMode();closeCtxMenu()"><span>${state.stampMode ? "退出盖章模式" : "开启桌面盖章互动"}</span><span class="ctx-item-desc">印</span></button><button class="ctx-item" onclick="resetCamera();closeCtxMenu()"><span>视角归位居中</span><span class="ctx-item-desc">0</span></button><button class="ctx-item" onclick="openWeeklyReport();closeCtxMenu()"><span>生成本周团队实况周报</span><span class="ctx-item-desc">MD</span></button>` : "");
+  }
+  function spawnNodeFromCtx(kind) {
+    if (!ctxState) return; sfx("chime"); const id = "n-" + kind + "-" + state.nodeSeq++, num = state.nodeSeq;
+    const def = { work: { code: "#W-" + num, title: "新工作项 #" + num, sub: "右键创建 · 拖引脚连线", owner: "you", ownerName: "你", due: "本周五", status: "active", badge: "新建" }, review: { code: "审校-" + num, title: "阶段编审落印点", sub: "连入交付流即可落印", owner: "all", ownerName: "组长验收", badge: "待送审" }, repo: { code: "REPO", title: "packages/web/studio.ts", sub: "双线接入自动报撞车", owner: "all", ownerName: "仓库模块", badge: "监听中" }, rule: { code: "#R-" + num, title: "新团队工程约定", sub: "拖右菱形引脚注入工作项", owner: "all", ownerName: "全队约定", badge: "待生效" }, handoff: { code: "折笺", title: "阶段交接折笺", sub: "记录已验证结论与死胡同", owner: "you", ownerName: "交接包", badge: "已脱敏" } };
+    state.nodes.push({ id, kind, ...def[kind], x: Math.round(ctxState.worldPt.x - 120), y: Math.round(ctxState.worldPt.y - 45), _justSpawned: true });
+    if (ctxState.mode === "wire_drop" && ctxState.pendingWire) {
+      const pw = ctxState.pendingWire, tp = pw.dir === "out" ? NODE_TYPES[kind].inPins : NODE_TYPES[kind].outPins, mp = tp.find(p => p.type === pw.type);
+      if (mp) state.wires.push(pw.dir === "out" ? { id: "e-" + Date.now(), fromNode: pw.fromNode, fromPin: pw.fromPin, toNode: id, toPin: mp.id, type: pw.type } : { id: "e-" + Date.now(), fromNode: id, fromPin: mp.id, toNode: pw.fromNode, toPin: pw.fromPin, type: pw.type });
+      islandNotify(`已就地创建「${NODE_TYPES[kind].label}」并接通${PIN_TYPE_NAME[pw.type]}`);
+    } else islandNotify(`已在鼠标位置创建「${NODE_TYPES[kind].label}」`);
+    closeCtxMenu(); selectNode(id); renderNodes(); renderBoard();
+  }
+  function unplugAllFromNode(nid) { sfx("snip"); state.wires = state.wires.filter(w => w.fromNode !== nid && w.toNode !== nid); renderNodes(); islandNotify("已断开该卡片全部连线"); }
+  function deleteNode(nid) { sfx("snip"); state.nodes = state.nodes.filter(n => n.id !== nid); state.wires = state.wires.filter(w => w.fromNode !== nid && w.toNode !== nid); renderNodes(); renderBoard(); islandNotify("已移除该卡片"); }
+
+  viewport.addEventListener("contextmenu", e => { e.preventDefault(); sfx("thock"); const el = e.target.closest(".bp-node"); openCtxMenu(e.clientX, e.clientY, el ? { mode: "node", nodeId: el.dataset.nodeId } : { mode: "create", worldPt: screenToWorld(e.clientX, e.clientY) }); });
+
+  /* ── 画布指针交互 ── */
+  let panning = false, panStart = { x: 0, y: 0, cx: 0, cy: 0 }, dragNode = null, dragOff = { x: 0, y: 0 };
+  function highlightCompatiblePins(d) { document.querySelectorAll(".pin-row").forEach(r => { r.classList.remove("compat-glow", "incompat-dim"); if (!d) return; const ok = r.dataset.node !== d.fromNode && r.dataset.dir !== d.dir && r.dataset.type === d.type; r.classList.toggle("compat-glow", ok); r.classList.toggle("incompat-dim", !ok && !(r.dataset.node === d.fromNode && r.dataset.pin === d.fromPin)); }); }
+
+  viewport.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return; closeCtxMenu(); if (diPill.classList.contains("expanded")) toggleIslandExpand(false);
+    if (state.stampMode && !e.target.closest("button")) { sfx("stamp"); const pt = screenToWorld(e.clientX, e.clientY), st = document.createElement("div"); st.className = "placed-stamp"; st.style.left = pt.x + "px"; st.style.top = pt.y + "px"; st.style.setProperty("--srot", (Math.random() * 18 - 9).toFixed(1) + "deg"); st.textContent = "准 · 已验"; world.appendChild(st); burstSparks(e.clientX, e.clientY, "#B23A2A", 12); islandNotify("桌面已落朱砂印（右键可退出盖章模式）"); return; }
+    const pinRow = e.target.closest(".pin-row");
+    if (pinRow) { e.stopPropagation(); const { node, pin, dir, type } = pinRow.dataset; if (e.altKey) { sfx("snip"); state.wires = state.wires.filter(w => !(dir === "out" ? (w.fromNode === node && w.fromPin === pin) : (w.toNode === node && w.toPin === pin))); renderNodes(); islandNotify("已按 Alt 断开引脚连线"); return; } const pt = screenToWorld(e.clientX, e.clientY); activeWireDrag = { fromNode: node, fromPin: pin, dir, type, x2: pt.x, y2: pt.y }; sfx("thock"); highlightCompatiblePins(activeWireDrag); renderWires(); return; }
+    const nodeEl = e.target.closest(".bp-node");
+    if (nodeEl && !e.target.closest("button")) { e.stopPropagation(); const n = state.nodes.find(x => x.id === nodeEl.dataset.nodeId); if (!n) return; selectNode(n.id); dragNode = { obj: n, el: nodeEl }; nodeEl.classList.add("dragging"); const pt = screenToWorld(e.clientX, e.clientY); dragOff = { x: pt.x - n.x, y: pt.y - n.y }; sfx("thock"); return; }
+    if (!e.target.closest("button")) { panning = true; viewport.classList.add("panning"); panStart = { x: e.clientX, y: e.clientY, cx: state.cam.x, cy: state.cam.y }; }
+  });
+  window.addEventListener("pointermove", e => {
+    if (activeWireDrag) { const pt = screenToWorld(e.clientX, e.clientY); activeWireDrag.x2 = pt.x; activeWireDrag.y2 = pt.y; renderWires(); const op = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pin-row"); wireTip.style.left = (e.clientX + 14) + "px"; wireTip.style.top = (e.clientY + 14) + "px"; wireTip.classList.add("show"); if (op && op.dataset.node !== activeWireDrag.fromNode) { const ok = op.dataset.dir !== activeWireDrag.dir && op.dataset.type === activeWireDrag.type; wireTip.textContent = ok ? `✓ 松手接通 ${PIN_TYPE_NAME[activeWireDrag.type]}` : `✗ 类型不匹配（需 ${PIN_TYPE_NAME[activeWireDrag.type]}）`; } else wireTip.textContent = `${PIN_TYPE_NAME[activeWireDrag.type]} · 空白松手自动建卡`; return; }
+    if (dragNode) { const pt = screenToWorld(e.clientX, e.clientY); dragNode.obj.x = Math.round(pt.x - dragOff.x); dragNode.obj.y = Math.round(pt.y - dragOff.y); dragNode.el.style.left = dragNode.obj.x + "px"; dragNode.el.style.top = dragNode.obj.y + "px"; renderWires(); return; }
+    if (panning) { state.cam.x = panStart.cx + (e.clientX - panStart.x); state.cam.y = panStart.cy + (e.clientY - panStart.y); applyCamera(); }
+  });
+  window.addEventListener("pointerup", e => {
+    if (activeWireDrag) {
+      wireTip.classList.remove("show"); const op = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pin-row"), on = document.elementFromPoint(e.clientX, e.clientY)?.closest(".bp-node"), pw = activeWireDrag;
+      activeWireDrag = null; highlightCompatiblePins(null);
+      if (op && op.dataset.node !== pw.fromNode) {
+        if (op.dataset.dir !== pw.dir && op.dataset.type === pw.type) {
+          const fn = pw.dir === "out" ? pw.fromNode : op.dataset.node, fp = pw.dir === "out" ? pw.fromPin : op.dataset.pin, tn = pw.dir === "out" ? op.dataset.node : pw.fromNode, tp = pw.dir === "out" ? op.dataset.pin : pw.fromPin;
+          if (!state.wires.some(w => w.fromNode === fn && w.fromPin === fp && w.toNode === tn && w.toPin === tp)) { state.wires.push({ id: "e-" + Date.now(), fromNode: fn, fromPin: fp, toNode: tn, toPin: tp, type: pw.type }); sfx("chime"); burstSparks(e.clientX, e.clientY, "#27694C", 10); islandNotify(`已接通 ${PIN_TYPE_NAME[pw.type]} 连线`); }
+          renderNodes();
+        } else { sfx("thock"); islandNotify(`引脚类型不匹配：${PIN_TYPE_NAME[pw.type]} 只能接入同类引脚`, true); renderWires(); }
+      } else if (!on && !e.target.closest(".float-panel")) { renderWires(); openCtxMenu(e.clientX, e.clientY, { mode: "wire_drop", worldPt: screenToWorld(e.clientX, e.clientY), pendingWire: pw }); }
+      else renderWires();
+      return;
+    }
+    if (dragNode) { dragNode.el.classList.remove("dragging"); dragNode = null; }
+    if (panning) { panning = false; viewport.classList.remove("panning"); }
+  });
+  viewport.addEventListener("wheel", e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.08 : 0.92, next = Math.min(1.4, Math.max(0.55, state.cam.scale * f)), r = next / state.cam.scale; state.cam.x = e.clientX - (e.clientX - state.cam.x) * r; state.cam.y = e.clientY - (e.clientY - state.cam.y) * r; state.cam.scale = next; applyCamera(); }, { passive: false });
+  nodesRoot.addEventListener("dblclick", e => { const n = e.target.closest(".bp-node"); if (n) openDive(n.dataset.nodeId, e); });
+
+  function applyCamera() { world.style.transform = `translate(${state.cam.x}px, ${state.cam.y}px) scale(${state.cam.scale})`; const s1 = 24 * state.cam.scale, s2 = 120 * state.cam.scale; bpGrid.style.backgroundSize = `${s1}px ${s1}px, ${s1}px ${s1}px, ${s2}px ${s2}px, ${s2}px ${s2}px`; bpGrid.style.backgroundPosition = `${state.cam.x}px ${state.cam.y}px`; }
+  function screenToWorld(cx, cy) { return { x: (cx - state.cam.x) / state.cam.scale, y: (cy - state.cam.y) / state.cam.scale }; }
+  function resetCamera() {
+    sfx("thock");
+    const leftPad = state.chatOpen && window.innerWidth > 1200 ? 330 : 20;
+    const rightPad = state.boardOpen && window.innerWidth > 1200 ? 310 : 20;
+    const availW = Math.max(460, window.innerWidth - leftPad - rightPad);
+    const h = window.innerHeight;
+    state.cam.scale = Math.min(0.92, Math.max(0.56, Math.min(availW / 1060, h / 720)));
+    state.cam.x = leftPad + (availW - 1030 * state.cam.scale) / 2;
+    state.cam.y = Math.max(24, (h - 660 * state.cam.scale) / 2);
+    applyCamera();
+  }
+  function focusNode(nid) {
+    sfx("thock"); const n = state.nodes.find(x => x.id === nid); if (!n) return;
+    selectNode(nid);
+    const el = document.getElementById("node-" + nid), cx = n.x + (el ? el.offsetWidth / 2 : 135), cy = n.y + (el ? el.offsetHeight / 2 : 70);
+    state.cam.x = window.innerWidth / 2 - cx * state.cam.scale;
+    state.cam.y = window.innerHeight / 2 - cy * state.cam.scale;
+    applyCamera();
+    if (el) { el.classList.add("spotlight"); setTimeout(() => el.classList.remove("spotlight"), 1700); }
+  }
+
+  /* ── 悬浮看板渲染 ── */
+  function applySpotlight() { const f = state.boardFilter; document.querySelectorAll(".bp-node").forEach(el => { el.classList.remove("dimmed", "spotlight"); if (f !== "all") { const m = el.dataset.owner === f; el.classList.toggle("spotlight", m); el.classList.toggle("dimmed", !m); } }); }
+  function renderBoard() {
+    const list = document.getElementById("fbList"), f = state.boardFilter, wn = state.nodes.filter(n => n.kind === "work" || n.kind === "review"), fl = wn.filter(n => f === "all" || n.owner === f);
+    const openCnt = wn.filter(n => n.status !== "accepted").length + state.unclaimedTasks.length;
+    document.getElementById("fbSummary").textContent = `${openCnt} 项未完`;
+    document.getElementById("boardOrbCount").textContent = String(openCnt);
+    const sec = (l, h) => h ? `<div class="fb-sec-label"><span>${l}</span></div>${h}` : "";
+    const ch = n => `<div class="fb-card ${n.status === "review" ? "urgent" : ""}" onclick="focusNode('${n.id}')"><div class="fb-card-top"><span class="mono">${n.code} · ${n.ownerName}${n.nudges ? ` · 催×${n.nudges}` : ""}</span><span>${n.due || "进行中"}</span></div><div class="fb-card-title">${n.title}</div><div class="fb-card-foot"><span>${n.status === "blocked" ? "等前置解锁" : n.status === "review" ? "待落印" : n.status === "accepted" ? "已归档" : "点击聚光定位"}</span><div style="display:flex;gap:5px;">${n.status === "review" ? `<button class="fb-act" onclick="openDive('${n.id}', event)">去落印</button>` : ""}${(n.status === "active" && n.owner !== "you") ? `<button class="fb-act" onclick="nudgeNode('${n.id}', event)">催一下</button>` : ""}</div></div></div>`;
+    const uh = (f === "all" || f === "unclaimed") ? state.unclaimedTasks.map(u => `<div class="fb-card"><div class="fb-card-top"><span class="mono">${u.code} · 待认领</span><span>${u.due}</span></div><div class="fb-card-title">${u.title}</div><div class="fb-card-foot"><span>认领即上蓝图桌</span><button class="fb-act" onclick="claimUnclaimed('${u.id}', event)">认领上桌</button></div></div>`).join("") : "";
+    list.innerHTML = sec("待落印验收", fl.filter(n => n.status === "review").map(ch).join("")) + sec("进行中 / 阻塞", fl.filter(n => n.status === "active" || n.status === "blocked").map(ch).join("")) + sec("队里待认领", uh) + sec("已归档", fl.filter(n => n.status === "accepted").map(ch).join(""));
+    applySpotlight();
+  }
+  function filterBoardBy(who, e) { if (e) e.stopPropagation(); sfx("thock"); state.boardFilter = who; document.querySelectorAll("#fbFilters .fb-pill").forEach(p => p.classList.toggle("active", p.dataset.who === who)); renderBoard(); }
+  function claimUnclaimed(uid, e) { e.stopPropagation(); sfx("chime"); const i = state.unclaimedTasks.findIndex(u => u.id === uid); if (i < 0) return; const u = state.unclaimedTasks.splice(i, 1)[0]; state.nodes.push({ id: "n-" + u.id, kind: "work", code: u.code, title: u.title, sub: "刚从待认领池接手 · 可拉线连模块", owner: "you", ownerName: "你", due: u.due, status: "active", x: 500, y: 295, badge: "你", _justSpawned: true }); renderNodes(); renderBoard(); islandNotify(`已认领 ${u.code}「${u.title}」并放置到蓝图桌`); }
+  function nudgeNode(nid, e) { e.stopPropagation(); sfx("chime"); const n = state.nodes.find(x => x.id === nid); if (!n) return; n.nudges = (n.nudges || 0) + 1; renderNodes(); renderBoard(); islandNotify(`已催办 @${n.ownerName}：${n.code}（第 ${n.nudges} 次）`, true); }
+  function nudgeMember(name, e) { e.stopPropagation(); sfx("chime"); toggleIslandExpand(false); islandNotify(`已向 @${name} 发送进展催办提醒`, true); }
+  function assignNewTask() { const inp = document.getElementById("newTaskTitle"), title = inp.value.trim(); if (!title) { inp.focus(); return; } const owner = document.getElementById("newTaskOwner").value, due = document.getElementById("newTaskDue").value, nm = { unclaimed: "待认领", you: "你", li: "小李", wang: "小王" }, num = state.nodeSeq++; inp.value = ""; sfx("chime"); if (owner === "unclaimed") state.unclaimedTasks.unshift({ id: "w" + num, code: "#W-" + num, title, due }); else { state.nodes.push({ id: "n-w" + num, kind: "work", code: "#W-" + num, title, sub: "由团队看板派发 · 拖引脚连线", owner, ownerName: nm[owner], due, status: "active", x: 470 + Math.round(Math.random() * 140), y: 250 + Math.round(Math.random() * 120), badge: nm[owner], _justSpawned: true }); renderNodes(); } renderBoard(); islandNotify(`已派活 #W-${num}「${title}」→ ${nm[owner]}`); }
+  document.getElementById("newTaskTitle").addEventListener("keydown", e => { if (e.key === "Enter") assignNewTask(); });
+
+  /* ── 潜入工坊 / 编审落印 ── */
+  function openDive(nid, e) {
+    if (e) e.stopPropagation(); sfx("thock"); const n = state.nodes.find(x => x.id === nid) || state.nodes[1], seal = document.getElementById("diveSeal"), body = document.getElementById("diveBody"); seal.classList.remove("stamped");
+    if (n.kind === "review") {
+      document.getElementById("diveSub").textContent = `${n.code} · 编审落印台 · 小王提交`; document.getElementById("diveTitle").textContent = n.title; if (state.w38Accepted) seal.classList.add("stamped");
+      body.innerHTML = `<div class="dive-col"><div class="folio-mini"><div style="display:flex;justify-content:space-between;font-size:12px;"><strong style="color:var(--sage);">✓ 本地实测凭证：24/24 测试全绿 (3.1s)</strong><span class="mono">红线目录 0 触碰</span></div><div class="code-well"><div class="dl-add">+ export const WorkingSetLeaseSchema = z.object({</div><div class="dl-add">+   repoFingerprint: z.string().min(8),</div><div class="dl-add">+   touchedFiles: z.array(TouchedFileSchema).max(40),</div><div class="dl-add">+ }).strict();</div></div></div><div class="marg-card"><strong style="color:var(--cinnabar);">交叉复核建议（提交前自动检查）</strong><div style="margin-top:4px;">建议对相对路径补一条防 <code>..</code> 越界正则。</div></div></div><div class="dive-col" style="justify-content:space-between;"><div class="folio-mini" style="font-size:13px;color:var(--ink-soft);"><strong>落印后沿执行流引脚自动联动：</strong><br/>1. 交付单落「和鸣·已验」朱砂方印归档；<br/>2. 连在右侧「验收解锁 ▷」引脚上的 <strong>#W-44</strong> 自动解锁并通知小李。</div><div style="display:flex;gap:10px;"><button class="btn-outline" style="flex:1;" onclick="islandNotify('已携批注打回给小王修订', true);closeDive()">朱批打回</button><button class="btn-primary" style="flex:1.4;" onclick="approveReview(event)">💮 朱砂落印 · 准予验收</button></div></div>`;
+    } else {
+      document.getElementById("diveSub").textContent = `${n.code} · 工程卷宗 · ${n.ownerName}`; document.getElementById("diveTitle").textContent = n.title;
+      body.innerHTML = `<div class="dive-col"><div class="folio-mini"><span class="mono" style="font-size:11px;color:var(--cinnabar);">第 01 轮 · 定位与约束</span><p style="margin:0;font-size:14px;">已通过左侧「注入约定 ◆」引脚接入规则「订单表禁止长事务锁」，改用独立幂等键表。</p></div><div class="folio-mini"><span class="mono" style="font-size:11px;color:var(--sage);">第 02 轮 · 代码改动与实测 ✓</span><p style="margin:0;font-size:14px;">已完成唯一校验与 6 条并发重放单测（18/18 过）。</p></div><div style="margin-top:auto;display:flex;gap:8px;"><input placeholder="补充下一步改动要求或交接说明…" style="flex:1;padding:8px 11px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface);outline:none;" /><button class="btn-primary" onclick="islandNotify('已记入新一轮改动并刷新卡片状态');sfx('chime')">记入并执行</button></div></div><div class="dive-col"><div style="font-weight:600;font-size:13.5px;">核心 Diff 与组长页边批注</div><div class="code-well"><div class="dl-del">- await settleOrder(evt.orderId);</div><div class="dl-add">+ const key = buildIdempKey(evt.orderId);</div><div class="dl-add">+ if (await idemp.seen(key, 30_000)) return ok;</div></div><div class="marg-card" id="diveMarg"><strong style="color:var(--cinnabar);">页边批注 · @阿鸣</strong><div style="margin:4px 0 8px;">30_000 不要写死，复用 <code>GATEWAY_TIMEOUT_MS</code> 常量。</div><button class="btn-primary" style="height:28px;font-size:12px;" onclick="fixDiveMarg(event)">按批注立刻修订</button></div></div>`;
+    }
+    document.getElementById("diveBackdrop").classList.add("open");
+  }
+  function closeDive() { sfx("thock"); document.getElementById("diveBackdrop").classList.remove("open"); }
+  function fixDiveMarg(e) { sfx("chime"); burstSparks(e.clientX, e.clientY, "#27694C", 12); const m = document.getElementById("diveMarg"); m.classList.add("done"); m.innerHTML = `<strong style="color:var(--sage);">✓ 已按批注修订并重跑 18/18 过</strong><div style="margin-top:4px;">已复用 <code>GATEWAY_TIMEOUT_MS</code>，回执已同步给阿鸣。</div>`; islandNotify("已按 @阿鸣 的批注完成修订并自测通过"); }
+  function approveReview(e) {
+    if (e) burstSparks(e.clientX, e.clientY, "#B23A2A", 18);
+    sfx("stamp"); state.w38Accepted = true;
+    const s = document.getElementById("diveSeal"); s.classList.remove("stamped"); void s.offsetWidth; s.classList.add("stamped");
+    const rev = state.nodes.find(x => x.id === "n-review"); if (rev) { rev.status = "accepted"; rev.badge = "已落印"; }
+    const w44 = state.nodes.find(x => x.id === "n-w44"); if (w44) { w44.status = "active"; w44.badge = "已解锁"; w44.sub = "前置 #W-38 已落印，可立即动工"; }
+    renderNodes(); renderBoard();
+    islandNotify("#W-38 落印验收！信号沿执行流引脚自动解锁下游 #W-44");
+  }
+
+  function openWeeklyReport() { sfx("thock"); toggleIslandExpand(false); const ws = state.nodes.filter(n => n.kind === "work" || n.kind === "review"), done = ws.filter(n => n.status === "accepted").map(n => `- [x] ${n.code} ${n.title}（${n.ownerName}）`).join("\n") || "- 本周暂未归档（#W-38 待落印）", active = ws.filter(n => n.status !== "accepted").map(n => `- [ ] ${n.code} ${n.title} · ${n.ownerName}`).join("\n"); document.getElementById("reportPre").textContent = `# 核心研发组 · 本周工程实况周报\n\n## 已验收归档\n${done}\n\n## 进行中与待办\n${active}\n\n## 蓝图连线态势\n- 活跃卡片：${state.nodes.length} 张 · 引脚连线：${state.wires.length} 条\n- 冲突状态：${state.conflictResolved ? "全队零冲突" : "auth.ts 双线接入待分列 Worktree"}`; document.getElementById("reportBackdrop").classList.add("open"); }
+  function closeWeeklyReport() { sfx("thock"); document.getElementById("reportBackdrop").classList.remove("open"); }
+  function copyReport() { sfx("chime"); if (navigator.clipboard) navigator.clipboard.writeText(document.getElementById("reportPre").textContent).catch(() => {}); closeWeeklyReport(); islandNotify("团队周报 Markdown 已复制"); }
+  function copyMcpSnippet() { sfx("chime"); toggleIslandExpand(false); if (navigator.clipboard) navigator.clipboard.writeText('{"mcpServers":{"heming-team":{"command":"heming","args":["mcp","serve","--team","core"]}}}').catch(() => {}); islandNotify("已复制接入配置：外部编辑器粘贴即可加入本桌"); }
+  function toggleStampMode() { sfx("thock"); state.stampMode = !state.stampMode; viewport.classList.toggle("mode-stamp", state.stampMode); document.getElementById("diStampBtn").classList.toggle("on", state.stampMode); toggleIslandExpand(false); islandNotify(state.stampMode ? "已开启盖章模式：点击桌面落朱砂印（右键可退出）" : "已恢复蓝图编辑模式"); }
+  function highFive(n, e) { e.stopPropagation(); sfx("chime"); burstSparks(e.clientX, e.clientY, "#B23A2A", 14); islandNotify(`你与 @${n} 完成了一次空中击掌`); }
+  function toggleTheme() { sfx("thock"); state.theme = state.theme === "paper" ? "inkstone" : "paper"; app.dataset.theme = state.theme; document.getElementById("themeLbl").textContent = state.theme === "paper" ? "端砚暗色" : "宣纸暖色"; }
+  function toggleSound() { state.sound = !state.sound; document.getElementById("soundLbl").textContent = state.sound ? "声效开" : "已静音"; if (state.sound) sfx("chime"); }
+
+  /* ── 预留四大系统入口浮窗：团队与好友 / 复合模型网关 / 开放接口 / 设置 ── */
+  const hubState = {
+    tab: "team",
+    teams: ["核心研发组（当前）", "移动端突击队"],
+    friends: [
+      { name: "林晓", handle: "@linxiao", status: "在线", inTeam: false },
+      { name: "周扬", handle: "@zhouyang", status: "离线", inTeam: false },
+      { name: "小王", handle: "@wang", status: "Cursor 在线", inTeam: true },
+    ],
+    routePolicy: "smart",
+    safetyLevel: "guarded",
+    patToken: "hmk_live_core_8f9a2c4e71b0d3a5",
+  };
+  function openHubModal(tab) {
+    sfx("thock"); toggleIslandExpand(false);
+    hubState.tab = tab;
+    ["team", "model", "openApi", "settings"].forEach(k => document.getElementById("htab-" + k)?.classList.toggle("active", k === tab));
+    renderHubBody();
+    document.getElementById("hubBackdrop").classList.add("open");
+  }
+  function closeHubModal() { sfx("thock"); document.getElementById("hubBackdrop").classList.remove("open"); }
+  function renderHubBody() {
+    const body = document.getElementById("hubBody");
+    if (hubState.tab === "team") {
+      body.innerHTML = `
+        <div class="folio-mini">
+          <div style="font-weight:600;font-size:13.5px;">创建新团队 / 切换或发现团队</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">${hubState.teams.map((t, i) => `<span class="fb-pill ${i === 0 ? "active" : ""}">${escapeHtml(t)}</span>`).join("")}</div>
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <input id="hubNewTeam" class="fb-input" placeholder="输入新团队名称（如：支付架构组）…" />
+            <button class="btn-primary" onclick="createTeamDemo()">创建团队</button>
+            <button class="btn-outline" onclick="islandNotify('已提交加入「基础平台组」的入队申请，等待对方队长审批');sfx('chime')">发现并申请加入</button>
+          </div>
+        </div>
+        <div class="folio-mini">
+          <div style="font-weight:600;font-size:13.5px;">常用协作者（加好友 · 一键拉入当前团队 · 无私聊刷屏）</div>
+          <div style="display:flex;gap:6px;">
+            <input id="hubAddFriend" class="fb-input" placeholder="按用户名搜索加好友（如：@chen）…" />
+            <button class="btn-outline" onclick="addFriendDemo()">发送好友申请</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+            ${hubState.friends.map((f, idx) => `
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--ground);font-size:12.5px;">
+                <span><strong>${escapeHtml(f.name)}</strong> <span class="mono" style="color:var(--muted);">${escapeHtml(f.handle)}</span> · ${escapeHtml(f.status)}</span>
+                ${f.inTeam ? `<span style="color:var(--sage);font-size:12px;">已在当前团队</span>` : `<button class="fb-act" onclick="inviteFriendToTeam(${idx})">拉入当前团队</button>`}
+              </div>`).join("")}
+          </div>
+        </div>`;
+    } else if (hubState.tab === "model") {
+      body.innerHTML = `
+        <div class="folio-mini">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13.5px;">本地复合模型网关（Magpie · 127.0.0.1:3425）</strong>
+            <span class="mono" style="color:var(--sage);font-size:11.5px;">● 在线 · 3 路来源轮换</span>
+          </div>
+          <div style="font-size:12px;color:var(--ink-soft);">密钥与订阅均留在本地网关，支持多账号池轮换、失败自动切换与冷却保护。</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            ${[["smart","智能路由"],["speed","速度优先"],["roundrobin","轮流均衡"],["least","用得最少"],["weight","权重分配"]].map(([k,l]) => `<button class="fb-pill ${hubState.routePolicy===k?"active":""}" onclick="hubState.routePolicy='${k}';renderHubBody();sfx('thock')">${l}</button>`).join("")}
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;">
+            <div style="padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--ground);font-size:12px;"><strong>来源池 A（主通道）</strong><div class="mono" style="color:var(--sage);">健康 · 延迟 410ms</div></div>
+            <div style="padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--ground);font-size:12px;"><strong>来源池 B（交叉复核）</strong><div class="mono" style="color:var(--sage);">健康 · 延迟 520ms</div></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <button class="btn-outline" onclick="islandNotify('已打开本机 Magpie 终端登录向导');sfx('thock')">+ 添加来源 / 订阅</button>
+          </div>
+        </div>`;
+    } else if (hubState.tab === "openApi") {
+      body.innerHTML = `
+        <div class="folio-mini">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:13.5px;">外部智能体平台统一接入与提交接口</strong>
+            <span class="mono" style="font-size:11px;color:var(--slate);">REST v2 + MCP</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--ink-soft);">队友可在 Cursor、Codex、Windsurf 或自建脚本中完成开发，通过令牌或 MCP 统一上报撞车态势并提交交付凭证回和鸣验收。</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input class="fb-input mono" readonly value="${hubState.patToken}" />
+            <button class="btn-outline" onclick="rotatePat()">轮换令牌</button>
+          </div>
+          <pre class="report-pre" style="max-height:130px;"># 1) MCP 挂载（Cursor 等编辑器直接领活/防撞车/提交）
+heming mcp serve --team core --token ${hubState.patToken}
+
+# 2) 任意外部平台 CLI / HTTP 统一提交交付
+heming submit --work w42 --platform external --check "pnpm test"</pre>
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <button class="btn-outline" onclick="copyMcpSnippet()">复制 MCP JSON</button>
+            <button class="btn-primary" onclick="simulateExternalSubmit()">模拟外部平台提交一份新交付 →</button>
+          </div>
+        </div>`;
+    } else {
+      body.innerHTML = `
+        <div class="folio-mini">
+          <strong style="font-size:13.5px;">工作区安全、外观与桌面灵动岛设置</strong>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span>主题外观（Editorial Ink 3.5）</span>
+            <button class="btn-outline" onclick="toggleTheme();renderHubBody()">当前：${state.theme === "paper" ? "宣纸暖色" : "端砚暗色"}</button>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span>本地写盘与命令确认档位</span>
+            <div style="display:flex;gap:5px;">
+              ${[["strict","严格"],["guarded","标准"],["trusted","信任目录"]].map(([k,l]) => `<button class="fb-pill ${hubState.safetyLevel===k?"active":""}" onclick="hubState.safetyLevel='${k}';renderHubBody();sfx('thock')">${l}</button>`).join("")}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span>团队端到端加密（Team E2EE）</span>
+            <span class="mono" style="color:var(--sage);">✓ 密钥 Epoch #3 已就绪</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+            <span>默认可写工作区根</span>
+            <span class="mono" style="color:var(--muted);">D:/Heming (git)</span>
+          </div>
+        </div>`;
+    }
+  }
+  function createTeamDemo() {
+    const inp = document.getElementById("hubNewTeam"), name = inp?.value.trim();
+    if (!name) return;
+    hubState.teams.push(name); sfx("chime"); renderHubBody();
+    islandNotify(`已创建新团队「${name}」并生成初始团队加密密钥`);
+  }
+  function addFriendDemo() {
+    const inp = document.getElementById("hubAddFriend"), raw = inp?.value.trim();
+    if (!raw) return;
+    const handle = raw.startsWith("@") ? raw : "@" + raw;
+    hubState.friends.unshift({ name: handle.slice(1), handle, status: "已加为好友", inTeam: false });
+    sfx("chime"); renderHubBody();
+    islandNotify(`已添加好友 ${handle}，可直接拉入当前团队`);
+  }
+  function inviteFriendToTeam(idx) {
+    hubState.friends[idx].inTeam = true; sfx("chime"); renderHubBody();
+    islandNotify(`已将好友 ${hubState.friends[idx].name} 拉入核心研发组并完成密钥分发`);
+  }
+  function rotatePat() {
+    hubState.patToken = "hmk_live_core_" + Math.random().toString(16).slice(2, 18);
+    sfx("chime"); renderHubBody();
+    islandNotify("已签发新作用域令牌，旧令牌立即吊销");
+  }
+  function simulateExternalSubmit() {
+    sfx("chime"); closeHubModal();
+    const num = state.nodeSeq++, nid = "n-ext-" + num;
+    state.nodes.push({ id: nid, kind: "review", code: "#W-" + num, title: "外部平台统一交付 · 待落印", sub: "经开放接口 POST /external/submit 提交 · 实测 12/12 过", owner: "wang", ownerName: "外部平台", due: "刚提交", status: "review", x: 510, y: 265, badge: "外部交付", _justSpawned: true });
+    renderNodes(); renderBoard(); focusNode(nid);
+    islandNotify(`收到外部平台统一交付 #W-${num}，已落桌待你落印验收`, true);
+  }
+
+  /* 初始化：默认展开对话面板 + 悬浮看板（两面板均可一键收为悬浮球！）*/
+  resetCamera(); renderNodes(); renderBoard();
+  const peers = [{ el: document.getElementById("peer-li"), bx: 500, by: 510 }, { el: document.getElementById("peer-wang"), bx: 1010, by: 240 }, { el: document.getElementById("peer-ming"), bx: 720, by: 120 }];
+  setInterval(() => { peers.forEach(p => { p.el.style.left = (p.bx + (Math.random() - 0.5) * 55) + "px"; p.el.style.top = (p.by + (Math.random() - 0.5) * 38) + "px"; }); }, 2600);
+  window.addEventListener("keydown", e => {
+    if (e.key === "Escape") { closeCtxMenu(); closeDive(); closeWeeklyReport(); closeHubModal(); toggleIslandExpand(false); if (state.stampMode) toggleStampMode(); }
+    if (e.key === "0" && !e.target.closest("input")) resetCamera();
+  });
+</script>
+</body>
+</html>

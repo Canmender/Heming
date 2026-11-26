@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.416.4.199.15",
+    "date": "2026-11-25",
+    "title": "CLI 宿主边界收敛：跨包导入收进单一接缝",
+    "bullets": [
+      "新增 `packages/cli/src/hostRuntime.ts`：CLI 对 web 运行时（agentStream / llmClient / runtimePrompt / 工具实现 / hooks / projectRules 等）与桌面命令桥的跨包引用只在这里出现一次；其他 23 个 CLI 文件改从 `./hostRuntime.js` 取，语义与导出名保持原样。",
+      "桌面命令模块改为 `loadDesktopShellModule()` 惰性装载，只有真正装配 `run_command` 时才 require，轻量 CLI 命令不再连带加载主进程命令桥。",
+      "已有 core 真源的 4 类导入（`fileEdit/paths`、`fileEdit/ruleTargets`、`agentContext/tokens`、`hitl/workspaceRules`）直接改指 `@heming/agent-core`，不再经 web 路径。",
+      "新增 `packages/cli/src/dependencyBoundary.test.ts`：逐文件解析 import/export/require 的模块说明符，禁止宿主接缝之外再出现 web / desktop / evals 相对导入；同时断言接缝本身仍然引用 agentStream / llmClient / desktop shell 三处真源，防止守卫与接缝一起被架空。",
+      "`packages/cli/README.md` 的架构说明不变：无头循环仍复用桌面端同一套工具轮次、拒绝文案与预算收口。",
+      "`pnpm --filter @heming/cli typecheck` exit 0；`pnpm --filter @heming/cli test` 24 文件 / 586 测试全过（新增守卫 50 条）。",
+      "守卫 RED 复核：临时在 `commands.ts` 注入一条跨包相对导入后，`dependencyBoundary.test.ts` 精确报出该文件与路径（exit 1），随后恢复文件并重跑全绿。",
+      "跨包相对导入基线 57 → 0（业务文件），剩余全部集中在 `hostRuntime.ts` 一处；桌面直引同样收敛。"
+    ],
+    "paragraphs": [
+      "为什么做",
+      "HANDOFF §5 P0-2 记录：`packages/cli/src` 有 57 处 `../../../packages/web/src/...` 相对导入，另有 `shellBridge.ts` 直引 `packages/desktop/shell-run.js`；运行时真源整体下沉 core 之前，目录结构一变就会编译失败或行为分叉。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.416.4.198.15",
     "date": "2026-11-25",
     "title": "开屏改用工作台那支 1080p 动画",

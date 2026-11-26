@@ -289,3 +289,118 @@ test("sanitizeIslandAction：导航/撤回/切模型/关闭的必填字段", () 
   });
   assert.equal(sanitizeIslandAction({ type: "island:dismiss" }, cleanText), null);
 });
+
+test("team-conflict / work-submitted / friend-signal 三类 2.0 脉搏能净化成桌面可读摘要", () => {
+  const snap = sanitizeIslandSnapshot(
+    {
+      presentation: "compact",
+      theme: "dark",
+      primary: {
+        id: "conflict:1",
+        kind: "team-conflict",
+        tone: "danger",
+        label: "两条手同时改",
+        title: "src/session/refresh.ts",
+        conflict: {
+          filePath: "src/session/refresh.ts",
+          actors: [
+            { displayName: "林晚", branch: "feat/session-renew" },
+            { displayName: "周叙", branch: "fix/refresh-race" },
+            "沈迟",
+          ],
+        },
+      },
+      secondary: {
+        id: "submitted:1",
+        kind: "work-submitted",
+        tone: "seal",
+        label: "交付待落印",
+        title: "#W-02 蓝图连线校验",
+        delivery: { actorName: "沈迟", nodeCode: "#W-02", sourcePlatform: "cursor" },
+      },
+    },
+    cleanText,
+  );
+  assert.equal(snap.primary.kind, "team-conflict");
+  assert.deepEqual(snap.primary.conflict, {
+    filePath: "src/session/refresh.ts",
+    actors: ["林晚 · feat/session-renew", "周叙 · fix/refresh-race", "沈迟"],
+  });
+  assert.equal(snap.secondary.kind, "work-submitted");
+  assert.deepEqual(snap.secondary.delivery, { actorName: "沈迟", nodeCode: "#W-02", platform: "cursor" });
+  assert.equal(snap.primary.friend, undefined);
+});
+
+test("好友信号只留 kind 与来者，别的字段一律不穿透", () => {
+  const snap = sanitizeIslandSnapshot(
+    {
+      presentation: "minimal",
+      primary: {
+        id: "friend:1",
+        kind: "friend-signal",
+        tone: "accent",
+        label: "好友信号",
+        friend: { kind: "request", fromDisplayName: "林晚", message: "想加你" },
+      },
+    },
+    cleanText,
+  );
+  assert.deepEqual(snap.primary.friend, { kind: "request", fromDisplayName: "林晚" });
+  assert.equal(sanitizeIslandSnapshot({
+    presentation: "minimal",
+    primary: { id: "x", kind: "friend-signal", label: "好友信号", friend: { kind: "chat", fromDisplayName: "林晚" } },
+  }, cleanText).primary.friend, undefined);
+});
+
+test("2.0 桌面动作白名单：回桌、催办、落印、分列各有自己的字段约束", () => {
+  assert.deepEqual(sanitizeIslandAction({ type: "nav:open-blueprint" }, cleanText), { type: "nav:open-blueprint" });
+  assert.deepEqual(sanitizeIslandAction({ type: "nav:open-blueprint", nodeId: "n1" }, cleanText), {
+    type: "nav:open-blueprint",
+    nodeId: "n1",
+  });
+  assert.deepEqual(sanitizeIslandAction({ type: "nav:open-board" }, cleanText), { type: "nav:open-board" });
+  assert.deepEqual(sanitizeIslandAction({ type: "nav:open-dialogue" }, cleanText), { type: "nav:open-dialogue" });
+  assert.equal(sanitizeIslandAction({ type: "blueprint:nudge" }, cleanText), null);
+  assert.deepEqual(sanitizeIslandAction({ type: "blueprint:seal", nodeId: "n2" }, cleanText), {
+    type: "blueprint:seal",
+    nodeId: "n2",
+  });
+  assert.equal(sanitizeIslandAction({ type: "radar:split-worktree" }, cleanText), null);
+  assert.deepEqual(sanitizeIslandAction({ type: "radar:split-worktree", nodeId: "repo-1", filePath: "src/a.ts" }, cleanText), {
+    type: "radar:split-worktree",
+    nodeId: "repo-1",
+    filePath: "src/a.ts",
+  });
+});
+
+test("撞车与交付带上 nodeId 时，桌面能就地分列 / 落印", () => {
+  const snap = sanitizeIslandSnapshot(
+    {
+      presentation: "compact",
+      primary: {
+        id: "conflict:2",
+        kind: "team-conflict",
+        label: "两条手同时改",
+        conflict: { filePath: "src/lib/blueprint/derive.ts", nodeId: "repo-1", actors: [{ displayName: "林晚", branch: "feat/a" }] },
+      },
+      secondary: {
+        id: "submitted:2",
+        kind: "work-submitted",
+        label: "交付待落印",
+        delivery: { actorName: "周叙", nodeCode: "#W-03", nodeId: "node-3", sourcePlatform: "cli" },
+      },
+    },
+    cleanText,
+  );
+  assert.deepEqual(snap.primary.conflict, {
+    filePath: "src/lib/blueprint/derive.ts",
+    actors: ["林晚 · feat/a"],
+    nodeId: "repo-1",
+  });
+  assert.deepEqual(snap.secondary.delivery, {
+    actorName: "周叙",
+    nodeCode: "#W-03",
+    nodeId: "node-3",
+    platform: "cli",
+  });
+});

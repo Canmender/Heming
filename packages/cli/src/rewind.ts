@@ -20,8 +20,8 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { FileRoot } from "../../../packages/web/src/lib/fileEdit/paths.js";
-import { isFileWriteTool, targetsOfCall } from "../../../packages/web/src/lib/fileEdit/ruleTargets.js";
+import type { FileRoot } from "@heming/agent-core";
+import { isFileWriteTool, targetsOfCall } from "@heming/agent-core";
 
 /** 回退日志目录（相对工作区）。 */
 export const CLI_REWIND_DIR = ".heming/rewind";

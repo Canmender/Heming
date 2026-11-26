@@ -32,7 +32,7 @@ import {
   parseCustomCommands,
   type CustomCommand,
   type CustomCommandSource,
-} from "../../../packages/web/src/lib/agentRuntime/customCommands.js";
+} from "./hostRuntime.js";
 
 /** 单份命令文件的读取上限（字符）：比桌面端的 4000 字正文上限留足头部空间。 */
 export const CLI_COMMAND_FILE_MAX_CHARS = 20_000;

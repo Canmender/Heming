@@ -24,7 +24,7 @@
  * （命令文件、AGENTS.md 一族、`.heming` 三份配置）。采集在 `mcpCatalog.ts`，这里只做协议翻译。
  */
 
-import type { ToolBridge } from "../../../packages/web/src/lib/agentStream.js";
+import type { ToolBridge } from "./hostRuntime.js";
 import type { ToolConfirmFn } from "./tooling.js";
 import {
   MCP_RESOURCE_PREFIX,

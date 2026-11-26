@@ -28,8 +28,8 @@ import {
 } from "./subagent.js";
 import { createCliTooling } from "./tooling.js";
 
-import type { ChatMessage, StreamChatOpts, ToolCall } from "../../../packages/web/src/lib/llmClient.js";
-import type { LlmProfile } from "../../../packages/web/src/store/llm.js";
+import type { ChatMessage, StreamChatOpts, ToolCall } from "./hostRuntime.js";
+import type { LlmProfile } from "./hostRuntime.js";
 
 const PROFILE: LlmProfile = {
   id: "test",
