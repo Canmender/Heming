@@ -2,7 +2,7 @@
 
 和鸣是一个本地优先的桌面智能体与团队共创工作台：Electron 提供系统能力，React 以 2.0 画桌为主界面，本地智能体运行时执行工具调用，Node 服务端承载账号、会话、团队与 2.0 协作数据。
 
-> **当前版本**：`d.418.4.201.15`
+> **当前版本**：`d.418.4.202.15`
 > 文档总入口：[docs/INDEX.md](docs/INDEX.md)
 > 变更历史：[CHANGELOG.md](CHANGELOG.md)
 
@@ -84,7 +84,8 @@ pnpm --filter @heming/desktop dev
 ### 桌面安装包
 
 ```powershell
-pnpm dist:desktop
+pnpm dist:desktop   # Windows 安装包
+pnpm dist:server    # 服务端部署包
 ```
 
 该命令先构建内嵌 web 产物并跑桌面冒烟，再打包。产物默认在 `packages/desktop/release/`。国内网络可先设置 `ELECTRON_BUILDER_BINARIES_MIRROR`。

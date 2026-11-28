@@ -700,6 +700,10 @@ async function run() {
       };
       if (dormant) {
         dormant.click();
+        await sleep(180);
+        document.querySelector('[data-testid="island-seg-integrations"]')?.click();
+        await sleep(180);
+        document.querySelector('[data-testid="island-cabin-entry"]')?.click();
         await sleep(350);
         out.cabin = rectOf(document.querySelector('[data-testid="island-cabin"]'));
         out.viewportWidth = window.innerWidth;

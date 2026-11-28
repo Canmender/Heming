@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startServer } from "./index.js";
+import { applyHttpTuning, resolveHost, resolvePort, startServer } from "./index.js";
 
 const ENV = "HEMING_SEED_USERS";
 let ctx: Awaited<ReturnType<typeof startServer>>;
@@ -121,5 +121,30 @@ describe("HOST 绑定地址可配（容器内 0.0.0.0 供 nginx 访问）", () =
     } finally {
       await c.close();
     }
+  });
+});
+
+describe("server runtime ports", () => {
+  it("接受合法端口并忽略空值/坏值", () => {
+    expect(resolvePort("8787")).toBe(8787);
+    expect(resolvePort(" 65535 ")).toBe(65535);
+    expect(resolvePort(undefined)).toBe(8787);
+    expect(resolvePort("")).toBe(8787);
+    expect(resolvePort("0")).toBe(8787);
+    expect(resolvePort("65536")).toBe(8787);
+    expect(resolvePort("abc")).toBe(8787);
+  });
+
+  it("HOST 空值回落回环地址，显式值原样使用", () => {
+    expect(resolveHost()).toBe("127.0.0.1");
+  });
+
+  it("HTTP 长连接与请求超时参数被统一设置", () => {
+    const fake = {} as Parameters<typeof applyHttpTuning>[0];
+    applyHttpTuning(fake);
+    expect(fake.keepAliveTimeout).toBe(65_000);
+    expect(fake.headersTimeout).toBe(66_000);
+    expect(fake.requestTimeout).toBe(30_000);
+    expect(fake.maxRequestsPerSocket).toBe(1_000);
   });
 });

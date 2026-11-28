@@ -128,7 +128,7 @@ const BLUEPRINT_TOOLS = [
     type: "function",
     function: {
       name: "update_cards",
-      description: "按卡片编号（code）或 ID 更新卡片的标题、摘要、状态、负责人或截止时间。",
+      description: "按卡片编号（code）或 ID 更新卡片的标题、摘要、状态、负责人、截止时间、位置或便签颜色。可一次批量更新多张卡。",
       parameters: {
         type: "object",
         properties: {
@@ -143,6 +143,9 @@ const BLUEPRINT_TOOLS = [
                 status: { type: "string", enum: ["todo", "in_progress", "in_review", "accepted", "blocked", "changes_needed"] },
                 ownerName: { type: "string" },
                 dueLabel: { type: "string" },
+                x: { type: "number", description: "画桌世界坐标 X" },
+                y: { type: "number", description: "画桌世界坐标 Y" },
+                stickyColor: { type: "string", enum: ["butter", "peach", "mint", "sky", "lilac"], description: "便签卡颜色" },
               },
               required: ["code"],
             },
@@ -210,15 +213,15 @@ const BLUEPRINT_TOOLS = [
     type: "function",
     function: {
       name: "attach_sticky_note",
-      description: "给指定万能卡贴上一张便签，或移除其上已有便签。",
+      description: "给指定万能卡贴上一张便签，或更新、移除其已有便签。",
       parameters: {
         type: "object",
         properties: {
           cardCode: { type: "string", description: "目标万能卡编号或 ID" },
           text: { type: "string", description: "便签内容" },
           color: { type: "string", enum: ["butter", "peach", "mint", "sky", "lilac"] },
-          action: { type: "string", enum: ["add", "remove"] },
-          noteId: { type: "string", description: "移除时可选指定便签 ID" },
+          action: { type: "string", enum: ["add", "remove", "update"], description: "默认 add；update 需要 noteId" },
+          noteId: { type: "string", description: "更新或移除时指定便签 ID；移除省略时移除最近一张" },
         },
         required: ["cardCode"],
       },
@@ -281,10 +284,11 @@ function nextReceiptId(): string {
 function findNodeByRef(nodes: readonly BlueprintNodeDTO[], ref: string): BlueprintNodeDTO | undefined {
   const key = ref.trim();
   if (!key) return undefined;
+  const normalized = key.replace(/^#/, "").toLowerCase();
   return (
     nodes.find((n) => n.id === key) ??
-    nodes.find((n) => n.code.toLowerCase() === key.toLowerCase()) ??
-    nodes.find((n) => n.title.toLowerCase() === key.toLowerCase())
+    nodes.find((n) => n.code.replace(/^#/, "").toLowerCase() === normalized) ??
+    nodes.find((n) => n.title.toLowerCase() === normalized)
   );
 }
 
@@ -384,6 +388,11 @@ async function executeToolCall(
       if (typeof item.summary === "string") patch.summary = item.summary;
       if (typeof item.status === "string") patch.status = item.status;
       if (typeof item.dueLabel === "string") patch.dueLabel = item.dueLabel;
+      if (typeof item.x === "number" && Number.isFinite(item.x)) patch.x = item.x;
+      if (typeof item.y === "number" && Number.isFinite(item.y)) patch.y = item.y;
+      if (isStickyCard(node) && isStickyColor(item.stickyColor)) {
+        patch.meta = { ...(node.meta ?? {}), cardType: "sticky", stickyColor: item.stickyColor };
+      }
       if (typeof item.ownerName === "string") {
         const member = store.members.find((m) => m.displayName.includes(item.ownerName as string) || m.userId === item.ownerName);
         if (member) {
@@ -481,14 +490,51 @@ async function executeToolCall(
     const target = findNodeByRef(useBlueprintStore.getState().nodes, cardCode);
     if (!target) return JSON.stringify({ ok: false, error: `未找到卡片 ${cardCode}` });
     const existing = parseStickyNotes(target.meta);
-    if (args.action === "remove") {
+    const action = args.action === "remove" || args.action === "update" ? args.action : "add";
+
+    if (action === "remove") {
       const noteId = typeof args.noteId === "string" ? args.noteId : "";
       const next = noteId ? existing.filter((n) => n.id !== noteId) : existing.slice(1);
-      await store.updateNode(target.id, {
+      if (noteId && next.length === existing.length) {
+        return JSON.stringify({ ok: false, error: `未找到便签 ${noteId}` });
+      }
+      const ok = await store.updateNode(target.id, {
         meta: { ...(target.meta ?? {}), stickyNotesJson: serializeStickyNotes(next) },
       });
-      return JSON.stringify({ ok: true, remaining: next.length });
+      if (ok) {
+        receipts.push({
+          id: nextReceiptId(),
+          label: `已移除 ${target.code} 的便签`,
+          detail: `剩余 ${next.length} 张`,
+          nodeId: target.id,
+        });
+      }
+      return JSON.stringify({ ok, remaining: next.length });
     }
+
+    if (action === "update") {
+      const noteId = typeof args.noteId === "string" ? args.noteId : "";
+      const index = existing.findIndex((note) => note.id === noteId);
+      if (index < 0) return JSON.stringify({ ok: false, error: `未找到便签 ${noteId}` });
+      const text = typeof args.text === "string" ? args.text.trim() : existing[index].text;
+      if (!text) return JSON.stringify({ ok: false, error: "便签内容不能为空" });
+      const color = isStickyColor(args.color) ? args.color : existing[index].color;
+      const next = existing.map((note, i) => (i === index ? { ...note, text, color } : note));
+      onStep?.(`正在更新 ${target.code} 的便签…`);
+      const ok = await store.updateNode(target.id, {
+        meta: { ...(target.meta ?? {}), stickyNotesJson: serializeStickyNotes(next) },
+      });
+      if (ok) {
+        receipts.push({
+          id: nextReceiptId(),
+          label: `已更新便签到 ${target.code}`,
+          detail: text,
+          nodeId: target.id,
+        });
+      }
+      return JSON.stringify({ ok, cardCode: target.code, noteId });
+    }
+
     const text = typeof args.text === "string" ? args.text.trim() : "";
     if (!text) return JSON.stringify({ ok: false, error: "便签内容不能为空" });
     const color = isStickyColor(args.color) ? args.color : "butter";
@@ -629,7 +675,7 @@ export async function runBlueprintAgent(
   const systemPrompt = [
     "你是「和鸣」画桌智能体，拥有直接创建、编辑、删除、连线、贴便签、分组、整理和体检卡片的工具能力。",
     "当用户要求对画桌或卡片进行任何操作时，请直接调用对应工具完成操作，然后再用简洁中文总结实际完成的结果。",
-    "不要要求用户手动去输入斜杠指令，一切都由你直接执行。",
+    "用户会用自然语言描述目标；不要要求用户记忆命令，直接调用工具完成，再用一句话回报实际结果。",
     "",
     `当前画桌共 ${state.nodes.length} 张卡、${state.wires.length} 条连线。`,
     `团队成员：${memberText}`,

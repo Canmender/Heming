@@ -79,6 +79,55 @@ export async function uploadLocalDataToCloud(): Promise<CloudSyncResult> {
   return data;
 }
 
+/**
+ * 自动协作同步：画桌/连线变化后防抖上传；联网恢复时也会补一次。
+ * 只有用户开启自动同步、且当前已登录时才发请求，失败静默等待下一次变化。
+ */
+export function startCloudAutoSync(): () => void {
+  if (typeof window === "undefined") return () => {};
+  let timer: number | null = null;
+  let inFlight = false;
+  let lastFingerprint = "";
+
+  const schedule = () => {
+    if (!getCloudSyncState().auto || !getToken()) return;
+    const bp = useBlueprintStore.getState();
+    const fingerprint = JSON.stringify({
+      teamId: bp.teamId,
+      nodes: bp.nodes.map((node) => [node.id, node.title, node.summary, node.status, node.x, node.y, node.meta]),
+      wires: bp.wires.map((wire) => [wire.id, wire.fromNode, wire.toNode, wire.meta]),
+    });
+    if (fingerprint === lastFingerprint) return;
+    lastFingerprint = fingerprint;
+    if (timer !== null) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      if (!getCloudSyncState().auto || !getToken()) return;
+      if (inFlight) {
+        schedule();
+        return;
+      }
+      inFlight = true;
+      void uploadLocalDataToCloud()
+        .catch(() => {
+          // 自动同步失败不打扰用户；下一次画桌变化或联网恢复会重试。
+        })
+        .finally(() => {
+          inFlight = false;
+        });
+    }, 12_000);
+  };
+
+  const unsubscribe = useBlueprintStore.subscribe(schedule);
+  window.addEventListener("online", schedule);
+  schedule();
+  return () => {
+    unsubscribe();
+    window.removeEventListener("online", schedule);
+    if (timer !== null) window.clearTimeout(timer);
+  };
+}
+
 export async function pullCloudData(): Promise<{ updatedAt: string; payload: Record<string, unknown> } | null> {
   const token = getToken();
   if (!token) return null;

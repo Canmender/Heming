@@ -8,10 +8,15 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.418.4.201.15";
+export const CURRENT_CHANGELOG_VERSION: string = "d.418.4.202.15";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.418.4.202.15",
+    "date": "2026-11-28",
+    "title": "胶囊更顺手，便签真的能贴上去"
+  },
   {
     "version": "d.418.4.201.15",
     "date": "2026-11-28",
@@ -106,10 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.412.4.190.14",
     "date": "2026-11-21",
     "title": "提示词截断码点边界修复"
-  },
-  {
-    "version": "d.412.4.189.14",
-    "date": "2026-11-21",
-    "title": "流式事件转义与资源订阅修复"
   }
 ];

@@ -288,7 +288,7 @@ export function AgentCapsuleBar() {
       ) : null}
 
       {modelMenuOpen && !workingMini ? (
-        <div className="v2-capsule-model-menu" role="listbox" aria-label="快速选择模型">
+        <div id="heming-capsule-models" className="v2-capsule-model-menu" role="listbox" aria-label="快速选择模型">
           <div className="v2-capsule-model-menu-head">
             <span>对话模型</span>
             <div className="v2-capsule-model-menu-actions">
@@ -389,13 +389,12 @@ export function AgentCapsuleBar() {
             <input
               ref={inputRef}
               className="v2-capsule-input"
-              style={{ outline: "2px solid transparent" }}
               type="text"
               value={input}
-              aria-label="向和鸣发令"
+              aria-label="向和鸣描述任务"
               placeholder={
                 dropHoverNode
-                  ? `松手绑定 ${dropHoverNode.code} 并向和鸣发令…`
+                  ? `松手绑定 ${dropHoverNode.code} 并告诉和鸣要做什么…`
                   : "直接告诉和鸣你想建卡、改卡、贴便签或整理画桌…"
               }
               onFocus={() => setFocused(true)}
@@ -416,6 +415,8 @@ export function AgentCapsuleBar() {
               type="button"
               className={`v2-capsule-model-btn${modelMenuOpen ? " is-open" : ""}`}
               aria-label="切换对话模型"
+              aria-haspopup="listbox"
+              aria-controls="heming-capsule-models"
               aria-expanded={modelMenuOpen}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setModelMenuOpen((open) => !open)}

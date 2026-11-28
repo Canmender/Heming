@@ -76,7 +76,15 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-
 pnpm dist:desktop
 ```
 
-流程：
+服务端单独出包：
+
+```powershell
+pnpm dist:server
+```
+
+产物在 `packages/server/release/heming-server-<版本>.tar.gz`，可直接交给 `deploy/install-app.sh`。
+
+桌面打包流程：
 
 1. `build:web` 生成 `packages/desktop/web-dist`。
 2. `smoke:desktop` 用真实 Electron 走 preload/IPC 链路。

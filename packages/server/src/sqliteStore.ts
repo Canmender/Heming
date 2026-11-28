@@ -1816,11 +1816,12 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
           text: r.text ?? "",
         });
       }
-      // 输出顺序按会话最近活跃（调用方给的顺序），与旧扫描口径一致；
-      // limit 截的是「前 N 个有命中的会话」，而不是全局前 N 条消息。
+      // 输出顺序沿用 SQL 的「最近消息时间 + rowid」倒序。只在 JS 里按会话 ID
+      // 顺序回填会在两条消息同一毫秒时把新建会话排到后面，导致 limit=1 返回旧会话。
+      // limit 仍截「前 N 个有命中的会话」，不重复返回同一会话。
       const hits: MessageSearchHit[] = [];
-      for (const id of conversationIds) {
-        const hit = newest.get(id);
+      for (const r of rows) {
+        const hit = newest.get(r.conv_id);
         if (!hit) continue;
         hits.push(hit);
         if (hits.length >= limit) break;

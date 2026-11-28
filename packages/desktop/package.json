@@ -1,6 +1,6 @@
 {
   "name": "@heming/desktop",
-  "version": "418.4.201",
+  "version": "418.4.202",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -151,7 +151,7 @@
       "uninstallerSidebar": "uninstallerSidebar.bmp"
     }
   },
-  "hemingVersion": "d.418.4.201.15",
-  "shortVersion": "418.4.201.15",
-  "shortVersionWindows": "418.4.201.15"
+  "hemingVersion": "d.418.4.202.15",
+  "shortVersion": "418.4.202.15",
+  "shortVersionWindows": "418.4.202.15"
 }

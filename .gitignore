@@ -128,3 +128,6 @@ evals/fixtures/bench-git-leak-recovery/
 /services/agent-pipeline/runs.jsonl
 /services/agent-pipeline/.venv/
 
+
+# 服务端部署包产物（可重建，不进版本库）
+/packages/server/release/

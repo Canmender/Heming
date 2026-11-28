@@ -90,6 +90,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     const next = !syncState.auto;
     setAutoCloudSync(next);
     setSyncState((cur) => ({ ...cur, auto: next }));
+    if (next) window.dispatchEvent(new Event("online"));
   };
 
   const toggleBootSound = () => {

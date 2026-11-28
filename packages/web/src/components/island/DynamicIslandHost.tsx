@@ -664,7 +664,7 @@ export function DynamicIslandHost() {
 
       {/* 看板面板：个人看板 / 团队看板切换与新建 */}
       {!expanded && !transferDrag && menuMode === "boards" ? (
-        <div className="island-panel island-panel--rich" data-testid="island-cabin" role="dialog" aria-label="切换看板">
+        <div className="island-panel island-panel--rich" data-testid="island-board-panel" role="dialog" aria-label="切换看板">
           <div className="island-panel-hero">
             <div>
               <div className="island-panel-eyebrow">{activeBoardScope === "personal" ? "个人看板" : "团队看板"}</div>
@@ -820,19 +820,18 @@ export function DynamicIslandHost() {
               <strong>设置</strong>
               <small>主题、外观与偏好</small>
             </button>
-            {presence.kind === "team" ? (
-              <button
-                type="button"
-                className="island-int-btn"
-                onClick={() => {
-                  setMenuMode("closed");
-                  useBlueprintStore.getState().setCabinOpen(true);
-                }}
-              >
-                <strong>协同舱</strong>
-                <small>在线席位、落印与雷达</small>
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="island-int-btn"
+              data-testid="island-cabin-entry"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().setCabinOpen(true);
+              }}
+            >
+              <strong>协同舱</strong>
+              <small>{presence.kind === "team" ? "在线席位、落印与雷达" : "个人同步、落印与画桌状态"}</small>
+            </button>
           </div>
         </div>
       ) : null}

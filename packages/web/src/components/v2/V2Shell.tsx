@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { AgentCapsuleBar } from "../capsule/AgentCapsuleBar.js";
 import { DynamicIslandHost } from "../island/DynamicIslandHost.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
+import { startCloudAutoSync } from "../../lib/cloudSync.js";
 import { OverlayHost } from "./OverlayHost.js";
 import "../../styles/v2-shell.css";
 
@@ -24,6 +25,8 @@ export function V2Shell({ desk }: { desk: ReactNode }) {
       useBlueprintStore.getState().requestCreateCard();
     });
   }, []);
+
+  useEffect(() => startCloudAutoSync(), []);
 
   return (
     <div className="v2-shell" data-testid="v2-shell">

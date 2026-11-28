@@ -458,12 +458,12 @@ describe("Editorial Ink 2.5：桌面标题栏令牌与闪屏纸面（UPG-DESK-DE
     const html = splashHtml();
 
     // 首帧底色与网页 --panel 对齐，冷白 #ffffff 清零
-    expect(js).toContain('const SPLASH_BACKGROUND_LIGHT = "#fbfaf7";');
+    expect(js).toContain('const SPLASH_BACKGROUND_LIGHT = "#f2ece1";');
     expect(html).not.toContain("#ffffff");
-    expect(html).toContain("--splash-bg: #fbfaf7;");
+    expect(html).toContain("--splash-bg: #f2ece1;");
     expect(html).toContain("--muted: #6f6f6f;");
     // 暗色：地面 --surface、墨色 --ink、弱化 --muted
-    expect(html).toContain("--splash-bg: #16171a;");
+    expect(html).toContain("--splash-bg: #141311;");
     expect(html).toContain("--ink: #f2f4f7;");
     expect(html).toContain("--muted: #9aa0a8;");
 

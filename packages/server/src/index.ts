@@ -20,6 +20,24 @@ export function resolveHost(): string {
   return process.env.HOST?.trim() || "127.0.0.1";
 }
 
+/** 端口必须落在合法 TCP 范围；空值/坏值回落到 8787，避免 listen(NaN) 直接崩。 */
+export function resolvePort(raw: string | undefined = process.env.PORT): number {
+  const value = raw?.trim();
+  if (!value) return 8787;
+  const parsed = Number(value);
+  if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535) return parsed;
+  console.warn(`[heming] 忽略非法 PORT=${raw}，回落到 8787`);
+  return 8787;
+}
+
+/** 单个 Node 进程的 HTTP 连接参数：为反向代理长连接与流式响应留出稳定窗口。 */
+export function applyHttpTuning(server: HttpServer): void {
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 30_000;
+  server.maxRequestsPerSocket = 1_000;
+}
+
 export async function startServer(
   port: number,
   host: string = resolveHost(),
@@ -40,6 +58,7 @@ export async function startServer(
   }
   const app = createApp(store);
   const server = createServer(app);
+  applyHttpTuning(server);
   // 持有 wss：关服时必须先关它——否则 (1) ws.ts 里的广播订阅只在 wss 的 "close"
   // 事件退订，从不 close 就永久泄漏（热重启/测试反复 start 会堆积指向旧 store 的监听器）；
   // (2) 活动 WS 连接会吊住 http server.close()，ctx.close() 永远不 resolve。
@@ -92,7 +111,7 @@ export async function startServer(
 // argv[1] 以 index.js / index.ts 结尾即视为直跑；被 vitest 等导入时 argv[1] 不匹配。
 const isDirectRun = process.argv[1]?.endsWith("index.ts") || process.argv[1]?.endsWith("index.js");
 if (isDirectRun) {
-  const port = Number(process.env.PORT ?? 8787);
+  const port = resolvePort();
   const host = resolveHost();
   startServer(port, host).then(
     (ctx) => {

@@ -183,13 +183,6 @@ const SURFACES = [
     open: (cdp, sid) => openOverlaySurface(cdp, sid, "knowledge", "脉络"),
   },
   {
-    id: "plugins-overlay",
-    name: "插件浮层",
-    label: "插件浮层（指挥舱 → 插件）",
-    ready: SELECTORS.pluginsOverlay,
-    open: (cdp, sid) => openOverlaySurface(cdp, sid, "plugins", "插件"),
-  },
-  {
     id: "modal-team",
     name: "团队与好友浮窗",
     label: "团队与好友浮窗（指挥舱 → 团队与好友）",
@@ -1095,36 +1088,59 @@ async function waitForStableRegion(cdp, sid) {
 async function openCabinForEntry(cdp, sid) {
   const already = await evalJs(cdp, sid, `!!document.querySelector('[data-testid="island-cabin"]')`);
   if (already) return;
+
+  // 2.0 的协同舱入口在「集成与更多功能」菜单里；个人画桌与团队画桌都可进入。
+  const clickIntegration = `(() => {
+    const trigger = document.querySelector('[data-testid="island-seg-integrations"]');
+    if (!trigger) return "no-integration";
+    trigger.click();
+    return "ok";
+  })()`;
+  let res = await evalJs(cdp, sid, clickIntegration);
+  if (res !== "ok") {
+    await pressEscape(cdp, sid);
+    await sleep(400);
+    res = await evalJs(cdp, sid, clickIntegration);
+  }
+  if (res === "ok") {
+    await sleep(300);
+    const opened = await evalJs(
+      cdp,
+      sid,
+      `(() => {
+        const hit = document.querySelector('[data-testid="island-cabin-entry"]');
+        if (!hit) return false;
+        hit.click();
+        return true;
+      })()`,
+    );
+    if (opened) {
+      await waitForSelector(cdp, sid, SELECTORS.cabin, 5000, "指挥舱");
+      return;
+    }
+  }
+
+  // 兼容旧入口：岛本体 → 看板/集成面板 → 协同舱。
   const clickTrigger = `(() => {
     const trigger = document.querySelector('[data-testid="island-dormant"], [data-testid="island-compact"], [data-testid="island-minimal"]');
     if (!trigger) return "no-trigger";
     trigger.click();
     return "ok";
   })()`;
-  let res = await evalJs(cdp, sid, clickTrigger);
-  if (res !== "ok") {
-    // 岛可能是「展开态」（有 HITL 活动时 autoExpand 会把指挥舱触发按钮换成展开面板），
-    // 先 Esc 收起再试一次；仍不行才报错，并在文案里给出当前岛的形态，方便定位。
-    await pressEscape(cdp, sid);
-    await sleep(500);
-    res = await evalJs(cdp, sid, clickTrigger);
-  }
-  if (res !== "ok") {
-    const state = await evalJs(
-      cdp,
-      sid,
-      `(() => {
-        const island = document.querySelector('[data-testid="dynamic-island"]');
-        return {
-          island: !!island,
-          presentation: island ? island.getAttribute("data-presentation") : "",
-          cabin: !!document.querySelector('[data-testid="island-cabin"]'),
-        };
-      })()`,
-    );
-    throw new Error(
-      `找不到指挥舱触发按钮 ${SELECTORS.cabinTrigger}（岛状态 ${JSON.stringify(state)}；岛展开态下该按钮不渲染）`,
-    );
+  await evalJs(cdp, sid, clickTrigger);
+  await sleep(320);
+  const openedFallback = await evalJs(
+    cdp,
+    sid,
+    `(() => {
+      const hit = [...document.querySelectorAll("button")].find((el) => (el.innerText || el.textContent || "").includes("协同舱"));
+      if (!hit) return false;
+      hit.click();
+      return true;
+    })()`,
+  );
+  if (!openedFallback) {
+    throw new Error("找不到协同舱入口（island-seg-integrations / island-cabin-entry）");
   }
   await waitForSelector(cdp, sid, SELECTORS.cabin, 5000, "指挥舱");
 }
@@ -1276,9 +1292,22 @@ async function openDossierSurface(cdp, sid) {
     `document.querySelectorAll('[data-testid^="node-"], [data-testid^="blueprint-node-"]').length`,
   );
   if (cardCount === 0) {
-    // 新开箱是空桌：从左上空锚点「＋ 建卡」直接落一张工作项（新版会进入卷宗），
-    // 后续仍用真实双击验证进入路径。
-    await evalJs(cdp, sid, `document.querySelector('[aria-label="建卡"]')?.click()`);
+    // 新开箱是空桌：双击画桌中心落一张万能卡，后续仍用真实双击验证卷宗路径。
+    await evalJs(
+      cdp,
+      sid,
+      `(() => {
+        const desk = document.querySelector('[data-testid="blueprint-desk"]');
+        if (!desk) return false;
+        const r = desk.getBoundingClientRect();
+        desk.dispatchEvent(new MouseEvent('dblclick', {
+          bubbles: true,
+          clientX: Math.round(r.left + r.width / 2),
+          clientY: Math.round(r.top + r.height / 2),
+        }));
+        return true;
+      })()`,
+    );
     await waitForSelector(cdp, sid, SELECTORS.nodeCard, 5000, "新建后的节点卡");
     await waitForSelector(cdp, sid, SELECTORS.dossier, 3000, "新建后的卷宗").catch(() => undefined);
     if (await evalJs(cdp, sid, `!!document.querySelector('[data-testid="dossier"]')`)) {

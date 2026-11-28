@@ -1,6 +1,6 @@
 {
   "name": "@heming/server",
-  "version": "418.4.201",
+  "version": "418.4.202",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -26,5 +26,5 @@
     "vite": "^8.3.5",
     "vitest": "^5.0.5"
   },
-  "hemingVersion": "d.418.4.201.15"
+  "hemingVersion": "d.418.4.202.15"
 }

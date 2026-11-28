@@ -11,13 +11,13 @@
   font-family: var(--v2-font-sans);
   user-select: none;
   isolation: isolate;
-  transition: opacity 420ms var(--v2-ease);
+  transition: opacity 460ms var(--v2-ease);
 }
 
 .v2-login.is-entering {
   pointer-events: none;
   opacity: 0;
-  transition: opacity 400ms var(--v2-ease) 240ms;
+  transition: opacity 420ms var(--v2-ease) 80ms;
 }
 
 .v2-login-grid {
@@ -317,13 +317,13 @@
 .v2-login-bottom-hint { color: var(--v2-muted); }
 
 .v2-auth-stack { position: fixed; inset: 0; overflow: hidden; background: var(--v2-ground); }
-.v2-auth-stack[data-phase="entering"] .v2-stage { opacity: 0; transform: scale(0.985); animation: v2-login-desk-arrive 320ms 300ms var(--v2-ease) forwards; }
-.v2-auth-stack[data-phase="entering"] .v2-island-anchor { opacity: 0; animation: v2-login-island-arrive 260ms 390ms var(--v2-ease) forwards; }
-.v2-auth-stack[data-phase="entering"] .fl-orb { opacity: 0; animation: v2-login-orb-arrive 300ms 340ms var(--v2-spring) forwards; }
-.v2-auth-stack[data-phase="entering"] .fl-orb-board { animation-delay: 375ms; transform-origin: right center; }
+.v2-auth-stack[data-phase="entering"] .v2-stage { opacity: 0; transform: scale(0.992); animation: v2-login-desk-arrive 440ms 60ms var(--v2-ease) forwards; }
+.v2-auth-stack[data-phase="entering"] .v2-island-anchor { opacity: 0; animation: v2-login-island-arrive 360ms 140ms var(--v2-ease) forwards; }
+.v2-auth-stack[data-phase="entering"] .fl-orb { opacity: 0; animation: v2-login-orb-arrive 380ms 120ms var(--v2-spring) forwards; }
+.v2-auth-stack[data-phase="entering"] .fl-orb-board { animation-delay: 160ms; transform-origin: right center; }
 
 @keyframes v2-login-ping { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 55%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes v2-login-desk-arrive { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
+@keyframes v2-login-desk-arrive { from { opacity: 0; transform: scale(0.992); } to { opacity: 1; transform: scale(1); } }
 @keyframes v2-login-island-arrive { from { opacity: 0; transform: translateY(-8px) scale(0.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes v2-login-orb-arrive { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
 

@@ -90,6 +90,7 @@ interface BootWaveProps {
 const STYLES = `
   .boot-wave {
     position: fixed; inset: 0; z-index: 9999;
+    opacity: var(--boot-opacity, 1);
     /* 指针事件仍由遮罩吞掉（不会点到底下还没挂载完的界面；App 也照旧 inert）。
        区别是**点击现在等于跳过**（2026-11-14 审计 D4）：onClick 调 finish，不穿透。
        遮罩揭完即卸载，不残留拦截。 */
@@ -186,6 +187,7 @@ const STYLES = `
  * 无 preload（浏览器直接打开）时无外部信号源，直接开播兜底。
  */
 export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center" }: BootWaveProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const revealRef = useRef<HTMLDivElement | null>(null);
 
   /** 手写段是否正在播（仅 writeFirst 且无 preload 信号通道时才会为 true）。 */
@@ -295,6 +297,9 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
       // 波前：半径按洞的比例放大（70vmax 铺满全屏），透明度随推进淡出
       el?.style.setProperty("--reveal-scale", (pct / 100 / 0.7).toFixed(4));
       el?.style.setProperty("--reveal-front-opacity", (0.9 * (1 - eased)).toFixed(3));
+      // 最后 22% 让整层一起淡出，避免遮罩刚好揭完时硬切到登录页。
+      const exit = Math.max(0, Math.min(1, (eased - 0.78) / 0.22));
+      rootRef.current?.style.setProperty("--boot-opacity", (1 - exit).toFixed(3));
       if (eased >= 1) {
         rafRef.current = null;
         finish();
@@ -375,6 +380,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
         el?.style.setProperty("--reveal-mask", revealMaskImage(0));
         el?.style.setProperty("--reveal-scale", "0");
         el?.style.setProperty("--reveal-front-opacity", "0");
+        rootRef.current?.style.setProperty("--boot-opacity", "1");
       }
     };
   }, [finish, startAnimation, stopTimers, writeFirst]);
@@ -383,7 +389,7 @@ export function BootWave({ onDone, writeFirst = false, ripplePlacement = "center
   const handleSkip = () => finish();
 
   return (
-    <div className="boot-wave" aria-hidden="true" onClick={handleSkip}>
+    <div ref={rootRef} className="boot-wave" aria-hidden="true" onClick={handleSkip}>
       <style>{STYLES}</style>
       <div className="boot-wave-reveal" ref={revealRef}>
         <div className="boot-wave-front" />

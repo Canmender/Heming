@@ -18,8 +18,8 @@ import {
 const SETTINGS_TAB_IDS = new Set(["profile", "model", "appearance", "about"]);
 
 describe("registry 完整性", () => {
-  it("P2-3 收成 14 张卡（人设+记忆 → preferences、密钥+存储 → local-safety；d.136 撤「桌面小组件」、d.147 撤三张导航卡）、id 唯一、分区合法、标题与关键词非空", () => {
-    expect(SETTINGS_CARDS).toHaveLength(14);
+  it("2.0 收成 13 张卡（撤回工作区/文件根，人设+记忆与密钥+存储各自合并）、id 唯一、分区合法、标题与关键词非空", () => {
+    expect(SETTINGS_CARDS).toHaveLength(13);
     const ids = SETTINGS_CARDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const card of SETTINGS_CARDS) {
@@ -86,7 +86,7 @@ describe("matchSettingsCards（跨分区匹配）", () => {
   it("大小写不敏感、空格分词为 AND：搜「key 存储」→ 本机空间与安全", () => {
     expect(matchSettingsCards("KEY 存储").map((c) => c.id)).toEqual(["local-safety"]);
     // 两个词分布在标题与关键词里也能命中
-    expect(matchSettingsCards("文件 只读").map((c) => c.id)).toEqual(["file-edit"]);
+    expect(matchSettingsCards("启动 提示音").map((c) => c.id)).toEqual(["boot-sound"]);
   });
 
   it("结果顺序 = 设置页渲染顺序（按分区先后，不按匹配度乱排）", () => {

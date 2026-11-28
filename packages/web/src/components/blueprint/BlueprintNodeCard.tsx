@@ -1,6 +1,6 @@
 /**
  * 极简万能卡片：
- * - 1 种通用形态：左上完成勾选圆圈 + 行内可编辑标题 + 悬停才出现的 ↗传递 / ×删除；
+ * - 1 种通用形态：左上完成勾选圆圈 + 行内可编辑标题 + 悬停才出现的传递 / 删除按钮；
  * - 零占位：未贴成员/AI 印章时完全不渲染底部占位栏；
  * - 悬停四边居中出 4 个极简圆点（top/right/bottom/left），从任意圆点拖出即可连线。
  */
@@ -33,6 +33,14 @@ export interface BlueprintStamp {
 }
 
 export const STAMP_DRAG_MIME = "application/x-heming-stamp";
+
+function ArrowUpRightIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 11 11 5M6 5h5v5" />
+    </svg>
+  );
+}
 
 export interface BlueprintNodeCardProps {
   node: BlueprintNodeDTO;
@@ -330,6 +338,7 @@ export const BlueprintNodeCard = memo(function BlueprintNodeCard({
       data-testid={`blueprint-node-${node.id}`}
       data-node-id={node.id}
       data-kind={node.kind}
+      data-card-type="universal"
       data-selected={selected ? "true" : undefined}
       data-dimmed={dimmed ? "true" : undefined}
       data-wire-source={isWireSource ? "true" : undefined}
@@ -448,7 +457,7 @@ export const BlueprintNodeCard = memo(function BlueprintNodeCard({
               );
             }}
           >
-            ↗
+            <ArrowUpRightIcon />
           </button>
           <button
             type="button"
@@ -514,7 +523,7 @@ export const BlueprintNodeCard = memo(function BlueprintNodeCard({
                       onPeelSticky(node, note);
                     }}
                   >
-                    ↗
+                    <ArrowUpRightIcon />
                   </button>
                 ) : null}
                 <button

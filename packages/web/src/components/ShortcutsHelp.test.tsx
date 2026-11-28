@@ -14,7 +14,7 @@ describe("ShortcutsHelp（快捷键帮助面板）", () => {
       expect(within(dialog).getByRole("heading", { name: group })).toBeInTheDocument();
     }
     // 全局/编辑组的静态表（Ctrl+K / Esc / Enter / Shift+Enter / ?）
-    expect(within(dialog).getByText("聚焦底部智能体（斜杠指令）")).toBeInTheDocument();
+    expect(within(dialog).getByText("聚焦底部智能体")).toBeInTheDocument();
     expect(within(dialog).getByText("关闭当前弹窗 / 取消")).toBeInTheDocument();
     expect(within(dialog).getByText("发送消息 / 确认")).toBeInTheDocument();
     expect(within(dialog).getByText("换行（不发送）")).toBeInTheDocument();

@@ -51,7 +51,7 @@ test("splash 窗口配置：无边框真全屏置顶 + 实心底板（避免 Win
   assert.equal(cfg.height, 1080);
   // 先隐藏创建，避免白屏闪烁；底色跟随暖纸
   assert.equal(cfg.show, false);
-  assert.equal(cfg.backgroundColor, "#fbfaf7");
+  assert.equal(cfg.backgroundColor, "#f2ece1");
   // 关掉后台节流：splash 是覆盖全屏的 alwaysOnTop 窗口，开启节流会让它的
   // rAF/定时器被暂停，粒子聚拢动画卡死
   assert.equal(cfg.webPreferences.backgroundThrottling, false);
