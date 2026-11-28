@@ -249,6 +249,7 @@ export function LoginPage({ entering = false }: LoginPageProps) {
   useEffect(() => {
     if (!entering) return;
     setPhase("linked");
+    cableRef.current?.pulseSuccess();
     const frame = requestAnimationFrame(() => {
       const rect = cardTeamRef.current?.getBoundingClientRect();
       if (rect) {

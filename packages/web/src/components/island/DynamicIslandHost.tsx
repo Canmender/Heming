@@ -1,17 +1,20 @@
 /**
- * 灵动岛宿主：接在 TopBar 正中槽位里的唯一入口（形态 A）。
+ * 灵动岛宿主：顶部中央唯一黑曜石悬浮胶囊（top: 12px）。
  *
- * 它只做「容器 + 交互收口」：活动账本与四态在 store/scheduler，文案在 labels，
- * 数据接入在 adapters。这样 DOM 结构不会随数据源膨胀，也方便单独测键盘与焦点。
+ * - 静息态：极简 36px 胶囊（空间状态 + 成员/AI 头像叠层），点击展开协同舱 `IslandCabin`；
+ * - 实时活动态：`DynamicIslandPill`（P0 抢占时右侧出 `IslandSecondaryPill`），点击展开活动卡片；
+ * - 跨看板传递：拖卡靠近顶部（clientY < 130）或点卡片 ↗ 时原地弹出看板投放槽。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceTeam } from "@heming/shared";
+import { fetchWorkspaceTeams } from "../../lib/api.js";
 import { startIslandAdapters } from "../../lib/island/adapters.js";
-import { useFlipMorph } from "../../lib/motion/useFlipMorph.js";
 import {
   islandActivityConversationId,
   islandAnnouncement,
 } from "../../lib/island/labels.js";
 import type { IslandActivity, IslandRemoteAction } from "../../lib/island/types.js";
+import { useBlueprintStore } from "../../store/blueprint.js";
 import {
   useIslandPreferences,
   useIslandSnapshot,
@@ -19,18 +22,53 @@ import {
 } from "../../store/island.js";
 import {
   DynamicIslandPill,
-  IslandDormantPill,
   IslandSecondaryPill,
+  type IslandPresence,
 } from "./DynamicIslandPill.js";
+import { STAMP_DRAG_MIME, type BlueprintStamp } from "../blueprint/BlueprintNodeCard.js";
 import { IslandExpandedView } from "./IslandExpandedView.js";
 import { IslandCabin } from "./IslandCabin.js";
-import { useBlueprintStore } from "../../store/blueprint.js";
+import "../../styles/v2-island.css";
 
-/** hover 去抖：280ms 内不响应，超过才点亮 1px 描边（§8.1 第 5 条）。 */
+function BoardIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2" y="2.5" width="5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="5" height="6.5" rx="1" />
+      <rect x="2" y="9" width="5" height="4.5" rx="1" />
+      <rect x="9" y="11" width="5" height="2.5" rx="1" />
+    </svg>
+  );
+}
+
+function GridSparkIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="4.2" height="4.2" rx="1" />
+      <rect x="9.3" y="2.5" width="4.2" height="4.2" rx="1" />
+      <rect x="2.5" y="9.3" width="4.2" height="4.2" rx="1" />
+      <rect x="9.3" y="9.3" width="4.2" height="4.2" rx="1" />
+    </svg>
+  );
+}
+
+function startStampDrag(event: React.DragEvent<HTMLElement>, stamp: BlueprintStamp) {
+  event.stopPropagation();
+  event.dataTransfer.setData(STAMP_DRAG_MIME, JSON.stringify(stamp));
+  event.dataTransfer.effectAllowed = "copy";
+}
+
 const HOVER_HINT_DELAY_MS = 280;
+const CARD_NEAR_ISLAND_EVENT = "heming:card-drag-near-island";
+const CARD_LEAVE_ISLAND_EVENT = "heming:card-drag-leave-island";
 
 const FOCUSABLE_SELECTOR =
   "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+interface TransferDragState {
+  nodeId: string;
+  shiftKey: boolean;
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -49,6 +87,16 @@ export function DynamicIslandHost() {
   const cabinOpen = useBlueprintStore((state) => state.cabinOpen);
   const notices = useBlueprintStore((state) => state.notices);
   const dismissNotice = useBlueprintStore((state) => state.dismissNotice);
+  const teamName = useBlueprintStore((state) => state.teamName);
+  const localOnly = useBlueprintStore((state) => state.localOnly);
+  const personalBoards = useBlueprintStore((state) => state.personalBoards);
+  const activeBoardId = useBlueprintStore((state) => state.activeBoardId);
+  const activeBoardScope = useBlueprintStore((state) => state.activeBoardScope);
+  const members = useBlueprintStore((state) => state.members);
+  const nodes = useBlueprintStore((state) => state.nodes);
+  const wires = useBlueprintStore((state) => state.wires);
+  const spotlightUserId = useBlueprintStore((state) => state.spotlightUserId);
+  const topMenuRequest = useBlueprintStore((state) => state.topMenuRequest);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const clusterRef = useRef<HTMLDivElement | null>(null);
@@ -56,30 +104,47 @@ export function DynamicIslandHost() {
   const hoverTimerRef = useRef<number | null>(null);
   const focusAfterExpandRef = useRef(false);
   const announcedIdRef = useRef<string | null>(null);
+  const handledTopMenuTokenRef = useRef<number | null>(null);
 
   const [hoverHint, setHoverHint] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [teams, setTeams] = useState<WorkspaceTeam[]>([]);
+  const [transferDrag, setTransferDrag] = useState<TransferDragState | null>(null);
+  const [menuMode, setMenuMode] = useState<"closed" | "team" | "boards" | "integrations">("closed");
+  const [newBoardName, setNewBoardName] = useState("");
+
+  const loadTeams = useCallback(() => {
+    void fetchWorkspaceTeams()
+      .then((res) => setTeams(res.teams))
+      .catch(() => undefined);
+  }, []);
+
+  const presence = useMemo<IslandPresence>(() => {
+    const onlineCount = members.filter((member) => member.online).length;
+    const personalName =
+      personalBoards.find((board) => board.id === activeBoardId)?.name ?? "个人看板（默认）";
+    return {
+      kind: localOnly ? "personal" : "team",
+      spaceName: localOnly ? personalName : teamName,
+      onlineCount,
+      memberCount: members.length,
+      pendingSeals: nodes.filter((node) => node.status === "in_review").length,
+      cardCount: nodes.length,
+      members: members.map((member) => ({
+        userId: member.userId,
+        displayName: member.displayName,
+        online: member.online,
+      })),
+    };
+  }, [activeBoardId, localOnly, members, nodes, personalBoards, teamName]);
 
   const expanded = snapshot.presentation === "expanded" && snapshot.primary !== null;
-
-  /* 形态切换的几何补间：dormant → compact → expanded 每次换 DOM 尺寸，
-     FLIP 从上一帧的真实矩形出发，280ms 临界阻尼收尾；暂停动画时直接跳过。 */
-  useFlipMorph(
-    clusterRef,
-    `${snapshot.presentation}:${snapshot.primary?.id ?? "dormant"}`,
-    {
-      durationMs: 280,
-      morphRadius: true,
-      disabled: snapshot.animationsPaused,
-    },
-  );
 
   useEffect(() => {
     if (!preferences.enabledInApp) return;
     return startIslandAdapters();
   }, [preferences.enabledInApp]);
 
-  // 读屏播报只在新活动占主槽时发生一次（§8.2），P2+ 由 islandAnnouncement 返回 null。
   useEffect(() => {
     const primary = snapshot.primary;
     if (primary === null) {
@@ -92,6 +157,60 @@ export function DynamicIslandHost() {
     const text = islandAnnouncement(primary);
     if (text !== null) setAnnouncement(text);
   }, [snapshot.primary]);
+
+  // 监听拖卡靠近顶部灵动岛：自动弹开跨看板投放槽
+  useEffect(() => {
+    const onNear = (event: Event) => {
+      const detail = (event as CustomEvent<{ nodeId?: string; shiftKey?: boolean }>).detail;
+      if (!detail?.nodeId) return;
+      setTransferDrag((prev) =>
+        prev?.nodeId === detail.nodeId && prev?.shiftKey === Boolean(detail.shiftKey)
+          ? prev
+          : { nodeId: detail.nodeId!, shiftKey: Boolean(detail.shiftKey) },
+      );
+      loadTeams();
+    };
+    const onLeave = () => setTransferDrag(null);
+    window.addEventListener(CARD_NEAR_ISLAND_EVENT, onNear);
+    window.addEventListener(CARD_LEAVE_ISLAND_EVENT, onLeave);
+    return () => {
+      window.removeEventListener(CARD_NEAR_ISLAND_EVENT, onNear);
+      window.removeEventListener(CARD_LEAVE_ISLAND_EVENT, onLeave);
+    };
+  }, [loadTeams]);
+
+  // 跨看板松手投放处理
+  useEffect(() => {
+    if (!transferDrag) return;
+    const onMove = (event: PointerEvent) => {
+      setTransferDrag((prev) => (prev ? { ...prev, shiftKey: event.shiftKey } : null));
+    };
+    const onUp = (event: PointerEvent) => {
+      const target = document
+        .elementFromPoint?.(event.clientX, event.clientY)
+        ?.closest<HTMLElement>("[data-board-drop-id]");
+      if (target) {
+        const scope = target.dataset.boardDropScope === "team" ? "team" : "personal";
+        const id = target.dataset.boardDropId;
+        if (id) {
+          void useBlueprintStore
+            .getState()
+            .transferNodeToBoard(
+              transferDrag.nodeId,
+              { scope, id, name: target.dataset.boardDropName },
+              transferDrag.shiftKey ? "move" : "copy",
+            );
+        }
+      }
+      setTransferDrag(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, true);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp, true);
+    };
+  }, [transferDrag]);
 
   const restoreFocusToPill = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -116,14 +235,12 @@ export function DynamicIslandHost() {
     state.setExpanded(true);
   }, []);
 
-  // 展开后把焦点送进卡片，避免键盘用户还要多按一次 Tab。
   useEffect(() => {
     if (!expanded || !focusAfterExpandRef.current) return;
     focusAfterExpandRef.current = false;
     const frame = window.requestAnimationFrame(() => {
       const panel = panelRef.current;
       if (panel === null) return;
-      // 卡片自己已经把焦点落在安全键上（HITL 的「全部拒绝」）时不再抢回来。
       if (panel.contains(document.activeElement)) return;
       const first = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? panel;
       first.focus();
@@ -131,7 +248,6 @@ export function DynamicIslandHost() {
     return () => window.cancelAnimationFrame(frame);
   }, [expanded]);
 
-  // Esc：只在焦点位于岛内时收起，避免和会话弹窗抢同一个按键。
   useEffect(() => {
     if (!expanded) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -146,21 +262,20 @@ export function DynamicIslandHost() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [expanded, close]);
 
-  // 点外部收起（不抢焦点，用户点的位置优先）。活动卡与指挥舱共用同一个容器边界。
   useEffect(() => {
-    if (!expanded && !cabinOpen) return;
+    if (!expanded && !cabinOpen && menuMode === "closed") return;
     const onPointerDown = (event: PointerEvent) => {
       const container = containerRef.current;
       if (container === null) return;
       if (event.target instanceof Node && container.contains(event.target)) return;
       if (expanded) close(false);
       if (cabinOpen) useBlueprintStore.getState().setCabinOpen(false);
+      if (menuMode !== "closed") setMenuMode("closed");
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [expanded, cabinOpen, close]);
+  }, [expanded, cabinOpen, menuMode, close]);
 
-  // 蓝图提示只展示最新一条，4.5 秒后自动收起，避免提示堆叠遮住画桌。
   const latestNotice = notices.at(-1) ?? null;
   useEffect(() => {
     if (!latestNotice) return;
@@ -168,9 +283,13 @@ export function DynamicIslandHost() {
     return () => window.clearTimeout(timer);
   }, [latestNotice, dismissNotice]);
 
-  // Ctrl/⌘+Shift+I：聚焦并切换展开（避开 Ctrl+B / Ctrl+K / Alt+1..0）。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && menuMode !== "closed" && !isTypingTarget(event.target)) {
+        event.preventDefault();
+        setMenuMode("closed");
+        return;
+      }
       if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;
       if (event.key.toLowerCase() !== "i") return;
       if (isTypingTarget(event.target)) return;
@@ -182,7 +301,7 @@ export function DynamicIslandHost() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [close, open]);
+  }, [close, menuMode, open]);
 
   const handlePointerEnter = useCallback(() => {
     if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
@@ -231,15 +350,36 @@ export function DynamicIslandHost() {
     useBlueprintStore.getState().setCabinOpen(false);
   }, []);
 
-  const toggleCabin = useCallback(() => {
-    const state = useBlueprintStore.getState();
-    // 舱与「活动卡片展开」互斥：舱要的是整块桌面，卡片要的是一条消息。
-    if (!state.cabinOpen) useIslandStore.getState().setExpanded(false);
-    state.setCabinOpen(!state.cabinOpen);
-    if (state.cabinOpen) requestAnimationFrame(restoreFocusToPill);
-  }, [restoreFocusToPill]);
+  const toggleMenu = useCallback(
+    (next: "team" | "boards" | "integrations") => {
+      useIslandStore.getState().setExpanded(false);
+      useBlueprintStore.getState().setCabinOpen(false);
+      setMenuMode((cur) => {
+        const resolved = cur === next ? "closed" : next;
+        if (resolved === "boards" || resolved === "team") loadTeams();
+        return resolved;
+      });
+    },
+    [loadTeams],
+  );
 
-  // 指挥舱开着时 Esc 先收舱；输入框里的 Esc 让给输入法/浮层。
+  useEffect(() => {
+    if (!topMenuRequest || handledTopMenuTokenRef.current === topMenuRequest.token) return;
+    handledTopMenuTokenRef.current = topMenuRequest.token;
+    useIslandStore.getState().setExpanded(false);
+    useBlueprintStore.getState().setCabinOpen(false);
+    if (topMenuRequest.mode === "boards" || topMenuRequest.mode === "team") loadTeams();
+    setMenuMode(topMenuRequest.mode);
+  }, [loadTeams, topMenuRequest]);
+
+  const createPersonalBoard = () => {
+    const trimmed = newBoardName.trim();
+    if (!trimmed) return;
+    useBlueprintStore.getState().createPersonalBoard(trimmed);
+    setNewBoardName("");
+    setMenuMode("closed");
+  };
+
   useEffect(() => {
     if (!cabinOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -268,7 +408,50 @@ export function DynamicIslandHost() {
     >
       <div ref={clusterRef} className="island-cluster">
         {primary === null ? (
-          <IslandDormantPill onOpen={toggleCabin} expanded={cabinOpen} />
+          <div className="island-tri-group" data-testid="island-tri">
+            <button
+              type="button"
+              className={`island island-tri-pill${hoverHint ? " is-hover-hint" : ""}`}
+              data-testid="island-seg-team"
+              aria-expanded={menuMode === "team"}
+              aria-label="团队与协作者"
+              onClick={() => toggleMenu("team")}
+            >
+              <span
+                className={`island-dot island-dot--${presence.kind === "team" ? "ok" : "muted"}`}
+                aria-hidden="true"
+              />
+              <span>团队</span>
+              <span className="island-pill-badge">
+                {presence.kind === "team" ? `${presence.onlineCount} 在线` : "个人"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`island island-tri-pill island-tri-pill--board${hoverHint ? " is-hover-hint" : ""}`}
+              data-testid="island-dormant"
+              aria-expanded={menuMode === "boards"}
+              aria-label={`看板 ${presence.spaceName}，${presence.cardCount} 张卡，点击切换或新建`}
+              onClick={() => toggleMenu("boards")}
+            >
+              <BoardIcon />
+              <span className="island-tri-board-name">{presence.spaceName}</span>
+              <span className="island-pill-badge">{presence.cardCount} 卡</span>
+            </button>
+
+            <button
+              type="button"
+              className={`island island-tri-pill${hoverHint ? " is-hover-hint" : ""}`}
+              data-testid="island-seg-integrations"
+              aria-expanded={menuMode === "integrations"}
+              aria-label="集成与更多功能"
+              onClick={() => toggleMenu("integrations")}
+            >
+              <GridSparkIcon />
+              <span>集成</span>
+            </button>
+          </div>
         ) : expanded ? (
           <IslandExpandedView
             snapshot={snapshot}
@@ -282,9 +465,10 @@ export function DynamicIslandHost() {
             <DynamicIslandPill
               snapshot={snapshot}
               now={now}
+              presence={presence}
               hoverHint={hoverHint}
-              onOpen={toggleCabin}
-              expanded={cabinOpen}
+              onOpen={open}
+              expanded={expanded}
             />
             {snapshot.secondary !== null ? (
               <IslandSecondaryPill
@@ -295,12 +479,390 @@ export function DynamicIslandHost() {
           </>
         )}
       </div>
-      {expanded ? null : cabinOpen ? (
-        <div className="island-cabin-layer" data-open="true">
-          <IslandCabin onClose={closeCabin} />
+
+      {/* 跨看板传递投放槽（拖卡靠近顶部或点击卡片 ↗ 时弹出） */}
+      {transferDrag ? (
+        <div className="island-panel island-transfer-panel" role="region" aria-label="跨看板传递">
+          <div className="island-panel-head">
+            <span>{transferDrag.shiftKey ? "松手移动到…" : "松手复制到…"}</span>
+            <small>按住 Shift 切换移动/复制</small>
+          </div>
+          <div className="island-drop-grid">
+            {personalBoards.map((board) => {
+              const disabled = activeBoardScope === "personal" && activeBoardId === board.id;
+              return (
+                <button
+                  key={board.id}
+                  type="button"
+                  className="island-drop-slot"
+                  data-board-drop-id={board.id}
+                  data-board-drop-scope="personal"
+                  data-board-drop-name={board.name}
+                  disabled={disabled}
+                  onClick={() => {
+                    void useBlueprintStore
+                      .getState()
+                      .transferNodeToBoard(
+                        transferDrag.nodeId,
+                        { scope: "personal", id: board.id, name: board.name },
+                        transferDrag.shiftKey ? "move" : "copy",
+                      );
+                    setTransferDrag(null);
+                  }}
+                >
+                  <span>{board.name}</span>
+                  <small>{disabled ? "当前" : "个人"}</small>
+                </button>
+              );
+            })}
+            {teams.map((team) => {
+              const disabled = activeBoardScope === "team" && activeBoardId === team.id;
+              return (
+                <button
+                  key={team.id}
+                  type="button"
+                  className="island-drop-slot"
+                  data-board-drop-id={team.id}
+                  data-board-drop-scope="team"
+                  data-board-drop-name={team.name}
+                  disabled={disabled}
+                  onClick={() => {
+                    void useBlueprintStore
+                      .getState()
+                      .transferNodeToBoard(
+                        transferDrag.nodeId,
+                        { scope: "team", id: team.id, name: team.name },
+                        transferDrag.shiftKey ? "move" : "copy",
+                      );
+                    setTransferDrag(null);
+                  }}
+                >
+                  <span>{team.name}</span>
+                  <small>{disabled ? "当前" : "团队"}</small>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
-      {latestNotice && !cabinOpen ? (
+
+      {/* 团队面板：在线成员聚光/印章、切换与管理团队 */}
+      {!expanded && !transferDrag && menuMode === "team" ? (
+        <div className="island-panel island-panel--rich" role="dialog" aria-label="团队与协作者">
+          <div className="island-panel-hero">
+            <div>
+              <div className="island-panel-eyebrow">{presence.kind === "team" ? "团队协作空间" : "个人私密空间"}</div>
+              <div className="island-panel-heading">
+                {presence.kind === "team" ? `${teamName} · ${presence.onlineCount}/${presence.memberCount} 在线` : "尚未切换到团队"}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="island-hero-action"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().openModal("team");
+              }}
+            >
+              管理团队与好友
+            </button>
+          </div>
+
+          {presence.kind === "team" ? (
+            <div className="island-panel-section">
+              <div className="island-panel-title">
+                <span>协作成员（单击聚光 · 拖头像到卡片贴印章）</span>
+                <button
+                  type="button"
+                  className="island-link-btn"
+                  onClick={() => {
+                    setMenuMode("closed");
+                    useBlueprintStore.getState().setCabinOpen(true);
+                  }}
+                >
+                  打开协同舱
+                </button>
+              </div>
+              <div className="island-member-grid">
+                {members.map((member) => {
+                  const lit = spotlightUserId === member.userId;
+                  const activeCount = nodes.filter((n) => n.ownerId === member.userId && n.status !== "accepted").length;
+                  return (
+                    <button
+                      key={member.userId}
+                      type="button"
+                      className={`island-member-card${lit ? " is-lit" : ""}`}
+                      draggable
+                      onDragStart={(event) =>
+                        startStampDrag(event, {
+                          id: member.userId,
+                          name: member.displayName,
+                          kind: "human",
+                          avatarText: member.displayName.trim().slice(0, 1) || "人",
+                        })
+                      }
+                      onClick={() =>
+                        useBlueprintStore.getState().setSpotlight(lit ? null : member.userId)
+                      }
+                    >
+                      <span className="island-member-avatar" data-online={member.online ? "true" : "false"}>
+                        {member.displayName.trim().slice(0, 1) || "人"}
+                      </span>
+                      <span className="island-member-info">
+                        <strong>{member.displayName}</strong>
+                        <small>{member.online ? "在线" : "离线"} · {activeCount} 张进行中</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="island-panel-section">
+            <div className="island-panel-title">
+              <span>切换团队</span>
+            </div>
+            {teams.length === 0 ? (
+              <div className="island-empty-box">
+                <p className="island-panel-empty">还没有加入团队，创建一个团队即可邀请协作者同桌画图。</p>
+                <button
+                  type="button"
+                  className="island-empty-cta"
+                  onClick={() => {
+                    setMenuMode("closed");
+                    useBlueprintStore.getState().openModal("team");
+                  }}
+                >
+                  创建或加入团队
+                </button>
+              </div>
+            ) : (
+              <div className="island-board-list">
+                {teams.map((team) => {
+                  const active = activeBoardScope === "team" && activeBoardId === team.id;
+                  return (
+                    <button
+                      key={team.id}
+                      type="button"
+                      className={`island-board-item${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        void useBlueprintStore.getState().switchTeam(team.id);
+                        setMenuMode("closed");
+                      }}
+                    >
+                      <span>{team.name}</span>
+                      <small>{active ? "当前团队" : "切换"}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 看板面板：个人看板 / 团队看板切换与新建 */}
+      {!expanded && !transferDrag && menuMode === "boards" ? (
+        <div className="island-panel island-panel--rich" data-testid="island-cabin" role="dialog" aria-label="切换看板">
+          <div className="island-panel-hero">
+            <div>
+              <div className="island-panel-eyebrow">{activeBoardScope === "personal" ? "个人看板" : "团队看板"}</div>
+              <div className="island-panel-heading">{presence.spaceName}</div>
+            </div>
+            <span className="island-hero-stat">{nodes.length} 张卡 · {wires.length} 条线</span>
+          </div>
+
+          <div className="island-panel-section">
+            <div className="island-panel-title">个人看板</div>
+            <div className="island-board-list">
+              {personalBoards.map((board) => {
+                const active = activeBoardScope === "personal" && activeBoardId === board.id;
+                return (
+                  <div key={board.id} className={`island-board-row${active ? " is-active" : ""}`}>
+                    <button
+                      type="button"
+                      className={`island-board-item${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        void useBlueprintStore.getState().switchPersonalBoard(board.id);
+                        setMenuMode("closed");
+                      }}
+                    >
+                      <span>{board.name}</span>
+                      {active ? <small>当前</small> : null}
+                    </button>
+                    {!board.isDefault ? (
+                      <button
+                        type="button"
+                        className="island-board-del"
+                        aria-label={`删除个人看板 ${board.name}`}
+                        title="删除看板"
+                        onClick={() => void useBlueprintStore.getState().deletePersonalBoard(board.id)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="island-new-board">
+              <input
+                type="text"
+                value={newBoardName}
+                placeholder="新建个人看板名称…"
+                onChange={(event) => setNewBoardName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    createPersonalBoard();
+                  }
+                }}
+              />
+              <button type="button" onClick={createPersonalBoard}>
+                创建
+              </button>
+            </div>
+          </div>
+
+          <div className="island-panel-section">
+            <div className="island-panel-title">
+              <span>团队看板</span>
+              <button
+                type="button"
+                className="island-link-btn"
+                onClick={() => {
+                  setMenuMode("closed");
+                  useBlueprintStore.getState().openModal("team");
+                }}
+              >
+                管理团队
+              </button>
+            </div>
+            {teams.length === 0 ? (
+              <p className="island-panel-empty">暂无团队，点左侧「团队」创建或加入</p>
+            ) : (
+              <div className="island-board-list">
+                {teams.map((team) => {
+                  const active = activeBoardScope === "team" && activeBoardId === team.id;
+                  return (
+                    <button
+                      key={team.id}
+                      type="button"
+                      className={`island-board-item${active ? " is-active" : ""}`}
+                      onClick={() => {
+                        void useBlueprintStore.getState().switchTeam(team.id);
+                        setMenuMode("closed");
+                      }}
+                    >
+                      <span>{team.name}</span>
+                      {active ? <small>当前</small> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* 集成面板：工作流辅助工具与配置 */}
+      {!expanded && !transferDrag && menuMode === "integrations" ? (
+        <div className="island-panel island-panel--rich" role="dialog" aria-label="集成与功能">
+          <div className="island-panel-hero">
+            <div>
+              <div className="island-panel-eyebrow">工作流集成</div>
+              <div className="island-panel-heading">知识、模型与外部连接</div>
+            </div>
+          </div>
+          <div className="island-int-grid">
+            <button
+              type="button"
+              className="island-int-btn"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().openOverlay("knowledge");
+              }}
+            >
+              <strong>脉络知识库</strong>
+              <small>团队活记忆与工艺库</small>
+            </button>
+            <button
+              type="button"
+              className="island-int-btn"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().openModal("model");
+              }}
+            >
+              <strong>模型网关</strong>
+              <small>本地与云端模型配置</small>
+            </button>
+            <button
+              type="button"
+              className="island-int-btn"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().openModal("openPlatform");
+              }}
+            >
+              <strong>开放平台</strong>
+              <small>API 令牌与外部交付</small>
+            </button>
+            <button
+              type="button"
+              className="island-int-btn"
+              onClick={() => {
+                setMenuMode("closed");
+                useBlueprintStore.getState().openModal("settings");
+              }}
+            >
+              <strong>设置</strong>
+              <small>主题、外观与偏好</small>
+            </button>
+            {presence.kind === "team" ? (
+              <button
+                type="button"
+                className="island-int-btn"
+                onClick={() => {
+                  setMenuMode("closed");
+                  useBlueprintStore.getState().setCabinOpen(true);
+                }}
+              >
+                <strong>协同舱</strong>
+                <small>在线席位、落印与雷达</small>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {expanded || transferDrag || menuMode !== "closed" ? null : cabinOpen ? (
+        <div className="island-cabin-layer" data-open="true">
+          <IslandCabin
+            onClose={closeCabin}
+            presence={presence}
+            personalBoards={personalBoards}
+            activeBoardId={activeBoardId}
+            activeBoardScope={activeBoardScope}
+            teams={teams}
+            onSelectPersonalBoard={(boardId) => {
+              void useBlueprintStore.getState().switchPersonalBoard(boardId);
+              closeCabin();
+            }}
+            onCreatePersonalBoard={(name) => {
+              useBlueprintStore.getState().createPersonalBoard(name);
+              closeCabin();
+            }}
+            onSelectTeam={(teamId) => {
+              void useBlueprintStore.getState().switchTeam(teamId);
+              closeCabin();
+            }}
+          />
+        </div>
+      ) : null}
+
+      {latestNotice && !cabinOpen && !transferDrag && menuMode === "closed" ? (
         <div className="island-notice" data-tone={latestNotice.tone} role="status" aria-live="polite">
           <span className="island-notice-text">{latestNotice.text}</span>
           <button
@@ -313,6 +875,7 @@ export function DynamicIslandHost() {
           </button>
         </div>
       ) : null}
+
       <div role="status" aria-live="polite" className="sr-only" data-testid="island-live">
         {announcement}
       </div>

@@ -16,7 +16,6 @@ const test = require("node:test");
 // 仓库是 CRLF，断言里写的是多行源码片段，统一折成 LF 再比对。
 const read = (file) => fs.readFileSync(path.join(__dirname, file), "utf8").replace(/\r\n/g, "\n");
 const MAIN = read("main.js");
-const HOST = read("plugin-host.js");
 
 test("主窗默认收起菜单栏：自绘 40px 标题栏不能被 Win32 菜单条盖住", () => {
   // 随手问 / 小组件两个窗本来就有 autoHideMenuBar；主窗这次补上，三处保持一致。
@@ -68,14 +67,4 @@ test("「关于和鸣」落在应用内页面（朱砂小印 + 版本），不�
   // 两条入口都走 openAboutInApp，而不是各自写一份
   assert.equal((MAIN.match(/click: \(\) => openAboutInApp\(\)/g) || []).length, 1);
   assert.equal((MAIN.match(/click: \(\) => \{\n\s*openAboutInApp\(\);/g) || []).length, 1);
-});
-
-test("托盘显隐项带勾选状态（✓ = 当前可见），文案不再二选一", () => {
-  assert.ok(HOST.includes('label: `显示${spec.name}`'), "托盘显隐项文案固定为「显示…」");
-  assert.ok(!HOST.includes("visible ? `隐藏${spec.name}` : `显示${spec.name}`"), "旧的二选一文案已移除");
-  assert.ok(
-    HOST.includes("type: \"checkbox\",\n            checked: Boolean(visible),"),
-    "显隐项应为带勾选的菜单项",
-  );
-  assert.ok(HOST.includes('label: "设置…"'), "「设置…」文案被既有测试锁定，不能改");
 });

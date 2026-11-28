@@ -10,7 +10,6 @@
  * 不做的事：不伪造已连通的假象、不把本地数据说成团队数据。
  */
 import { ApiError, api, fetchWorkspaceTeam, fetchWorkspaceTeams } from "./api.js";
-import { isLocalGuestActive } from "./localGuest.js";
 import { checkWire } from "./blueprint/derive.js";
 import {
   NUDGE_COOLDOWN_MS,
@@ -65,8 +64,6 @@ export const LOCAL_TEAM_ID = "local-desk";
  * 是「一个人也能画」的桌面，团队协同只是它的上行能力。
  */
 export async function resolveTeamContext(teamId?: string): Promise<TeamContext | null> {
-  // 离线单机不碰团队接口：直接进入干净的个人桌面。
-  if (isLocalGuestActive()) return null;
   try {
     const list = await fetchWorkspaceTeams();
     const team = teamId ? list.teams.find((item) => item.id === teamId) : list.teams[0];
@@ -80,7 +77,7 @@ export async function resolveTeamContext(teamId?: string): Promise<TeamContext |
         userId: member.user.id,
         displayName: member.user.displayName,
         role: member.role,
-        online: false,
+        online: member.online ?? false,
       })),
     };
   } catch {
@@ -88,6 +85,44 @@ export async function resolveTeamContext(teamId?: string): Promise<TeamContext |
   }
 }
 
+export interface BoardSnapshotDTO {
+  id: string;
+  teamId: string;
+  label: string;
+  createdBy: string;
+  createdAt: string;
+  nodes: BlueprintNodeDTO[];
+  wires: BlueprintWireDTO[];
+}
+
+export async function fetchBoardSnapshots(teamId: string): Promise<BoardSnapshotDTO[]> {
+  const payload = await api<{ snapshots: BoardSnapshotDTO[] }>(`/api/teams/${encodeURIComponent(teamId)}/blueprint/snapshots`);
+  return payload.snapshots;
+}
+
+export async function createBoardSnapshot(teamId: string, label = "手动打点"): Promise<BoardSnapshotDTO> {
+  const payload = await api<{ snapshot: BoardSnapshotDTO }>(`/api/teams/${encodeURIComponent(teamId)}/blueprint/snapshots`, {
+    method: "POST",
+    body: JSON.stringify({ label }),
+  });
+  return payload.snapshot;
+}
+
+export async function restoreBoardSnapshot(teamId: string, snapshotId: string): Promise<void> {
+  await api<{ ok: true }>(`/api/teams/${encodeURIComponent(teamId)}/blueprint/snapshots/${encodeURIComponent(snapshotId)}/restore`, {
+    method: "POST",
+  });
+}
+/** 实时队友光标：80ms 节流由调用方控制，服务端只做团队广播、不落库。 */
+export async function sendTeamPresence(
+  teamId: string,
+  input: { x: number; y: number; mode: "browse" | "drag" | "wire"; nodeId?: string },
+): Promise<void> {
+  await api<void>(`/api/teams/${encodeURIComponent(teamId)}/presence`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
 /* ────────────────────────────── 蓝图后端抽象 ────────────────────────────── */
 
 export interface BlueprintBackend {
@@ -97,6 +132,7 @@ export interface BlueprintBackend {
   patchNode(teamId: string, nodeId: string, patch: PatchNodeInput): Promise<{ node: BlueprintNodeDTO }>;
   deleteNode(teamId: string, nodeId: string): Promise<{ ok: true; removedWireIds: string[] }>;
   createWire(teamId: string, endpoints: WireEndpoints): Promise<{ wire: BlueprintWireDTO; conflicts: RadarConflictDTO[] }>;
+  patchWire(teamId: string, wireId: string, meta: NonNullable<BlueprintWireDTO["meta"]>): Promise<{ wire: BlueprintWireDTO }>;
   deleteWire(teamId: string, wireId: string): Promise<{ ok: true; conflicts: RadarConflictDTO[] }>;
   nudge(teamId: string, nodeId: string): Promise<{ ok: true; nudgeCount: number }>;
   review(
@@ -148,6 +184,11 @@ export const remoteBlueprintBackend: BlueprintBackend = {
     api<{ wire: BlueprintWireDTO; conflicts: RadarConflictDTO[] }>(
       teamPath(teamId, "/blueprint/wires"),
       { method: "POST", body: JSON.stringify(endpoints) },
+    ),
+  patchWire: (teamId, wireId, meta) =>
+    api<{ wire: BlueprintWireDTO }>(
+      teamPath(teamId, `/blueprint/wires/${encodeURIComponent(wireId)}`),
+      { method: "PATCH", body: JSON.stringify({ meta }) },
     ),
   deleteWire: (teamId, wireId) =>
     api<{ ok: true; conflicts: RadarConflictDTO[] }>(
@@ -250,7 +291,7 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
         title: input.title.trim(),
         summary: clampSummary(input.summary ?? ""),
         ownerId: input.ownerId ?? null,
-        ownerName: input.ownerName ?? "待认领",
+        ownerName: input.ownerName ?? "",
         ...(input.dueLabel ? { dueLabel: input.dueLabel } : {}),
         ...(input.meta ? { meta: input.meta } : {}),
         x: input.x,
@@ -305,10 +346,19 @@ export function createLocalBlueprintBackend(options: LocalBlueprintBackendOption
         toNode: endpoints.toNode,
         toPin: endpoints.toPin,
         type: check.type,
+        ...(endpoints.meta ? { meta: { ...endpoints.meta } } : {}),
       };
       wires = [...wires, wire];
       persist();
       return { wire, conflicts: [] };
+    },
+    async patchWire(_teamId, wireId, meta) {
+      const current = wires.find((wire) => wire.id === wireId);
+      if (!current) throw new ApiError(404, "not_found");
+      const wire = { ...current, meta: { ...meta } };
+      wires = wires.map((item) => item.id === wireId ? wire : item);
+      persist();
+      return { wire };
     },
     async deleteWire(_teamId, wireId) {
       wires = wires.filter((wire) => wire.id !== wireId);
@@ -391,9 +441,15 @@ export function isBackendUnavailable(error: unknown): boolean {
 
 export const friendsApi = {
   search: (keyword: string) =>
-    api<{ users: Array<{ id: string; username: string; displayName: string }> }>(
-      `/api/friends/search?q=${encodeURIComponent(keyword)}`,
-    ),
+    api<{
+      users: Array<{
+        id: string;
+        username: string;
+        displayName: string;
+        online: boolean;
+        relation: "friend" | "outgoing_pending" | "incoming_pending" | "none";
+      }>;
+    }>(`/api/friends/search?q=${encodeURIComponent(keyword)}`),
   request: (toUserId: string, note?: string) =>
     api<{ request: FriendRequestDTO }>("/api/friends/requests", {
       method: "POST",

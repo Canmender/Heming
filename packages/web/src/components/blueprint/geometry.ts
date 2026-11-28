@@ -237,6 +237,31 @@ export function nearestCompatibleInPin(
   return null;
 }
 
+/** 从输入引脚倒拉时，找指针附近能作为上游来源的输出引脚。 */
+export function nearestCompatibleOutPin(
+  nodes: readonly BlueprintNodeDTO[],
+  wires: readonly BlueprintWireDTO[],
+  toNode: string,
+  toPin: string,
+  point: BlueprintPoint,
+  tolerance = PIN_HIT_R,
+): { nodeId: string; pinId: string; type: BlueprintPinType } | null {
+  const target = nodeById(nodes, toNode);
+  if (!target) return null;
+  const targetPin = pinSpec(target.kind, toPin);
+  if (!targetPin || targetPin.dir !== "in") return null;
+  for (const hit of pinHits(nodes, point, { dir: "out", tolerance })) {
+    const verdict = checkWire(nodes, wires, {
+      fromNode: hit.nodeId,
+      fromPin: hit.pinId,
+      toNode,
+      toPin,
+      type: targetPin.type,
+    });
+    if (verdict.ok) return { nodeId: hit.nodeId, pinId: hit.pinId, type: targetPin.type };
+  }
+  return null;
+}
 /**
  * 拖线过程中每个可落点卡片上「能接上的输入槽位」。
  * 逐个槽位比对（不是一张卡只留一个槽），界面上因此能把不可连的引脚准确退暗。
@@ -271,6 +296,37 @@ export function compatibleInPins(
   return result;
 }
 
+/** 从输入引脚倒拉时，可高亮的输出槽位。 */
+export function compatibleOutPins(
+  nodes: readonly BlueprintNodeDTO[],
+  wires: readonly BlueprintWireDTO[],
+  toNode: string,
+  toPin: string,
+): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  const target = nodeById(nodes, toNode);
+  if (!target) return result;
+  const targetPin = pinSpec(target.kind, toPin);
+  if (!targetPin || targetPin.dir !== "in") return result;
+  for (const node of nodes) {
+    if (node.id === toNode) continue;
+    for (const layout of pinLayouts(node.kind)) {
+      if (layout.spec.dir !== "out") continue;
+      const verdict = checkWire(nodes, wires, {
+        fromNode: node.id,
+        fromPin: layout.spec.id,
+        toNode,
+        toPin,
+        type: targetPin.type,
+      });
+      if (!verdict.ok) continue;
+      const slots = result.get(node.id) ?? new Set<string>();
+      slots.add(layout.spec.id);
+      result.set(node.id, slots);
+    }
+  }
+  return result;
+}
 /** 三次贝塞尔：出引脚向右伸、入引脚向左伸。 */
 export function bezierPath(from: BlueprintPoint, to: BlueprintPoint, reach = MIN_WIRE_REACH): string {
   const span = Math.max(reach, Math.abs(to.x - from.x) * 0.5);
@@ -353,4 +409,188 @@ export function gridBackground(
     backgroundSize: `${minorSize}, ${minorSize}, ${majorSize}, ${majorSize}`,
     backgroundPosition: `${pos}, ${pos}, ${pos}, ${pos}`,
   };
+}
+
+export type EdgeSide = "top" | "right" | "bottom" | "left";
+
+export function bestEdgePair(
+  src: { x: number; y: number; w: number; h: number },
+  dst: { x: number; y: number; w: number; h: number },
+): {
+  fromSide: EdgeSide;
+  toSide: EdgeSide;
+  start: BlueprintPoint;
+  end: BlueprintPoint;
+  mid: BlueprintPoint;
+  pathD: string;
+} {
+  const sPts: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: src.x + src.w / 2, y: src.y },
+    right: { x: src.x + src.w, y: src.y + src.h / 2 },
+    bottom: { x: src.x + src.w / 2, y: src.y + src.h },
+    left: { x: src.x, y: src.y + src.h / 2 },
+  };
+  const dPts: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: dst.x + dst.w / 2, y: dst.y },
+    right: { x: dst.x + dst.w, y: dst.y + dst.h / 2 },
+    bottom: { x: dst.x + dst.w / 2, y: dst.y + dst.h },
+    left: { x: dst.x, y: dst.y + dst.h / 2 },
+  };
+  const normals: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: 0, y: -1 },
+    right: { x: 1, y: 0 },
+    bottom: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+  };
+  const sides: EdgeSide[] = ["top", "right", "bottom", "left"];
+
+  let bestFrom: EdgeSide = "right";
+  let bestTo: EdgeSide = "left";
+  let bestDist = Infinity;
+
+  for (const fs of sides) {
+    for (const ts of sides) {
+      const dist = Math.hypot(dPts[ts].x - sPts[fs].x, dPts[ts].y - sPts[fs].y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestFrom = fs;
+        bestTo = ts;
+      }
+    }
+  }
+
+  const start = sPts[bestFrom];
+  const end = dPts[bestTo];
+  const bend = Math.max(36, Math.min(120, bestDist * 0.38));
+  const n1 = normals[bestFrom];
+  const n2 = normals[bestTo];
+  const c1 = { x: start.x + n1.x * bend, y: start.y + n1.y * bend };
+  const c2 = { x: end.x + n2.x * bend, y: end.y + n2.y * bend };
+  const pathD = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+
+  return { fromSide: bestFrom, toSide: bestTo, start, end, mid, pathD };
+}
+
+/** 固定绑定起止边：拖动卡片时保持各自锚点边不变，不发生跳边。 */
+export function boundEdgePair(
+  src: { x: number; y: number; w: number; h: number },
+  dst: { x: number; y: number; w: number; h: number },
+  fromSide: EdgeSide = "right",
+  toSide: EdgeSide = "left",
+): {
+  fromSide: EdgeSide;
+  toSide: EdgeSide;
+  start: BlueprintPoint;
+  end: BlueprintPoint;
+  mid: BlueprintPoint;
+  pathD: string;
+} {
+  const pointOn = (r: { x: number; y: number; w: number; h: number }, side: EdgeSide): BlueprintPoint => {
+    if (side === "top") return { x: r.x + r.w / 2, y: r.y };
+    if (side === "right") return { x: r.x + r.w, y: r.y + r.h / 2 };
+    if (side === "bottom") return { x: r.x + r.w / 2, y: r.y + r.h };
+    return { x: r.x, y: r.y + r.h / 2 };
+  };
+  const normals: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: 0, y: -1 },
+    right: { x: 1, y: 0 },
+    bottom: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+  };
+  const start = pointOn(src, fromSide);
+  const end = pointOn(dst, toSide);
+  const dist = Math.hypot(end.x - start.x, end.y - start.y);
+  const bend = Math.max(42, Math.min(130, dist * 0.42));
+  const n1 = normals[fromSide];
+  const n2 = normals[toSide];
+  const c1 = { x: start.x + n1.x * bend, y: start.y + n1.y * bend };
+  const c2 = { x: end.x + n2.x * bend, y: end.y + n2.y * bend };
+  const pathD = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} C ${c1.x.toFixed(1)} ${c1.y.toFixed(1)}, ${c2.x.toFixed(1)} ${c2.y.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  return { fromSide, toSide, start, end, mid, pathD };
+}
+
+export function edgePointOfRect(
+  rect: { x: number; y: number; w: number; h: number },
+  side: EdgeSide,
+): BlueprintPoint {
+  if (side === "top") return { x: rect.x + rect.w / 2, y: rect.y };
+  if (side === "right") return { x: rect.x + rect.w, y: rect.y + rect.h / 2 };
+  if (side === "bottom") return { x: rect.x + rect.w / 2, y: rect.y + rect.h };
+  return { x: rect.x, y: rect.y + rect.h / 2 };
+}
+
+export function oppositeSide(side: EdgeSide): EdgeSide {
+  if (side === "top") return "bottom";
+  if (side === "bottom") return "top";
+  if (side === "left") return "right";
+  return "left";
+}
+
+export function nearestEdgePort(
+  nodes: readonly BlueprintNodeDTO[],
+  rectFor: (node: BlueprintNodeDTO) => { x: number; y: number; w: number; h: number },
+  world: BlueprintPoint,
+  excludeNodeId: string,
+  snapRadius = 34,
+): { nodeId: string; side: EdgeSide; point: BlueprintPoint; distance: number } | null {
+  const sides: EdgeSide[] = ["top", "right", "bottom", "left"];
+  let closest: { nodeId: string; side: EdgeSide; point: BlueprintPoint; distance: number } | null = null;
+
+  for (const node of nodes) {
+    if (node.id === excludeNodeId) continue;
+    const rect = rectFor(node);
+    for (const side of sides) {
+      const point = edgePointOfRect(rect, side);
+      const distance = Math.hypot(point.x - world.x, point.y - world.y);
+      if (distance <= snapRadius && (!closest || distance < closest.distance)) {
+        closest = { nodeId: node.id, side, point, distance };
+      }
+    }
+  }
+  if (closest) return closest;
+
+  for (let i = nodes.length - 1; i >= 0; i -= 1) {
+    const node = nodes[i];
+    if (node.id === excludeNodeId) continue;
+    const rect = rectFor(node);
+    if (world.x >= rect.x && world.x <= rect.x + rect.w && world.y >= rect.y && world.y <= rect.y + rect.h) {
+      let bestSide: EdgeSide = "left";
+      let bestPoint = edgePointOfRect(rect, "left");
+      let bestDist = Infinity;
+      for (const side of sides) {
+        const point = edgePointOfRect(rect, side);
+        const dist = Math.hypot(point.x - world.x, point.y - world.y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestSide = side;
+          bestPoint = point;
+        }
+      }
+      return { nodeId: node.id, side: bestSide, point: bestPoint, distance: bestDist };
+    }
+  }
+  return null;
+}
+
+export function draftEdgeBezierPath(
+  from: BlueprintPoint,
+  fromSide: EdgeSide,
+  to: BlueprintPoint,
+  toSide?: EdgeSide | null,
+): string {
+  const normals: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: 0, y: -1 },
+    right: { x: 1, y: 0 },
+    bottom: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+  };
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const bend = Math.max(36, Math.min(120, dist * 0.42));
+  const n1 = normals[fromSide];
+  const n2 = toSide ? normals[toSide] : { x: -n1.x, y: -n1.y };
+  const c1 = { x: from.x + n1.x * bend, y: from.y + n1.y * bend };
+  const c2 = { x: to.x + n2.x * bend, y: to.y + n2.y * bend };
+  return `M ${fmt(from.x)} ${fmt(from.y)} C ${fmt(c1.x)} ${fmt(c1.y)}, ${fmt(c2.x)} ${fmt(c2.y)}, ${fmt(to.x)} ${fmt(to.y)}`;
 }

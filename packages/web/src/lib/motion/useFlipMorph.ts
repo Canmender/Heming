@@ -86,18 +86,21 @@ export function useFlipMorph(
 
     const dx = prev.x - next.x;
     const dy = prev.y - next.y;
-    const sx = prev.w / next.w;
-    const sy = prev.h / next.h;
-    // 位移/缩放差异太小就不播（避免 1px 抖动时闪一下）。
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.002 && Math.abs(sy - 1) < 0.002) return;
+    // 位移/尺寸变化太小就不播（避免 1px 抖动时闪一下）。
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(prev.w - next.w) < 2 && Math.abs(prev.h - next.h) < 2) return;
 
+    // 只做温和的等比微缩放与位移+透明度过渡，禁止非等比 scale(sx, sy) 拉伸内部文字与图标。
     const from: Keyframe = {
-      transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-      transformOrigin: "top left",
+      transform: `translate(${(dx * 0.35).toFixed(1)}px, ${(dy * 0.35).toFixed(1)}px) scale(0.985)`,
+      opacity: 0.88,
+      transformOrigin: "top center",
     };
-    const to: Keyframe = { transform: "translate(0, 0) scale(1, 1)", transformOrigin: "top left" };
+    const to: Keyframe = {
+      transform: "translate(0, 0) scale(1)",
+      opacity: 1,
+      transformOrigin: "top center",
+    };
     if (morphRadius) {
-      // 岛从药丸（全圆）长成面板（20px）：圆角跟着尺寸一起插值，不靠两套 CSS 切换。
       from.borderRadius = "999px";
       to.borderRadius = "20px";
     }

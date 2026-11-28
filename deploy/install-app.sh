@@ -10,7 +10,7 @@
 # `packages/web/dist`，也就是本地门禁 `pnpm -r build` 的产物原样上线。
 # 这台机只有 1613MB 物理内存，tsc+vite 峰值 1.0–1.4G，历史上连撞两次整机失联；
 # 而且「本机构建什么就发什么」还消掉了云端构建与本地验证不一致的可能。
-# 见 docs/deploy.md §12。
+# 见 docs/OPERATIONS.md 的部署与排障。
 #
 # 回滚：/opt/heming/keep 里留着每一版的包，`install-app.sh <旧包> <旧版本>` 即回放。
 set -euo pipefail
@@ -33,9 +33,9 @@ cp -f "$TAR" "$KEEP/heming-$VERSION.tar.gz"
 echo "== 2/5 解包与产物校验 =="
 # 解包是**覆盖式**（`tar -x` 到已有目录），所以上一版存在、这一版已删除/改名的目录会残留下来。
 # 残留目录仍在 `packages/*` / workspace 里时，`pnpm install --frozen-lockfile` 会把它当成多出来的
-# workspace 项目（清单与 lock 对不上）而失败——d.122 把 pet-widget 迁到 `plugin-kit/plugins/` 时就撞上了。
+# workspace 项目（清单与 lock 对不上）而失败——旧版 pet-widget 迁移时就撞上了。
 # 已知的迁移清扫放在这里（幂等）：
-rm -rf "$APP/packages/pet-widget"   # d.122：迁至 plugin-kit/plugins/pet-widget
+rm -rf "$APP/packages/pet-widget"   # 清理旧版遗留目录
 tar -xzf "$KEEP/heming-$VERSION.tar.gz" -C "$APP"
 # 空站点/缺编译产物都不会在启动时报错，只会白屏或 502——比缺文件更难查，当场拦住。
 [ -f "$APP/packages/web/dist/index.html" ] || { echo "包里缺 packages/web/dist/index.html" >&2; exit 1; }

@@ -54,7 +54,6 @@ import { collectProjectRules, summarizeProjectRules, type ProjectRulesSummary } 
 import { describeAssignedTasks, describeClaimableTasks } from "../lib/team/assignedTasks.js";
 import { summarizeMyTasks, type MyTaskBadge } from "../lib/team/myTaskBadge.js";
 import { describeTeamBriefLines, describeTeamRuleIndex } from "../lib/team/teamBrief.js";
-import { peekPluginInstallNotices, takePluginInstallNotices } from "../lib/plugins/installedNotice.js";
 import { collectFileRefs, describeFileRefIssues, fileRefIssues, type FileRefIssues } from "../lib/fileEdit/fileRefs.js";
 import { useVaultStore } from "../lib/vault/store.js";
 import { type ChangeDiffState } from "../components/ChangeDiffDialog.js";
@@ -914,13 +913,6 @@ function runTurn(
           const toolNames = tools
             .map((spec) => (spec as { function?: { name?: string } }).function?.name)
             .filter((name): name is string => typeof name === "string" && name.length > 0);
-          const newPlugins = peekPluginInstallNotices().map((notice) => ({
-            name: notice.name,
-            version: notice.version,
-            updated: notice.updated,
-            servers: notice.servers,
-            skills: notice.skills,
-          }));
           const capabilities = {
             ...(toolNames.some((name) => name.startsWith("vault_") || name.startsWith("wiki_"))
               ? {
@@ -929,14 +921,8 @@ function runTurn(
                   ),
                 }
               : {}),
-            ...(newPlugins.length > 0 ? { newPlugins } : {}),
             ...(toolNames.some((name) => name.startsWith("team_"))
               ? { teamTools: toolNames.filter((name) => name.startsWith("team_")) }
-              : {}),
-            ...(toolNames.some((name) => name.startsWith("plugin_market_"))
-              ? {
-                  pluginMarketTools: toolNames.filter((name) => name.startsWith("plugin_market_")),
-                }
               : {}),
           };
           // 目标（d.201）：从存储读一次，既写进提示词也给下面的分支判断用。
@@ -1380,12 +1366,6 @@ function runTurn(
          * （留着反而危险：三轮之后某个工具轮会突然把旧的一句话塞进上下文）。
          */
         if (result.status === "ok") {
-          /*
-           * 刚装/刚升级插件的告知（d.241）：这一轮提示词里已经写过一次，正常收口后就清掉。
-           * 只在 `ok` 清——这一轮如果被停止或报错，模型可能根本没看到那段，留着下一轮再说一次；
-           * 而「每轮都重复说」会让提示词里的 plugin 段变成噪声，也是对前缀缓存的浪费。
-           */
-          takePluginInstallNotices();
           const queued = steerQueueOf(convId).shift();
           if (queued) {
             setSendNotice("这一轮已经收尾，正接着处理你插的那条（下一轮就是它）。", "info");

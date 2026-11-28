@@ -105,7 +105,7 @@ const STYLES = `
     position: absolute; inset: 0;
     /* 遮罩底色跟随主题（2026-11-14 审计 D4）：写死 #fff 时，暗色用户每次启动都被
        闪一屏纯白，比「没有启动动画」更刺眼。--surface 在亮色仍是 #fff，观感不变。 */
-    background: var(--surface, #ffffff);
+    background: var(--v2-ground, var(--surface, #f2ece1));
     mask-image: var(--reveal-mask, radial-gradient(circle at 50% 50%, transparent 0%, #000 22%));
     -webkit-mask-image: var(--reveal-mask, radial-gradient(circle at 50% 50%, transparent 0%, #000 22%));
     mask-repeat: no-repeat;

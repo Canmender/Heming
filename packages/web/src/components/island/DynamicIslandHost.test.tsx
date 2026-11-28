@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useIslandStore } from "../../store/island.js";
+import { useBlueprintStore } from "../../store/blueprint.js";
 import type {
   IslandHitlActivity,
   IslandTurnProgressActivity,
@@ -50,6 +51,7 @@ function hitl(overrides: Partial<IslandHitlActivity> = {}): IslandHitlActivity {
 
 beforeEach(() => {
   useIslandStore.getState().resetForTests();
+  useBlueprintStore.setState({ localOnly: true, teamName: "个人桌面", members: [], nodes: [] });
 });
 
 afterEach(() => {
@@ -64,7 +66,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.queryByTestId("island-compact")).toBeNull();
   });
 
-  it("轮次活动到达后变 Compact，点击主胶囊打开指挥舱", () => {
+  it("轮次活动到达后变 Compact，点击主胶囊展开活动详情", () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
 
@@ -73,8 +75,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(pill.getAttribute("aria-label")).toContain("正在执行 file_grep");
 
     fireEvent.click(pill);
-    expect(screen.getByTestId("island-cabin")).toBeInTheDocument();
-    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("island-expanded")).toBeInTheDocument();
   });
 
   it("Esc 收起活动卡并把形态还给 Compact", () => {
@@ -143,7 +144,34 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
       });
     }
   });
+
+  it("三颗独立胶囊区分团队态与个人态，集成面板不含和鸣会话", () => {
+    useBlueprintStore.setState({
+      localOnly: false,
+      teamName: "设计组",
+      members: [
+        { userId: "u1", displayName: "林晚", role: "owner", online: true },
+        { userId: "u2", displayName: "周叙", role: "member", online: true },
+        { userId: "u3", displayName: "沈迟", role: "member", online: false },
+      ],
+      nodes: [],
+    });
+    const { unmount } = render(<DynamicIslandHost />);
+    expect(screen.getByTestId("island-seg-team")).toHaveTextContent("团队");
+    expect(screen.getByTestId("island-seg-team")).toHaveTextContent("2 在线");
+    expect(screen.getByTestId("island-dormant")).toHaveTextContent("设计组");
+    expect(screen.getByTestId("island-seg-integrations")).toHaveTextContent("集成");
+
+    fireEvent.click(screen.getByTestId("island-seg-integrations"));
+    expect(screen.getByRole("dialog", { name: "集成与功能" })).toBeInTheDocument();
+    expect(screen.queryByText("和鸣会话")).toBeNull();
+    expect(screen.getByText("脉络知识库")).toBeInTheDocument();
+    unmount();
+
+    useBlueprintStore.setState({ localOnly: true, teamName: "个人桌面", members: [], nodes: [] });
+    render(<DynamicIslandHost />);
+    expect(screen.getByTestId("island-seg-team")).toHaveTextContent("团队");
+    expect(screen.getByTestId("island-seg-team")).toHaveTextContent("个人");
+    expect(screen.getByTestId("island-dormant")).toHaveTextContent("个人看板（默认）");
+  });
 });
-
-
-

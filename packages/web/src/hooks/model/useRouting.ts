@@ -1,7 +1,7 @@
 /**
  * 模型页「路由」这一片的表单状态：来源分组、分组设置、路由规则、搜索来源、搜索路由。
  *
- * 从 `components/model/useModelPage.ts` 拆出来（见 docs/v2/CODE-AUDIT-AND-CLEANUP.md）。
+ * 从 `components/model/useModelPage.ts` 拆出来（见 docs/CODE-MAP.md）。
  * 这片状态没有自己的读取器：表单是本地草稿，真正写进内核走的是 `run(...)` 发命令，
  * 所以拆出来的只是一组受控 state 与一张给人看的中文标签表。
  */

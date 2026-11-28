@@ -1,16 +1,12 @@
 /**
- * 「设置」浮窗：把设置页里已经导出的设置卡原样搬进来，不复制一份设置逻辑。
- *
- * 主题明暗、灵动岛偏好共用同一个 store（`store/theme.ts` / `store/island.ts`），
- * 工作区共用 `store/chat.ts`，启动提示音写 `BOOT_SOUND_KEY`——设置页改和这里改是同一份状态，
- * 都即时生效，不新增重复开关。
+ * 「设置」浮窗：账号、主题、灵动岛、默认数据目录与云端协作上传、启动提示音。
  */
 import { useEffect, useState } from "react";
 
 import { BOOT_SOUND_KEY } from "../../BootWave.js";
 import { ThemeModeCard } from "../../settings/ThemeModeCard.js";
 import { IslandSettingsCard } from "../../settings/IslandSettingsCard.js";
-import { useChatStore } from "../../../store/chat.js";
+import { getCloudSyncState, setAutoCloudSync, uploadLocalDataToCloud } from "../../../lib/cloudSync.js";
 import { useAuthStore } from "../../../store/auth.js";
 import { ModalFrame } from "./ModalFrame.js";
 import { shortError } from "./errors.js";
@@ -19,12 +15,22 @@ export interface SettingsModalProps {
   onClose: () => void;
 }
 
-function pickDirectoryBridge(): ((title?: string) => Promise<string | null>) | null {
+interface DataRootInfo {
+  path: string;
+  isInstallDir: boolean;
+}
+
+function getDataRootBridge(): {
+  getDataRoot?: () => Promise<DataRootInfo>;
+  openDataRoot?: () => Promise<boolean>;
+} | null {
   if (typeof window === "undefined") return null;
-  const bridge = (window as Window & {
-    heming?: { pickDirectory?: (title?: string) => Promise<string | null> };
-  }).heming;
-  return typeof bridge?.pickDirectory === "function" ? bridge.pickDirectory : null;
+  return (window as Window & {
+    heming?: {
+      getDataRoot?: () => Promise<DataRootInfo>;
+      openDataRoot?: () => Promise<boolean>;
+    };
+  }).heming ?? null;
 }
 
 /** 启动提示音：设置页读的是同一把 localStorage 钥匙，缺省为开。 */
@@ -38,66 +44,52 @@ function readBootSound(): boolean {
 }
 
 export function SettingsModal({ onClose }: SettingsModalProps) {
-  const workspaces = useChatStore((state) => state.workspaces);
-  const workspaceReady = useChatStore((state) => state.workspaceReady);
-  const workspaceError = useChatStore((state) => state.workspaceError);
-  const loadWorkspaces = useChatStore((state) => state.loadWorkspaces);
-  const addWorkspace = useChatStore((state) => state.addWorkspace);
-  const removeWorkspace = useChatStore((state) => state.removeWorkspace);
-
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [dataRoot, setDataRoot] = useState<DataRootInfo | null>(null);
+  const [syncState, setSyncState] = useState(() => getCloudSyncState());
+  const [syncBusy, setSyncBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [bootSound, setBootSound] = useState<boolean>(() => readBootSound());
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
   useEffect(() => {
-    if (!workspaceReady) void loadWorkspaces();
-  }, [workspaceReady, loadWorkspaces]);
+    const bridge = getDataRootBridge();
+    if (!bridge?.getDataRoot) return;
+    let alive = true;
+    void bridge.getDataRoot().then((info) => {
+      if (alive && info?.path) setDataRoot(info);
+    }).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-  const handleAdd = async () => {
-    const path = draft.trim();
-    if (!path) {
-      setNotice({ tone: "error", text: "先填一个文件夹路径。" });
-      return;
-    }
-    setBusy(true);
+  const handleUploadCloud = async () => {
+    setSyncBusy(true);
+    setNotice(null);
     try {
-      await addWorkspace(path);
-      setDraft("");
-      setNotice({ tone: "ok", text: `工作区「${path}」已加上。` });
-    } catch (error) {
-      setNotice({ tone: "error", text: shortError(error, "这个文件夹没加上，检查路径后再试。") });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handlePick = async () => {
-    const pick = pickDirectoryBridge();
-    if (!pick) return;
-    try {
-      const picked = await pick("选择工作区文件夹");
-      if (picked) setDraft(picked);
-    } catch {
-      setNotice({ tone: "error", text: "没有取得文件夹路径，请手动填写。" });
-    }
-  };
-
-  const handleRemove = async (path: string) => {
-    setBusy(true);
-    try {
-      await removeWorkspace(path);
-      setNotice({ tone: "ok", text: `工作区「${path}」已移除。` });
+      const res = await uploadLocalDataToCloud();
+      setSyncState(getCloudSyncState());
+      setNotice({
+        tone: "ok",
+        text: res.teamSynced
+          ? "已上传到云端并与团队画桌同步。"
+          : "已上传到云端，可在其它设备登录协作。",
+      });
     } catch (error) {
       setNotice({
         tone: "error",
-        text: shortError(error, "这个工作区没移除：下面还挂着会话，或稍后再试。"),
+        text: shortError(error, "上传云端失败，请检查网络连接或登录状态。"),
       });
     } finally {
-      setBusy(false);
+      setSyncBusy(false);
     }
+  };
+
+  const toggleAutoSync = () => {
+    const next = !syncState.auto;
+    setAutoCloudSync(next);
+    setSyncState((cur) => ({ ...cur, auto: next }));
   };
 
   const toggleBootSound = () => {
@@ -110,6 +102,8 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       // 隐私模式写不了盘：这次会话内仍然按刚选的状态生效。
     }
   };
+
+  const bridge = getDataRootBridge();
 
   return (
     <ModalFrame
@@ -141,67 +135,59 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       <ThemeModeCard />
       <IslandSettingsCard />
 
-      <section className="vm-section" aria-labelledby="vm-workspace-heading">
+      <section className="vm-section" aria-labelledby="vm-storage-heading">
         <div className="vm-section__head">
-          <h3 id="vm-workspace-heading" className="vm-section__title">
-            工作区与文件根
+          <h3 id="vm-storage-heading" className="vm-section__title">
+            数据存储与云端协作
           </h3>
         </div>
 
-        <div className="vm-inline">
-          <label className="vm-field vm-field--grow">
-            <span className="vm-visually-hidden">工作区文件夹路径</span>
-            <input
-              className="vm-input"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                void handleAdd();
-              }}
-              placeholder="选择或输入文件夹路径"
-              aria-label="工作区文件夹路径"
-            />
-          </label>
-          {pickDirectoryBridge() ? (
-            <button type="button" className="vm-btn" onClick={() => void handlePick()} disabled={busy}>
-              选择文件夹…
-            </button>
-          ) : null}
-          <button type="button" className="vm-btn vm-btn--primary" onClick={() => void handleAdd()} disabled={busy}>
-            添加工作区
-          </button>
-        </div>
+        <div className="vm-card vm-card--flat">
+          <div className="vm-inline">
+            <span className="vm-row__main">
+              <span className="vm-name">默认数据目录（安装目录）</span>
+              <span className="vm-meta">{dataRoot?.path ?? "本地应用数据目录"}</span>
+            </span>
+            {bridge?.openDataRoot ? (
+              <button
+                type="button"
+                className="vm-btn vm-btn--small"
+                onClick={() => void bridge.openDataRoot?.()}
+              >
+                打开目录
+              </button>
+            ) : null}
+          </div>
 
-        {workspaceError ? (
-          <p className="vm-notice vm-notice--error" role="status">
-            {workspaceError}
-          </p>
-        ) : null}
-        {workspaces.length === 0 ? (
-          <p className="vm-empty">还没有工作区</p>
-        ) : (
-          <ul className="vm-list" aria-label="工作区列表">
-            {workspaces.map((workspace) => (
-              <li key={workspace.path} className="vm-row">
-                <span className="vm-row__main">
-                  <span className="vm-name">{workspace.path}</span>
-                  <span className="vm-meta">最近更新：{formatDay(workspace.updatedAt)}</span>
-                </span>
-                <button
-                  type="button"
-                  className="vm-btn vm-btn--small"
-                  onClick={() => void handleRemove(workspace.path)}
-                  disabled={busy}
-                  aria-label={`移除工作区 ${workspace.path}`}
-                >
-                  移除
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+          <div className="vm-inline" style={{ marginTop: 10 }}>
+            <span className="vm-row__main">
+              <span className="vm-name">云端协作同步</span>
+              <span className="vm-meta">
+                {syncState.lastAt
+                  ? `上次上传：${formatDay(syncState.lastAt)}`
+                  : "联网后可上传画桌与配置到云端协作"}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={syncState.auto}
+              aria-label="联网自动协作同步"
+              className="vm-btn vm-btn--small"
+              onClick={toggleAutoSync}
+            >
+              {syncState.auto ? "自动同步：开" : "自动同步：关"}
+            </button>
+            <button
+              type="button"
+              className="vm-btn vm-btn--primary vm-btn--small"
+              onClick={() => void handleUploadCloud()}
+              disabled={syncBusy || !user}
+            >
+              {syncBusy ? "上传中…" : "上传到云端"}
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="vm-section" aria-labelledby="vm-sound-heading">
@@ -236,5 +222,5 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
 function formatDay(iso: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return "未知";
-  return new Date(time).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" });
+  return new Date(time).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }

@@ -1,0 +1,2101 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>和鸣 2.0 · 6 积木极简交互 + 智能单口 + 丝滑桌面灵动岛原型</title>
+  <style>
+    /* =====================================================================
+       Editorial Ink 3.5 + Motion 4.0 设计令牌
+       ===================================================================== */
+    :root {
+      --bg: #f2ece1;
+      --surface: #faf6ee;
+      --node-head: #efe8da;
+      --ink: #1e1c19;
+      --ink-soft: #5a5349;
+      --muted: #6e665a;
+      --line: #d8cfc0;
+      --line-strong: #bfb3a0;
+
+      /* 灵动岛：恒定松烟墨深底 */
+      --island-bg: #171513;
+      --island-surface: #23201c;
+      --island-surface-hi: #2e2924;
+      --island-ink: #f4eee4;
+      --island-muted: #a49b8e;
+      --island-line: rgb(244 238 228 / 13%);
+      --island-shadow: 0 22px 54px rgb(15 13 10 / 42%), 0 4px 12px rgb(15 13 10 / 26%), inset 0 1px 0 rgb(255 255 255 / 9%);
+
+      --cinnabar: #b23a2a;
+      --cinnabar-bright: #e57a60;
+      --cinnabar-bg: rgb(178 58 42 / 10%);
+      --cinnabar-border: rgb(178 58 42 / 44%);
+      --sage: #27694c;
+      --sage-bg: rgb(39 105 76 / 12%);
+      --slate: #2b546b;
+      --slate-bg: rgb(43 84 107 / 12%);
+      --amber: #a66516;
+      --amber-bg: rgb(166 101 22 / 12%);
+      --indigo: #3d5a80;
+      --pine: #2f6f5e;
+      --gold: #9a6b2f;
+
+      --grid-minor: rgb(31 29 26 / 5.5%);
+      --grid-major: rgb(31 29 26 / 11%);
+      --card-shadow: 0 10px 26px rgb(30 28 25 / 8%), 0 1px 3px rgb(30 28 25 / 6%);
+      --card-shadow-lift: 0 26px 56px rgb(30 28 25 / 20%), 0 6px 14px rgb(30 28 25 / 10%);
+      --panel-shadow: 0 28px 64px rgb(30 28 25 / 20%), 0 2px 8px rgb(30 28 25 / 8%);
+
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --spring-snappy: cubic-bezier(0.34, 1.38, 0.64, 1);
+      --spring-liquid: cubic-bezier(0.18, 1.18, 0.28, 1);
+      --spring-collapse: cubic-bezier(0.4, 0, 0.2, 1);
+
+      --font-display: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #141311;
+      --surface: #1d1b18;
+      --node-head: #25221e;
+      --ink: #ece6db;
+      --ink-soft: #b9b0a1;
+      --muted: #9c9386;
+      --line: #2f2b25;
+      --line-strong: #453f37;
+      --island-bg: #0b0a09;
+      --island-surface: #171512;
+      --island-surface-hi: #221f1b;
+      --cinnabar: #e57a60;
+      --cinnabar-bg: rgb(229 122 96 / 14%);
+      --cinnabar-border: rgb(229 122 96 / 48%);
+      --sage: #62b88f;
+      --slate: #75aac7;
+      --amber: #e0a24c;
+      --indigo: #7ba3d4;
+      --pine: #5ab89e;
+      --gold: #d9a75c;
+      --grid-minor: rgb(234 228 217 / 4.5%);
+      --grid-major: rgb(234 228 217 / 9.5%);
+      --card-shadow: 0 12px 28px rgb(0 0 0 / 38%);
+      --card-shadow-lift: 0 28px 56px rgb(0 0 0 / 56%);
+      --panel-shadow: 0 28px 64px rgb(0 0 0 / 58%);
+    }
+
+    [data-reduced-motion="true"] *,
+    [data-reduced-motion="true"] *::before,
+    [data-reduced-motion="true"] *::after {
+      animation-duration: 0.001ms !important;
+      transition-duration: 0.001ms !important;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      user-select: none;
+    }
+
+    /* =====================================================================
+       主工作台 + 吸入灵动岛动效
+       ===================================================================== */
+    .shell {
+      position: fixed;
+      inset: 0;
+      transform-origin: 50% 24px;
+      transition: opacity 320ms var(--ease-out), transform 380ms var(--ease-out), filter 320ms var(--ease-out);
+    }
+    .shell.is-hidden-to-tray {
+      opacity: 0;
+      transform: scale(0.76) translateY(-36px);
+      filter: blur(6px);
+      pointer-events: none;
+    }
+
+    .desk { position: absolute; inset: 0; overflow: hidden; cursor: grab; background: var(--bg); }
+    .desk.is-panning { cursor: grabbing; }
+    .desk.is-wiring { cursor: crosshair; }
+
+    .grid-bg {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+        linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+    }
+    .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+
+    /* =====================================================================
+       智能单口自动语义连线层（3 种极简语义线型）
+       ===================================================================== */
+    .wire-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+    .wire-line {
+      fill: none; stroke-width: 2.2; stroke-linecap: round;
+      transition: stroke-width 150ms var(--ease-out), stroke 150ms var(--ease-out);
+    }
+    .wire-line.is-new { stroke-dasharray: 700; stroke-dashoffset: 700; animation: wire-draw 280ms var(--ease-out) forwards; }
+    @keyframes wire-draw { to { stroke-dashoffset: 0; } }
+
+    .wire-group[data-sem="flow"] .wire-line { stroke: var(--ink); }
+    .wire-group[data-sem="rule"] .wire-line { stroke: var(--sage); stroke-width: 1.9; }
+    .wire-group[data-sem="asset"] .wire-line { stroke: var(--indigo); stroke-dasharray: 7 4; }
+
+    .wire-pulse {
+      fill: none; stroke: var(--cinnabar-bright); stroke-width: 2.6;
+      stroke-linecap: round; stroke-dasharray: 4 18;
+      animation: wire-flow 1.1s linear infinite;
+    }
+    @keyframes wire-flow { to { stroke-dashoffset: -22; } }
+
+    .wire-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+    .wire-group:hover .wire-line { stroke-width: 3.6; stroke: var(--cinnabar); }
+
+    .wire-tag-bg { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+    .wire-tag-text { fill: var(--muted); font-size: 10px; font-family: var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+
+    .wire-draft {
+      fill: none; stroke: var(--cinnabar); stroke-width: 2.2;
+      stroke-dasharray: 6 5; stroke-linecap: round; opacity: 0.85;
+    }
+    .wire-draft.is-snapped { stroke-dasharray: none; stroke-width: 3; opacity: 1; }
+
+    /* =====================================================================
+       6 块核心积木 + 智能单口把手 + 物理嵌入/直接拔出
+       ===================================================================== */
+    .card {
+      position: absolute;
+      width: 272px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: var(--card-shadow);
+      pointer-events: auto;
+      cursor: grab;
+      transition: box-shadow 180ms var(--ease-out), border-color 180ms var(--ease-out), transform 220ms var(--spring-snappy), opacity 200ms var(--ease-out);
+      animation: card-pop 280ms var(--spring-snappy) both;
+    }
+    .card[data-kind="group"] {
+      width: 336px;
+      border-style: dashed;
+      border-width: 1.5px;
+      border-color: var(--line-strong);
+      background: color-mix(in srgb, var(--surface) 76%, var(--bg));
+    }
+    .card[data-kind="producer"] {
+      width: 224px;
+      border-color: var(--cinnabar-border);
+      background: color-mix(in srgb, var(--surface) 93%, var(--cinnabar-bg));
+    }
+    .card[data-kind="agent"] {
+      width: 256px;
+      border-color: color-mix(in srgb, var(--pine) 45%, transparent);
+    }
+    .card[data-kind="asset"] {
+      width: 248px;
+    }
+    .card[data-kind="rule"] {
+      width: 248px;
+      border-color: color-mix(in srgb, var(--sage) 45%, transparent);
+    }
+
+    @keyframes card-pop {
+      from { opacity: 0; transform: scale(0.9) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .card:hover { border-color: var(--line-strong); box-shadow: 0 14px 32px rgb(30 28 25 / 12%); }
+    .card.is-dragging {
+      cursor: grabbing; z-index: 40;
+      border-color: var(--cinnabar); box-shadow: var(--card-shadow-lift);
+      transform: scale(1.03) translateY(-2px);
+      transition: box-shadow 120ms var(--ease-out), transform 140ms var(--spring-snappy);
+    }
+    .card.is-snap-target { border-color: var(--cinnabar); box-shadow: var(--card-shadow-lift), 0 0 0 3px var(--cinnabar-bg); }
+    .card.is-embed-hover {
+      border-color: var(--cinnabar); border-style: solid;
+      box-shadow: var(--card-shadow-lift), 0 0 0 4px rgb(178 58 42 / 22%);
+      transform: scale(1.015);
+    }
+    .card.is-dimmed { opacity: 0.25; }
+    .card.is-lit { border-color: var(--cinnabar); box-shadow: var(--card-shadow-lift), 0 0 0 3px var(--cinnabar-bg); }
+
+    .card-stripe { height: 4px; border-radius: 13px 13px 0 0; }
+    .card[data-kind="task"] .card-stripe { background: var(--ink); }
+    .card[data-kind="group"] .card-stripe { background: var(--gold); }
+    .card[data-kind="producer"] .card-stripe { background: var(--cinnabar); }
+    .card[data-kind="agent"] .card-stripe { background: var(--pine); }
+    .card[data-kind="asset"] .card-stripe { background: var(--indigo); }
+    .card[data-kind="rule"] .card-stripe { background: var(--sage); }
+
+    /* 左右极简单口连线把手（Smart Auto-Wire Handle） */
+    .smart-port {
+      position: absolute;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--line-strong);
+      background: var(--surface);
+      transform: translateY(-50%);
+      cursor: crosshair;
+      z-index: 6;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      transition: transform 160ms var(--spring-snappy), border-color 140ms var(--ease-out), background 140ms var(--ease-out), box-shadow 160ms var(--ease-out), opacity 160ms var(--ease-out);
+    }
+    .smart-port--in { left: -9px; }
+    .smart-port--out { right: -9px; }
+    .smart-port::after {
+      content: "";
+      width: 5px; height: 5px; border-radius: 50%;
+      background: var(--line-strong);
+      transition: background 140ms var(--ease-out), transform 140ms var(--spring-snappy);
+    }
+    .card:hover .smart-port,
+    .smart-port.is-connected {
+      border-color: var(--ink);
+    }
+    .smart-port.is-connected::after { background: var(--ink); }
+    .smart-port:hover {
+      transform: translateY(-50%) scale(1.3);
+      border-color: var(--cinnabar);
+      box-shadow: 0 0 0 5px var(--cinnabar-bg);
+    }
+    .smart-port:hover::after { background: var(--cinnabar); }
+    .smart-port.is-source {
+      transform: translateY(-50%) scale(1.35);
+      border-color: var(--cinnabar); background: var(--cinnabar);
+      box-shadow: 0 0 0 6px var(--cinnabar-bg);
+    }
+    .smart-port.is-source::after { background: #faf6ee; }
+    .smart-port.is-compatible {
+      border-color: var(--cinnabar);
+      transform: translateY(-50%) scale(1.25);
+      animation: pin-pulse 1.1s ease-in-out infinite;
+    }
+    .smart-port.is-snapped {
+      background: var(--cinnabar); border-color: var(--cinnabar);
+      transform: translateY(-50%) scale(1.42);
+    }
+    .smart-port.is-dim { opacity: 0.2; pointer-events: none; }
+    @keyframes pin-pulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgb(178 58 42 / 24%); }
+      50% { box-shadow: 0 0 0 8px rgb(178 58 42 / 6%); }
+    }
+
+    .card-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 13px 4px; font-size: 11px; color: var(--muted); }
+    .card-code { font-family: var(--font-mono); margin-left: 5px; opacity: 0.8; }
+
+    .status-pill {
+      padding: 2px 8px; border-radius: 999px; font-size: 11px;
+      border: 1px solid var(--line); background: var(--node-head); color: var(--ink-soft);
+      cursor: pointer; transition: transform 140ms var(--spring-snappy), border-color 140ms var(--ease-out);
+    }
+    .status-pill:hover { transform: scale(1.06); border-color: var(--cinnabar); }
+    .status-pill[data-status="active"] { border-color: var(--cinnabar-border); background: var(--cinnabar-bg); color: var(--cinnabar); }
+    .status-pill[data-status="in_review"] { border-color: color-mix(in srgb, var(--slate) 45%, transparent); background: var(--slate-bg); color: var(--slate); }
+    .status-pill[data-status="done"] { border-color: color-mix(in srgb, var(--sage) 45%, transparent); background: var(--sage-bg); color: var(--sage); }
+
+    .card-body { padding: 3px 13px 10px; }
+    .card-title { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink); }
+    .card-summary { margin: 4px 0 0; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
+
+    /* 独立制作人卡 */
+    .producer-hero { display: flex; align-items: center; gap: 10px; padding: 6px 13px 12px; }
+    .producer-avatar {
+      position: relative; width: 34px; height: 34px; border-radius: 50%;
+      background: var(--cinnabar-bg); border: 1.5px solid var(--cinnabar-border);
+      color: var(--cinnabar); font-family: var(--font-display); font-size: 15px; font-weight: 700;
+      display: inline-grid; place-items: center; flex: none;
+    }
+    .producer-avatar .online-dot {
+      position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px;
+      border-radius: 50%; background: var(--sage); border: 2px solid var(--surface);
+    }
+    .producer-role { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* 内嵌微积木区（常态零占位，拖入才显现！按住子卡可直接往外拔出！） */
+    .embed-stack {
+      margin: 0 11px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .embed-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: color-mix(in srgb, var(--bg) 62%, var(--surface));
+      cursor: grab;
+      transition: transform 150ms var(--spring-snappy), border-color 140ms var(--ease-out);
+      animation: embed-pop 260ms var(--spring-snappy) both;
+    }
+    .embed-chip:hover { border-color: var(--cinnabar); transform: translateX(2px); }
+    .embed-chip[data-ekind="producer"] { border-color: var(--cinnabar-border); background: color-mix(in srgb, var(--surface) 92%, var(--cinnabar-bg)); }
+    .embed-chip[data-ekind="agent"] { border-color: color-mix(in srgb, var(--pine) 45%, transparent); }
+    .embed-chip[data-ekind="asset"] { border-color: color-mix(in srgb, var(--indigo) 45%, transparent); }
+
+    @keyframes embed-pop {
+      from { opacity: 0; transform: scale(0.84) translateY(-5px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .ec-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .ec-badge {
+      position: relative; width: 22px; height: 22px; border-radius: 50%;
+      background: var(--cinnabar-bg); color: var(--cinnabar);
+      font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; flex: none;
+    }
+    .embed-chip[data-ekind="agent"] .ec-badge { background: rgb(47 111 94 / 15%); color: var(--pine); border-radius: 6px; }
+    .embed-chip[data-ekind="asset"] .ec-badge { background: rgb(61 90 128 / 15%); color: var(--indigo); border-radius: 6px; }
+    .ec-badge i { position: absolute; right: -1px; bottom: -1px; width: 7px; height: 7px; border-radius: 50%; background: var(--sage); border: 1.5px solid var(--surface); }
+    .ec-name { font-size: 12px; font-weight: 600; color: var(--ink); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ec-sub { font-size: 10.5px; color: var(--muted); }
+    .ec-actions { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+    .ec-btn {
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft);
+      font-size: 10.5px; height: 21px; padding: 0 5px; border-radius: 6px; cursor: pointer;
+    }
+    .ec-btn:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+
+    .ghost-slot {
+      margin: 0 11px 9px;
+      padding: 8px;
+      border-radius: 9px;
+      border: 1.5px dashed var(--cinnabar);
+      background: var(--cinnabar-bg);
+      color: var(--cinnabar);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+      animation: embed-pop 180ms var(--spring-snappy) both;
+    }
+
+    /* 阶段组容器内嵌子任务 */
+    .group-progress {
+      margin: 0 13px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .group-bar { flex: 1; height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .group-bar > i { display: block; height: 100%; background: var(--sage); border-radius: 999px; transition: width 280ms var(--spring-liquid); }
+
+    .group-tasks {
+      margin: 0 11px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .group-task-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: 0 2px 8px rgb(30 28 25 / 5%);
+      cursor: grab;
+      animation: embed-pop 240ms var(--spring-snappy) both;
+    }
+    .group-task-item:hover { border-color: var(--cinnabar); }
+    .gti-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+    .gti-meta { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+    /* 卡面轻协同条（悬停浮现，无需右键或弹窗） */
+    .card-collab-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 11px 8px;
+      border-top: 1px dashed var(--line);
+      font-size: 11px;
+    }
+    .collab-btn {
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink-soft);
+      height: 23px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: transform 130ms var(--spring-snappy), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .collab-btn:hover { border-color: var(--cinnabar); color: var(--cinnabar); transform: translateY(-1px); }
+    .collab-btn--seal {
+      border-color: var(--cinnabar-border);
+      background: var(--cinnabar-bg);
+      color: var(--cinnabar);
+      font-weight: 600;
+    }
+    .collab-btn--seal:hover { background: var(--cinnabar); color: #faf6ee; }
+
+    /* 卡边便利贴批注 */
+    .card-note-strip {
+      margin: 0 11px 8px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border-left: 2.5px solid var(--amber);
+      background: var(--amber-bg);
+      font-size: 11px;
+      color: var(--ink);
+      line-height: 1.4;
+    }
+
+    /* 拔出拖拽中的浮动幽灵预览 */
+    .pullout-ghost {
+      position: fixed;
+      z-index: 110;
+      pointer-events: none;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--cinnabar);
+      background: var(--surface);
+      box-shadow: var(--card-shadow-lift);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--cinnabar);
+      transform: translate(-50%, -50%) scale(1.04);
+    }
+    .pullout-ghost[hidden] { display: none; }
+
+    /* =====================================================================
+       左上空间/6 积木建卡 + 右上协作条
+       ===================================================================== */
+    .topbar-left { position: fixed; top: 12px; left: 16px; z-index: 50; display: flex; align-items: center; gap: 8px; }
+    .topbar-right { position: fixed; top: 12px; right: 16px; z-index: 50; display: flex; align-items: center; gap: 8px; }
+
+    .pill-btn {
+      position: relative; display: inline-flex; align-items: center; gap: 7px;
+      height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px);
+      color: var(--ink); font-size: 12px; font-weight: 500; box-shadow: var(--card-shadow); cursor: pointer;
+      transition: transform 150ms var(--spring-snappy), border-color 140ms var(--ease-out), background 140ms var(--ease-out);
+    }
+    .pill-btn:hover { border-color: var(--line-strong); background: var(--surface); transform: translateY(-1px); }
+    .pill-btn:active { transform: scale(0.96); }
+    .pill-btn--cinnabar { border-color: var(--cinnabar-border); color: var(--cinnabar); }
+    .pill-btn--cinnabar:hover { background: var(--cinnabar-bg); }
+    .pill-btn--dark { background: var(--island-bg); color: var(--island-ink); border-color: var(--island-line); }
+    .pill-btn--dark:hover { background: var(--island-surface); }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .dot--sage { background: var(--sage); }
+    .dot--cinnabar { background: var(--cinnabar); }
+    .dot--slate { background: var(--slate); }
+
+    .badge-dot {
+      position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px;
+      border-radius: 999px; background: var(--cinnabar); color: #faf6ee; font-size: 10px; font-weight: 700;
+      display: inline-grid; place-items: center; border: 2px solid var(--surface);
+    }
+
+    .create-pop {
+      position: fixed; top: 54px; left: 196px; z-index: 66; width: 320px; padding: 11px;
+      border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface);
+      box-shadow: var(--panel-shadow); transform-origin: top left; animation: pop-in 200ms var(--spring-snappy) both;
+    }
+    .create-pop[hidden] { display: none; }
+    .create-section-label { font-size: 10.5px; color: var(--muted); font-weight: 600; margin: 6px 2px 4px; letter-spacing: 0.06em; }
+    .create-section-label:first-child { margin-top: 0; }
+    .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .create-opt {
+      display: flex; flex-direction: column; gap: 2px; padding: 8px 9px;
+      border-radius: 10px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 52%, transparent);
+      color: var(--ink); text-align: left; cursor: pointer;
+      transition: transform 140ms var(--spring-snappy), border-color 140ms var(--ease-out), background 140ms var(--ease-out);
+    }
+    .create-opt:hover { border-color: var(--cinnabar); background: var(--cinnabar-bg); transform: translateY(-1px); }
+    .create-opt strong { font-size: 12px; }
+    .create-opt span { font-size: 10.5px; color: var(--muted); }
+
+    .switcher-pop {
+      position: fixed; top: 54px; left: 16px; z-index: 65; width: 470px;
+      border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface);
+      box-shadow: var(--panel-shadow); overflow: hidden; transform-origin: top left; animation: pop-in 200ms var(--spring-snappy) both;
+    }
+    .switcher-pop[hidden] { display: none; }
+    @keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .switcher-grid { display: grid; grid-template-columns: 186px 1fr; min-height: 280px; max-height: 410px; }
+    .switcher-col { padding: 12px; overflow-y: auto; }
+    .switcher-col--left { border-right: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, transparent); }
+    .col-heading { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); margin: 2px 6px 8px; display: flex; justify-content: space-between; }
+    .sw-item {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 9px; border: 0; border-radius: 9px; background: transparent; color: var(--ink);
+      font-size: 12px; text-align: left; cursor: pointer; transition: background 140ms var(--ease-out);
+    }
+    .sw-item:hover { background: var(--node-head); }
+    .sw-item.is-active { background: var(--cinnabar-bg); color: var(--cinnabar); font-weight: 600; }
+    .sw-item-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
+    .sw-mini-btn { border: 0; background: transparent; color: var(--muted); font-size: 11px; padding: 2px 5px; border-radius: 5px; cursor: pointer; }
+    .sw-mini-btn:hover { background: var(--line); color: var(--ink); }
+
+    .inline-form { display: flex; gap: 6px; margin-top: 8px; }
+    .inline-form input {
+      flex: 1; min-width: 0; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--surface); color: var(--ink); font-size: 12px; outline: none;
+    }
+    .inline-form input:focus { border-color: var(--cinnabar); }
+    .inline-form button {
+      height: 30px; padding: 0 10px; border: 1px solid var(--cinnabar-border); border-radius: 8px;
+      background: var(--cinnabar-bg); color: var(--cinnabar); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .inline-form button:hover { background: var(--cinnabar); color: #faf6ee; }
+
+    /* =====================================================================
+       丝滑有机弹簧灵动岛 + 桌面常驻 6 大技能
+       ===================================================================== */
+    .island-anchor {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      z-index: 75; display: flex; flex-direction: column; align-items: center; pointer-events: none;
+      transition: transform 340ms var(--spring-liquid), top 340ms var(--spring-liquid);
+    }
+    .island-anchor.is-tucked { top: -28px; }
+    .island-anchor.is-tucked:hover { top: 8px; }
+
+    .island-shell {
+      position: relative; pointer-events: auto; background: var(--island-bg); color: var(--island-ink);
+      border: 1px solid var(--island-line); border-radius: 22px; box-shadow: var(--island-shadow);
+      overflow: hidden; width: 368px; transform-origin: top center;
+      transition: width 400ms var(--spring-liquid), border-radius 380ms var(--spring-liquid), transform 240ms var(--spring-snappy), border-color 220ms var(--ease-out);
+    }
+    .island-shell:not(.is-expanded):hover { transform: scale(1.032); border-color: rgb(244 238 228 / 26%); }
+    .island-shell:not(.is-expanded):active { transform: scale(0.975); }
+    .island-shell.is-expanded { width: 472px; border-radius: 26px; border-color: rgb(244 238 228 / 20%); }
+    .island-shell.is-catching { animation: island-catch 460ms var(--spring-liquid); }
+    @keyframes island-catch {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.08, 0.94); border-color: var(--cinnabar-bright); }
+      70% { transform: scale(0.98, 1.03); }
+      100% { transform: scale(1); }
+    }
+
+    .island-bar {
+      width: 100%; height: 42px; padding: 0 15px; border: 0; background: transparent; color: inherit;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer;
+    }
+    .island-bar-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .island-bar-right { display: flex; align-items: center; gap: 7px; flex: none; }
+    .island-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 0 3px rgb(98 184 143 / 24%); flex: none; }
+    .island-pulse.is-alert { background: var(--cinnabar-bright); box-shadow: 0 0 0 3px rgb(229 122 96 / 30%); animation: island-breathe 1.25s ease-in-out infinite; }
+    @keyframes island-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.65; } }
+    .island-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .island-sub { font-size: 11px; color: var(--island-muted); padding-left: 8px; border-left: 1px solid var(--island-line); white-space: nowrap; }
+    .island-timer-pill { padding: 2px 8px; border-radius: 999px; background: rgb(229 122 96 / 20%); color: var(--cinnabar-bright); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+    .island-timer-pill[hidden] { display: none; }
+
+    .island-avatars { display: inline-flex; align-items: center; }
+    .island-avatar-btn {
+      width: 22px; height: 22px; margin-left: -4px; border-radius: 50%;
+      background: var(--island-surface); border: 1.5px solid var(--island-bg);
+      box-shadow: 0 0 0 1px var(--sage); display: inline-grid; place-items: center;
+      font-size: 10px; color: var(--island-ink); cursor: pointer; padding: 0;
+      transition: transform 140ms var(--spring-snappy);
+    }
+    .island-avatar-btn:hover { transform: scale(1.18); z-index: 2; }
+    .island-avatar-btn.is-spotlight { box-shadow: 0 0 0 2px var(--cinnabar-bright); background: var(--cinnabar); color: #faf6ee; }
+
+    .island-drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 380ms var(--spring-liquid); }
+    .island-shell:not(.is-expanded) .island-drawer { transition: grid-template-rows 240ms var(--spring-collapse); }
+    .island-shell.is-expanded .island-drawer { grid-template-rows: 1fr; }
+    .island-drawer-inner { overflow: hidden; }
+    .island-content { padding: 6px 14px 14px; border-top: 1px solid var(--island-line); display: flex; flex-direction: column; gap: 10px; }
+    .island-stagger { opacity: 0; transform: translateY(-8px); filter: blur(4px); transition: opacity 130ms var(--ease-out), transform 180ms var(--ease-out), filter 160ms var(--ease-out); }
+    .island-shell.is-expanded .island-stagger {
+      opacity: 1; transform: translateY(0); filter: blur(0);
+      transition: opacity 260ms var(--ease-out) var(--stagger-d, 40ms), transform 320ms var(--spring-liquid) var(--stagger-d, 40ms), filter 240ms var(--ease-out) var(--stagger-d, 40ms);
+    }
+
+    .skill-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+    .skill-tab {
+      display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px;
+      border-radius: 11px; border: 1px solid var(--island-line); background: var(--island-surface);
+      color: var(--island-muted); font-size: 10.5px; cursor: pointer;
+      transition: transform 150ms var(--spring-snappy), background 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    }
+    .skill-tab strong { font-size: 13px; color: var(--island-ink); }
+    .skill-tab:hover { background: var(--island-surface-hi); color: var(--island-ink); transform: translateY(-1px); }
+    .skill-tab.is-active { border-color: rgb(229 122 96 / 58%); background: rgb(229 122 96 / 14%); color: var(--island-ink); }
+    .skill-tab.is-active strong { color: var(--cinnabar-bright); }
+
+    .skill-panel { padding: 10px 12px; border-radius: 13px; background: var(--island-surface); border: 1px solid var(--island-line); font-size: 12px; }
+    .skill-panel[hidden] { display: none; }
+    .island-input-row { display: flex; gap: 6px; }
+    .island-input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--island-line); background: #12100e; color: var(--island-ink); font-size: 12px; outline: none; }
+    .island-input:focus { border-color: var(--cinnabar-bright); }
+    .island-select { height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--island-line); background: #12100e; color: var(--island-ink); font-size: 11px; }
+    .island-btn { height: 30px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--island-line); background: transparent; color: var(--island-ink); font-size: 11.5px; cursor: pointer; }
+    .island-btn:hover { background: var(--island-surface-hi); }
+    .island-btn--primary { border-color: transparent; background: var(--cinnabar-bright); color: #17100e; font-weight: 600; }
+    .ask-reply { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: #12100e; border-left: 2px solid var(--cinnabar-bright); font-size: 11.5px; line-height: 1.5; }
+    .timer-display { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .timer-clock { font-family: var(--font-mono); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .island-foot-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+    .island-mode-seg { display: inline-flex; gap: 3px; background: #100f0d; padding: 3px; border-radius: 999px; }
+    .island-mode-seg button { border: 0; border-radius: 999px; padding: 3px 8px; background: transparent; color: var(--island-muted); font-size: 11px; cursor: pointer; }
+    .island-mode-seg button.is-active { background: var(--cinnabar); color: #faf6ee; }
+
+    /* =====================================================================
+       右下工具栏、引导提示、弹窗、模拟桌面托盘
+       ===================================================================== */
+    .guide-bar {
+      position: fixed; left: 16px; bottom: 18px; z-index: 45;
+      padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
+      font-size: 11.5px; color: var(--ink-soft); box-shadow: var(--card-shadow);
+    }
+    .guide-bar strong { color: var(--cinnabar); }
+
+    .zoom-tools {
+      position: fixed; right: 16px; bottom: 18px; z-index: 45;
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(12px);
+      box-shadow: var(--card-shadow); font-size: 11px; font-family: var(--font-mono); color: var(--muted);
+    }
+    .zoom-tools button { height: 26px; min-width: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 11px; cursor: pointer; }
+    .zoom-tools button:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+
+    .toast {
+      position: fixed; bottom: 62px; left: 50%; transform: translateX(-50%) translateY(14px);
+      z-index: 120; padding: 8px 16px; border-radius: 999px; background: var(--island-bg); color: var(--island-ink);
+      border: 1px solid var(--island-line); font-size: 12px; box-shadow: var(--island-shadow);
+      opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease-out), transform 220ms var(--spring-snappy);
+    }
+    .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 90; background: rgb(20 19 17 / 38%); backdrop-filter: blur(4px); display: grid; place-items: center; animation: fade-in 180ms var(--ease-out); }
+    .modal-backdrop[hidden] { display: none; }
+    @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+    .modal-card { width: min(720px, calc(100vw - 32px)); max-height: 82vh; overflow-y: auto; border-radius: 18px; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--panel-shadow); padding: 20px 22px; animation: modal-in 240ms var(--spring-liquid); }
+    @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+    .modal-head h2 { margin: 0; font-family: var(--font-display); font-size: 19px; }
+    .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 680px) { .modal-grid { grid-template-columns: 1fr; } }
+    .modal-box { padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 52%, transparent); }
+    .modal-box h3 { margin: 0 0 10px; font-size: 13px; }
+    .list-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 6px; font-size: 12px; }
+    .list-row-meta { color: var(--muted); font-size: 11px; }
+    .btn-sm { height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 11px; cursor: pointer; }
+    .btn-sm:hover { border-color: var(--cinnabar); color: var(--cinnabar); }
+    .btn-sm--primary { border-color: transparent; background: var(--cinnabar); color: #faf6ee; }
+
+    .desktop-sim {
+      position: fixed; inset: 0; z-index: 60;
+      background: radial-gradient(circle at 50% 0%, #344358 0%, #1c2430 50%, #1c1816 100%);
+      color: #f2ece1; display: flex; flex-direction: column; justify-content: space-between;
+      opacity: 0; pointer-events: none; transition: opacity 320ms var(--ease-out);
+    }
+    .desktop-sim.is-active { opacity: 1; pointer-events: auto; }
+    .desktop-watermark { margin: auto; text-align: center; max-width: 500px; padding: 24px 28px; border-radius: 18px; background: rgb(15 17 22 / 46%); border: 1px solid rgb(255 255 255 / 12%); backdrop-filter: blur(14px); }
+    .desktop-watermark h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 20px; }
+    .desktop-watermark p { margin: 0 0 16px; font-size: 13px; color: #cbc5bc; line-height: 1.65; }
+    .desktop-taskbar { height: 44px; padding: 0 16px; background: rgb(14 16 20 / 88%); backdrop-filter: blur(16px); border-top: 1px solid rgb(255 255 255 / 10%); display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    .tray-icon-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid rgb(229 122 96 / 45%); background: rgb(229 122 96 / 16%); color: #f2ece1; font-size: 12px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <!-- 顶部正中丝滑灵动岛 -->
+  <div class="island-anchor" id="islandAnchor">
+    <div class="island-shell" id="islandShell">
+      <div class="island-bar" id="islandBar" role="button" tabindex="0">
+        <span class="island-bar-left">
+          <span class="island-pulse" id="islandPulse"></span>
+          <span class="island-title" id="islandTitle">个人私密 · 积木工作台</span>
+          <span class="island-sub" id="islandSub">5 积木 · 2 线</span>
+        </span>
+        <span class="island-bar-right">
+          <span class="island-timer-pill" id="islandTimerPill" hidden>25:00</span>
+          <span class="island-avatars" id="islandAvatars"></span>
+        </span>
+      </div>
+
+      <div class="island-drawer">
+        <div class="island-drawer-inner">
+          <div class="island-content">
+            <div class="skill-tabs island-stagger" style="--stagger-d:35ms" id="skillTabs">
+              <button type="button" class="skill-tab is-active" data-skill="ask"><strong>✦</strong><span>快问和鸣</span></button>
+              <button type="button" class="skill-tab" data-skill="capture"><strong>＋</strong><span>速记落卡</span></button>
+              <button type="button" class="skill-tab" data-skill="timer"><strong>⏱</strong><span>专注计时</span></button>
+              <button type="button" class="skill-tab" data-skill="clip"><strong>⎘</strong><span>剪贴速存</span></button>
+              <button type="button" class="skill-tab" data-skill="hitl"><strong>⚡</strong><span>审批协同</span></button>
+            </div>
+
+            <div class="island-stagger" style="--stagger-d:75ms">
+              <div class="skill-panel" data-skill-panel="ask">
+                <form class="island-input-row" id="islandAskForm">
+                  <input class="island-input" id="islandAskInput" placeholder="直接问和鸣，无需打开主窗…" />
+                  <button type="submit" class="island-btn island-btn--primary">发送</button>
+                </form>
+                <div class="ask-reply" id="islandAskReply" hidden></div>
+              </div>
+
+              <div class="skill-panel" data-skill-panel="capture" hidden>
+                <form class="island-input-row" id="islandCaptureForm">
+                  <select class="island-select" id="islandCaptureKind">
+                    <option value="task">任务卡</option>
+                    <option value="group">阶段组</option>
+                    <option value="agent">智能体</option>
+                    <option value="asset">资料/产出</option>
+                    <option value="rule">规则卡</option>
+                  </select>
+                  <input class="island-input" id="islandCaptureTitle" placeholder="输入标题，直接落到当前看板…" />
+                  <button type="submit" class="island-btn island-btn--primary">落卡</button>
+                </form>
+              </div>
+
+              <div class="skill-panel" data-skill-panel="timer" hidden>
+                <div class="timer-display">
+                  <div>
+                    <div class="timer-clock" id="timerClock">25:00</div>
+                    <div style="font-size:11px;color:var(--island-muted)">收起后胶囊顶部实时跳秒</div>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button type="button" class="island-btn island-btn--primary" id="timerToggleBtn">开始专注</button>
+                    <button type="button" class="island-btn" id="timerResetBtn">重置</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="skill-panel" data-skill-panel="clip" hidden>
+                <div style="color:var(--island-muted);font-size:11px;margin-bottom:6px">最近剪贴板内容（一键存为任务积木）：</div>
+                <div style="padding:7px 9px;border-radius:8px;background:#12100e;font-family:var(--font-mono);font-size:11px;margin-bottom:8px">
+                  把制作人/AI直接拖进任务卡合体，按住往外拽就能拔出来
+                </div>
+                <button type="button" class="island-btn island-btn--primary" id="clipSaveBtn">存为任务卡</button>
+              </div>
+
+              <div class="skill-panel" data-skill-panel="hitl" hidden>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <span style="color:var(--cinnabar-bright);font-weight:600" id="hitlStatusText">当前无待审批操作</span>
+                  <button type="button" class="island-btn" id="simHitlBtn">触发模拟审批</button>
+                </div>
+                <div id="hitlActionRow" hidden style="display:flex;gap:8px;margin-top:8px">
+                  <button type="button" class="island-btn island-btn--primary" id="hitlAllowBtn">允许执行</button>
+                  <button type="button" class="island-btn" id="hitlDenyBtn">拒绝</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="island-foot-bar island-stagger" style="--stagger-d:115ms">
+              <div class="island-mode-seg" id="desktopModeSeg">
+                <button type="button" data-mode="auto-handoff" class="is-active">自动接管</button>
+                <button type="button" data-mode="always-on">始终常驻</button>
+                <button type="button" data-mode="off">关闭</button>
+              </div>
+              <div style="display:flex;gap:6px">
+                <button type="button" class="island-btn" id="tuckIslandBtn">贴边</button>
+                <button type="button" class="island-btn island-btn--primary" id="iqRestoreMain" hidden>唤回主窗</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模拟桌面与系统托盘 -->
+  <section class="desktop-sim" id="desktopSim">
+    <div></div>
+    <div class="desktop-watermark">
+      <h2>主窗已最小化至托盘 · 桌面灵动岛常驻中</h2>
+      <p>点开顶部深墨灵动岛即可体验 6 大桌面技能（快问、速记、专注计时、剪贴、审批、贴边休眠），或点下方恢复主窗。</p>
+      <button type="button" class="pill-btn pill-btn--dark" id="restoreFromDesktop">恢复和鸣主窗口</button>
+    </div>
+    <footer class="desktop-taskbar">
+      <span>Windows 模拟桌面 · 后台常驻运行中…</span>
+      <button type="button" class="tray-icon-btn" id="trayRestoreBtn"><span class="dot dot--cinnabar"></span><span>和鸣（后台常驻）</span></button>
+    </footer>
+  </section>
+
+  <!-- 主工作台 -->
+  <div class="shell" id="mainShell">
+    <div class="desk" id="desk">
+      <div class="grid-bg" id="gridBg"></div>
+      <div class="world" id="world">
+        <svg class="wire-layer" id="wireLayer"></svg>
+        <div id="cardsLayer"></div>
+      </div>
+    </div>
+
+    <header class="topbar-left">
+      <button type="button" class="pill-btn" id="switcherTrigger">
+        <span class="dot dot--sage" id="spaceDot"></span>
+        <span id="spaceLabel">个人空间</span>
+        <span style="color:var(--muted)">/</span>
+        <strong id="boardLabel">积木工作台</strong>
+        <span style="color:var(--muted)">▾</span>
+      </button>
+      <button type="button" class="pill-btn pill-btn--cinnabar" id="addCardBtn">＋ 放积木（6类）▾</button>
+    </header>
+
+    <!-- 6 块积木选择器 + 制作人选人子步骤 -->
+    <div class="create-pop" id="createPop" hidden>
+      <div id="createKindStep">
+        <div class="create-section-label">做什么（事）</div>
+        <div class="create-grid" id="createGridDo"></div>
+        <div class="create-section-label">谁来做（人 / AI · 可直接拖进任务卡内嵌）</div>
+        <div class="create-grid" id="createGridWho"></div>
+        <div class="create-section-label">用什么（资料 / 规则）</div>
+        <div class="create-grid" id="createGridWhat"></div>
+      </div>
+      <div id="createProducerStep" hidden>
+        <div class="col-heading" style="margin-bottom:8px">
+          <span>选择制作人</span>
+          <button type="button" class="sw-mini-btn" id="producerBackBtn">← 返回</button>
+        </div>
+        <div id="producerPickerList" style="display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto"></div>
+        <form class="inline-form" id="customProducerForm">
+          <input id="customProducerName" placeholder="自定义姓名…" maxlength="16" />
+          <input id="customProducerRole" placeholder="角色" maxlength="10" style="max-width:80px" />
+          <button type="submit">创建</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 悬空放线自动建卡菜单 -->
+    <div class="create-pop" id="wireCreatePop" hidden style="width:272px;z-index:72">
+      <div class="col-heading" style="margin-bottom:8px">
+        <span>在此创建积木并自动连线？</span>
+        <button type="button" class="sw-mini-btn" id="wireCreateCancel">取消</button>
+      </div>
+      <div class="create-grid" id="wireCreateGrid"></div>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="pill-btn" id="openTeamModalBtn">
+        <span class="dot dot--cinnabar"></span>
+        <span>团队与好友</span>
+        <span class="badge-dot" id="friendReqBadge">1</span>
+      </button>
+      <button type="button" class="pill-btn pill-btn--dark" id="closeToTrayBtn">最小化到桌面后台</button>
+      <button type="button" class="pill-btn" id="themeBtn">暗色</button>
+      <button type="button" class="pill-btn" id="motionBtn">动效:开</button>
+    </div>
+
+    <!-- 空间与多私密看板切换器 -->
+    <section class="switcher-pop" id="switcherPop" hidden>
+      <div class="switcher-grid">
+        <div class="switcher-col switcher-col--left">
+          <div class="col-heading"><span>空间</span></div>
+          <div id="spacesList"></div>
+          <form class="inline-form" id="createTeamForm">
+            <input id="newTeamInput" placeholder="新团队名称" maxlength="24" />
+            <button type="submit">＋</button>
+          </form>
+        </div>
+        <div class="switcher-col">
+          <div class="col-heading"><span id="boardsColTitle">个人私密看板</span><span id="boardsColMeta"></span></div>
+          <div id="boardsList"></div>
+          <form class="inline-form" id="createBoardForm">
+            <input id="newBoardInput" placeholder="新建私密看板名称" maxlength="24" />
+            <button type="submit">新建</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <div class="guide-bar">
+      <strong>试一试：</strong>拖「林清」或「和鸣AI」进任务卡合体 · <strong>按住卡内子块往外拽</strong>直接拔出 · 拖左右圆点自动连线（放空白处建卡）
+    </div>
+
+    <div class="zoom-tools">
+      <span id="zoomReadout">100%</span>
+      <button type="button" id="zoomOutBtn">－</button>
+      <button type="button" id="zoomInBtn">＋</button>
+      <button type="button" id="fitBtn">归位</button>
+      <span id="statsReadout" style="padding:0 6px">0 卡 · 0 线</span>
+    </div>
+  </div>
+
+  <!-- 团队与好友弹窗 -->
+  <div class="modal-backdrop" id="teamModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2>团队与好友协同中心</h2>
+        <button type="button" class="btn-sm" id="closeTeamModalBtn">关闭 Esc</button>
+      </div>
+      <div class="modal-grid">
+        <div class="modal-box">
+          <h3>我的团队（点击切换 / 内联新建）</h3>
+          <div id="modalTeamsList"></div>
+          <form class="inline-form" id="modalCreateTeamForm">
+            <input id="modalNewTeamInput" placeholder="输入新团队名称…" maxlength="24" />
+            <button type="submit">建团队</button>
+          </form>
+        </div>
+        <div class="modal-box">
+          <h3>搜索用户并添加好友</h3>
+          <div class="inline-form" style="margin-top:0;margin-bottom:8px">
+            <input id="friendSearchInput" placeholder="输入名字如：林 / 陈 / 苏" />
+          </div>
+          <div id="friendSearchResults"></div>
+          <h3 style="margin-top:12px">待处理好友申请</h3>
+          <div id="friendRequestsList"></div>
+          <h3 style="margin-top:12px">好友列表（可邀请入队）</h3>
+          <div id="friendsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pullout-ghost" id="pulloutGhost" hidden></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =================================================================
+         1. 6 块核心积木 + 智能单口自动语义推导
+         ================================================================= */
+      const BLOCK_META = {
+        task:     { group: "do",   label: "任务卡",   prefix: "#T",   desc: "主力任务，可内嵌人/AI/资料", canIn: true,  canOut: true,  acceptsMicro: true,  acceptsTask: false, isMicro: false },
+        group:    { group: "do",   label: "阶段组",   prefix: "G",    desc: "大容器，拖入任务自动算进度", canIn: true,  canOut: true,  acceptsMicro: true,  acceptsTask: true,  isMicro: false },
+        producer: { group: "who",  label: "制作人",   prefix: "@P",   desc: "选人创建，拖进卡片即负责",   canIn: false, canOut: false, acceptsMicro: false, acceptsTask: false, isMicro: true },
+        agent:    { group: "who",  label: "智能体",   prefix: "AI",   desc: "可连线，也可拖进任务协办",   canIn: true,  canOut: true,  acceptsMicro: false, acceptsTask: false, isMicro: true },
+        asset:    { group: "what", label: "资料/产出", prefix: "DOC",  desc: "文档/代码/原型，可拖进附件", canIn: true,  canOut: true,  acceptsMicro: false, acceptsTask: false, isMicro: true },
+        rule:     { group: "what", label: "规则卡",   prefix: "RULE", desc: "规范红线，连到哪就约束哪",   canIn: false, canOut: true,  acceptsMicro: false, acceptsTask: false, isMicro: false },
+      };
+
+      const STATUS_CYCLE = ["todo", "active", "in_review", "done"];
+      const STATUS_LABEL = { todo: "待办", active: "进行中", in_review: "待验收", done: "已落印" };
+      const PRODUCER_PRESETS = [
+        { name: "陈砚", role: "前端主程", online: true },
+        { name: "林清", role: "交互设计", online: true },
+        { name: "苏禾", role: "后端架构", online: true },
+        { name: "周牧", role: "测试验收", online: false },
+      ];
+
+      const state = {
+        spaceKind: "personal",
+        activePersonalBoardId: "pb_lego",
+        activeTeamId: "team_core",
+        spotlightName: null,
+        personalBoards: [
+          {
+            id: "pb_lego",
+            name: "积木工作台",
+            nodes: [
+              { id: "p_lin", kind: "producer", code: "@P-01", title: "林清", roleTitle: "交互设计", online: true, x: 50, y: 110, embeds: [], tasks: [] },
+              { id: "ai_1", kind: "agent", code: "AI-01", title: "和鸣 · 协办助手", summary: "可连线，也可直接拖进任务卡内嵌", status: "active", x: 50, y: 270, embeds: [], tasks: [] },
+              {
+                id: "t_1", kind: "task", code: "#T-01", title: "卡片积木化与智能单口",
+                summary: "左右只留一个圆点把手，拉过去自动识别线型", status: "in_review", x: 350, y: 100,
+                note: "陈砚：试试点下方「落印通过」自动点亮右侧任务",
+                embeds: [{ id: "e_1", kind: "producer", title: "陈砚", sub: "前端主程", online: true }],
+                tasks: [],
+              },
+              {
+                id: "t_2", kind: "task", code: "#T-02", title: "桌面灵动岛常驻联调",
+                summary: "等左侧任务落印后自动变为进行中", status: "todo", x: 690, y: 110,
+                embeds: [], tasks: [],
+              },
+              {
+                id: "g_1", kind: "group", code: "G-01", title: "本周交付阶段组",
+                summary: "把任意任务卡拖进来自动归组算进度，按住子任务往外拽即可移出", x: 660, y: 310,
+                embeds: [],
+                tasks: [
+                  { id: "gt_1", code: "#T-03", title: "个人多私密看板存储", status: "done" },
+                  { id: "gt_2", code: "#T-04", title: "好友邀请真实入库", status: "active" },
+                ],
+              },
+              { id: "r_1", kind: "rule", code: "RULE-01", title: "未内嵌不占版面", summary: "常态保持极简清爽，拖入才显现", x: 350, y: 360, embeds: [], tasks: [] },
+            ],
+            wires: [
+              { id: "w1", fromNode: "t_1", toNode: "t_2" },
+              { id: "w2", fromNode: "r_1", toNode: "t_1" },
+            ],
+          },
+          {
+            id: "pb_notes",
+            name: "个人私密灵感",
+            nodes: [
+              { id: "n_p1", kind: "task", code: "#T-01", title: "整理 2.0 发布会演示脚本", summary: "演示积木拖入拖出与桌面灵动岛", status: "active", x: 240, y: 170, embeds: [], tasks: [] },
+              { id: "n_p2", kind: "asset", code: "DOC-01", title: "interactive-workbench.html", summary: "零依赖交互原型文件", x: 580, y: 170, embeds: [], tasks: [] },
+            ],
+            wires: [{ id: "pw1", fromNode: "n_p1", toNode: "n_p2" }],
+          },
+        ],
+        teams: [
+          {
+            id: "team_core",
+            name: "核心研发组",
+            members: [
+              { id: "u_me", name: "我", role: "owner", online: true },
+              { id: "u_chen", name: "陈砚", role: "member", online: true },
+              { id: "u_lin", name: "林清", role: "member", online: true },
+            ],
+            nodes: [
+              {
+                id: "tm_1", kind: "task", code: "#T-11", title: "团队好友与建队接口修复",
+                summary: "修复邀请入队落库与实时通知", status: "in_review", x: 220, y: 150,
+                embeds: [{ id: "et_1", kind: "producer", title: "陈砚", sub: "后端主程", online: true }], tasks: [],
+              },
+              {
+                id: "tm_2", kind: "task", code: "#T-12", title: "动效回归验收",
+                summary: "验证灵动岛与画桌流畅度", status: "todo", x: 580, y: 150,
+                embeds: [{ id: "et_2", kind: "producer", title: "林清", sub: "交互设计", online: true }], tasks: [],
+              },
+            ],
+            wires: [{ id: "tw1", fromNode: "tm_1", toNode: "tm_2" }],
+          },
+        ],
+        directory: [
+          { id: "u_lin", username: "linqing", name: "林清", online: true },
+          { id: "u_su", username: "suhe", name: "苏禾", online: true },
+          { id: "u_zhou", username: "zhoumu", name: "周牧", online: false },
+        ],
+        friends: [{ id: "u_chen", username: "chenyan", name: "陈砚", online: true }],
+        incomingRequests: [{ id: "fr_1", fromId: "u_su", fromName: "苏禾", username: "suhe", note: "一起协作积木看板" }],
+        outgoingIds: new Set(),
+        desktopMode: "auto-handoff",
+        inDesktopSim: false,
+        islandExpanded: false,
+        islandTucked: false,
+        activeSkill: "ask",
+        hitlPending: false,
+        timerSec: 25 * 60,
+        timerRunning: false,
+        viewport: { x: 0, y: 0, zoom: 1 },
+        pendingWire: null,
+        wireCreateDrop: null,
+        embedHoverId: null,
+        embedHoverHint: "",
+        newWireId: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const desk = $("desk"), world = $("world"), gridBg = $("gridBg"), wireLayer = $("wireLayer"), cardsLayer = $("cardsLayer");
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $("toast"); el.textContent = msg; el.classList.add("is-show");
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("is-show"), 2600);
+      }
+
+      function currentBoard() {
+        return state.spaceKind === "personal"
+          ? state.personalBoards.find((b) => b.id === state.activePersonalBoardId) || state.personalBoards[0]
+          : state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
+      }
+
+      /* =================================================================
+         2. 视口平滑运镜
+         ================================================================= */
+      let camAnim = null;
+      function cancelCameraAnim() { if (camAnim) { cancelAnimationFrame(camAnim); camAnim = null; } }
+      function applyViewport() {
+        const { x, y, zoom } = state.viewport;
+        world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        const minor = 40 * zoom, major = 200 * zoom;
+        gridBg.style.backgroundSize = `${minor}px ${minor}px, ${minor}px ${minor}px, ${major}px ${major}px, ${major}px ${major}px`;
+        gridBg.style.backgroundPosition = `${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px, ${x}px ${y}px`;
+        $("zoomReadout").textContent = `${Math.round(zoom * 100)}%`;
+      }
+      function animateViewportTo(target, duration = 300) {
+        cancelCameraAnim();
+        if (document.documentElement.dataset.reducedMotion === "true") { state.viewport = { ...target }; applyViewport(); return; }
+        const start = { ...state.viewport }, t0 = performance.now();
+        function step(now) {
+          const p = Math.min(1, (now - t0) / duration), ease = 1 - Math.pow(1 - p, 3);
+          state.viewport.x = start.x + (target.x - start.x) * ease;
+          state.viewport.y = start.y + (target.y - start.y) * ease;
+          state.viewport.zoom = start.zoom + (target.zoom - start.zoom) * ease;
+          applyViewport();
+          if (p < 1) camAnim = requestAnimationFrame(step); else camAnim = null;
+        }
+        camAnim = requestAnimationFrame(step);
+      }
+      function screenToWorld(cx, cy) {
+        const r = desk.getBoundingClientRect();
+        return { x: (cx - r.left - state.viewport.x) / state.viewport.zoom, y: (cy - r.top - state.viewport.y) / state.viewport.zoom };
+      }
+      function fitToContent() {
+        const board = currentBoard();
+        if (!board.nodes.length) { animateViewportTo({ x: 0, y: 0, zoom: 1 }); return; }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const n of board.nodes) {
+          minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+          maxX = Math.max(maxX, n.x + 310); maxY = Math.max(maxY, n.y + 240);
+        }
+        const vw = desk.clientWidth || 1200, vh = desk.clientHeight || 760;
+        const zoom = Math.max(0.45, Math.min(1, Math.min((vw - 160) / (maxX - minX), (vh - 190) / (maxY - minY))));
+        animateViewportTo({ x: vw / 2 - ((minX + maxX) / 2) * zoom, y: vh / 2 - ((minY + maxY) / 2) * zoom, zoom });
+      }
+
+      /* =================================================================
+         3. 智能单口自动语义推导与吸附
+         ================================================================= */
+      function inferWireSemantic(fromNode, toNode) {
+        if (!fromNode || !toNode) return { sem: "flow", label: "先后" };
+        if (fromNode.kind === "rule") return { sem: "rule", label: "约束" };
+        if (fromNode.kind === "asset" || toNode.kind === "asset") return { sem: "asset", label: "资料" };
+        return { sem: "flow", label: "先后" };
+      }
+
+      function getPortPos(nodeId, dir) {
+        const el = cardsLayer.querySelector(`[data-node-id="${nodeId}"] .smart-port--${dir}`);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          return screenToWorld(r.left + r.width / 2, r.top + r.height / 2);
+        }
+        const n = currentBoard().nodes.find((x) => x.id === nodeId);
+        return n ? { x: n.x + (dir === "out" ? 272 : 0), y: n.y + 70 } : { x: 0, y: 0 };
+      }
+
+      function reaches(wires, start, target) {
+        if (start === target) return true;
+        const seen = new Set([start]), q = [start];
+        while (q.length) {
+          const cur = q.shift();
+          for (const w of wires) {
+            if (w.fromNode !== cur) continue;
+            if (w.toNode === target) return true;
+            if (!seen.has(w.toNode)) { seen.add(w.toNode); q.push(w.toNode); }
+          }
+        }
+        return false;
+      }
+
+      function canConnectNodes(aId, aDir, bId) {
+        if (aId === bId) return null;
+        const board = currentBoard();
+        const na = board.nodes.find((n) => n.id === aId), nb = board.nodes.find((n) => n.id === bId);
+        if (!na || !nb) return null;
+        const from = aDir === "out" ? na : nb, to = aDir === "out" ? nb : na;
+        if (!BLOCK_META[from.kind].canOut || !BLOCK_META[to.kind].canIn) return null;
+        if (board.wires.some((w) => w.fromNode === from.id && w.toNode === to.id)) return null;
+        if (reaches(board.wires, to.id, from.id)) return null;
+        return { fromNode: from.id, toNode: to.id };
+      }
+
+      function snapTargetFor(worldPt, pending) {
+        const board = currentBoard();
+        const targetDir = pending.anchorDir === "out" ? "in" : "out";
+        for (let i = board.nodes.length - 1; i >= 0; i--) {
+          const node = board.nodes[i];
+          if (node.id === pending.anchorNode) continue;
+          const ep = canConnectNodes(pending.anchorNode, pending.anchorDir, node.id);
+          if (!ep) continue;
+          const pt = getPortPos(node.id, targetDir);
+          if (Math.hypot(pt.x - worldPt.x, pt.y - worldPt.y) <= 38) return { nodeId: node.id, point: pt, ep };
+          const cardEl = cardsLayer.querySelector(`[data-node-id="${node.id}"]`);
+          const w = cardEl ? cardEl.offsetWidth : 272, h = cardEl ? cardEl.offsetHeight : 160;
+          if (worldPt.x >= node.x && worldPt.x <= node.x + w && worldPt.y >= node.y && worldPt.y <= node.y + h) {
+            return { nodeId: node.id, point: pt, ep };
+          }
+        }
+        return null;
+      }
+
+      function findEmbedHostAt(worldPt, draggedNode) {
+        const board = currentBoard();
+        const dMeta = BLOCK_META[draggedNode.kind];
+        for (let i = board.nodes.length - 1; i >= 0; i--) {
+          const host = board.nodes[i];
+          if (host.id === draggedNode.id) continue;
+          const hMeta = BLOCK_META[host.kind];
+          const accepts = (dMeta.isMicro && hMeta.acceptsMicro) || (draggedNode.kind === "task" && hMeta.acceptsTask);
+          if (!accepts) continue;
+          const cardEl = cardsLayer.querySelector(`[data-node-id="${host.id}"]`);
+          const w = cardEl ? cardEl.offsetWidth : 272, h = cardEl ? cardEl.offsetHeight : 160;
+          if (worldPt.x >= host.x && worldPt.x <= host.x + w && worldPt.y >= host.y && worldPt.y <= host.y + h) {
+            return {
+              host,
+              mode: draggedNode.kind === "task" ? "group-task" : "micro",
+              hint: draggedNode.kind === "task" ? `松手收纳到「${host.title}」` : `松手内嵌为「${dMeta.label}」`,
+            };
+          }
+        }
+        return null;
+      }
+
+      function bezier(a, b) {
+        const span = Math.max(58, Math.abs(b.x - a.x) * 0.48);
+        return `M ${a.x} ${a.y} C ${a.x + span} ${a.y}, ${b.x - span} ${b.y}, ${b.x} ${b.y}`;
+      }
+
+      /* =================================================================
+         4. 渲染
+         ================================================================= */
+      function renderWires() {
+        const board = currentBoard();
+        let html = "";
+        for (const w of board.wires) {
+          const fn = board.nodes.find((n) => n.id === w.fromNode), tn = board.nodes.find((n) => n.id === w.toNode);
+          if (!fn || !tn) continue;
+          const from = getPortPos(w.fromNode, "out"), to = getPortPos(w.toNode, "in");
+          const d = bezier(from, to), mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+          const { sem, label } = inferWireSemantic(fn, tn);
+          const active = fn.status === "active" || fn.status === "in_review";
+          html += `<g class="wire-group" data-sem="${sem}" data-wire-id="${w.id}">
+            <path class="wire-line${state.newWireId === w.id ? " is-new" : ""}" d="${d}" />
+            ${active && sem === "flow" ? `<path class="wire-pulse" d="${d}" />` : ""}
+            <rect class="wire-tag-bg" x="${mid.x - 18}" y="${mid.y - 9}" width="36" height="18" rx="9" />
+            <text class="wire-tag-text" x="${mid.x}" y="${mid.y}">${label}</text>
+            <path class="wire-hit" d="${d}" data-wire-del="${w.id}"><title>点击断开「${label}」连线</title></path>
+          </g>`;
+        }
+        if (state.pendingWire) {
+          const p = state.pendingWire;
+          const anchorPt = getPortPos(p.anchorNode, p.anchorDir);
+          const endPt = p.snapped ? p.snapped.point : p.to;
+          const d = p.anchorDir === "out" ? bezier(anchorPt, endPt) : bezier(endPt, anchorPt);
+          html += `<path class="wire-draft${p.snapped ? " is-snapped" : ""}" d="${d}" />`;
+        }
+        wireLayer.innerHTML = html;
+      }
+
+      function renderCards() {
+        const board = currentBoard();
+        const inConn = new Set(board.wires.map((w) => w.toNode));
+        const outConn = new Set(board.wires.map((w) => w.fromNode));
+        const pending = state.pendingWire;
+
+        cardsLayer.innerHTML = board.nodes.map((n) => {
+          const meta = BLOCK_META[n.kind] || BLOCK_META.task;
+          const isSnap = pending && pending.snapped && pending.snapped.nodeId === n.id;
+          const isEmbedHover = state.embedHoverId === n.id;
+
+          // 按人聚光判定
+          let lit = false, dimmed = false;
+          if (state.spotlightName) {
+            const hasPerson = (n.kind === "producer" && n.title === state.spotlightName)
+              || (n.embeds || []).some((e) => e.kind === "producer" && e.title === state.spotlightName);
+            lit = hasPerson; dimmed = !hasPerson;
+          }
+
+          const portHtml = (dir) => {
+            if ((dir === "in" && !meta.canIn) || (dir === "out" && !meta.canOut)) return "";
+            const isConn = dir === "in" ? inConn.has(n.id) : outConn.has(n.id);
+            const isSrc = pending && pending.anchorNode === n.id && pending.anchorDir === dir;
+            const compat = pending ? (pending.anchorDir !== dir && Boolean(canConnectNodes(pending.anchorNode, pending.anchorDir, n.id))) : null;
+            const snapped = isSnap && pending.anchorDir !== dir;
+            const cls = ["smart-port", `smart-port--${dir}`, isConn ? "is-connected" : "", isSrc ? "is-source" : "", compat === true ? "is-compatible" : "", compat === false && !isSrc ? "is-dim" : "", snapped ? "is-snapped" : ""].filter(Boolean).join(" ");
+            return `<button type="button" class="${cls}" data-port-node="${n.id}" data-port-dir="${dir}" title="${dir === "out" ? "拖出连线（放空白处建卡）" : "连线入口（也可反向拖出）"}"></button>`;
+          };
+
+          const bodyHtml = n.kind === "producer"
+            ? `<div class="producer-hero">
+                <div class="producer-avatar">${n.title.slice(0, 1)}${n.online !== false ? `<span class="online-dot"></span>` : ""}</div>
+                <div><h3 class="card-title">${n.title}</h3><div class="producer-role">${n.roleTitle || "制作人"} · 直接拖进卡片内嵌</div></div>
+              </div>`
+            : `<div class="card-body">
+                <h3 class="card-title">${n.title}</h3>
+                ${n.summary ? `<p class="card-summary">${n.summary}</p>` : ""}
+              </div>`;
+
+          // 阶段组进度条与收纳的任务子卡
+          let groupHtml = "";
+          if (n.kind === "group") {
+            const tasks = n.tasks || [];
+            const doneCount = tasks.filter((t) => t.status === "done").length;
+            const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
+            groupHtml = `<div class="group-progress">
+                <span class="group-bar"><i style="width:${pct}%"></i></span>
+                <span>${doneCount}/${tasks.length} 已完成</span>
+              </div>
+              ${tasks.length ? `<div class="group-tasks">${tasks.map((t) => `
+                <div class="group-task-item" data-pull-group="${n.id}" data-pull-task="${t.id}" title="按住往框外一拽即可移出到画桌">
+                  <div>
+                    <div class="gti-title">${t.title}</div>
+                    <div class="gti-meta">${t.code} · 按住往外拽可嵌出</div>
+                  </div>
+                  <button type="button" class="status-pill" data-group-task-status="${n.id}:${t.id}" data-status="${t.status}">${STATUS_LABEL[t.status]}</button>
+                </div>
+              `).join("")}</div>` : ""}`;
+          }
+
+          // 内嵌微积木（常态零占位！只有真正拖入后才显现，按住往外拽直接拔出）
+          const embeds = n.embeds || [];
+          const embedHtml = embeds.length
+            ? `<div class="embed-stack">${embeds.map((em) => `
+                <div class="embed-chip" data-ekind="${em.kind}" data-pull-host="${n.id}" data-pull-embed="${em.id}" title="按住往卡外一拽即可拔出为独立卡片">
+                  <div class="ec-left">
+                    <span class="ec-badge">${em.kind === "producer" ? em.title.slice(0, 1) : em.kind === "agent" ? "AI" : "文"}${em.kind === "producer" && em.online ? `<i></i>` : ""}</span>
+                    <div style="min-width:0">
+                      <div class="ec-name">${em.title}</div>
+                      <div class="ec-sub">${em.sub || (em.kind === "agent" ? "AI 协办中" : "内嵌资料")}</div>
+                    </div>
+                  </div>
+                  <div class="ec-actions">
+                    ${em.kind === "producer" ? `<button type="button" class="ec-btn" data-nudge="${em.title}" title="轻催一下">催</button>` : ""}
+                    <button type="button" class="ec-btn" data-popout-host="${n.id}" data-popout-embed="${em.id}" title="移出为独立卡片">↗</button>
+                  </div>
+                </div>
+              `).join("")}</div>`
+            : "";
+
+          const ghostHtml = isEmbedHover ? `<div class="ghost-slot">${state.embedHoverHint}</div>` : "";
+          const noteHtml = n.note ? `<div class="card-note-strip">${n.note}</div>` : "";
+
+          // 任务卡底部极简协同条
+          const collabHtml = n.kind === "task"
+            ? `<div class="card-collab-bar">
+                <div style="display:flex;gap:5px">
+                  <button type="button" class="collab-btn" data-add-note="${n.id}">贴条</button>
+                  ${n.status === "in_review" ? `<button type="button" class="collab-btn collab-btn--seal" data-seal-node="${n.id}">印 · 落印通过</button>` : ""}
+                </div>
+                <span style="color:var(--muted);font-size:10.5px">${embeds.length ? `${embeds.length} 块内嵌` : "可拖入人/AI"}</span>
+              </div>`
+            : "";
+
+          return `<article class="card${isSnap ? " is-snap-target" : ""}${isEmbedHover ? " is-embed-hover" : ""}${lit ? " is-lit" : ""}${dimmed ? " is-dimmed" : ""}" data-node-id="${n.id}" data-kind="${n.kind}" style="left:${n.x}px;top:${n.y}px">
+            <div class="card-stripe"></div>
+            ${portHtml("in")}${portHtml("out")}
+            <div class="card-head">
+              <div><span>${meta.label}</span><span class="card-code">${n.code}</span></div>
+              ${n.status ? `<button type="button" class="status-pill" data-cycle-status="${n.id}" data-status="${n.status}" title="点击切换状态">${STATUS_LABEL[n.status]}</button>` : ""}
+            </div>
+            ${bodyHtml}${groupHtml}${embedHtml}${ghostHtml}${noteHtml}${collabHtml}
+          </article>`;
+        }).join("");
+
+        desk.classList.toggle("is-wiring", Boolean(state.pendingWire));
+        $("statsReadout").textContent = `${board.nodes.length} 积木 · ${board.wires.length} 线`;
+        renderWires();
+      }
+
+      function formatClock(sec) { return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; }
+
+      function renderTopChrome() {
+        const board = currentBoard(), isPersonal = state.spaceKind === "personal";
+        $("spaceDot").className = `dot dot--${isPersonal ? "sage" : "cinnabar"}`;
+        $("spaceLabel").textContent = isPersonal ? "个人空间" : board.name;
+        $("boardLabel").textContent = isPersonal ? board.name : "共创桌";
+
+        $("islandPulse").classList.toggle("is-alert", state.hitlPending || state.incomingRequests.length > 0);
+        if (state.hitlPending) {
+          $("islandTitle").textContent = "待审批 · 写入 v2-blueprint.css";
+          $("islandSub").textContent = state.inDesktopSim ? "桌面可直裁" : "点击展开";
+        } else if (state.spotlightName) {
+          $("islandTitle").textContent = `聚光：${state.spotlightName} 的积木`;
+          $("islandSub").textContent = "再点头像取消";
+        } else if (isPersonal) {
+          $("islandTitle").textContent = `个人私密 · ${board.name}`;
+          $("islandSub").textContent = `${board.nodes.length} 积木 · ${board.wires.length} 线`;
+        } else {
+          const online = board.members.filter((m) => m.online).length;
+          $("islandTitle").textContent = `${board.name} · ${online} 人在线`;
+          $("islandSub").textContent = `${board.nodes.length} 积木`;
+        }
+
+        // 收集当前看板涉及的制作人头像，点击即可按人聚光！
+        const people = new Set();
+        if (!isPersonal) for (const m of board.members) people.add(m.name);
+        for (const n of board.nodes) {
+          if (n.kind === "producer") people.add(n.title);
+          for (const e of n.embeds || []) if (e.kind === "producer") people.add(e.title);
+        }
+        $("islandAvatars").innerHTML = [...people].slice(0, 4).map((name) =>
+          `<button type="button" class="island-avatar-btn${state.spotlightName === name ? " is-spotlight" : ""}" data-spotlight="${name}" title="点击聚光查看 ${name} 的卡片">${name.slice(0, 1)}</button>`
+        ).join("");
+
+        const showTimer = state.timerRunning || state.timerSec < 25 * 60;
+        $("islandTimerPill").hidden = !showTimer;
+        $("islandTimerPill").textContent = formatClock(state.timerSec);
+        $("timerClock").textContent = formatClock(state.timerSec);
+        $("timerToggleBtn").textContent = state.timerRunning ? "暂停" : "开始专注";
+        $("hitlStatusText").textContent = state.hitlPending ? "内置智能体请求写入 v2-blueprint.css" : "当前无待审批操作";
+        $("hitlActionRow").hidden = !state.hitlPending;
+        $("iqRestoreMain").hidden = !state.inDesktopSim;
+        $("friendReqBadge").textContent = String(state.incomingRequests.length);
+        $("friendReqBadge").hidden = state.incomingRequests.length === 0;
+        $("islandAnchor").style.display = (state.inDesktopSim && state.desktopMode === "off") ? "none" : "flex";
+        $("islandAnchor").classList.toggle("is-tucked", state.islandTucked);
+        $("tuckIslandBtn").textContent = state.islandTucked ? "取消贴边" : "贴边";
+      }
+
+      function renderCreateMenus() {
+        const byGroup = (g) => Object.entries(BLOCK_META).filter(([, m]) => m.group === g).map(([kind, m]) => `
+          <button type="button" class="create-opt" data-create-kind="${kind}">
+            <strong>${m.label}</strong><span>${m.desc}</span>
+          </button>
+        `).join("");
+        $("createGridDo").innerHTML = byGroup("do");
+        $("createGridWho").innerHTML = byGroup("who");
+        $("createGridWhat").innerHTML = byGroup("what");
+      }
+
+      function renderSwitcher() {
+        const isPersonal = state.spaceKind === "personal";
+        $("spacesList").innerHTML = `
+          <button type="button" class="sw-item${isPersonal ? " is-active" : ""}" data-switch-personal="1">
+            <span class="sw-item-left"><span class="dot dot--sage"></span><span>个人私密空间</span></span>
+            <span style="font-family:var(--font-mono);font-size:11px">${state.personalBoards.length}</span>
+          </button>
+          ${state.teams.map((t) => `
+            <button type="button" class="sw-item${!isPersonal && state.activeTeamId === t.id ? " is-active" : ""}" data-switch-team="${t.id}">
+              <span class="sw-item-left"><span class="dot dot--cinnabar"></span><span>${t.name}</span></span>
+              <span style="font-family:var(--font-mono);font-size:11px">${t.members.length}人</span>
+            </button>
+          `).join("")}
+        `;
+        if (isPersonal) {
+          $("boardsColTitle").textContent = "个人私密看板";
+          $("boardsColMeta").textContent = `${state.personalBoards.length} 张`;
+          $("createBoardForm").hidden = false;
+          $("boardsList").innerHTML = state.personalBoards.map((b) => `
+            <div class="sw-item${b.id === state.activePersonalBoardId ? " is-active" : ""}" data-pick-board="${b.id}">
+              <span class="sw-item-left"><span class="dot dot--slate"></span><span>${b.name}</span></span>
+              <span>
+                <span style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">${b.nodes.length}卡</span>
+                ${state.personalBoards.length > 1 ? `<button type="button" class="sw-mini-btn" data-del-board="${b.id}">✕</button>` : ""}
+              </span>
+            </div>
+          `).join("");
+        } else {
+          const team = currentBoard();
+          $("boardsColTitle").textContent = `${team.name} · 协作`;
+          $("boardsColMeta").textContent = `${team.members.length} 位成员`;
+          $("createBoardForm").hidden = true;
+          $("boardsList").innerHTML = `
+            <div class="sw-item is-active"><span class="sw-item-left"><span class="dot dot--cinnabar"></span><span>共创桌</span></span><span>${team.nodes.length}卡</span></div>
+            <div style="margin:10px 6px;font-size:11px;color:var(--muted)">成员：${team.members.map((m) => m.name).join("、")}</div>
+            <button type="button" class="pill-btn pill-btn--cinnabar" style="width:100%;justify-content:center" id="swInviteBtn">邀请好友 / 团队管理</button>
+          `;
+          $("swInviteBtn").onclick = () => { $("switcherPop").hidden = true; openTeamModal(); };
+        }
+      }
+
+      function renderTeamModal() {
+        $("modalTeamsList").innerHTML = state.teams.map((t) => `
+          <div class="list-row">
+            <div><strong>${t.name}</strong><div class="list-row-meta">${t.members.length} 位成员 · ${t.members.map((m) => m.name).join(" / ")}</div></div>
+            <button type="button" class="btn-sm" data-modal-switch-team="${t.id}">${state.spaceKind === "team" && state.activeTeamId === t.id ? "当前" : "切入"}</button>
+          </div>
+        `).join("");
+        const kw = $("friendSearchInput").value.trim().toLowerCase();
+        const matches = kw ? state.directory.filter((u) => u.name.toLowerCase().includes(kw) || u.username.toLowerCase().includes(kw)) : [];
+        $("friendSearchResults").innerHTML = matches.length
+          ? matches.map((u) => {
+              const isF = state.friends.some((f) => f.id === u.id), sent = state.outgoingIds.has(u.id);
+              return `<div class="list-row">
+                <div><strong>${u.name}</strong> <span class="list-row-meta">@${u.username}</span></div>
+                <button type="button" class="btn-sm${!isF && !sent ? " btn-sm--primary" : ""}" data-add-friend="${u.id}" ${isF || sent ? "disabled" : ""}>${isF ? "已是好友" : sent ? "已申请" : "加好友"}</button>
+              </div>`;
+            }).join("")
+          : (kw ? `<div class="list-row-meta" style="margin-bottom:8px">未找到匹配用户</div>` : "");
+        $("friendRequestsList").innerHTML = state.incomingRequests.length
+          ? state.incomingRequests.map((r) => `
+            <div class="list-row">
+              <div><strong>${r.fromName}</strong><div class="list-row-meta">${r.note}</div></div>
+              <div style="display:flex;gap:5px">
+                <button type="button" class="btn-sm btn-sm--primary" data-accept-req="${r.id}">同意</button>
+                <button type="button" class="btn-sm" data-reject-req="${r.id}">拒绝</button>
+              </div>
+            </div>
+          `).join("")
+          : `<div class="list-row-meta">暂无待处理申请</div>`;
+        const targetTeam = state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
+        $("friendsList").innerHTML = state.friends.map((f) => {
+          const inTeam = targetTeam && targetTeam.members.some((m) => m.id === f.id);
+          return `<div class="list-row">
+            <div><span class="dot dot--${f.online ? "sage" : "slate"}" style="display:inline-block;margin-right:6px"></span><strong>${f.name}</strong> <span class="list-row-meta">${f.online ? "在线" : "离线"}</span></div>
+            <button type="button" class="btn-sm" data-invite-friend="${f.id}" ${inTeam ? "disabled" : ""}>${inTeam ? `已在 ${targetTeam.name}` : `邀请进 ${targetTeam.name}`}</button>
+          </div>`;
+        }).join("");
+      }
+
+      function renderAll() {
+        renderCards();
+        renderTopChrome();
+        if (!$("switcherPop").hidden) renderSwitcher();
+        if (!$("teamModal").hidden) renderTeamModal();
+      }
+
+      /* =================================================================
+         5. 积木式指针交互：智能单口连线 / 拖入内嵌 / 直接拽出嵌出 / 卡面协同
+         ================================================================= */
+      let drag = null;
+
+      function popOutEmbed(hostId, embedId, dropWorldPt) {
+        const board = currentBoard();
+        const host = board.nodes.find((n) => n.id === hostId);
+        if (!host) return null;
+        const em = (host.embeds || []).find((x) => x.id === embedId);
+        if (!em) return null;
+        host.embeds = host.embeds.filter((x) => x.id !== embedId);
+        const pos = dropWorldPt ? { x: Math.round(dropWorldPt.x - 110), y: Math.round(dropWorldPt.y - 40) } : { x: host.x - 245, y: host.y + 12 };
+        const created = {
+          id: "n_" + Date.now().toString(36),
+          kind: em.kind,
+          code: `${BLOCK_META[em.kind].prefix}-${String(board.nodes.length + 1).padStart(2, "0")}`,
+          title: em.title,
+          roleTitle: em.kind === "producer" ? (em.sub || "制作人") : undefined,
+          summary: em.kind !== "producer" ? (em.sub || BLOCK_META[em.kind].desc) : "",
+          online: em.online !== false,
+          status: em.kind === "agent" ? "active" : undefined,
+          x: pos.x, y: pos.y, embeds: [], tasks: [],
+        };
+        board.nodes.push(created);
+        showToast(`已将「${em.title}」从「${host.title}」拔出为独立积木`);
+        renderAll();
+        return created;
+      }
+
+      function popOutGroupTask(groupId, taskId, dropWorldPt) {
+        const board = currentBoard();
+        const grp = board.nodes.find((n) => n.id === groupId);
+        if (!grp) return null;
+        const t = (grp.tasks || []).find((x) => x.id === taskId);
+        if (!t) return null;
+        grp.tasks = grp.tasks.filter((x) => x.id !== taskId);
+        const pos = dropWorldPt ? { x: Math.round(dropWorldPt.x - 130), y: Math.round(dropWorldPt.y - 45) } : { x: grp.x - 290, y: grp.y };
+        board.nodes.push({
+          id: "n_" + Date.now().toString(36),
+          kind: "task", code: t.code, title: t.title, summary: "已从阶段组嵌出为独立任务卡",
+          status: t.status, x: pos.x, y: pos.y, embeds: [], tasks: [],
+        });
+        showToast(`已将任务「${t.title}」移出阶段组`);
+        renderAll();
+      }
+
+      desk.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        cancelCameraAnim();
+
+        // 卡面快捷协同按钮
+        const sealBtn = e.target.closest("[data-seal-node]");
+        if (sealBtn) {
+          e.stopPropagation();
+          const board = currentBoard();
+          const node = board.nodes.find((n) => n.id === sealBtn.dataset.sealNode);
+          if (!node) return;
+          node.status = "done";
+          let unlocked = 0;
+          for (const w of board.wires) {
+            if (w.fromNode === node.id) {
+              const down = board.nodes.find((x) => x.id === w.toNode);
+              if (down && down.status === "todo") { down.status = "active"; unlocked += 1; }
+            }
+          }
+          showToast(unlocked ? `已落印通过！自动点亮解锁 ${unlocked} 张下游任务卡` : `已落印通过「${node.title}」`);
+          renderAll();
+          return;
+        }
+        const cycleBtn = e.target.closest("[data-cycle-status]");
+        if (cycleBtn) {
+          e.stopPropagation();
+          const node = currentBoard().nodes.find((n) => n.id === cycleBtn.dataset.cycleStatus);
+          if (!node) return;
+          node.status = STATUS_CYCLE[(STATUS_CYCLE.indexOf(node.status) + 1) % STATUS_CYCLE.length];
+          renderAll();
+          return;
+        }
+        const gStatusBtn = e.target.closest("[data-group-task-status]");
+        if (gStatusBtn) {
+          e.stopPropagation();
+          const [gid, tid] = gStatusBtn.dataset.groupTaskStatus.split(":");
+          const grp = currentBoard().nodes.find((n) => n.id === gid);
+          const t = grp?.tasks?.find((x) => x.id === tid);
+          if (t) { t.status = t.status === "done" ? "active" : "done"; renderAll(); }
+          return;
+        }
+        const noteBtn = e.target.closest("[data-add-note]");
+        if (noteBtn) {
+          e.stopPropagation();
+          const node = currentBoard().nodes.find((n) => n.id === noteBtn.dataset.addNote);
+          if (!node) return;
+          const text = window.prompt("在卡片旁贴一条便利贴批注（留空清除）：", node.note || "");
+          if (text !== null) { node.note = text.trim() || undefined; renderAll(); }
+          return;
+        }
+        const nudgeBtn = e.target.closest("[data-nudge]");
+        if (nudgeBtn) {
+          e.stopPropagation();
+          showToast(`已轻提醒制作人「${nudgeBtn.dataset.nudge}」（30 分钟防打扰）`);
+          return;
+        }
+        const popBtn = e.target.closest("[data-popout-host]");
+        if (popBtn) {
+          e.stopPropagation();
+          popOutEmbed(popBtn.dataset.popoutHost, popBtn.dataset.popoutEmbed);
+          return;
+        }
+
+        // 按住内嵌微积木往外拽 → 直接物理拔出！
+        const pullEmbed = e.target.closest("[data-pull-host]");
+        if (pullEmbed && !e.target.closest("button")) {
+          e.stopPropagation();
+          drag = { kind: "pull-embed", hostId: pullEmbed.dataset.pullHost, embedId: pullEmbed.dataset.pullEmbed, label: pullEmbed.querySelector(".ec-name")?.textContent || "积木", startX: e.clientX, startY: e.clientY, pulling: false };
+          return;
+        }
+        // 按住阶段组里的子任务往外拽 → 直接物理嵌出！
+        const pullGroupTask = e.target.closest("[data-pull-group]");
+        if (pullGroupTask && !e.target.closest("button")) {
+          e.stopPropagation();
+          drag = { kind: "pull-group-task", groupId: pullGroupTask.dataset.pullGroup, taskId: pullGroupTask.dataset.pullTask, label: pullGroupTask.querySelector(".gti-title")?.textContent || "任务", startX: e.clientX, startY: e.clientY, pulling: false };
+          return;
+        }
+
+        // 智能单口把手起线 / 点击收口
+        const portBtn = e.target.closest("[data-port-node]");
+        if (portBtn) {
+          e.stopPropagation();
+          const nodeId = portBtn.dataset.portNode, dir = portBtn.dataset.portDir;
+          if (state.pendingWire && state.pendingWire.mode === "click-lock") {
+            const ep = canConnectNodes(state.pendingWire.anchorNode, state.pendingWire.anchorDir, nodeId);
+            if (ep) { commitWire(ep); return; }
+          }
+          state.pendingWire = { anchorNode: nodeId, anchorDir: dir, to: getPortPos(nodeId, dir), snapped: null, mode: "drag" };
+          drag = { kind: "wire", startX: e.clientX, startY: e.clientY, moved: false };
+          renderCards();
+          return;
+        }
+
+        const wireDel = e.target.closest("[data-wire-del]");
+        if (wireDel) {
+          e.stopPropagation();
+          currentBoard().wires = currentBoard().wires.filter((w) => w.id !== wireDel.dataset.wireDel);
+          showToast("已断开连线");
+          renderAll();
+          return;
+        }
+
+        const cardEl = e.target.closest(".card");
+        if (cardEl) {
+          const nodeId = cardEl.dataset.nodeId;
+          if (state.pendingWire && state.pendingWire.mode === "click-lock") {
+            const ep = canConnectNodes(state.pendingWire.anchorNode, state.pendingWire.anchorDir, nodeId);
+            if (ep) { commitWire(ep); return; }
+          }
+          const node = currentBoard().nodes.find((n) => n.id === nodeId);
+          if (!node) return;
+          drag = { kind: "card", nodeId, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y, el: cardEl };
+          cardEl.classList.add("is-dragging");
+          return;
+        }
+
+        if (state.wireCreateDrop) { closeWireCreatePop(); return; }
+        if (state.pendingWire) { state.pendingWire = null; renderCards(); }
+        drag = { kind: "pan", startX: e.clientX, startY: e.clientY, origX: state.viewport.x, origY: state.viewport.y };
+        desk.classList.add("is-panning");
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (drag && (drag.kind === "pull-embed" || drag.kind === "pull-group-task")) {
+          if (!drag.pulling && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 14) {
+            drag.pulling = true;
+          }
+          if (drag.pulling) {
+            const g = $("pulloutGhost");
+            g.textContent = `↗ 拔出「${drag.label}」`;
+            g.style.left = `${e.clientX}px`; g.style.top = `${e.clientY}px`;
+            g.hidden = false;
+          }
+          return;
+        }
+        if (drag && drag.kind === "pan") {
+          state.viewport.x = drag.origX + (e.clientX - drag.startX);
+          state.viewport.y = drag.origY + (e.clientY - drag.startY);
+          applyViewport();
+          return;
+        }
+        if (drag && drag.kind === "card") {
+          const node = currentBoard().nodes.find((n) => n.id === drag.nodeId);
+          if (!node) return;
+          node.x = Math.round(drag.origX + (e.clientX - drag.startX) / state.viewport.zoom);
+          node.y = Math.round(drag.origY + (e.clientY - drag.startY) / state.viewport.zoom);
+          drag.el.style.left = `${node.x}px`; drag.el.style.top = `${node.y}px`;
+          renderWires();
+
+          const hit = findEmbedHostAt(screenToWorld(e.clientX, e.clientY), node);
+          const nextId = hit ? hit.host.id : null;
+          if (nextId !== state.embedHoverId) {
+            state.embedHoverId = nextId;
+            state.embedHoverHint = hit ? hit.hint : "";
+            renderCards();
+            const el = cardsLayer.querySelector(`[data-node-id="${drag.nodeId}"]`);
+            if (el) { drag.el = el; el.classList.add("is-dragging"); }
+          }
+          return;
+        }
+        if (state.pendingWire) {
+          if (state.wireCreateDrop) return;
+          if (drag && drag.kind === "wire" && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) drag.moved = true;
+          const worldPt = screenToWorld(e.clientX, e.clientY);
+          const prevSnap = state.pendingWire.snapped?.nodeId;
+          state.pendingWire.to = worldPt;
+          state.pendingWire.snapped = snapTargetFor(worldPt, state.pendingWire);
+          if (state.pendingWire.snapped?.nodeId !== prevSnap) renderCards();
+          else renderWires();
+        }
+      });
+
+      window.addEventListener("pointerup", (e) => {
+        if (!drag) return;
+        const cur = drag; drag = null;
+        $("pulloutGhost").hidden = true;
+
+        if (cur.kind === "pull-embed") {
+          if (cur.pulling) popOutEmbed(cur.hostId, cur.embedId, screenToWorld(e.clientX, e.clientY));
+          return;
+        }
+        if (cur.kind === "pull-group-task") {
+          if (cur.pulling) popOutGroupTask(cur.groupId, cur.taskId, screenToWorld(e.clientX, e.clientY));
+          return;
+        }
+        if (cur.kind === "pan") { desk.classList.remove("is-panning"); return; }
+        if (cur.kind === "card") {
+          cur.el.classList.remove("is-dragging");
+          if (state.embedHoverId) {
+            const board = currentBoard();
+            const host = board.nodes.find((n) => n.id === state.embedHoverId);
+            const dragged = board.nodes.find((n) => n.id === cur.nodeId);
+            state.embedHoverId = null; state.embedHoverHint = "";
+            if (host && dragged) {
+              if (dragged.kind === "task" && host.kind === "group") {
+                host.tasks = host.tasks || [];
+                host.tasks.push({ id: "gt_" + Date.now().toString(36), code: dragged.code, title: dragged.title, status: dragged.status || "todo" });
+                board.nodes = board.nodes.filter((n) => n.id !== dragged.id);
+                board.wires = board.wires.filter((w) => w.fromNode !== dragged.id && w.toNode !== dragged.id);
+                showToast(`已将任务「${dragged.title}」收纳进阶段组「${host.title}」`);
+              } else {
+                host.embeds = host.embeds || [];
+                host.embeds.push({
+                  id: "em_" + Date.now().toString(36), kind: dragged.kind, title: dragged.title,
+                  sub: dragged.kind === "producer" ? (dragged.roleTitle || "制作人") : (dragged.summary || BLOCK_META[dragged.kind].label),
+                  online: dragged.online !== false,
+                });
+                board.nodes = board.nodes.filter((n) => n.id !== dragged.id);
+                board.wires = board.wires.filter((w) => w.fromNode !== dragged.id && w.toNode !== dragged.id);
+                showToast(`已将「${dragged.title}」内嵌进「${host.title}」`);
+              }
+              renderAll();
+              return;
+            }
+          }
+          state.embedHoverId = null;
+          return;
+        }
+        if (cur.kind === "wire" && state.pendingWire) {
+          if (!cur.moved) {
+            state.pendingWire.mode = "click-lock";
+            showToast("点击高亮卡片或圆点即可连线（Esc 取消）");
+            return;
+          }
+          if (state.pendingWire.snapped) commitWire(state.pendingWire.snapped.ep);
+          else openWireCreatePop(e.clientX, e.clientY, state.pendingWire);
+        }
+      });
+
+      function commitWire(ep) {
+        const board = currentBoard();
+        const id = "w_" + Date.now().toString(36);
+        board.wires.push({ id, ...ep });
+        state.pendingWire = null; state.newWireId = id;
+        const fn = board.nodes.find((n) => n.id === ep.fromNode), tn = board.nodes.find((n) => n.id === ep.toNode);
+        showToast(`已自动接通「${inferWireSemantic(fn, tn).label}」连线`);
+        renderAll();
+        setTimeout(() => { state.newWireId = null; }, 340);
+      }
+
+      function closeWireCreatePop() {
+        state.wireCreateDrop = null; state.pendingWire = null;
+        $("wireCreatePop").hidden = true; renderCards();
+      }
+      function openWireCreatePop(cx, cy, pending) {
+        const targetDir = pending.anchorDir === "out" ? "in" : "out";
+        const kinds = Object.keys(BLOCK_META).filter((k) => targetDir === "in" ? BLOCK_META[k].canIn : BLOCK_META[k].canOut);
+        const worldPt = screenToWorld(cx, cy);
+        state.pendingWire = { ...pending, to: worldPt, snapped: null };
+        state.wireCreateDrop = { worldPt, pending: state.pendingWire, targetDir };
+        $("wireCreateGrid").innerHTML = kinds.map((k) => `<button type="button" class="create-opt" data-wire-create="${k}"><strong>${BLOCK_META[k].label}</strong><span>落点建卡并连线</span></button>`).join("");
+        const pop = $("wireCreatePop");
+        pop.style.left = `${Math.max(12, Math.min(cx + 10, window.innerWidth - 286))}px`;
+        pop.style.top = `${Math.max(58, Math.min(cy + 10, window.innerHeight - 250))}px`;
+        pop.hidden = false;
+        renderWires();
+      }
+      $("wireCreateCancel").onclick = closeWireCreatePop;
+      $("wireCreateGrid").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-wire-create]");
+        if (!btn || !state.wireCreateDrop) return;
+        const { worldPt, pending, targetDir } = state.wireCreateDrop;
+        const node = createBlock(btn.dataset.wireCreate);
+        node.x = Math.round(worldPt.x - (targetDir === "in" ? 10 : 262));
+        node.y = Math.round(worldPt.y - 68);
+        $("wireCreatePop").hidden = true; state.wireCreateDrop = null;
+        const ep = pending.anchorDir === "out" ? { fromNode: pending.anchorNode, toNode: node.id } : { fromNode: node.id, toNode: pending.anchorNode };
+        commitWire(ep);
+      });
+
+      desk.addEventListener("wheel", (e) => {
+        e.preventDefault(); cancelCameraAnim();
+        const nextZoom = Math.max(0.4, Math.min(2, state.viewport.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+        const r = desk.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+        state.viewport.x = mx - (mx - state.viewport.x) * (nextZoom / state.viewport.zoom);
+        state.viewport.y = my - (my - state.viewport.y) * (nextZoom / state.viewport.zoom);
+        state.viewport.zoom = nextZoom; applyViewport();
+      }, { passive: false });
+
+      /* =================================================================
+         6. 创建 6 类积木 + 制作人选人 + 灵动岛桌面 6 技能
+         ================================================================= */
+      function createBlock(kind, customTitle, personInfo) {
+        const board = currentBoard(), meta = BLOCK_META[kind] || BLOCK_META.task, idx = board.nodes.length + 1;
+        const node = {
+          id: "n_" + Date.now().toString(36),
+          kind,
+          code: `${meta.prefix}-${String(idx).padStart(2, "0")}`,
+          title: customTitle || (kind === "producer" ? (personInfo?.name || "林清") : `新建${meta.label} ${idx}`),
+          roleTitle: kind === "producer" ? (personInfo?.role || "制作人") : undefined,
+          online: personInfo?.online !== false,
+          summary: kind === "producer" ? "" : meta.desc,
+          status: kind === "task" ? "todo" : kind === "agent" ? "active" : undefined,
+          embeds: [], tasks: [],
+          x: Math.round((desk.clientWidth / 2 - state.viewport.x) / state.viewport.zoom - 135 + (idx % 3) * 32),
+          y: Math.round((desk.clientHeight / 2 - state.viewport.y) / state.viewport.zoom - 80 + (idx % 2) * 28),
+        };
+        board.nodes.push(node);
+        renderAll();
+        return node;
+      }
+
+      function availableProducers() {
+        const map = new Map();
+        const add = (name, role, online, tag) => { if (!map.has(name)) map.set(name, { name, role, online, tag }); };
+        add("我", "创建者", true, "自己");
+        if (state.spaceKind === "team") for (const m of currentBoard().members || []) add(m.name, m.role === "owner" ? "负责人" : "队友", m.online, "队友");
+        for (const f of state.friends) add(f.name, "协作好友", f.online, "好友");
+        for (const p of PRODUCER_PRESETS) add(p.name, p.role, p.online, "成员");
+        return [...map.values()];
+      }
+
+      $("addCardBtn").onclick = () => {
+        $("createPop").hidden = !$("createPop").hidden;
+        $("createKindStep").hidden = false; $("createProducerStep").hidden = true;
+        $("switcherPop").hidden = true;
+      };
+      $("producerBackBtn").onclick = () => { $("createKindStep").hidden = false; $("createProducerStep").hidden = true; };
+      $("createKindStep").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-create-kind]"); if (!btn) return;
+        if (btn.dataset.createKind === "producer") {
+          $("producerPickerList").innerHTML = availableProducers().map((p, idx) => `
+            <button type="button" class="sw-item" data-pick-producer="${idx}" style="border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 52%,transparent)">
+              <span class="sw-item-left"><span class="dot dot--${p.online ? "sage" : "slate"}"></span><strong>${p.name}</strong><span style="color:var(--muted);font-size:11px">${p.role}</span></span>
+              <span style="font-size:10.5px;color:var(--muted)">${p.tag}</span>
+            </button>
+          `).join("");
+          $("createKindStep").hidden = true; $("createProducerStep").hidden = false;
+          return;
+        }
+        const n = createBlock(btn.dataset.createKind);
+        $("createPop").hidden = true;
+        showToast(`已放置「${n.title}」`);
+      });
+      $("producerPickerList").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-pick-producer]"); if (!btn) return;
+        const p = availableProducers()[Number(btn.dataset.pickProducer)]; if (!p) return;
+        createBlock("producer", p.name, p);
+        $("createPop").hidden = true; $("createKindStep").hidden = false; $("createProducerStep").hidden = true;
+        showToast(`已创建制作人「${p.name}」，直接拖进卡片即可内嵌`);
+      });
+      $("customProducerForm").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("customProducerName").value.trim(); if (!name) return;
+        const role = $("customProducerRole").value.trim() || "制作人";
+        createBlock("producer", name, { name, role, online: true });
+        $("customProducerName").value = ""; $("customProducerRole").value = "";
+        $("createPop").hidden = true; $("createKindStep").hidden = false; $("createProducerStep").hidden = true;
+        showToast(`已创建制作人「${name}」`);
+      };
+
+      // 灵动岛展开、按人聚光与 6 大桌面技能
+      $("islandBar").addEventListener("click", (e) => {
+        const spot = e.target.closest("[data-spotlight]");
+        if (spot) {
+          e.stopPropagation();
+          const name = spot.dataset.spotlight;
+          state.spotlightName = state.spotlightName === name ? null : name;
+          renderAll();
+          showToast(state.spotlightName ? `已聚光查看「${name}」的积木` : "已取消聚光");
+          return;
+        }
+        if (state.islandTucked) state.islandTucked = false;
+        state.islandExpanded = !state.islandExpanded;
+        $("islandShell").classList.toggle("is-expanded", state.islandExpanded);
+        renderTopChrome();
+      });
+
+      $("skillTabs").addEventListener("click", (e) => {
+        const tab = e.target.closest("[data-skill]"); if (!tab) return;
+        state.activeSkill = tab.dataset.skill;
+        $("skillTabs").querySelectorAll(".skill-tab").forEach((t) => t.classList.toggle("is-active", t === tab));
+        document.querySelectorAll("[data-skill-panel]").forEach((p) => { p.hidden = p.dataset.skillPanel !== state.activeSkill; });
+      });
+      $("islandAskForm").onsubmit = (e) => {
+        e.preventDefault();
+        const q = $("islandAskInput").value.trim(); if (!q) return;
+        const r = $("islandAskReply"); r.hidden = false;
+        r.innerHTML = `<strong>和鸣：</strong>收到「${q}」。可直接把「和鸣 AI」积木拖进任务卡让我接手协办。`;
+        $("islandAskInput").value = "";
+      };
+      $("islandCaptureForm").onsubmit = (e) => {
+        e.preventDefault();
+        const title = $("islandCaptureTitle").value.trim(); if (!title) return;
+        createBlock($("islandCaptureKind").value, title);
+        $("islandCaptureTitle").value = "";
+        showToast(`已从灵动岛落卡「${title}」`);
+      };
+      let timerInterval = null;
+      $("timerToggleBtn").onclick = () => {
+        state.timerRunning = !state.timerRunning;
+        if (state.timerRunning) {
+          timerInterval = setInterval(() => {
+            if (state.timerSec > 0) state.timerSec -= 1;
+            else { state.timerRunning = false; clearInterval(timerInterval); showToast("专注计时结束！"); }
+            renderTopChrome();
+          }, 1000);
+        } else clearInterval(timerInterval);
+        renderTopChrome();
+      };
+      $("timerResetBtn").onclick = () => { state.timerRunning = false; clearInterval(timerInterval); state.timerSec = 25 * 60; renderTopChrome(); };
+      $("clipSaveBtn").onclick = () => { createBlock("task", "积木拖拽内嵌与直接拔出"); showToast("已存为任务卡"); };
+      $("simHitlBtn").onclick = () => { state.hitlPending = true; renderTopChrome(); showToast("已触发待审批"); };
+      $("hitlAllowBtn").onclick = () => { state.hitlPending = false; renderTopChrome(); showToast("已允许执行"); };
+      $("hitlDenyBtn").onclick = () => { state.hitlPending = false; renderTopChrome(); showToast("已拒绝执行"); };
+      $("tuckIslandBtn").onclick = () => {
+        state.islandTucked = !state.islandTucked;
+        if (state.islandTucked) { state.islandExpanded = false; $("islandShell").classList.remove("is-expanded"); }
+        renderTopChrome();
+      };
+      $("desktopModeSeg").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-mode]"); if (!btn) return;
+        state.desktopMode = btn.dataset.mode;
+        $("desktopModeSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderTopChrome();
+      });
+
+      function enterDesktopSim() {
+        state.inDesktopSim = true;
+        $("switcherPop").hidden = true; $("createPop").hidden = true; $("teamModal").hidden = true;
+        $("mainShell").classList.add("is-hidden-to-tray"); $("desktopSim").classList.add("is-active");
+        const sh = $("islandShell"); sh.classList.remove("is-catching"); void sh.offsetWidth; sh.classList.add("is-catching");
+        renderTopChrome();
+      }
+      function leaveDesktopSim() {
+        state.inDesktopSim = false; state.islandTucked = false;
+        $("mainShell").classList.remove("is-hidden-to-tray"); $("desktopSim").classList.remove("is-active");
+        renderTopChrome();
+      }
+      $("closeToTrayBtn").onclick = enterDesktopSim;
+      $("restoreFromDesktop").onclick = leaveDesktopSim;
+      $("trayRestoreBtn").onclick = leaveDesktopSim;
+      $("iqRestoreMain").onclick = leaveDesktopSim;
+
+      $("switcherTrigger").onclick = () => {
+        $("switcherPop").hidden = !$("switcherPop").hidden; $("createPop").hidden = true;
+        if (!$("switcherPop").hidden) renderSwitcher();
+      };
+      $("switcherPop").addEventListener("click", (e) => {
+        if (e.target.closest("[data-switch-personal]")) { state.spaceKind = "personal"; state.spotlightName = null; renderAll(); fitToContent(); return; }
+        const st = e.target.closest("[data-switch-team]");
+        if (st) { state.spaceKind = "team"; state.activeTeamId = st.dataset.switchTeam; state.spotlightName = null; renderAll(); fitToContent(); return; }
+        const del = e.target.closest("[data-del-board]");
+        if (del) {
+          e.stopPropagation();
+          state.personalBoards = state.personalBoards.filter((b) => b.id !== del.dataset.delBoard);
+          if (state.activePersonalBoardId === del.dataset.delBoard) state.activePersonalBoardId = state.personalBoards[0].id;
+          renderAll(); return;
+        }
+        const pick = e.target.closest("[data-pick-board]");
+        if (pick) { state.spaceKind = "personal"; state.activePersonalBoardId = pick.dataset.pickBoard; $("switcherPop").hidden = true; renderAll(); fitToContent(); }
+      });
+      $("createBoardForm").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("newBoardInput").value.trim(); if (!name) return;
+        const id = "pb_" + Date.now().toString(36);
+        state.personalBoards.push({ id, name, nodes: [], wires: [] });
+        state.spaceKind = "personal"; state.activePersonalBoardId = id;
+        $("newBoardInput").value = ""; renderAll(); fitToContent(); showToast(`已新建私密看板「${name}」`);
+      };
+      function createTeamByName(name) {
+        const trimmed = name.trim(); if (!trimmed) return;
+        const id = "team_" + Date.now().toString(36);
+        state.teams.push({ id, name: trimmed, members: [{ id: "u_me", name: "我", role: "owner", online: true }], nodes: [], wires: [] });
+        state.spaceKind = "team"; state.activeTeamId = id;
+        renderAll(); fitToContent(); showToast(`团队「${trimmed}」已创建`);
+      }
+      $("createTeamForm").onsubmit = (e) => { e.preventDefault(); createTeamByName($("newTeamInput").value); $("newTeamInput").value = ""; };
+      $("modalCreateTeamForm").onsubmit = (e) => { e.preventDefault(); createTeamByName($("modalNewTeamInput").value); $("modalNewTeamInput").value = ""; };
+
+      function openTeamModal() { $("teamModal").hidden = false; renderTeamModal(); }
+      $("openTeamModalBtn").onclick = openTeamModal;
+      $("closeTeamModalBtn").onclick = () => { $("teamModal").hidden = true; };
+      $("friendSearchInput").oninput = renderTeamModal;
+      $("teamModal").addEventListener("click", (e) => {
+        if (e.target === $("teamModal")) { $("teamModal").hidden = true; return; }
+        const sw = e.target.closest("[data-modal-switch-team]");
+        if (sw) { state.spaceKind = "team"; state.activeTeamId = sw.dataset.modalSwitchTeam; $("teamModal").hidden = true; renderAll(); fitToContent(); return; }
+        const add = e.target.closest("[data-add-friend]");
+        if (add) { state.outgoingIds.add(add.dataset.addFriend); showToast("已递出好友申请"); renderTeamModal(); return; }
+        const acc = e.target.closest("[data-accept-req]");
+        if (acc) {
+          const req = state.incomingRequests.find((r) => r.id === acc.dataset.acceptReq); if (!req) return;
+          state.incomingRequests = state.incomingRequests.filter((r) => r.id !== req.id);
+          if (!state.friends.some((f) => f.id === req.fromId)) state.friends.push({ id: req.fromId, username: req.username, name: req.fromName, online: true });
+          showToast(`已同意 ${req.fromName} 的好友申请`); renderAll(); return;
+        }
+        const rej = e.target.closest("[data-reject-req]");
+        if (rej) { state.incomingRequests = state.incomingRequests.filter((r) => r.id !== rej.dataset.rejectReq); renderAll(); return; }
+        const inv = e.target.closest("[data-invite-friend]");
+        if (inv) {
+          const friend = state.friends.find((f) => f.id === inv.dataset.inviteFriend);
+          const team = state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
+          if (friend && team && !team.members.some((m) => m.id === friend.id)) {
+            team.members.push({ id: friend.id, name: friend.name, role: "member", online: friend.online });
+            showToast(`已将 ${friend.name} 加入「${team.name}」`); renderAll();
+          }
+        }
+      });
+
+      $("zoomInBtn").onclick = () => animateViewportTo({ ...state.viewport, zoom: Math.min(2, state.viewport.zoom * 1.2) }, 220);
+      $("zoomOutBtn").onclick = () => animateViewportTo({ ...state.viewport, zoom: Math.max(0.4, state.viewport.zoom / 1.2) }, 220);
+      $("fitBtn").onclick = fitToContent;
+      $("themeBtn").onclick = () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next; $("themeBtn").textContent = next === "dark" ? "浅色" : "暗色";
+      };
+      $("motionBtn").onclick = () => {
+        const r = document.documentElement.dataset.reducedMotion === "true";
+        document.documentElement.dataset.reducedMotion = r ? "false" : "true"; $("motionBtn").textContent = r ? "动效:开" : "动效:减";
+      };
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        if (state.wireCreateDrop) { closeWireCreatePop(); return; }
+        if (state.pendingWire) { state.pendingWire = null; renderCards(); }
+        $("createPop").hidden = true; $("switcherPop").hidden = true; $("teamModal").hidden = true;
+        if (state.islandExpanded) { state.islandExpanded = false; $("islandShell").classList.remove("is-expanded"); }
+      });
+
+      renderCreateMenus();
+      renderAll();
+      applyViewport();
+      setTimeout(fitToContent, 60);
+    })();
+  </script>
+</body>
+</html>

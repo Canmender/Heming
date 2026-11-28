@@ -1,5 +1,3 @@
-import type { WidgetsBridge } from "./widgets.js";
-
 /**
  * 桌面端 preload（packages/desktop/preload.js）通过 contextBridge 暴露在
  * `window.heming` 上的桥接 API。只有 Electron 里存在；浏览器直接打开时是 undefined，
@@ -212,15 +210,6 @@ declare global {
       onEngine?: (cb: (event: unknown) => void) => () => void;
       onEvent: (cb: (event: unknown) => void) => () => void;
     };
-    /**
-     * 界面插件桥（d.94）：preload 暴露，只有桌面端**主窗**存在。
-     *
-     * 桌宠已从本体拆成界面插件（`heming.pet`），宿主只提供这组通道：
-     * 列出/安装/启停/卸载、窗口通用动作与设置表单读写、脱敏事件转发。
-     * 契约（字段/通道/返回形状）见 `src/types/widgets.ts` 与规格 §4.2.1；
-     * 浏览器里没有它，插件区「桌面小组件」必须显示「仅桌面端可用」。
-     */
-    __heming_widgets?: WidgetsBridge;
     heming?: {
       /** 运行平台（process.platform），如 "win32" / "darwin"。 */
       platform?: string;
@@ -231,6 +220,8 @@ declare global {
       __onBootReady?: (cb: () => void) => void;
       /** 内部：主进程 did-finish-load 后调用；web 端不主动调用。 */
       __startBootWave?: () => void;
+      /** 托盘「快速记一张卡」订阅；返回取消订阅函数。 */
+      onQuickCreateCard?: (callback: () => void) => () => void;
     };
   }
 }

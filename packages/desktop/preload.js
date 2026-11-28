@@ -39,7 +39,18 @@ contextBridge.exposeInMainWorld("heming", {
    * 只返回绝对路径：渲染层拿它给会话分组，**不因此获得任何文件读写权限**。
    * 用户取消或原生对话框失败时返回 null（渲染层按「没选」处理，不弹错）。
    */
-  pickDirectory: (title) => ipcRenderer.invoke("app:pickDirectory", title)
+  pickDirectory: (title) => ipcRenderer.invoke("app:pickDirectory", title),
+  /** 获取默认数据存储目录（打包版默认安装目录/data）。 */
+  getDataRoot: () => ipcRenderer.invoke("app:getDataRoot"),
+  /** 在系统文件管理器中打开数据目录。 */
+  openDataRoot: () => ipcRenderer.invoke("app:openDataRoot"),
+  /** 托盘「快速记一张卡」：主进程唤起主窗后通知 web 建卡。 */
+  onQuickCreateCard: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = () => callback();
+    ipcRenderer.on("heming:quick-create-card", listener);
+    return () => ipcRenderer.removeListener("heming:quick-create-card", listener);
+  }
   // harness 桥接 API 在 M（二期）扩展
 });
 
@@ -385,103 +396,6 @@ contextBridge.exposeInMainWorld("__heming_notify", {
   },
 });
 
-// —— 界面插件桥（d.98：主窗专用，管理 widget 类插件的安装/启停/设置/动作）——
-// 桌宠已从本体拆出去，成为第一个「界面插件」（desktopWidget）。本桥只给**主窗**用，
-// 通道走 secureIpc + TRUSTED_CHANNELS（不是 widget 窗口那份最小桥）；
-// widget 窗口自己的桥在 widget-preload.js，只有窗口动作与环境，没有安装权和文件能力。
-//
-// ★ 安装包字节从渲染层传进来（ArrayBuffer）：主进程按 expectedSha256 复核后才解包，
-//   渲染层不碰 fs、不决定落盘位置。
-contextBridge.exposeInMainWorld("__heming_widgets", {
-  /** 已安装的界面插件记录（{id,name,version,enabled,widget,settings,installedAt,error?}）。 */
-  list: () => ipcRenderer.invoke("widgets:list"),
-  /** 打开文件框选一个 .tgz，只返回路径（不安装）。 */
-  pickPackage: () => ipcRenderer.invoke("widgets:pickPackage"),
-  /** 安装/升级：bytes 是 package.tgz 的 ArrayBuffer，expectedSha256 来自云端目录。 */
-  install: (payload) => ipcRenderer.invoke("widgets:install", payload),
-  /** 主进程自己开文件框选包并安装（渲染层不碰 fs）。 */
-  installFromFile: () => ipcRenderer.invoke("widgets:installFromFile"),
-  uninstall: (payload) => ipcRenderer.invoke("widgets:uninstall", payload),
-  setEnabled: (payload) => ipcRenderer.invoke("widgets:setEnabled", payload),
-  settingsGet: (payload) => ipcRenderer.invoke("widgets:settingsGet", payload),
-  settingsSet: (payload) => ipcRenderer.invoke("widgets:settingsSet", payload),
-  /** 窗口动作：show/hide/toggle/scaleUp/scaleDown/toggleClickThrough/resetPosition/reload。 */
-  action: (payload) => ipcRenderer.invoke("widgets:action", payload),
-  /** 运行时状态 { visible, scale, clickThrough }（未运行为 null）。 */
-  state: (payload) => ipcRenderer.invoke("widgets:state", payload),
-  /**
-   * d.141：打开插件页面（进入 `plugin:<id>` 页面时调用）。主进程只解析地址并登记
-   * 「当前打开的页面」，页面本身由渲染层的 <iframe> 加载 `widget://<id>/<entry>`。
-   * 返回 `{ ok:false, error }` 时 error 已是可直接展示的中文（未安装/停用/没有页面）。
-   * 旧版桌面端没有此方法，调用方用 `typeof bridge.pageOpen === "function"` 判定并降级。
-   */
-  pageOpen: (input) => ipcRenderer.invoke("widgets:page-open", input),
-  /** 关闭当前插件页面（离开页面/切页；重复调用无害）。 */
-  pageClose: () => ipcRenderer.send("widgets:page-close"),
-  /**
-   * 页面帧的 RPC（iframe 里 widget-frame-bridge.js 经 postMessage 转过来）；
-   * 永不抛：错误走 `{ ok:false, error:{code,message} }`。
-   */
-  pageCall: (input) => ipcRenderer.invoke("widgets:page-call", input),
-  /** 页面帧的单向调用（log/openSettings/openPage 这类不需要回执的）。 */
-  pageSend: (input) => ipcRenderer.send("widgets:page-send", input),
-  /** 页面事件中继（settings/event/lifecycle/engine-event）。返回取消订阅函数。 */
-  onPageEvent: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("widgets:page-event", listener);
-    return () => ipcRenderer.removeListener("widgets:page-event", listener);
-  },
-  /** 把通知中心的新条目脱敏后转发给声明了 permissions.events 含 notify 的 widget。 */
-  publish: (payload) => ipcRenderer.send("widgets:publish", payload),
-  /** 老 localStorage["heming.pet.v1"] 一次性并入 heming.pet 的设置（幂等）。 */
-  migrateLegacy: (payload) => ipcRenderer.invoke("widgets:migrateLegacy", payload),
-  /** 主进程要求主窗跳页（托盘「设置」/widget 气泡点击）。返回取消订阅函数。 */
-  onOpenPage: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("widgets:open-page", listener);
-    return () => ipcRenderer.removeListener("widgets:open-page", listener);
-  },
-  /**
-   * chatConfig 请求/应答（规格 §3.4）：主进程不知道 agents/binding，向主窗问一次并缓存 30s。
-   * 返回取消订阅函数；主窗不接也能跑（主进程 1s 后降级为空列表）。
-   */
-  onChatConfigRequest: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("widgets:chat-config-request", listener);
-    return () => ipcRenderer.removeListener("widgets:chat-config-request", listener);
-  },
-  replyChatConfig: (requestId, config) =>
-    ipcRenderer.invoke("widgets:chat-config-reply", { requestId, config }),
-});
-
-// —— 插件首页卡片 / 通知桥（contract §4：主窗专用）——
-// 沙箱 bundle 插件跑在自己的渲染面里，只能经主进程把「首页卡片文案」和「通知」送出来；
-// 主窗这边需要一个只读窗口：拉一次全量卡片 + 订阅增量，不暴露任何安装/文件能力。
-// 三个方法都走 secureIpc + TRUSTED_CHANNELS（主窗专用），插件自己的渲染面拿不到这份桥。
-contextBridge.exposeInMainWorld("__heming_plugins", {
-  /**
-   * 已安装 + enabled + 文件完好插件的首页卡片（含插件经 homeCardSet 覆盖过的文案）。
-   * 每张：{ pluginId, pluginName, id, title, summary, icon, page, text, detail, badge }。
-   */
-  homeCards: () => ipcRenderer.invoke("plugins:homecards"),
-  /** 某张卡片被插件更新（主进程广播）；返回取消订阅函数。 */
-  onHomeCard: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, card) => callback(card);
-    ipcRenderer.on("plugin:homecard", listener);
-    return () => ipcRenderer.removeListener("plugin:homecard", listener);
-  },
-  /** 插件发来的通知（宿主已按权限/长度收口）；返回取消订阅函数。 */
-  onNotify: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("plugin:notify", listener);
-    return () => ipcRenderer.removeListener("plugin:notify", listener);
-  },
-});
 
 // —— 文件编辑桥（d.55 · file_patch；搜索补全局/正则；默认工作区补未分组会话）——
 // 暴露七件事：读一个文件、写一批变更、让用户选一个可写根目录、按 glob 找文件、按正则搜内容，

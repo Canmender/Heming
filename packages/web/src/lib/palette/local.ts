@@ -1,8 +1,6 @@
 import type { TaskRecord } from "../tasks/store.js";
 import { useTaskStore } from "../tasks/store.js";
 import { memoryStore } from "../memory/index.js";
-import { pluginStore } from "../plugins/index.js";
-import type { InstalledPlugin } from "../plugins/store.js";
 
 /**
  * 命令面板 · 本机数据源（任务 / 记忆 / 插件）。
@@ -41,20 +39,12 @@ export interface LocalMemoryItem {
 }
 
 /** 插件命中项。 */
-export interface LocalPluginItem {
-  kind: "plugin";
-  id: string;
-  name: string;
-  detail: string;
-}
-
-export type LocalItem = LocalTaskItem | LocalMemoryItem | LocalPluginItem;
+export type LocalItem = LocalTaskItem | LocalMemoryItem;
 
 /** 本机快照：命令面板打开时读一次，之后的检索全在内存里做。 */
 export interface LocalSnapshot {
   tasks: TaskRecord[];
   memories: LocalMemoryItem[];
-  plugins: InstalledPlugin[];
 }
 
 export interface LocalSearchResult<T> {
@@ -170,23 +160,6 @@ export function readMemoryItems(exportedJson: string): LocalMemoryItem[] {
   return out;
 }
 
-/** 插件技能数：兼容 T1 归一化后的 contributions 与旧夹具的顶层 skills。 */
-function skillCount(m: { contributions?: { skills?: unknown[] }; skills?: unknown[] }): number {
-  return (m.contributions?.skills ?? m.skills ?? []).length;
-}
-
-/** 插件一行：名称 + 「id · 描述 · N 个技能」。 */
-export function pluginItem(plugin: InstalledPlugin): LocalPluginItem {
-  const m = plugin.manifest;
-  const desc = (m.description ?? "").replace(/\s+/g, " ").trim();
-  return {
-    kind: "plugin",
-    id: m.id,
-    name: m.name,
-    detail: `${m.id}${desc ? ` · ${Array.from(desc).slice(0, 30).join("")}` : ""} · ${skillCount(m)} 个技能`,
-  };
-}
-
 /**
  * 读一次本机快照。
  *
@@ -208,14 +181,7 @@ export function readLocalSnapshot(): LocalSnapshot {
     memories = [];
   }
 
-  let plugins: InstalledPlugin[] = [];
-  try {
-    plugins = pluginStore.list();
-  } catch {
-    plugins = [];
-  }
-
-  return { tasks, memories, plugins };
+  return { tasks, memories };
 }
 
 /* ------------------------------ 检索与打分 ------------------------------ */
@@ -280,30 +246,6 @@ export function searchLocalMemories(
       score: matchScore(query, item.name, [item.detail]),
       name: item.name,
     }))
-    .filter((s) => s.score > 0);
-  const all = rankByScore(scored);
-  return { hits: all.slice(0, limit), total: all.length, all };
-}
-
-/** 插件检索：名称（主）+ 描述 + 技能名（次）。 */
-export function searchLocalPlugins(
-  query: string,
-  plugins: InstalledPlugin[],
-  limit = 5,
-): LocalSearchResult<LocalPluginItem> {
-  const scored = plugins
-    .map((plugin) => {
-      const item = pluginItem(plugin);
-      const m = plugin.manifest;
-      // T1 归一化后真实 manifest 一定有 contributions；单测夹具可能仍是 v2 形态，
-      // 这里兼容两种形状（只影响检索关键词的来源，不改变匹配口径）。
-      const rawSkills =
-        (m.contributions?.skills as { name: string }[] | undefined) ??
-        ((m as unknown as { skills?: { name: string }[] }).skills ?? []);
-      const skillNames = rawSkills.map((s) => s.name);
-      const score = matchScore(query, m.name, [m.description ?? "", m.id, ...skillNames]);
-      return { item, score, name: item.name };
-    })
     .filter((s) => s.score > 0);
   const all = rankByScore(scored);
   return { hits: all.slice(0, limit), total: all.length, all };

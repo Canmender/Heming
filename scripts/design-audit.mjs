@@ -1141,18 +1141,39 @@ async function clickCabinEntry(cdp, sid, label) {
       const text = (el) => (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim();
       let hit = buttons.find((el) => aria(el).includes(${JSON.stringify(label)}));
       if (!hit) hit = buttons.find((el) => text(el).includes(${JSON.stringify(label)}));
-      if (!hit) {
-        return {
-          ok: false,
-          reason: "指挥舱里没有「" + ${JSON.stringify(label)} + "」入口",
-          available: buttons.map((el) => aria(el) || text(el)).filter(Boolean).slice(0, 12),
-        };
-      }
+      if (!hit) return { ok: false, retrySwitcher: true };
       hit.click();
       return { ok: true };
     })()`,
   );
-  if (!result.ok) {
+  if (!result.ok && result.retrySwitcher) {
+    await evalJs(cdp, sid, `document.querySelector('[data-workspace-switcher] button')?.click()`);
+    await sleep(160);
+    const fallback = await evalJs(
+      cdp,
+      sid,
+      `(() => {
+        const aria = (el) => (el.getAttribute("aria-label") || "").trim();
+        const text = (el) => (el.innerText || el.textContent || "").replace(/\\s+/g, " ").trim();
+        const all = [...document.querySelectorAll('button, a[href], [role=button]')];
+        let hit = all.find((el) => aria(el).includes(${JSON.stringify(label)}));
+        if (!hit) hit = all.find((el) => text(el).includes(${JSON.stringify(label)}));
+        if (!hit) {
+          return {
+            ok: false,
+            reason: "指挥舱与空间切换器里都没有「" + ${JSON.stringify(label)} + "」入口",
+            available: all.map((el) => aria(el) || text(el)).filter(Boolean).slice(0, 16),
+          };
+        }
+        hit.click();
+        return { ok: true };
+      })()`,
+    );
+    if (!fallback.ok) {
+      const available = fallback.available && fallback.available.length ? `；当前入口：${fallback.available.join(" / ")}` : "";
+      throw new Error(`打开指挥舱入口失败：${fallback.reason}${available}`);
+    }
+  } else if (!result.ok) {
     const available = result.available && result.available.length ? `；当前入口：${result.available.join(" / ")}` : "";
     throw new Error(`打开指挥舱入口失败：${result.reason}${available}`);
   }
@@ -1255,11 +1276,9 @@ async function openDossierSurface(cdp, sid) {
     `document.querySelectorAll('[data-testid^="node-"], [data-testid^="blueprint-node-"]').length`,
   );
   if (cardCount === 0) {
-    // 新开箱是空桌：通过真实「+ 新建卡片」创建一个工作项，再关闭自动打开的卷宗，
+    // 新开箱是空桌：从左上空锚点「＋ 建卡」直接落一张工作项（新版会进入卷宗），
     // 后续仍用真实双击验证进入路径。
-    await evalJs(cdp, sid, `document.querySelector('.bp-new-card')?.click()`);
-    await waitForSelector(cdp, sid, '[data-testid="node-palette"]', 5000, "新建卡片浮层");
-    await evalJs(cdp, sid, `document.querySelector('[data-testid="node-palette"] button')?.click()`);
+    await evalJs(cdp, sid, `document.querySelector('[aria-label="建卡"]')?.click()`);
     await waitForSelector(cdp, sid, SELECTORS.nodeCard, 5000, "新建后的节点卡");
     await waitForSelector(cdp, sid, SELECTORS.dossier, 3000, "新建后的卷宗").catch(() => undefined);
     if (await evalJs(cdp, sid, `!!document.querySelector('[data-testid="dossier"]')`)) {

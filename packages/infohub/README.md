@@ -41,7 +41,7 @@ QQ 清理过缓存的历史图片会退回 `[图片]` 占位，不会去服务�
 ## 快速开始
 
 ```bat
-cd /d D:\wohaolei
+cd /d D:\Heming\packages\infohub
 .venv\Scripts\python.exe -m pip install -e .
 .venv\Scripts\python.exe -m infohub
 ```
@@ -281,7 +281,7 @@ infohub notice --json
 
 右上角「设置」直接改推送和大模型，不用手写 JSON：
 
-![设置 · 企业微信](data/shots/settings_push.png)
+（界面截图未随仓库分发。）
 
 - **企业微信 / 推送**：启用推送、通道（智能机器人 / 群机器人 / SMTP）、Bot ID 与 Secret（密码框）、本地端口、Webhook、SMTP 账号；旁边实时显示后台状态（已连接 / 待你发消息 / 后台未运行 / 未填凭据），可一键「重启后台」
 - **测试推送**用当前表单里的值发一条测试消息，不保存；机器人凭据有改动时会提示先保存再测
@@ -289,7 +289,7 @@ infohub notice --json
 - 保存后写入 `config.json`；改了 Bot ID / Secret / 端口或通道会顺手重启本地长连接后台，状态栏会显示「正在重启后台…」
 - 环境变量仍然优先于界面里的值（`INFOHUB_WECOM_BOT_ID`、`INFOHUB_LLM_*` 等），界面上会给出提示
 
-![设置 · 大模型](data/shots/settings_llm.png)
+（界面截图未随仓库分发。）
 
 ## AI 分析报告（可选）
 

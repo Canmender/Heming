@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 和鸣版本统一 bump：仓库根 + packages/desktop + 三个子包，四处版本字段一次写齐。
+ * 和鸣版本统一 bump：仓库根 + desktop + web/server/shared/setup/cli/agent-core，版本字段一次写齐。
  *
  * 版本格式为 5 段：`<通道>.<特性>.<破坏性>.<修订>.<构建>`，可带 `-dev.<n>` 预发后缀；
  * 通道 d = desktop（桌面安装包，云端网页沿用同一版本号）、c = cloud、m = mobile。
@@ -50,6 +50,7 @@ const SYNCED_PACKAGES = [
   { path: join(root, "packages", "setup", "package.json"), label: "packages/setup" },
   // d.236：无头 CLI 也是对外产物（CI 里按版本核对），版本字段必须与主包同步。
   { path: join(root, "packages", "cli", "package.json"), label: "packages/cli" },
+  { path: join(root, "packages", "agent-core", "package.json"), label: "packages/agent-core" },
 ];
 
 /** 读 5 段版本；读不到或格式不对时返回 null（首次发布场景）。 */

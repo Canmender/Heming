@@ -1,27 +1,28 @@
 /**
  * 和鸣 2.0 HTTP 路由：好友、蓝图、雷达、工程约定、外部交付。
  *
- * 全部按 docs/v2/agent-a/CONTRACT.md 与 agent-b/CONTRACT.md 的 URL / 字段名 / 错误码实现；
+ * 全部按 docs/DATA-AND-API.md 与 agent-b/CONTRACT.md 的 URL / 字段名 / 错误码实现；
  * 校验统一用共享的 strict schema，鉴权复用 v1 会话或 scoped PAT。
  */
 import { createHash, createHmac } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { publishBroadcast } from "../events.js";
-import { userIdFromToken } from "../auth.js";
+import { presence } from "../presence.js";
+import { bearerToken, createAuthOnly } from "../httpHelpers.js";
 import type { Store } from "../sqliteStore.js";
 import {
   ConventionCreateBodySchema, ConventionReviewBodySchema,
   CreateNodeBodySchema, ExternalSubmitBodySchema, FriendRequestCreateBodySchema,
   FriendReviewBodySchema, HandoffBodySchema, InviteFriendBodySchema,
-  MarginaliaInputSchema, PatchNodeBodySchema, PIN_SLOTS, RadarHeartbeatBodySchema,
+  MarginaliaInputSchema, PatchNodeBodySchema, PatchWireBodySchema, PIN_SLOTS, RadarHeartbeatBodySchema,
   WireEndpointsSchema, WorkItemStatusSchema,
   type ConventionStatus, type ExternalTokenScope, type WsServerEvent,
 } from "@heming/shared";
 import {
   detectRadarConflicts, findNewlyUnblocked, memberLoads, nudgeAllowed,
   nudgeRetryAfterSec, nextConventionStatus, overloadWarning, pinCompatible, wouldCreateCycle,
-  NUDGE_COOLDOWN_MS, RADAR_LEASE_TTL_MS,
+  RADAR_LEASE_TTL_MS,
 } from "./coordination.js";
 import type { MemberBrief, V2Store } from "./store.js";
 
@@ -33,11 +34,6 @@ export interface V2RouteOptions {
 
 const ps = (req: Request, key: string): string => String(req.params[key] ?? "");
 
-const bearer = (req: Request): string => {
-  const raw = req.header("authorization") ?? "";
-  return raw.startsWith("Bearer ") ? raw.slice(7).trim() : "";
-};
-
 const invalid = (res: Response, error: unknown): void => {
   res.status(422).json({ error: "invalid_body", detail: String(error).slice(0, 500) });
 };
@@ -47,31 +43,21 @@ const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) 
   Promise.resolve(fn(req, res)).catch(next);
 };
 
-/** 出站 Webhook（内存配置；进程重启后需重新配置，不存密钥到库）。 */
-const webhooks = new Map<string, { url: string; secret: string; events: string[] }>();
-
 export function createV2Router(opts: V2RouteOptions): Router {
   const { store, v2 } = opts;
   const router = Router();
   const nowMs = opts.nowMs ?? (() => Date.now());
+  const webhooks = new Map<string, { url: string; secret: string; events: string[] }>();
 
-  function authOnly(req: Request, res: Response, next: NextFunction): void {
-    const uid = userIdFromToken(store, bearer(req));
-    if (!uid) { res.status(401).json({ error: "unauthorized" }); return; }
-    (req as Request & { userId: string }).userId = uid;
-    next();
-  }
+  const authOnly = createAuthOnly(store);
 
   interface Ctx { teamId: string; uid: string; members: MemberBrief[]; isOwner: boolean }
   function ctx(req: Request, res: Response): Ctx | null {
     const uid = (req as Request & { userId?: string }).userId;
     if (!uid) { res.status(401).json({ error: "unauthorized" }); return null; }
     const teamId = ps(req, "id");
-    const team = store.getWorkspaceTeam(teamId, uid);
-    if (!team) { res.status(404).json({ error: "not_found" }); return null; }
-    const members: MemberBrief[] = team.members.map((m) => ({
-      userId: m.user.id, displayName: m.user.displayName, role: m.role,
-    }));
+    const members = store.getTeamMemberRoster(teamId, uid);
+    if (!members) { res.status(404).json({ error: "not_found" }); return null; }
     const me = members.find((m) => m.userId === uid);
     if (!me) { res.status(403).json({ error: "forbidden" }); return null; }
     return { teamId, uid, members, isOwner: me.role === "owner" };
@@ -82,6 +68,14 @@ export function createV2Router(opts: V2RouteOptions): Router {
       userIds: c.members.filter((m) => m.userId !== excludeUid).map((m) => m.userId),
       event: event as unknown as WsServerEvent,
     });
+  }
+
+  function capture(c: Ctx, label: string): void {
+    try {
+      v2.saveBlueprintSnapshot(c.teamId, c.uid, label, v2.listNodes(c.teamId), v2.listWires(c.teamId));
+    } catch {
+      /* 快照失败不能阻断真实改动 */
+    }
   }
 
   function dispatch(c: Ctx, eventName: string, payload: object): void {
@@ -96,8 +90,8 @@ export function createV2Router(opts: V2RouteOptions): Router {
     }).catch(() => { /* 出站通知失败不能影响交付本身 */ });
   }
 
-  async function patAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const found = v2.tokenBySecret(bearer(req));
+  function patAuth(req: Request, res: Response, next: NextFunction): void {
+    const found = v2.tokenBySecret(bearerToken(req));
     if (!found) { res.status(401).json({ error: "unauthorized" }); return; }
     (req as Request & { pat: { teamId: string; userId: string; scopes: ExternalTokenScope[] } }).pat = found;
     next();
@@ -113,12 +107,29 @@ export function createV2Router(opts: V2RouteOptions): Router {
   /* ─────────────── 好友（无 IM） ─────────────── */
 
   router.get("/api/friends/search", authOnly, wrap((req, res) => {
+    const uid = (req as Request & { userId: string }).userId;
     const q = String(req.query.q ?? "").trim();
     const kw = q.toLowerCase();
+    const requests = v2.listFriendRequests(uid);
+    const outgoing = new Set(requests.outgoing.filter((item) => item.status === "pending").map((item) => item.toUserId));
+    const incoming = new Set(requests.incoming.filter((item) => item.status === "pending").map((item) => item.fromUserId));
     const users = store.listTeamMembers().map((m) => m.user)
+      .filter((u) => u.id !== uid)
       .filter((u) => !kw || u.username.toLowerCase().includes(kw) || u.displayName.toLowerCase().includes(kw))
       .slice(0, 20)
-      .map((u) => ({ id: u.id, username: u.username, displayName: u.displayName }));
+      .map((u) => ({
+        id: u.id,
+        username: u.username,
+        displayName: u.displayName,
+        online: presence.isOnline(u.id),
+        relation: v2.friendPair(uid, u.id)
+          ? "friend" as const
+          : outgoing.has(u.id)
+            ? "outgoing_pending" as const
+            : incoming.has(u.id)
+              ? "incoming_pending" as const
+              : "none" as const,
+      }));
     res.json({ users });
   }));
 
@@ -126,6 +137,9 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const parsed = FriendRequestCreateBodySchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const uid = (req as Request & { userId: string }).userId;
+    const to = store.findUserById(parsed.data.toUserId);
+    if (!to) { res.status(404).json({ error: "not_found" }); return; }
+    const from = store.findUserById(uid);
     const result = v2.createFriendRequest(uid, parsed.data.toUserId, parsed.data.note ?? "");
     if (result === "self") { res.status(422).json({ error: "cannot_friend_self" }); return; }
     if (result === "exists") {
@@ -133,19 +147,22 @@ export function createV2Router(opts: V2RouteOptions): Router {
       res.json({ request: existing ? { ...existing, note: existing.note ?? "" } : null });
       return;
     }
-    const to = store.findUserById(parsed.data.toUserId);
-    const from = store.findUserById(uid);
-    const team = v2.listFriendRequests(uid).outgoing.find((r) => r.id === result.id);
-    res.status(201).json({
-      request: {
-        ...result,
+    const request = {
+      ...result,
+      fromDisplayName: from?.displayName ?? uid,
+      toDisplayName: to.displayName,
+      note: result.note ?? "",
+    };
+    publishBroadcast({
+      userIds: [to.id],
+      event: {
+        type: "friend_signal",
+        kind: "request",
         fromDisplayName: from?.displayName ?? uid,
-        toDisplayName: to?.displayName ?? parsed.data.toUserId,
-        ...(team?.note ? { note: team.note } : {}),
-      },
+        request,
+      } as unknown as WsServerEvent,
     });
-    const c = ctx(req, res);
-    if (c) emit(c, { type: "friend_signal", kind: "request", fromDisplayName: from?.displayName ?? uid });
+    res.status(201).json({ request });
   }));
 
   router.get("/api/friends/requests", authOnly, wrap((req, res) => {
@@ -166,19 +183,41 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const uid = (req as Request & { userId: string }).userId;
     const updated = v2.reviewFriendRequest(ps(req, "id"), uid, parsed.data.decision);
     if (!updated) { res.status(404).json({ error: "not_found" }); return; }
-    res.json({
-      ok: true as const,
-      request: { ...updated, fromDisplayName: store.findUserById(updated.fromUserId)?.displayName ?? updated.fromUserId },
-    });
+    const request = { ...updated, fromDisplayName: store.findUserById(updated.fromUserId)?.displayName ?? updated.fromUserId };
+    if (parsed.data.decision === "accept") {
+      publishBroadcast({
+        userIds: [updated.fromUserId],
+        event: {
+          type: "friend_signal",
+          kind: "accepted",
+          fromDisplayName: store.findUserById(uid)?.displayName ?? uid,
+          request,
+        } as unknown as WsServerEvent,
+      });
+    }
+    let friendship: import("@heming/shared").FriendDTO | undefined;
+    if (parsed.data.decision === "accept") {
+      const peer = store.findUserById(updated.fromUserId);
+      if (peer) {
+        const myTeams = new Set(store.listWorkspaceTeams(uid).map((t) => t.id));
+        const sharedTeams = store.listWorkspaceTeams(peer.id).filter((t) => myTeams.has(t.id)).length;
+        friendship = {
+          userId: peer.id,
+          username: peer.username,
+          displayName: peer.displayName,
+          online: presence.isOnline(peer.id),
+          sharedTeamCount: sharedTeams,
+        };
+      }
+    }
+    res.json({ ok: true as const, request, ...(friendship ? { friendship } : {}) });
   }));
 
   router.get("/api/friends", authOnly, wrap((req, res) => {
     const uid = (req as Request & { userId: string }).userId;
-    const shared = (other: string) => {
-      const mine = new Set(store.listWorkspaceTeams(uid).map((t) => t.id));
-      return store.listWorkspaceTeams(other).filter((t) => mine.has(t.id)).length;
-    };
-    res.json({ friends: v2.listFriends(uid, shared, () => false, (id) => {
+    const mine = new Set(store.listWorkspaceTeams(uid).map((t) => t.id));
+    const shared = (other: string) => store.listWorkspaceTeams(other).filter((t) => mine.has(t.id)).length;
+    res.json({ friends: v2.listFriends(uid, shared, (id) => presence.isOnline(id), (id) => {
       const u = store.findUserById(id);
       return u ? { username: u.username, displayName: u.displayName } : undefined;
     }) });
@@ -197,11 +236,63 @@ export function createV2Router(opts: V2RouteOptions): Router {
     if (!v2.friendPair(c.uid, parsed.data.friendUserId)) { res.status(422).json({ error: "not_a_friend" }); return; }
     const user = store.findUserById(parsed.data.friendUserId);
     if (!user) { res.status(404).json({ error: "not_found" }); return; }
-    res.json({ ok: true, member: { userId: user.id, displayName: user.displayName, role: "member" } });
+    const snapshot = store.addWorkspaceMember(c.teamId, c.uid, user.username);
+    if (snapshot === null) { res.status(404).json({ error: "not_found" }); return; }
+    if (snapshot === "forbidden") { res.status(403).json({ error: "forbidden" }); return; }
+    if (snapshot === "user_not_found") { res.status(404).json({ error: "not_found" }); return; }
+    if (snapshot === "already_member") { res.status(409).json({ error: "already_member" }); return; }
+    const joined = snapshot.members.find((member) => member.user.id === user.id);
+    const member = joined
+      ? { userId: joined.user.id, displayName: joined.user.displayName, role: joined.role, joinedAt: joined.joinedAt }
+      : { userId: user.id, displayName: user.displayName, role: "member" as const };
+    const teamName = snapshot.team.name;
+    publishBroadcast({
+      userIds: [user.id, ...c.members.map((item) => item.userId)],
+      event: {
+        type: "team_signal",
+        signal: {
+          dedupeKey: `team:member_joined:${c.teamId}:${user.id}:${Date.now()}`,
+          tier: "p1_aggregate",
+          kind: "team_member_joined",
+          teamId: c.teamId,
+          teamName,
+          title: "已加入团队",
+          summary: `${store.findUserById(c.uid)?.displayName ?? "队长"} 邀请你加入 ${teamName}`.slice(0, 60),
+          occurredAt: new Date(nowMs()).toISOString(),
+          actorName: store.findUserById(c.uid)?.displayName ?? c.uid,
+        },
+      } as unknown as WsServerEvent,
+    });
+    res.json({ ok: true, member });
   }));
 
   /* ─────────────── 蓝图 / 工作项 ─────────────── */
 
+  router.post("/api/teams/:id/presence", authOnly, wrap((req, res) => {
+    const parsed = z.object({
+      x: z.number().finite(),
+      y: z.number().finite(),
+      mode: z.enum(["browse", "drag", "wire"]),
+      nodeId: z.string().max(80).optional(),
+    }).strict().safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error);
+    const c = ctx(req, res); if (!c) return;
+    const displayName = c.members.find((member) => member.userId === c.uid)?.displayName
+      ?? store.findUserById(c.uid)?.displayName
+      ?? c.uid;
+    emit(c, {
+      type: "presence_cursor",
+      teamId: c.teamId,
+      userId: c.uid,
+      displayName,
+      x: parsed.data.x,
+      y: parsed.data.y,
+      mode: parsed.data.mode,
+      ...(parsed.data.nodeId ? { nodeId: parsed.data.nodeId } : {}),
+      at: nowMs(),
+    }, c.uid);
+    res.json({ ok: true });
+  }));
   router.get("/api/teams/:id/blueprint", authOnly, wrap((req, res) => {
     const c = ctx(req, res); if (!c) return;
     const nodes = v2.listNodes(c.teamId);
@@ -209,10 +300,33 @@ export function createV2Router(opts: V2RouteOptions): Router {
     res.json({ nodes, wires: v2.listWires(c.teamId), conflicts, memberLoads: memberLoads(nodes, c.members) });
   }));
 
+  router.get("/api/teams/:id/blueprint/snapshots", authOnly, wrap((req, res) => {
+    const c = ctx(req, res); if (!c) return;
+    res.json({ snapshots: v2.listBlueprintSnapshots(c.teamId) });
+  }));
+
+  router.post("/api/teams/:id/blueprint/snapshots", authOnly, wrap((req, res) => {
+    const parsed = z.object({ label: z.string().max(80).default("手动打点") }).strict().safeParse(req.body ?? {});
+    if (!parsed.success) return invalid(res, parsed.error);
+    const c = ctx(req, res); if (!c) return;
+    const snapshot = v2.saveBlueprintSnapshot(c.teamId, c.uid, parsed.data.label, v2.listNodes(c.teamId), v2.listWires(c.teamId));
+    res.status(201).json({ snapshot });
+  }));
+
+  router.post("/api/teams/:id/blueprint/snapshots/:snapshotId/restore", authOnly, wrap((req, res) => {
+    const c = ctx(req, res); if (!c) return;
+    capture(c, "恢复前");
+    const restored = v2.restoreBlueprintSnapshot(c.teamId, ps(req, "snapshotId"));
+    if (!restored) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ ok: true, snapshot: restored });
+    emit(c, { type: "blueprint_updated", teamId: c.teamId, actorId: c.uid, kind: "snapshot", entityId: restored.id }, c.uid);
+  }));
+
   router.post("/api/teams/:id/blueprint/nodes", authOnly, wrap((req, res) => {
     const parsed = CreateNodeBodySchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const c = ctx(req, res); if (!c) return;
+    capture(c, "建卡前");
     const owner = parsed.data.ownerId ? c.members.find((m) => m.userId === parsed.data.ownerId) : undefined;
     const ownerName = parsed.data.ownerName ?? owner?.displayName ?? store.findUserById(c.uid)?.displayName ?? c.uid;
     const node = v2.insertNode(c.teamId, parsed.data, ownerName);
@@ -225,6 +339,11 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const parsed = PatchNodeBodySchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const c = ctx(req, res); if (!c) return;
+    const keys = Object.keys(parsed.data);
+    const posOnly = keys.length > 0 && keys.every((k) => k === "x" || k === "y");
+    const existing = v2.listNodes(c.teamId).find((n) => n.id === ps(req, "nodeId"));
+    if (!existing) { res.status(404).json({ error: "not_found" }); return; }
+    if (!posOnly) capture(c, "改卡前");
     const node = v2.patchNode(c.teamId, ps(req, "nodeId"), parsed.data);
     if (!node) { res.status(404).json({ error: "not_found" }); return; }
     res.json({ node });
@@ -233,6 +352,7 @@ export function createV2Router(opts: V2RouteOptions): Router {
 
   router.delete("/api/teams/:id/blueprint/nodes/:nodeId", authOnly, wrap((req, res) => {
     const c = ctx(req, res); if (!c) return;
+    capture(c, "删卡前");
     const result = v2.deleteNode(c.teamId, ps(req, "nodeId"));
     if (!result) { res.status(404).json({ error: "not_found" }); return; }
     res.json(result);
@@ -254,14 +374,26 @@ export function createV2Router(opts: V2RouteOptions): Router {
     if (wouldCreateCycle(wires, parsed.data.fromNode, parsed.data.toNode)) {
       res.status(409).json({ error: "dependency_cycle" }); return;
     }
+    capture(c, "连线前");
     const wire = v2.insertWire(c.teamId, parsed.data);
     const conflicts = detectRadarConflicts(v2.listLeases(c.teamId));
     res.status(201).json({ wire, conflicts });
     emit(c, { type: "blueprint_updated", teamId: c.teamId, actorId: c.uid, kind: "wire", entityId: wire.id }, c.uid);
   }));
 
+  router.patch("/api/teams/:id/blueprint/wires/:wireId", authOnly, wrap((req, res) => {
+    const parsed = PatchWireBodySchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error);
+    const c = ctx(req, res); if (!c) return;
+    capture(c, "改线注前");
+    const wire = v2.patchWireMeta(c.teamId, ps(req, "wireId"), parsed.data.meta);
+    if (!wire) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ wire });
+    emit(c, { type: "blueprint_updated", teamId: c.teamId, actorId: c.uid, kind: "wire", entityId: wire.id }, c.uid);
+  }));
   router.delete("/api/teams/:id/blueprint/wires/:wireId", authOnly, wrap((req, res) => {
     const c = ctx(req, res); if (!c) return;
+    capture(c, "断线前");
     const ok = v2.deleteWire(c.teamId, ps(req, "wireId"));
     if (!ok) { res.status(404).json({ error: "not_found" }); return; }
     const conflicts = detectRadarConflicts(v2.listLeases(c.teamId));
@@ -307,6 +439,18 @@ export function createV2Router(opts: V2RouteOptions): Router {
   }));
 
   /* ─────────────── 防撞车雷达 ─────────────── */
+
+  router.get("/api/teams/:id/proofs/:proofId", authOnly, wrap((req, res) => {
+    const c = ctx(req, res); if (!c) return;
+    const proof = v2.getProof(c.teamId, ps(req, "proofId"));
+    if (!proof) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ proof });
+  }));
+
+  router.get("/api/teams/:id/work-items/:nodeId/proofs", authOnly, wrap((req, res) => {
+    const c = ctx(req, res); if (!c) return;
+    res.json({ proofs: v2.listProofsByNode(c.teamId, ps(req, "nodeId")) });
+  }));
 
   router.post("/api/teams/:id/radar/heartbeat", authOnly, wrap((req, res) => {
     const parsed = RadarHeartbeatBodySchema.safeParse(req.body);
@@ -370,11 +514,11 @@ export function createV2Router(opts: V2RouteOptions): Router {
   router.post("/api/teams/:id/external-tokens", authOnly, wrap((req, res) => {
     const parsed = z.object({ label: z.string().min(1).max(80), scopes: z.array(z.enum([
       "work_items:read", "work_items:write", "conventions:read", "conventions:write", "radar:write",
-    ])).min(1) }).strict().safeParse(req.body);
+    ])).min(1), expiresInDays: z.number().int().min(1).max(365).optional() }).strict().safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const c = ctx(req, res); if (!c) return;
     if (!c.isOwner) { res.status(403).json({ error: "forbidden" }); return; }
-    const { token, dto } = v2.createToken(c.teamId, parsed.data.label, parsed.data.scopes, c.uid);
+    const { token, dto } = v2.createToken(c.teamId, parsed.data.label, parsed.data.scopes, c.uid, parsed.data.expiresInDays);
     res.status(201).json({ tokenId: dto.id, rawToken: token, prefix: dto.prefix, scopes: dto.scopes, item: dto });
   }));
 
@@ -532,4 +676,3 @@ export function createV2Router(opts: V2RouteOptions): Router {
 function withVouchCount(item: import("@heming/shared").TeamConventionDTO) {
   return { ...item, vouchCount: item.vouches.length };
 }
-

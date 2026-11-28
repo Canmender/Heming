@@ -1,7 +1,7 @@
 /**
  * 模型页「额度」这一片：其余来源的额度卡、额度走向、重置开关、换号上限。
  *
- * 从 `components/model/useModelPage.ts` 拆出来（见 docs/v2/CODE-AUDIT-AND-CLEANUP.md）。
+ * 从 `components/model/useModelPage.ts` 拆出来（见 docs/CODE-MAP.md）。
  * 拆出的目的：灵动岛展开舱的模型网关浮窗也要展示「多个来源合起来还剩多少」，
  * 但不需要订阅账号的登录/切号动作；把「读额度 + 算合计」独立成一份，
  * 浮窗与模型页看到的是同一套读数口径。

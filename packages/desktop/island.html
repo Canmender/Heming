@@ -39,12 +39,13 @@
     }
     .island {
       position: absolute;
-      top: 0;
+      top: 10px;
       left: 50%;
       display: flex;
       align-items: center;
       gap: 8px;
-      height: 32px;
+      height: 34px;
+      max-height: 34px;
       padding: 0 12px;
       border: 1px solid var(--island-border);
       border-radius: 999px;
@@ -52,13 +53,15 @@
       box-shadow: inset 0 1px 0 var(--island-top-hi);
       color: var(--island-ink);
       transform: translateX(-50%);
-      transition: width 240ms var(--ease-enter), height 240ms var(--ease-enter), border-radius 240ms var(--ease-enter);
+      transition: width 240ms var(--ease-enter), max-height 240ms var(--ease-enter), border-radius 240ms var(--ease-enter);
       -webkit-app-region: no-drag;
     }
     .island[hidden] { display: none; }
     .island.hint { border-color: rgb(247 246 242 / 0.22); }
+    .island.dormant { min-width: 184px; cursor: pointer; }
+    .island.dormant:hover { border-color: rgb(247 246 242 / 0.24); }
     .island.is-expanded {
-      top: 0;
+      top: 10px;
       width: min(400px, calc(100vw - 24px));
       height: auto;
       max-height: 320px;
@@ -68,7 +71,7 @@
       padding: 12px 14px 14px;
       border-radius: 20px;
       box-shadow: var(--island-shadow);
-      transition: width 240ms var(--ease-enter), border-radius 240ms var(--ease-enter);
+      transition: width 240ms var(--ease-enter), max-height 240ms var(--ease-enter), border-radius 240ms var(--ease-enter);
     }
     .pill-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--island-accent); }
@@ -149,6 +152,29 @@
       .island { transition: none !important; }
       .spin { animation: none !important; border-top-color: var(--island-accent); }
     }
+      .quick-card-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .quick-card-input {
+        flex: 1;
+        min-width: 0;
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid var(--island-border);
+        border-radius: 10px;
+        background: var(--island-surface-sub);
+        color: var(--island-ink);
+        font-size: 12px;
+        outline: none;
+      }
+      .quick-card-input:focus {
+        border-color: var(--island-accent);
+      }
+      .island.dormant.is-drop-over {
+        border-color: var(--island-accent);
+      }
   </style>
 </head>
 <body>
@@ -199,6 +225,44 @@
 
       function activity() {
         return snapshot && snapshot.primary ? snapshot.primary : null;
+      }
+
+      var dormantExpanded = false;
+
+      function renderDormant() {
+        if (dormantExpanded) {
+          root.className = "island is-expanded";
+          root.setAttribute("data-presentation", "expanded");
+          root.removeAttribute("data-act");
+          root.setAttribute("role", "dialog");
+          root.setAttribute("aria-label", "个人看板（默认）快速记卡");
+          root.innerHTML =
+            '<div class="panel-head">' +
+            '<span class="kind">个人看板（默认）</span>' +
+            '<p class="title">桌面常驻 · 快捷存卡</p>' +
+            '<button type="button" class="close" data-act="collapse-dormant" aria-label="收起">收起</button>' +
+            "</div>" +
+            '<div class="panel-body">' +
+            '<p class="meta">输入一句话回车直存，或把文字/文件拖到这里</p>' +
+            '<div class="quick-card-row">' +
+            '<input type="text" class="quick-card-input" id="quickCardInput" placeholder="记下一张卡片…" />' +
+            '<button type="button" class="btn primary" data-act="submit-quick-card">存卡</button>' +
+            "</div></div>" +
+            '<div class="panel-foot" style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end;">' +
+            '<button type="button" class="btn" data-act="open-blueprint">打开主工作台</button>' +
+            "</div>";
+          return;
+        }
+        root.className = "island dormant";
+        root.innerHTML =
+          '<span class="dot ok" aria-hidden="true"></span>' +
+          '<span class="label">个人看板（默认）</span>' +
+          '<span class="trailing">+ 记卡</span>';
+        root.setAttribute("data-presentation", "dormant");
+        root.setAttribute("data-act", "expand-dormant");
+        root.setAttribute("aria-label", "和鸣灵动岛，个人看板（默认）。点击或悬停快速记卡");
+        root.setAttribute("role", "button");
+        root.setAttribute("tabindex", "0");
       }
 
       function renderPill(activity) {
@@ -416,10 +480,12 @@
       function render() {
         var current = activity();
         if (!current) {
-          root.hidden = true;
           expanded = false;
+          root.hidden = false;
+          renderDormant();
           return;
         }
+        root.removeAttribute("data-act");
         var active = document.activeElement;
         focusKey = active && active !== document.body && root.contains(active)
           ? (active.getAttribute("data-focus") || active.getAttribute("data-act") || active.getAttribute("data-call") || null)
@@ -458,6 +524,33 @@
           return;
         }
         if (act === "collapse") { collapse(); return; }
+        if (act === "expand-dormant") {
+          dormantExpanded = true;
+          if (bridge && typeof bridge.requestFocus === "function") bridge.requestFocus();
+          render();
+          setInteractive(true);
+          var qInput = document.getElementById("quickCardInput");
+          if (qInput && typeof qInput.focus === "function") qInput.focus();
+          return;
+        }
+        if (act === "collapse-dormant") {
+          dormantExpanded = false;
+          render();
+          setInteractive(false);
+          return;
+        }
+        if (act === "submit-quick-card") {
+          var inputEl = document.getElementById("quickCardInput");
+          var title = inputEl && inputEl.value ? inputEl.value.trim() : "";
+          if (title) {
+            sendAction({ type: "quick-add-card", title: title });
+            inputEl.value = "";
+            dormantExpanded = false;
+            render();
+            setInteractive(false);
+          }
+          return;
+        }
         if (act === "dismiss") {
           if (!current) return;
           sendAction({ type: "island:dismiss", activityId: current.id });
@@ -547,7 +640,8 @@
         if (expanded) return;
         if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
           event.preventDefault();
-          expand();
+          if (!activity()) sendAction({ type: "nav:open-blueprint" });
+          else expand();
         }
       });
 
@@ -580,8 +674,63 @@
         }
         hoverTimer = 0;
         root.classList.remove("hint");
+        if (dormantExpanded) {
+          var qInput = document.getElementById("quickCardInput");
+          if (qInput && document.activeElement === qInput) return;
+          dormantExpanded = false;
+          render();
+          setInteractive(false);
+          return;
+        }
         if (expanded) collapse();
         else setInteractive(false);
+      });
+
+      root.addEventListener("keydown", function (event) {
+        if (event.target && event.target.id === "quickCardInput") {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            var title = event.target.value ? event.target.value.trim() : "";
+            if (title) {
+              sendAction({ type: "quick-add-card", title: title });
+              event.target.value = "";
+              dormantExpanded = false;
+              render();
+              setInteractive(false);
+            }
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            dormantExpanded = false;
+            render();
+            setInteractive(false);
+          }
+        }
+      });
+
+      root.addEventListener("dragover", function (event) {
+        event.preventDefault();
+        root.classList.add("is-drop-over");
+      });
+
+      root.addEventListener("dragleave", function () {
+        root.classList.remove("is-drop-over");
+      });
+
+      root.addEventListener("drop", function (event) {
+        event.preventDefault();
+        root.classList.remove("is-drop-over");
+        var dt = event.dataTransfer;
+        if (!dt) return;
+        var text = dt.getData("text/plain");
+        if (text && text.trim()) {
+          sendAction({ type: "quick-add-card", title: text.trim().slice(0, 120), summary: text.trim().slice(0, 400) });
+          return;
+        }
+        if (dt.files && dt.files.length > 0) {
+          var names = [];
+          for (var i = 0; i < dt.files.length; i += 1) names.push(dt.files[i].name);
+          sendAction({ type: "quick-add-card", title: "文件：" + names.join("、").slice(0, 100) });
+        }
       });
 
       document.addEventListener("keydown", function (event) {

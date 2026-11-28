@@ -1763,7 +1763,7 @@ export function runAgentMentions(
           };
           const toolSearchId = useDiscovery ? TOOL_SEARCH_NAME : "";
           /**
-           * 一次运行（= 一个回合）内 tools 数组冻结（docs/ThreeAgent/03 §3.2 G4）。
+           * 一次运行（= 一个回合）内 tools 数组冻结（docs/ARCHITECTURE.md §3.2 G4）。
            *
            * 以前 `toolsForRequest()` 每次请求都按当时的 `visible` 现算：`tool_search`
            * 一命中就往里塞 8 个 schema，下一轮又塞 8 个——toolsHash 逐轮变化，

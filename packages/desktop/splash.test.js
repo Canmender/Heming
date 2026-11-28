@@ -182,19 +182,11 @@ test("两段音效共用一个 AudioContext，并在 pagehide 关闭", () => {
 test("splash.html 用手写视频舞台承载「Heming」，素材真实存在", () => {
   assert.ok(html.includes('class="video-stage"'), "缺少视频舞台容器");
   assert.ok(html.includes('<video class="splash-video" id="splashVideo"'), "缺少视频节点");
-  assert.ok(html.includes('src="./assets/splash-heming-1080p.webm"'));
   assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'));
-  assert.ok(
-    html.indexOf('source src="./assets/splash-heming-1080p.webm"') <
-      html.indexOf('source src="./assets/splash-heming-1080p.mp4"'),
-    "VP9 WebM 必须排在 H.264 前",
-  );
   // 素材必须随桌面包分发，否则打包后是黑屏而不是「稍后再播」
-  for (const name of ["splash-heming-1080p.mp4", "splash-heming-1080p.webm"]) {
-    const file = path.join(__dirname, "assets", name);
-    assert.ok(fs.existsSync(file), "视频素材缺失：" + file);
-    assert.ok(fs.statSync(file).size > 1024 * 1024, `视频素材过小，可能被占位文件顶替：${name}`);
-  }
+  const file = path.join(__dirname, "assets", "splash-heming-1080p.mp4");
+  assert.ok(fs.existsSync(file), "视频素材缺失：" + file);
+  assert.ok(fs.statSync(file).size > 1024 * 1024, "视频素材过小，可能被占位文件顶替：splash-heming-1080p.mp4");
 });
 
 test("视频必须解包在 asar 外（Chromium 的 media 栈无法在 asar 里 seek）", () => {

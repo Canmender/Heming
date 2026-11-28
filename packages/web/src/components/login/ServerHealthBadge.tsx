@@ -15,7 +15,7 @@ interface ServerHealthBadgeProps {
 }
 
 const CHECK_INTERVAL_MS = 15_000;
-const PROBE_TIMEOUT_MS = 4_000;
+const PROBE_TIMEOUT_MS = 8_000;
 
 export function ServerHealthBadge({
   autoProbe = import.meta.env.MODE !== "test",

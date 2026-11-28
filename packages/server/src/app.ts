@@ -1,5 +1,10 @@
 import express, { type Request, type Response, type NextFunction } from "express";
-import { scryptSync, randomBytes, randomUUID, timingSafeEqual, createHash } from "node:crypto";
+import { scrypt, scryptSync, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
+import { bearerToken, createAuthOnly } from "./httpHelpers.js";
+import { createSlidingWindowLimiter as createBoundedLimiter } from "./rateLimit.js";
+import { clipByCodePoints } from "./textClip.js";
 import { dirname, join } from "node:path";
 import {
   RegisterBodySchema,
@@ -34,7 +39,6 @@ import {
   type SharedFileMeta,
   type TeamEvent,
   type TeamSignalKind,
-  type TeamPlanItem,
   type TeamTask,
 } from "@heming/shared";
 import { MAX_MESSAGES_PER_PAGE, type Store } from "./sqliteStore.js";
@@ -55,8 +59,6 @@ import {
 } from "./teamSignals.js";
 import { presence } from "./presence.js";
 import { dayKeyUtc, parseDayKey, summarizeTeamUsage, usageRangeBounds } from "./teamUsage.js";
-import { createPluginCatalog } from "./pluginCatalog.js";
-import { createPluginMarketRouter } from "./pluginMarket.js";
 import { createSkillHubRouter } from "./skillHub.js";
 import { createV2Store, type V2Store } from "./v2/store.js";
 import { createV2Router } from "./v2/routes.js";
@@ -65,6 +67,22 @@ export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
   const hash = scryptSync(password, salt, 64).toString("hex");
   return `${salt}:${hash}`;
+}
+
+const scryptAsync = promisify(scrypt);
+
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  const hash = ((await scryptAsync(password, salt, 64)) as Buffer).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+export async function verifyPasswordAsync(password: string, stored: string): Promise<boolean> {
+  const [salt, hash] = stored.split(":");
+  if (!salt || !hash) return false;
+  const candidate = (await scryptAsync(password, salt, 64)) as Buffer;
+  const expected = Buffer.from(hash, "hex");
+  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
 }
 
 export function verifyPassword(password: string, stored: string): boolean {
@@ -116,7 +134,7 @@ function cors(req: Request, res: Response, next: NextFunction): void {
   // 任务/知识库）与技能社区下载头 x-skill-hub-key（skills/hubClient.ts:267）。维护规则同
   // d.111 的 x-heming-client：谁在用就列谁（d.412.4.209）。
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization,Content-Type,x-heming-client,x-skill-hub-key");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization,Content-Type,Idempotency-Key,x-heming-client,x-skill-hub-key");
   // 前端/桌面端要能从 JS 读到服务端分配的请求 id（排障时把浏览器报错对上服务端日志）。
   res.setHeader("Access-Control-Expose-Headers", "x-request-id");
   if (req.method === "OPTIONS") {
@@ -225,12 +243,6 @@ export function createSlidingWindowLimiter(windowMs: number, max: number): Slidi
   };
 }
 
-/** 请求里的 Bearer token（没有则空串）。 */
-function bearerToken(req: Request): string {
-  const header = req.header("authorization") ?? "";
-  return header.startsWith("Bearer ") ? header.slice(7) : "";
-}
-
 /** 限流用的客户端地址；取不到时用固定串（宁可全局限流，也不要意外放行）。 */
 function clientIp(req: Request): string {
   return req.ip || req.socket.remoteAddress || "unknown";
@@ -239,8 +251,6 @@ function clientIp(req: Request): string {
 export interface CreateAppOptions {
   /** 覆盖注册开关（优先于 HEMING_ALLOW_REGISTER），测试注入用；缺省读环境变量。 */
   allowRegister?: boolean;
-  /** 云端插件目录（测试注入；缺省 HEMING_PLUGIN_DIR 或 <cwd>/plugins-catalog）。 */
-  pluginDir?: string;
   /** 观测日志落点（测试注入）；缺省写 stdout（vitest 下静默）。 */
   logger?: (line: string) => void;
   /** 指标令牌覆盖（缺省读 HEMING_METRICS_TOKEN，调用时读取）。 */
@@ -271,32 +281,28 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
    */
   const dummyPasswordHash = hashPassword(randomBytes(16).toString("hex"));
   const obs = createObservability({ sink: opts?.logger, metricsToken: opts?.metricsToken });
-  /**
-   * 云端插件目录（d.86）：插件包是**独立产物**，不随安装包分发；这里只读发布目录。
-   * 缺省 `<cwd>/plugins-catalog`——部署时把该目录同步到服务器，或用 HEMING_PLUGIN_DIR 指定。
-   */
-  const pluginCatalog = createPluginCatalog({
-    dir:
-      opts?.pluginDir ??
-      process.env.HEMING_PLUGIN_DIR ??
-      join(process.cwd(), "plugins-catalog"),
-  });
   const app = express();
   // 最外层：先定/透传 x-request-id，finish 时统一落一行结构化日志与指标。
   // 放在 CORS 之前，预检 204 也有 request id 与计数。
   app.use(obs.middleware);
   app.use(cors);
-  /**
-   * 发布密钥：仓库写操作只认它，不认用户登录态（目录本身是公开的）。
-   * 提前声明：市场索引路由挂在 `express.json` 之前，也要用同一份密钥逻辑。
-   */
-  const publishKey = (process.env.HEMING_PLUGIN_PUBLISH_KEY ?? "").trim();
-  /**
-   * 市场索引 v2（d.105）：索引是发布工具生成的静态 JSON，服务端只原样分发。
-   * 必须挂在 `express.json` **之前**——PUT 的 body 要原样落盘，全局 json 解析会重排字节。
-   */
-  app.use("/api/plugin-market", createPluginMarketRouter({ dir: pluginCatalog.dir, publishKey }));
   app.use(express.json({ limit: "8mb" }));
+  app.use((req, res, next) => {
+    const accept = req.headers["accept-encoding"] ?? "";
+    if (!accept.includes("gzip")) { next(); return; }
+    const origJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (res.headersSent || res.getHeader("Content-Encoding")) return origJson(body);
+      const raw = JSON.stringify(body);
+      if (raw.length < 1024) return origJson(body);
+      const gz = gzipSync(raw);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Vary", "Accept-Encoding");
+      return res.send(gz);
+    }) as typeof res.json;
+    next();
+  });
   /**
    * 技能社区（d.109）：服务端代理虾评（上游没有 CORS 头，浏览器不能直连）。
    * 挂在 `express.json` 之后：`POST /api/skill-hub/register` 需要解析 JSON body。
@@ -355,202 +361,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     res.json(obs.snapshot());
   });
 
-  /**
-   * 插件目录：公开（包内容本就是公开产物，不含用户数据），不要求登录态。
-   * 只返回元数据；真正的 plugin.json 走下面那条原样分发路由，客户端自行校验 sha256。
-   */
-  app.get("/api/plugins", (_req, res) => {
-    res.json({ plugins: pluginCatalog.list(), generatedAt: new Date().toISOString() });
-  });
-
-  app.get("/api/plugins/:id/:version/manifest", (req, res) => {
-    const found = pluginCatalog.read(req.params.id, req.params.version);
-    if (!found) {
-      res.status(404).json({ error: "插件不存在" });
-      return;
-    }
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader("X-Plugin-Sha256", found.sha256);
-    res.send(found.bytes);
-  });
-
-  /**
-   * 插件仓库（d.95）：单个插件的全部版本。
-   * 目录只给「最新版」，这里给「历史版本 + 指纹」，客户端据此判断更新与回看旧版。
-   */
-  app.get("/api/plugins/:id", (req, res) => {
-    const detail = pluginCatalog.detail(req.params.id);
-    if (!detail) {
-      res.status(404).json({ error: "插件不存在" });
-      return;
-    }
-    res.json(detail);
-  });
-
-  /** 发布密钥：仓库写操作只认它，不认用户登录态（目录本身是公开的）。 */
-  function publishAuthorized(req: Request<{ [key: string]: string }>): boolean {
-    if (!publishKey) return false; // 未配置 = 关闭发布接口
-    const given = String(req.header("x-publish-key") ?? "");
-    return given.length === publishKey.length && given === publishKey;
-  }
-
-  /**
-   * 发布清单到仓库（运维/CI 用；界面不走这条路）。
-   *
-   * `PUT /api/plugins/:id/:version`：路径写 id/版本、body 是 plugin.json 全文。
-   * 服务端不解析权限、不执行代码，只做「id/版本字符集 + 大小 + 清单内 id/version 与路径一致」
-   * 三条校验，然后原样落盘；同版本重复 PUT = 覆盖（200，created=false），首次发布 201。
-   */
-  app.put("/api/plugins/:id/:version", (req, res) => {
-    if (!publishKey) {
-      res.status(503).json({ error: "云端插件仓库未开启发布接口（未配置 HEMING_PLUGIN_PUBLISH_KEY）" });
-      return;
-    }
-    if (!publishAuthorized(req)) {
-      res.status(401).json({ error: "发布密钥不正确" });
-      return;
-    }
-    const body = req.body as unknown;
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      res.status(400).json({ error: "请求体必须是 plugin.json 对象" });
-      return;
-    }
-    const manifest = body as Record<string, unknown>;
-    const id = req.params.id;
-    const version = req.params.version;
-    if (manifest.id !== id || manifest.version !== version) {
-      res.status(400).json({ error: "plugin.json 里的 id/version 必须与发布路径一致" });
-      return;
-    }
-    const bytes = Buffer.from(JSON.stringify(body, null, 2), "utf8");
-    /**
-     * 版本内容不可变（N15，学 MCP Registry）：同 id+版本已存在时，内容必须完全一致。
-     * 内容变了就要求提升版本号——否则已安装用户记录的 sha256 会和目录里同一版本的字节对不上，
-     * 更新/回滚判定全部失效。
-     *
-     * 比较分两层：字节 sha256 相同 → 幂等；字节不同但 JSON 内容相同（缩进/换行差异）→ 也幂等，
-     * 且**保留已存字节不重写**（否则服务端会把同一版本改成另一份字节，sha256 反而变了）。
-     */
-    const existing = pluginCatalog.read(id, version);
-    if (existing) {
-      const sha256 = createHash("sha256").update(bytes).digest("hex");
-      if (existing.sha256 !== sha256) {
-        let sameContent = false;
-        try {
-          sameContent = JSON.stringify(JSON.parse(existing.bytes.toString("utf8"))) === JSON.stringify(body);
-        } catch {
-          sameContent = false;
-        }
-        if (!sameContent) {
-          res.status(409).json({
-            error: "版本内容不可变：同 id/版本已发布且内容不同，请提升版本号后重新发布",
-          });
-          return;
-        }
-        res.status(200).json({
-          id,
-          version,
-          sha256: existing.sha256,
-          size: existing.bytes.length,
-          created: false,
-        });
-        return;
-      }
-    }
-    const result = pluginCatalog.publish(id, version, bytes);
-    if (result === "invalid_id" || result === "invalid_version") {
-      res.status(400).json({ error: "插件 id 或版本号格式不正确" });
-      return;
-    }
-    if (result === "too_large") {
-      res.status(413).json({ error: "plugin.json 过大（上限 256KB）" });
-      return;
-    }
-    if (result === "mismatch") {
-      res.status(400).json({ error: "plugin.json 里的 id/version 与路径不一致或无法解析" });
-      return;
-    }
-    res.status(result.created ? 201 : 200).json(result);
-  });
-
-  /** 下线某个版本（运维/CI 用）。 */
-  app.delete("/api/plugins/:id/:version", (req, res) => {
-    if (!publishKey) {
-      res.status(503).json({ error: "云端插件仓库未开启发布接口（未配置 HEMING_PLUGIN_PUBLISH_KEY）" });
-      return;
-    }
-    if (!publishAuthorized(req)) {
-      res.status(401).json({ error: "发布密钥不正确" });
-      return;
-    }
-    const result = pluginCatalog.remove(req.params.id, req.params.version);
-    if (result === "not_found") {
-      res.status(404).json({ error: "插件版本不存在" });
-      return;
-    }
-    res.status(204).end();
-  });
-  /**
-   * 发布界面插件包（d.98）：`PUT /api/plugins/:id/:version/package`，body 是 package.tgz 原始字节。
-   *
-   * 与清单分成两次 PUT（先清单、再包）：包必须能找到同 id/版本的清单，避免「有包没清单」的孤儿；
-   * 服务端只校验 id/版本字符集、大小（≤40MB）与清单已存在，**不解析包内容**——
-   * 解包配额、清单结构、entry 存在性都由客户端安装时再校验。
-   */
-  app.put(
-    "/api/plugins/:id/:version/package",
-    express.raw({ type: ["application/gzip", "application/x-gzip", "application/octet-stream"], limit: "40mb" }),
-    (req, res) => {
-      if (!publishKey) {
-        res.status(503).json({ error: "云端插件仓库未开启发布接口（未配置 HEMING_PLUGIN_PUBLISH_KEY）" });
-        return;
-      }
-      if (!publishAuthorized(req)) {
-        res.status(401).json({ error: "发布密钥不正确" });
-        return;
-      }
-      const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      if (bytes.length === 0) {
-        res.status(400).json({ error: "请求体必须是 package.tgz 原始字节" });
-        return;
-      }
-      const result = pluginCatalog.publishPackage(req.params.id, req.params.version, bytes);
-      if (result === "invalid_id" || result === "invalid_version") {
-        res.status(400).json({ error: "插件 id 或版本号格式不正确" });
-        return;
-      }
-      if (result === "too_large") {
-        res.status(413).json({ error: "插件包过大（上限 40MB）或为空" });
-        return;
-      }
-      if (result === "missing_manifest") {
-        res.status(409).json({ error: "先发布 plugin.json 再发布 package.tgz（同 id/版本）" });
-        return;
-      }
-      if (result === "conflict") {
-        res.status(409).json({ error: "同版本包内容不可变，请提升版本号" });
-        return;
-      }
-      res.status(result.created ? 201 : 200).json(result);
-    },
-  );
-
-  /**
-   * 界面插件包（d.98）：`package.tgz` 原样分发，客户端先比目录里的 sha256 再解包。
-   * 纯声明式插件没有这个文件，返回 404（客户端据此按「只装清单」处理）。
-   */
-  app.get("/api/plugins/:id/:version/package", (req, res) => {
-    const found = pluginCatalog.readPackage(req.params.id, req.params.version);
-    if (!found) {
-      res.status(404).json({ error: "插件包不存在" });
-      return;
-    }
-    res.setHeader("Content-Type", "application/gzip");
-    res.setHeader("X-Plugin-Package-Sha256", found.sha256);
-    res.send(found.bytes);
-  });
-
-  app.post("/api/auth/register", (req, res) => {
+  app.post("/api/auth/register", async (req, res) => {
     if (!allowRegister) {
       res.status(403).json({ error: "registration disabled" });
       return;
@@ -570,7 +381,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     const { username, password, displayName } = parsed.data;
     try {
-      const user = store.createUser(username, hashPassword(password), displayName);
+      const user = store.createUser(username, await hashPasswordAsync(password), displayName);
       // 只有真正建号成功才消耗 IP 配额：参数错/重名不该把人锁在门外。
       registerLimiter.record(ipKey);
       // 注册即视为一次活跃：名册「最近活跃」不应让刚注册的人显示为从未出现。
@@ -586,7 +397,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
    * 登录失败限流：同一 `ip|username` 15 分钟内失败 10 次 → 429 + Retry-After。
    * 成功登录清零；失败响应统一 401 `invalid credentials`，不区分「用户不存在 / 密码错」。
    */
-  app.post("/api/auth/login", (req, res) => {
+  app.post("/api/auth/login", async (req, res) => {
     const parsed = LoginBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "invalid body" });
@@ -602,7 +413,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     const row = store.findUserByUsername(parsed.data.username);
     // 用户不存在也验证一次假哈希（等时）；两种失败走同一条记录与同一条响应。
-    const passwordOk = verifyPassword(
+    const passwordOk = await verifyPasswordAsync(
       parsed.data.password,
       row?.passwordHash ?? dummyPasswordHash,
     );
@@ -678,9 +489,9 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
    * 不带 `teamId` 时调用方沿用旧口径（所有同队成员的并集），保证旧客户端不破。
    */
   const teamScopeIds = (viewerId: string, teamId: string): string[] | null => {
-    const snapshot = store.getWorkspaceTeam(teamId, viewerId);
-    if (!snapshot) return null;
-    return snapshot.members.map((m) => m.user.id);
+    const roster = store.getTeamMemberRoster(teamId, viewerId);
+    if (!roster) return null;
+    return roster.map((m) => m.userId);
   };
 
   /** 读 `?teamId=`：缺失 / 空串 / 非字符串都按「未指定」处理。 */
@@ -728,18 +539,8 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
   const ACTIVITY_RATE_WINDOW_MS = 60_000;
   const ACTIVITY_RATE_MAX = 120;
   const ACTIVITY_MAX_PER_ACTOR = 500;
-  const activityRate = new Map<string, number[]>();
-  const takeActivityRateToken = (actorId: string): boolean => {
-    const now = Date.now();
-    const recent = (activityRate.get(actorId) ?? []).filter((t) => now - t < ACTIVITY_RATE_WINDOW_MS);
-    if (recent.length >= ACTIVITY_RATE_MAX) {
-      activityRate.set(actorId, recent);
-      return false;
-    }
-    recent.push(now);
-    activityRate.set(actorId, recent);
-    return true;
-  };
+  const activityLimiter = createBoundedLimiter({ windowMs: ACTIVITY_RATE_WINDOW_MS, max: ACTIVITY_RATE_MAX });
+  const takeActivityRateToken = (actorId: string): boolean => activityLimiter.take(actorId);
 
   /**
    * 严格整型查询参数：只接受纯数字串。
@@ -885,20 +686,22 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     let inserted = 0;
     let skipped = 0;
-    for (const item of parsed.data.items) {
-      if (clearedAt !== null && Date.parse(item.occurredAt) <= clearedAt) {
-        skipped += 1;
-        continue;
+    store.runInTransaction(() => {
+      for (const item of parsed.data.items) {
+        if (clearedAt !== null && Date.parse(item.occurredAt) <= clearedAt) {
+          skipped += 1;
+          continue;
+        }
+        if (remaining <= 0) {
+          skipped += 1;
+          continue;
+        }
+        if (store.addTeamActivity(actorId, item)) {
+          inserted += 1;
+          remaining -= 1;
+        } else skipped += 1;
       }
-      if (remaining <= 0) {
-        skipped += 1;
-        continue;
-      }
-      if (store.addTeamActivity(actorId, item)) {
-        inserted += 1;
-        remaining -= 1;
-      } else skipped += 1;
-    }
+    });
     res.status(inserted > 0 ? 201 : 200).json({ inserted, skipped });
   });
 
@@ -935,7 +738,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       clearedDay === null
         ? parsed.data.items
         : parsed.data.items.filter((item) => item.date >= clearedDay);
-    for (const item of accepted) store.upsertTeamUsage(actorId, item);
+    store.runInTransaction(() => { for (const item of accepted) store.upsertTeamUsage(actorId, item); });
     // `written` = 实际入批条数（被水位拦下的不算）；`stored` = 该批去重后的行数。
     const stored = new Set(accepted.map((it) => `${it.date}\0${it.model}`)).size;
     res.status(200).json({ written: accepted.length, stored });
@@ -1189,7 +992,13 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       res.status(404).json({ error: "团队不存在" });
       return;
     }
-    res.json(snapshot);
+    res.json({
+      ...snapshot,
+      members: snapshot.members.map((member) => ({
+        ...member,
+        online: presence.isOnline(member.user.id),
+      })),
+    });
   });
 
   app.patch("/api/teams/:id", authOnly, (req, res) => {
@@ -1740,7 +1549,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
 
     // 文档02 §5.2：按动作分级推送，发起人自己永远排除。
-    const patchAfterSnap = store.getWorkspaceTeam(req.params.id, userId(req));
+    const patchAfterSnap = patchBeforeSnap;
     const signalBase = {
       teamId: req.params.id,
       actorId: userId(req),
@@ -2395,15 +2204,62 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
   // fetch + blob（downloadEncryptedFile/fetchFileBlobUrl/fetchFileBlobText）取字节、自带
   // mime 造 Blob，根本不读这个响应头，故固定为不可执行类型不破坏图片预览/下载。
   app.get("/api/files/:id/content", authOnly, (req, res) => {
-    const stored = store.getFile(req.params.id);
+    const stored = store.getFileBuffer(req.params.id);
     if (!stored) {
       res.status(404).json({ error: "not found" });
+      return;
+    }
+    const etag = `"${stored.contentHash}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    if (req.header("if-none-match") === etag) {
+      res.status(304).end();
       return;
     }
     res.setHeader("Content-Type", "application/octet-stream");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", "attachment");
-    res.send(Buffer.from(stored.contentBase64, "base64"));
+    res.send(stored.buffer);
+  });
+
+  app.get("/api/cloud/sync", authOnly, (req, res) => {
+    const scope = typeof req.query.scope === "string" && req.query.scope.trim() ? req.query.scope.trim() : "workspace";
+    const row = store.getCloudSync(userId(req), scope);
+    if (!row) { res.json(null); return; }
+    try {
+      res.json({ updatedAt: row.updatedAt, payload: JSON.parse(row.payload) });
+    } catch {
+      res.json(null);
+    }
+  });
+
+  app.post("/api/cloud/sync", authOnly, (req, res) => {
+    const body = req.body as { scope?: unknown; payload?: unknown } | undefined;
+    if (!body || typeof body.payload !== "object" || body.payload === null) {
+      res.status(400).json({ error: "invalid body" });
+      return;
+    }
+    const scope = typeof body.scope === "string" && body.scope.trim() ? body.scope.trim().slice(0, 64) : "workspace";
+    const serialized = JSON.stringify(body.payload);
+    if (serialized.length > 4 * 1024 * 1024) {
+      res.status(413).json({ error: "payload too large" });
+      return;
+    }
+    const uid = userId(req);
+    const updatedAt = store.putCloudSync(uid, scope, serialized);
+    let teamSynced = false;
+    const payloadObj = body.payload as { teamId?: unknown };
+    if (typeof payloadObj.teamId === "string" && payloadObj.teamId) {
+      const roster = store.getTeamMemberRoster(payloadObj.teamId, uid);
+      if (roster) {
+        teamSynced = true;
+        publishBroadcast({
+          userIds: roster.filter((m) => m.userId !== uid).map((m) => m.userId),
+          event: { type: "blueprint_updated", teamId: payloadObj.teamId, actorId: uid, kind: "snapshot", entityId: "cloud-sync" } as unknown as import("@heming/shared").WsServerEvent,
+        });
+      }
+    }
+    res.json({ ok: true, updatedAt, teamSynced });
   });
 
   // —— 智能体名册：产品只有唯一内置智能体（不可创建/修改/删除，对齐 Codex/Claude Code）——

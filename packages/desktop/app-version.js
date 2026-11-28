@@ -9,7 +9,7 @@
  * - `version`：electron-builder 只接受 semver，由 5 段派生（`d.0.1.0.0` → `0.1.0-build.0`）；
  * - `shortVersion` / `shortVersionWindows`：Windows 四段版本（`0.1.0.0`），仅作记录与工具用。
  *
- * 规则见 docs/VERSION-MANAGEMENT.md；bump 走 `node scripts/bump-version.mjs d.0.1.0.0`。
+ * 规则见 docs/DEVELOPMENT.md；bump 走 `node scripts/bump-version.mjs d.0.1.0.0`。
  */
 const LEGACY_VERSION = /^(\d+\.\d+\.\d+)(-dev\.(\d+))?$/;
 const CHANNEL_VERSION = /^([dmc])\.(\d+\.\d+\.\d+\.\d+)(-dev\.(\d+))?$/;

@@ -10,7 +10,13 @@ import {
 } from "../lib/api.js";
 import type { User } from "@heming/shared";
 import { bindTeamShareUser } from "../lib/team/share.js";
-import { clearGuestIdentity } from "../lib/localGuest.js";
+function clearLegacyLocalGuestIdentity(): void {
+  try {
+    localStorage.removeItem("heming.localGuest.identity");
+  } catch {
+    /* 隐私模式不可读：没有遗留身份可清 */
+  }
+}
 interface AuthState {
   token: string | null;
   user: User | null;
@@ -129,7 +135,7 @@ export const useAuthStore = create<AuthState>((set) => {
 
   // 2.0 起产品定位为纯联网团队协作。旧版本可能留下 heming.localGuest.identity，
   // 这里在模块启动时一次性清掉，避免升级后仍绕过登录页进入本地工作台。
-  clearGuestIdentity();
+  clearLegacyLocalGuestIdentity();
   const tokenAtBoot = getToken();
 
   return {
@@ -144,7 +150,7 @@ export const useAuthStore = create<AuthState>((set) => {
       try {
         const { token, user } = await apiLogin(username, password);
         setToken(token);
-        clearGuestIdentity(); // 真账号登录后单机身份立即失效（双条件 fail-closed）
+        clearLegacyLocalGuestIdentity(); // 真账号登录后单机身份立即失效（双条件 fail-closed）
         retryAttempt = 0;
         // 登录成功即绑定共享设置归属：早于 TeamPage/HomeTeamUsage 的任何上传。
         bindTeamShareUser(user.id);
@@ -170,7 +176,7 @@ export const useAuthStore = create<AuthState>((set) => {
       restoreEpoch += 1;
       retryAttempt = 0;
       setToken(null);
-      clearGuestIdentity();
+      clearLegacyLocalGuestIdentity();
       set({ token: null, user: null, status: "idle", error: null, restoreError: null });
     },
     async restore() {

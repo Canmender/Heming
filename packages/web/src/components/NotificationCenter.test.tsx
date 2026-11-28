@@ -131,7 +131,7 @@ describe("通知中心面板", () => {
     expect(useUiStore.getState().activeConversationId).toBe("c1");
   });
 
-  it("幕僚简报点进去：进幕僚页（d.48）", () => {
+  it("幕僚简报点进去：落到会话壳并打开简报 Tab", () => {
     const item = makeItem({
       kind: "staff",
       key: "staff:run-1",
@@ -144,11 +144,11 @@ describe("通知中心面板", () => {
     fireEvent.click(screen.getByRole("button", { name: "通知中心 1 条未读" }));
     fireEvent.click(screen.getByRole("button", { name: "打开通知：幕僚简报" }));
     // d.134：幕僚简报并入自动化插件的「简报」Tab
-    expect(useUiStore.getState().page).toBe("plugin:heming.automations");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().automationTab).toBe("briefing");
   });
 
-  it("自动化失败通知点进去：进自动化页并投递要选中的任务", () => {
+  it("自动化失败通知点进去：落到会话壳并投递要选中的任务", () => {
     const item = makeItem({
       kind: "automation",
       key: "automation:a1:error:1000",
@@ -167,13 +167,13 @@ describe("通知中心面板", () => {
     expect(within(dialog).getByText("自动化")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "打开通知：「同步本机归档」执行失败" }));
 
-    expect(useUiStore.getState().page).toBe("plugin:heming.automations");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().automationFocusId).toBe("a1");
     // 不带会话跳转：自动化失败通知不是某条聊天记录
     expect(useUiStore.getState().activeConversationId).toBeNull();
   });
 
-  it("工作流失败通知点进去：进自动化插件页并投递定位意图", () => {
+  it("工作流失败通知点进去：落到会话壳并投递定位意图", () => {
     const workflowId = "w1";
     const item = makeItem({
       kind: "workflow",
@@ -191,7 +191,7 @@ describe("通知中心面板", () => {
     expect(within(dialog).getByText("工作流")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "打开通知：工作流「抓取接口」执行失败" }));
 
-    expect(useUiStore.getState().page).toBe("plugin:heming.automations");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().automationTab).toBe("workflows");
     // 宿主只投递一次性意图；自动化页加载后自己 select 并消费
     expect(useUiStore.getState().workflowFocusId).toBe(workflowId);

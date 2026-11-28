@@ -131,7 +131,7 @@ const DEFAULT_API_ORIGIN = require("./app-config").apiOrigin();
  *
  * ★ 不用 `http://[::1]:*`：Chromium 的 CSP 语法**不接受 IPv6 字面量的端口通配**，
  *   实测会报 "contains an invalid source: 'http://[::1]:*'… ignored"（冒烟证据见
- *   docs/deploy.md §12.5）。只监听 IPv6 的本机服务，用 `HEMING_CSP_CONNECT` 显式加来源。
+ *   docs/OPERATIONS.md §12.5）。只监听 IPv6 的本机服务，用 `HEMING_CSP_CONNECT` 显式加来源。
  */
 const LOOPBACK_SOURCES = ["http://127.0.0.1:*", "http://localhost:*"];
 
@@ -245,7 +245,7 @@ function cspHeadersFor(urlPath, opts = {}) {
  * 3. `form-action 'none'` + `base-uri 'none'`：插件页没有表单提交与相对基址的正当用途。
  * 4. `frame-src 'none'`（d.110）：界面插件**不得嵌外部页面**（含 `widget://` 互嵌）。
  *    `connect-src` 白名单只约束插件自己的请求，管不到 iframe 里第三方页面的子资源
- *    （Figma 同款缺口，见 docs/PLUGINS.md §10）；直接禁止开 frame 比事后审计可靠。
+ *    （Figma 同款缺口，见 docs/CODE-MAP.md §10）；直接禁止开 frame 比事后审计可靠。
  *
  * ★ 最小基线（`object-src` / `base-uri` / `frame-ancestors` / `frame-src` /
  *   `form-action` 全 `'none'`，`default-src 'self'`）有回归用例钉住

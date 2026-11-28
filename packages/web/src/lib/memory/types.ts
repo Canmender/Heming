@@ -1,6 +1,6 @@
 /**
  * 三层记忆的数据契约（设计 §2）。
- * 字段名与 `docs/superpowers/plans/2026-10-17-agent-memory-skills.md` Task 1 严格一致，
+ * 字段名与 `docs/CODE-MAP.md` Task 1 严格一致，
  * 后续任务（上下文组装/记忆页）直接复用这些类型。
  *
  * d.114 起语义层多一种**指针型**条目（`source: "vault"`）：知识库笔记不复制正文进来，

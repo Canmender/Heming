@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import type { PluginPageId } from "../lib/pages/ids.js";
 
 /**
  * 导航页（固定 8 项：主页 / 团队 / 会话 / 插件 / 记忆 / 知识库 / 模型 / 设置）。
@@ -35,10 +34,7 @@ export type Page =
    * 不再进入 SESSION_PAGE_IDS——刷新不会恢复这个已下线页面；派发现在都在会话页内完成。
    */
   | "collab"
-  | "settings"
-  // d.124：插件页面（插件包声明的页面入口）。具体有哪些由 `lib/pages/registry.ts`
-  // 按「已装且启用」投影；这里只表达「页面 id 可以是插件页」这一形状事实。
-  | PluginPageId;
+  | "settings";
 
 /**
  * 已合并页面的旧 id（只保留在类型与解析里，不再出现在导航中）：
@@ -87,9 +83,9 @@ const LEGACY_MODULE_ROUTES: Partial<Record<Page, Page>> = {
   // d.02 §4.1：主页从默认入口退役，旧链接/Alt+1/命令面板的 "home" 一律折回
   // 一问一答主画布。直接写 state 的旧会话视图仍由 App 兼容渲染，但新跳转不再产生它。
   home: "chat",
-  infohub: "plugin:heming.infohub",
-  automations: "plugin:heming.automations",
-  workflows: "plugin:heming.automations",
+  infohub: "chat",
+  automations: "chat",
+  workflows: "chat",
   staff: "plugins",
   // d.409 的「协作」页已下线：旧链接/通知里的 collab 折回一问一答主画布，
   // 不再落到空白页或设置页（刷新恢复已在 SESSION_PAGE_IDS 收口）。
@@ -641,7 +637,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     // 幕僚页已并入自动化插件的「简报」Tab：旧入口（通知中心、首页待办等）直接落到那里，
     // 而不是被路由重定向回主页；页面本身由插件 bundle 渲染。
     set({
-      page: "plugin:heming.automations",
+      page: "chat",
       pageView: null,
       automationTab: "briefing",
       activeConversationId: null,
@@ -657,7 +653,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   },
   openInfohub: (intent) => {
     set({
-      page: "plugin:heming.infohub",
+      page: "chat",
       pageView: null,
       activeConversationId: null,
       pendingAttachment: null,
@@ -674,7 +670,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   consumeInfohubIntent: () => set({ infohubIntent: null }),
   openAutomations: (intent) => {
     set({
-      page: "plugin:heming.automations",
+      page: "chat",
       pageView: null,
       automationTab: "tasks",
       activeConversationId: null,
@@ -692,7 +688,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   consumeAutomationIntent: () => set({ automationIntent: null }),
   focusWorkflow: (workflowId) => {
     set({
-      page: "plugin:heming.automations",
+      page: "chat",
       pageView: null,
       automationTab: "workflows",
       activeConversationId: null,
@@ -816,7 +812,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   consumeTeamActivityFocus: () => set({ teamFocusActivityId: null }),
   focusAutomation: (taskId) => {
     set({
-      page: "plugin:heming.automations",
+      page: "chat",
       pageView: null,
       automationFocusId: taskId,
       // 与 setPage 同口径清掉跨页瞬态：自动化页不该继承任务区的投递/选中，

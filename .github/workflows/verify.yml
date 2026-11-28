@@ -4,9 +4,9 @@
 # 层级：L2                        目标时长：15–25 分钟（超时上限 30 分钟）
 # 触发：push 到 main / refactor/**、PR、手动 dispatch
 #
-# 为什么这么分层（ADR-1，见 docs/research/2026-11-15-agent-tuning-execution-plan.md §7）：
+# 为什么这么分层（ADR-1，见 docs/ARCHITECTURE.md）：
 #   L0 pre-commit 只查受影响包（<30s），L1 pre-push 查类型 + web 单测（3–8min），
-#   这一层才做「构建 + 全部包的单测 + 插件清单 + 确定性 eval」。
+#   这一层才做「构建 + 全部包的单测 + 文档链接 + 确定性 eval」。
 #   模型评测又贵又抖，**不进 PR**——这里跑的 eval 只用假网关与确定性断言，
 #   真实模型 eval 在 L3 nightly。这样 PR 的红绿只反映代码事实，不会被模型抖动污染。
 #
@@ -22,7 +22,7 @@
 #   pnpm --filter @heming/web test
 #   pnpm --filter @heming/server test && pnpm --filter @heming/shared test
 #   pnpm --filter @heming/desktop test
-#   pnpm build && pnpm plugin:check
+#   pnpm build && pnpm docs:check
 #   pnpm eval:agent -- --json evals/reports/ci.json
 # =============================================================================
 name: verify
@@ -51,20 +51,16 @@ env:
 
 jobs:
   verify:
-    name: L2 确定性门禁（typecheck + 全量单测 + build + plugin:check + 确定性 eval）
+    name: L2 确定性门禁（typecheck + 全量单测 + build + docs:check + 确定性 eval）
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      # pnpm 版本：优先取根 package.json 的 packageManager 字段；
-      # 本仓库当前**没有**该字段（2026-11-15 核对），所以固定 10（本机实测 pnpm 10.33.2）。
-      # 若将来补上 packageManager，可改成 `version: ${{ ... }}` 或直接删掉 version 让它自动读。
-      - name: 安装 pnpm 10
+      # pnpm 版本以根 package.json 的 packageManager 为准。
+      - name: 安装 pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: 安装 Node 24 并缓存 pnpm store
         uses: actions/setup-node@v4
@@ -77,8 +73,11 @@ jobs:
 
       # 根脚本是 `pnpm -r build && pnpm -r typecheck`：先构建被引用的包（shared 的 dist
       # 是 web/server 的类型来源），再做类型检查。所以这一步本身已经覆盖了一次 build。
-      - name: 类型检查（六个项目）
+      - name: 类型检查（全部 workspace 包）
         run: pnpm typecheck
+
+      - name: 文档链接检查
+        run: pnpm docs:check
 
       - name: 单测 · web（vitest run，并发固定 maxWorkers:8）
         run: pnpm --filter @heming/web test
@@ -95,8 +94,6 @@ jobs:
       - name: 构建
         run: pnpm build
 
-      - name: 插件清单校验
-        run: pnpm plugin:check
 
       # 确定性 eval：假网关、固定夹具、无第三方调用，所以不需要 secret，
       # 结果可复现（ADR-1：模型评测不进 PR）。脚本与题目由 T3/T4 提供，

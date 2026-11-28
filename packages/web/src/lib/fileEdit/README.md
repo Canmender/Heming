@@ -1,8 +1,8 @@
 # fileEdit · 本机文件工具（d.55，d.153 扩到六个）
 
 `file_read` / `file_write` / `file_edit` / `file_glob` / `file_grep` / `file_patch` 的纯逻辑层。
-规格见 `docs/superpowers/specs/2026-11-02-d53-file-edit-primitive.md`（实施记录在 §15）；
-d.153 的六个工具与「工作区即写根」改动见 `docs/HANDOFF.md` 对应版本条目。
+规格见 `docs/CODE-MAP.md`（实施记录在 §15）；
+d.153 的六个工具与「工作区即写根」改动见 `docs/INDEX.md` 对应版本条目。
 
 ## 分层（依赖单向，自下而上）
 

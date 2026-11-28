@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { PLUGIN_CATALOG_ID_RE, PLUGIN_CATALOG_VERSION_RE } from "./pluginCatalog.js";
+
+const MODULE_ID_RE = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+const MODULE_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /**
  * 云端模块目录（服务端 ↔ 客户端共用契约）。
@@ -16,9 +18,9 @@ import { PLUGIN_CATALOG_ID_RE, PLUGIN_CATALOG_VERSION_RE } from "./pluginCatalog
  */
 
 export const ModuleCatalogEntrySchema = z.object({
-  id: z.string().regex(PLUGIN_CATALOG_ID_RE),
+  id: z.string().regex(MODULE_ID_RE),
   name: z.string().min(1).max(128),
-  version: z.string().regex(PLUGIN_CATALOG_VERSION_RE),
+  version: z.string().regex(MODULE_VERSION_RE),
   description: z.string().max(2000).default(""),
   author: z.string().max(128).default(""),
   /**

@@ -1048,6 +1048,8 @@ export const WorkspaceTeamMemberSchema = z.object({
   user: UserSchema,
   role: TeamMemberRoleSchema,
   joinedAt: IsoTimeSchema,
+  /** 进程内在线态；旧服务端不返回时前端按离线处理。 */
+  online: z.boolean().optional(),
 });
 export type WorkspaceTeamMember = z.infer<typeof WorkspaceTeamMemberSchema>;
 

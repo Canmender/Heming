@@ -6,7 +6,7 @@
 
 [Unit]
 Description=Heming API (IM bridge)
-Documentation=file:///opt/heming/app/docs/deploy.md
+Documentation=file:///opt/heming/app/docs/OPERATIONS.md
 After=network-online.target
 Wants=network-online.target
 

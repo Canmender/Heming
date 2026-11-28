@@ -4,7 +4,7 @@
  *
  * 默认安装目录是 %LOCALAPPDATA%\Programs\Heming，两个理由：
  * - 必须是普通用户目录：D:\Heming 这类低完整性级别目录装进去会双击秒退且没有日志
- *   （见 docs/superpowers/specs/2026-11-07-installer-branding.md 第 7 节，踩过一次）；
+ *   （见 docs/CODE-MAP.md 第 7 节，踩过一次）；
  * - 目录名用 ASCII 的 Heming 而不是中文「和鸣」：安装后这个路径出现在启动参数、
  *   内置 Python 运行时和插件配置里，中文路径容易被外部工具按 GBK 处理成乱码。
  *

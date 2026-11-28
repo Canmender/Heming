@@ -99,7 +99,7 @@ describe("InterfacesPage", () => {
     expect(screen.getByRole("region", { name: "MCP 服务 已存在的服务" })).toBeInTheDocument();
   });
 
-  it("插件来源的服务显示「插件」徽标", () => {
+  it("插件来源的服务按普通私有服务展示，不再保留旧插件徽标", () => {
     registry.add({
       id: "plugin:acme.weather:weather",
       name: "天气服务",
@@ -109,8 +109,7 @@ describe("InterfacesPage", () => {
     });
     render(<InterfacesPage registry={registry} />);
     const card = screen.getByRole("region", { name: "MCP 服务 天气服务" });
-    // UPG-PLG-BUTTON-002：来源不再是静态 chip，而是「插件：<名>」的导航链接按钮。
-    expect(within(card).getByRole("button", { name: /打开插件/ })).toHaveTextContent("插件");
+    expect(within(card).queryByRole("button", { name: /打开插件/ })).toBeNull();
   });
 
   it("没有私有服务时只显示私有区引导文案（系统能力已不再在这里出卡片）", () => {

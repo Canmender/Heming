@@ -266,7 +266,7 @@ export function useModelPage() {
 
   /**
    * 「来源 / 额度 / 路由」三片状态与读取器拆到 hooks/model/*（见
-   * docs/v2/CODE-AUDIT-AND-CLEANUP.md 的拆分要求）。注入同一份 once/reportRead，
+   * docs/CODE-MAP.md 的拆分要求）。注入同一份 once/reportRead，
    * 于是拆分前后仍是「一个加载器同时只跑一份、失败原因汇总到一处」。
    */
   const providersSlice = useProviders({ runtime: { cli, once, reportRead } });

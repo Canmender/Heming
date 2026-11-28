@@ -37,6 +37,7 @@ describe("bump-version.mjs 降级守卫", () => {
     "packages/shared/package.json",
     "packages/setup/package.json",
     "packages/cli/package.json",
+    "packages/agent-core/package.json",
   ];
 
   function sandbox() {

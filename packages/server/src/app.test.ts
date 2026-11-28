@@ -573,7 +573,7 @@ describe("CORS 兜底（浏览器直连场景，手写中间件无依赖）", ()
     // 必须列全实际使用的 method/header，否则跨域部署下这些请求会被浏览器预检拦下（d.412.4.209）
     expect(res.headers["access-control-allow-methods"]).toBe("GET,POST,PUT,PATCH,DELETE,OPTIONS");
     expect(res.headers["access-control-allow-headers"]).toBe(
-      "Authorization,Content-Type,x-heming-client,x-skill-hub-key",
+      "Authorization,Content-Type,Idempotency-Key,x-heming-client,x-skill-hub-key",
     );
     expect(res.body).toEqual({});
   });
@@ -615,7 +615,7 @@ describe("CORS 兜底（浏览器直连场景，手写中间件无依赖）", ()
     expect(res.status).toBe(401);
     expect(res.headers["access-control-allow-origin"]).toBe("*");
     expect(res.headers["access-control-allow-headers"]).toBe(
-      "Authorization,Content-Type,x-heming-client,x-skill-hub-key",
+      "Authorization,Content-Type,Idempotency-Key,x-heming-client,x-skill-hub-key",
     );
   });
 });

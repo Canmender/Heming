@@ -33,8 +33,8 @@ const TITLE_BAR_SYMBOL_COLOR_DARK = "#f2f4f7";
 const WINDOW_BACKGROUND_DARK = "#111214";
 /** splash 浅色底取 `--panel`（#fbfaf7）：冷启动第一帧原来是纯白 #ffffff，
  * 与安装器暖纸 #f5f2ea、主窗 #f7f6f2 之间会闪一下冷白（UPG-DESK-DESIGN-002）。 */
-const SPLASH_BACKGROUND_LIGHT = "#fbfaf7";
-const SPLASH_BACKGROUND_DARK = "#16171a";
+const SPLASH_BACKGROUND_LIGHT = "#f2ece1";
+const SPLASH_BACKGROUND_DARK = "#141311";
 
 /** 主题同步 IPC 的严格枚举（与 widgetTheme.ts 发布的 theme 对齐）。 */
 const SUPPORTED_THEMES = Object.freeze(["light", "dark", "system"]);

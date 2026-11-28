@@ -12,8 +12,13 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
+const UI_CSS_FILES = ["index.css", "styles/ui-layout-primitives.css", "styles/ui-controls-primitives.css", "styles/ui-motion-primitives.css"];
+function readUiCss(): string {
+  return UI_CSS_FILES.map((rel) => readFileSync(join(process.cwd(), "src", rel), "utf8")).join("\n");
+}
 
-const css = readFileSync("src/index.css", "utf8");
+
+const css = readUiCss();
 const heatmap = readFileSync("src/components/TokenHeatmap.tsx", "utf8");
 
 /** 取某个选择器后的第一段 `{ ... }`（组件规则都是平铺声明，够用），并去掉注释。 */
@@ -144,7 +149,6 @@ describe("开关（Switch）配色跟随主题", () => {
   it.each([
     "src/components/ContextSettingsCard.tsx",
     "src/components/SkillsPage.tsx",
-    "src/components/plugins/shared.tsx",
   ])("%s 使用统一开关基元，不再各自复制一套", (file) => {
     const src = readFileSync(file, "utf8");
     expect(src, file).toMatch(/from "\.{1,2}\/ui\/Switch/);

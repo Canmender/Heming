@@ -425,6 +425,22 @@ export const useIslandStore = create<IslandState>((set, get) => {
           });
           return;
         }
+        case "quick-add-card": {
+          const blueprint = useBlueprintStore.getState();
+          const offset = (blueprint.nodes.length % 6) * 28;
+          void blueprint
+            .createNode({
+              kind: "work",
+              title: action.title,
+              x: 240 + offset,
+              y: 180 + offset,
+              ...(action.summary ? { summary: action.summary } : {}),
+            })
+            .then((node) => {
+              if (node) blueprint.pushNotice(`已存入「${node.title}」`, "quiet");
+            });
+          return;
+        }
         case "turn:abort": {
           const conversationId = action.conversationId ?? useUiStore.getState().activeConversationId;
           const abort = getIslandControls().abort;

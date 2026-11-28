@@ -8,7 +8,6 @@ import {
   type SkillPool,
 } from "../lib/skills/index.js";
 import { PageShell } from "./layout/PageShell.js";
-import { describeSystemPlugin, pluginStore, type PluginStore } from "../lib/plugins/index.js";
 import { useUiStore } from "../store/ui.js";
 import { useSessionTab } from "../lib/sessionState.js";
 import { SkillHubPanel } from "./skills/SkillHubPanel.js";
@@ -400,8 +399,6 @@ function SkillDetailDrawer({
   onClose,
   onDelete,
   systemName,
-  pluginName,
-  onOpenPlugin,
 }: {
   skill: SkillDefinition;
   onClose: () => void;
@@ -440,11 +437,6 @@ function SkillDetailDrawer({
                 SOURCE_LABEL[skill.source]
               )} · v{skill.version} ·{" "}
               {skill.enabled ? "已启用" : "未启用"}
-              {pluginName && onOpenPlugin ? (
-                <span className="ml-1 inline-flex align-middle">
-                  <PluginSourceChip pluginName={pluginName} onOpen={onOpenPlugin} />
-                </span>
-              ) : null}
             </div>
           </div>
           <Button type="button" onClick={onClose} size="sm" variant="ghost">
@@ -499,13 +491,11 @@ function SkillDetailDrawer({
 export interface SkillsViewProps {
   skills?: SkillPool;
   /** 插件 store（取「插件：<名>」来源徽标要用的显示名；测试可注入）。 */
-  plugins?: PluginStore;
   /**
    * 「插件：<名>」徽标被点时做什么。
    * 嵌入插件区时由宿主打开插件详情（同页弹窗）；不传则退回旧行为（投意图 + 切插件区），
    * 这样独立页/旧用例的跨页语义仍在，而宿主页内不再发生「自己跳自己」。
    */
-  onOpenPlugin?: (pluginId: string) => void;
   /** 额外容器类（宿主控制高度/内边距用；视图本身不自带 PageShell）。 */
   className?: string;
   /**
@@ -530,8 +520,6 @@ export type SkillsPageProps = SkillsViewProps;
  */
 export function SkillsView({
   skills = skillPool,
-  plugins = pluginStore,
-  onOpenPlugin,
   className = "",
   onChanged,
 }: SkillsViewProps = {}) {
@@ -549,27 +537,10 @@ export function SkillsView({
   const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
   /** 插件 id → 显示名（「插件：<名>」来源徽标用；插件店可注入便于单测）。 */
-  const pluginNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of plugins.list()) map.set(item.manifest.id, item.manifest.name);
-    return map;
-    // tick：本页内的安装/导入动作后刷新名字（插件店是可变单例）
-  }, [plugins, tick]);
 
   /** 系统插件的显示名（内置技能来源徽标用；不硬编码文案）。 */
-  const systemName = useMemo(() => describeSystemPlugin({ skills }).name, [skills]);
+  const systemName = "系统能力";
 
-  /**
-   * 「插件：<名>」徽标的动作：
-   * - 嵌入式（宿主传 onOpenPlugin）→ 宿主打开插件详情，留在插件区内；
-   * - 独立渲染（旧外壳/旧用例）→ 仍投既有 open-plugin 内存意图再切插件区。
-   */
-  const openPlugin =
-    onOpenPlugin ??
-    ((pluginId: string) => {
-      useUiStore.getState().setPaletteIntent("open-plugin", { id: pluginId });
-      useUiStore.getState().setPage("plugins");
-    });
   const [detailId, setDetailId] = useState<string | null>(null);
   // d.64 T3b：命令面板「插件命令」（target=skill）的定位意图。
   // 找不到该技能时只停在技能区：不报错、不弹空抽屉（页面已经切过来了）。
@@ -762,14 +733,6 @@ export function SkillsView({
                             SOURCE_LABEL[skill.source]
                           )}
                           {" "}· v{skill.version}
-                          {skill.pluginId && pluginNames.get(skill.pluginId) ? (
-                            <span className="ml-1.5 inline-flex align-middle">
-                              <PluginSourceChip
-                                pluginName={pluginNames.get(skill.pluginId)!}
-                                onOpen={() => openPlugin(skill.pluginId!)}
-                              />
-                            </span>
-                          ) : null}
                         </div>
                       </div>
                       <Switch
@@ -976,8 +939,6 @@ export function SkillsView({
           onClose={() => setDetailId(null)}
           onDelete={() => removeSkill(detail)}
           systemName={systemName}
-          pluginName={detail.pluginId ? pluginNames.get(detail.pluginId) : undefined}
-          onOpenPlugin={detail.pluginId ? () => openPlugin(detail.pluginId!) : undefined}
         />
       )}
 
@@ -1021,14 +982,14 @@ export function SkillsView({
  * App 侧已不再引用本组件。保留一个带 PageShell 的导出，只是让旧引用/旧用例
  * 在这段时间里不会把构建打挂；新代码请用 `SkillsView`。
  */
-export function SkillsPage({ skills, plugins, onChanged }: SkillsPageProps = {}) {
+export function SkillsPage({ skills, onChanged }: SkillsPageProps = {}) {
   return (
     <PageShell
       title="技能区"
       subtitle="技能区已并入插件区的「技能」视图；此独立入口仅作旧链接兼容。"
       width="wide"
     >
-      <SkillsView skills={skills} plugins={plugins} onChanged={onChanged} />
+      <SkillsView skills={skills} onChanged={onChanged} />
     </PageShell>
   );
 }

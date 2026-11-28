@@ -1,6 +1,4 @@
-import { isLocalGuest } from "../lib/localGuest.js";
 import { visiblePalettePages } from "../lib/palette/pages.js";
-import { useAuthStore } from "../store/auth.js";
 import { Dialog } from "./ui/Dialog.js";
 import { Kbd } from "./ui/Kbd.js";
 
@@ -21,7 +19,7 @@ interface ShortcutRow {
 }
 
 const GLOBAL_ROWS: ShortcutRow[] = [
-  { keys: ["Ctrl", "K"], label: "全局搜索（命令面板）" },
+  { keys: ["Ctrl", "K"], label: "聚焦底部智能体" },
   { keys: ["?"], label: "打开快捷键帮助" },
   { keys: ["Ctrl", "/"], label: "打开快捷键帮助（备用键）" },
   { keys: ["Esc"], label: "关闭当前弹窗 / 取消" },
@@ -81,7 +79,6 @@ function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
  * 所以这个面板开着时按 Esc 只关自己，不会误关下层别的弹窗（与全仓弹窗口径一致）。
  */
 export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
-  const authUser = useAuthStore((s) => s.user);
   return (
     <Dialog
       ariaLabel="快捷键"
@@ -96,7 +93,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }) {
         </p>
       }
     >
-      <Group title="导航" rows={navRows(isLocalGuest(authUser))} />
+      <Group title="导航" rows={navRows(false)} />
       <Group title="全局" rows={GLOBAL_ROWS} />
       <Group title="编辑" rows={EDIT_ROWS} />
     </Dialog>

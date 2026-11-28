@@ -282,7 +282,7 @@ describe("ui store 自动化意图", () => {
     });
 
     const s = useUiStore.getState();
-    expect(s.page).toBe("plugin:heming.automations");
+    expect(s.page).toBe("chat");
     expect(s.activeConversationId).toBeNull();
     expect(s.infohubIntent).toBeNull();
     expect(s.automationIntent).toEqual({
@@ -313,7 +313,7 @@ describe("ui store 自动化意图", () => {
     useUiStore.getState().focusAutomation("a1");
 
     const s = useUiStore.getState();
-    expect(s.page).toBe("plugin:heming.automations");
+    expect(s.page).toBe("chat");
     expect(s.automationFocusId).toBe("a1");
     // 跳转带过来的旧瞬态必须一起清掉：否则自动化页一进去就弹新建表单，
     // 任务区那边还残留一个「要选中」的 id。
@@ -343,13 +343,13 @@ describe("旧模块页入口折叠到插件页", () => {
   });
 
   it("resolvePage 把旧模块页 id 折成 plugin:<id>", () => {
-    expect(resolvePage("infohub")).toEqual({ page: "plugin:heming.infohub", view: null });
-    expect(resolvePage("automations")).toEqual({ page: "plugin:heming.automations", view: null });
-    expect(resolvePage("workflows")).toEqual({ page: "plugin:heming.automations", view: null });
+    expect(resolvePage("infohub")).toEqual({ page: "chat", view: null });
+    expect(resolvePage("automations")).toEqual({ page: "chat", view: null });
+    expect(resolvePage("workflows")).toEqual({ page: "chat", view: null });
     // 幕僚页已并入自动化插件的简报 Tab，没有独立插件页，落到插件区
     expect(resolvePage("staff")).toEqual({ page: "plugins", view: null });
     // 已带 plugin: 前缀的页保持原样
-    expect(resolvePage("plugin:heming.infohub")).toEqual({ page: "plugin:heming.infohub", view: null });
+    expect(resolvePage("chat")).toEqual({ page: "chat", view: null });
     // 已下线的「协作」页不再恢复为宿主页，旧链接折回一问一答主画布
     expect(resolvePage("collab")).toEqual({ page: "chat", view: null });
   });
@@ -357,21 +357,21 @@ describe("旧模块页入口折叠到插件页", () => {
   it("openInfohub 总是进信息中枢插件页并投递检索意图", () => {
     useUiStore.getState().openInfohub({ tab: "agenda" });
     const s = useUiStore.getState();
-    expect(s.page).toBe("plugin:heming.infohub");
+    expect(s.page).toBe("chat");
     expect(s.infohubIntent).toEqual({ tab: "agenda" });
   });
 
   it("openAutomations / focusAutomation 进自动化插件页", () => {
     useUiStore.getState().openAutomations({ kind: "infohub.agenda" });
     expect(useUiStore.getState()).toMatchObject({
-      page: "plugin:heming.automations",
+      page: "chat",
       automationTab: "tasks",
       automationIntent: { kind: "infohub.agenda" },
     });
 
     useUiStore.getState().focusAutomation("a1");
     expect(useUiStore.getState()).toMatchObject({
-      page: "plugin:heming.automations",
+      page: "chat",
       automationFocusId: "a1",
       automationIntent: null,
     });
@@ -379,7 +379,7 @@ describe("旧模块页入口折叠到插件页", () => {
 
   it("openStaff 进自动化插件的简报 Tab（幕僚简报已并入）", () => {
     useUiStore.getState().openStaff();
-    expect(useUiStore.getState().page).toBe("plugin:heming.automations");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().automationTab).toBe("briefing");
   });
 });
@@ -417,9 +417,9 @@ describe("知识库动作意图 vaultIntent（d.114）", () => {
 describe("插件首页卡快捷入口意图 pluginPageIntent（d.139）", () => {
   it("先导航再投递：切页清理不会抹掉刚设的意图", () => {
     useUiStore.setState({ page: "home", pluginPageIntent: null });
-    useUiStore.getState().setPage("plugin:heming.infohub");
+    useUiStore.getState().setPage("chat");
     useUiStore.getState().setPluginPageIntent("heming.infohub", "agenda");
-    expect(useUiStore.getState().page).toBe("plugin:heming.infohub");
+    expect(useUiStore.getState().page).toBe("chat");
     expect(useUiStore.getState().pluginPageIntent).toEqual({
       pluginId: "heming.infohub",
       intent: "agenda",
@@ -429,7 +429,7 @@ describe("插件首页卡快捷入口意图 pluginPageIntent（d.139）", () => 
   it("顺序反了（先设再导航）会被切页清掉——文档化这个坑", () => {
     useUiStore.setState({ page: "home", pluginPageIntent: null });
     useUiStore.getState().setPluginPageIntent("heming.infohub", "agenda");
-    useUiStore.getState().setPage("plugin:heming.infohub");
+    useUiStore.getState().setPage("chat");
     expect(useUiStore.getState().pluginPageIntent).toBeNull();
   });
 

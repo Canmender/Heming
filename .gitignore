@@ -19,7 +19,7 @@ packages/desktop/web-dist/
 # 属于**本机构建产物**，不入版本库：
 #   - 体积太大（单个 .pyc 就够撑爆仓库）
 #   - 内容是第三方包，与源码无关，变了也不该产生 diff
-# 需要重建时跑 prepare-runtime.mjs（见 docs/VERSION-MANAGEMENT.md）
+# 需要重建时跑 prepare-runtime.mjs（见 docs/DEVELOPMENT.md / docs/OPERATIONS.md）
 packages/desktop/runtime/
 
 # 本机项目记忆（WorkBuddy 的项目级日志，属机器本地状态）

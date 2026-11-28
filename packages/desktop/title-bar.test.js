@@ -113,9 +113,9 @@ test("窗口与 splash 底色随主题切换，splash 浅色跟随暖纸", () =>
   assert.equal(windowBackgroundColor("light"), WINDOW_BACKGROUND);
   assert.equal(windowBackgroundColor("dark"), WINDOW_BACKGROUND_DARK);
   assert.equal(windowBackgroundColor("system", true), WINDOW_BACKGROUND_DARK);
-  assert.equal(splashBackgroundColor("light"), "#fbfaf7");
-  assert.equal(splashBackgroundColor("dark"), "#16171a");
-  assert.equal(splashBackgroundColor("system", true), "#16171a");
+  assert.equal(splashBackgroundColor("light"), "#f2ece1");
+  assert.equal(splashBackgroundColor("dark"), "#141311");
+  assert.equal(splashBackgroundColor("system", true), "#141311");
 });
 
 test("applyTitleBarTheme 实时下发 setTitleBarOverlay（浅/深/系统）", () => {

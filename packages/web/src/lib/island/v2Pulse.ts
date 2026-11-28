@@ -1,7 +1,7 @@
 /**
  * 2.0 协同事件 → 灵动岛脉搏（纯映射）。
  *
- * 契约见 `docs/v2/agent-b-frontend-desktop/CONTRACT.md` 的 WS 新增五类事件：
+ * 契约见 `docs/DATA-AND-API.md` 的 WS 新增五类事件：
  * `radar_conflict` / `work_submitted` / `work_unlocked` / `friend_signal`
  * 都该在顶上那枚岛上留一句人话；`blueprint_updated` 只静默刷新画桌，不打扰人。
  *

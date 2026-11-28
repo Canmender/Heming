@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { V2Shell } from "./V2Shell.js";
 import { useBlueprintStore, __setBlueprintBackendForTests } from "../../store/blueprint.js";
 import { createLocalBlueprintBackend } from "../../lib/v2Api.js";
@@ -36,6 +36,9 @@ function resetDesk() {
     conflicts: [],
     memberLoads: [],
     members: [],
+    personalBoards: [],
+    activeBoardId: "local-desk",
+    activeBoardScope: "personal",
     selectedNodeId: null,
     spotlightUserId: null,
     dossierNodeId: null,
@@ -58,17 +61,37 @@ describe("V2Shell（v2 根壳）", () => {
     resetDesk();
   });
 
-  it("铺满视口的根壳只有四层：共创桌、灵动岛、左右悬浮件、浮层宿主", () => {
+  it("根壳只保留共创桌与顶部悬浮灵动岛", () => {
     render(<V2Shell desk={<div data-testid="desk-stub">共创桌</div>} />);
     const shell = screen.getByTestId("v2-shell");
     expect(shell).toBeTruthy();
     expect(screen.getByTestId("desk-stub").textContent).toBe("共创桌");
-    // 顶中灵动岛与两侧悬浮件
     expect(screen.getByTestId("dynamic-island")).toBeTruthy();
-    expect(screen.getByTestId("floating-team-board")).toBeTruthy();
-    expect(screen.getByTestId("floating-dialogue")).toBeTruthy();
+    expect(screen.getByTestId("island-dormant")).toBeTruthy();
+    expect(screen.queryByTestId("floating-team-board")).toBeNull();
+    expect(screen.queryByTestId("floating-dialogue")).toBeNull();
   });
 
+  it("托盘快速记卡信号会触发一次建卡请求", () => {
+    let quickCreate: (() => void) | null = null;
+    const unsubscribe = vi.fn();
+    Object.defineProperty(window, "heming", {
+      configurable: true,
+      value: {
+        onQuickCreateCard: (callback: () => void) => {
+          quickCreate = callback;
+          return unsubscribe;
+        },
+      },
+    });
+    const { unmount } = render(<V2Shell desk={<div>共创桌</div>} />);
+    const before = useBlueprintStore.getState().createCardRequest;
+    act(() => quickCreate?.());
+    expect(useBlueprintStore.getState().createCardRequest).toBe(before + 1);
+    unmount();
+    expect(unsubscribe).toHaveBeenCalled();
+    delete (window as Window & { heming?: unknown }).heming;
+  });
   it("壳里没有顶栏、侧栏或底部工具坞（2.0 的全部入口都在岛与浮件里）", () => {
     const { container } = render(<V2Shell desk={<div>共创桌</div>} />);
     expect(container.querySelector('[data-testid="topbar"]')).toBeNull();
@@ -77,20 +100,20 @@ describe("V2Shell（v2 根壳）", () => {
     expect(container.querySelector('[data-testid="toolbar-dock"]')).toBeNull();
   });
 
-  it("主胶囊本身是常驻入口：点开后出现指挥舱，再点收起", async () => {
+  it("顶岛中间「看板」段点击展开个人/团队看板切换面板，再点收起", async () => {
     render(<V2Shell desk={<div>共创桌</div>} />);
     const trigger = screen.getByTestId("island-dormant");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(trigger);
     await waitFor(() => {
-      expect(screen.getByTestId("island-cabin")).toBeTruthy();
+      expect(screen.getByRole("dialog", { name: "切换看板" })).toBeTruthy();
     });
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(trigger);
     await waitFor(() => {
-      expect(screen.queryByTestId("island-cabin")).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "切换看板" })).toBeNull();
     });
   });
 
@@ -110,16 +133,6 @@ describe("V2Shell（v2 根壳）", () => {
     });
   });
 
-  it("overlay=plugins 与脉络互斥：同时只挂一块面板", async () => {
-    render(<V2Shell desk={<div>共创桌</div>} />);
-    useBlueprintStore.getState().openOverlay("knowledge");
-    await waitFor(() => expect(screen.getByTestId("knowledge-overlay")).toBeTruthy());
-
-    useBlueprintStore.getState().openOverlay("plugins");
-    await waitFor(() => expect(screen.getByTestId("plugins-overlay")).toBeTruthy());
-    expect(screen.queryByTestId("knowledge-overlay")).toBeNull();
-  });
-
   it("Escape 收起当前浮层（不把遮罩留在桌面上）", async () => {
     render(<V2Shell desk={<div>共创桌</div>} />);
     useBlueprintStore.getState().openOverlay("knowledge");
@@ -129,11 +142,13 @@ describe("V2Shell（v2 根壳）", () => {
     await waitFor(() => expect(screen.queryByTestId("knowledge-overlay")).toBeNull());
   });
 
-  it("桌边对话板能把整段会话摊开：点「展开会话」挂出会话浮层", async () => {
+  it("顶岛右侧「集成」段可打开会话、知识库、模型、开放平台与设置", () => {
     render(<V2Shell desk={<div>共创桌</div>} />);
-    fireEvent.click(screen.getByTestId("dialogue-open-conversation"));
-
-    await waitFor(() => expect(screen.getByTestId("conversation-overlay")).toBeTruthy());
-    expect(await screen.findByTestId("conversation-surface-stub")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("island-seg-integrations"));
+    expect(screen.getByRole("dialog", { name: "集成与功能" })).toBeInTheDocument();
+    expect(screen.getByText("脉络知识库")).toBeInTheDocument();
+    expect(screen.getByText("模型网关")).toBeInTheDocument();
+    expect(screen.getByText("开放平台")).toBeInTheDocument();
+    expect(screen.getByText("设置")).toBeInTheDocument();
   });
 });

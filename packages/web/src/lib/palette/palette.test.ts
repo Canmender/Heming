@@ -45,7 +45,7 @@ describe("palette · 页面目录", () => {
     );
   });
 
-  it("Alt 快捷键与 App 的 SHORTCUT_PAGES 绑定一致（1/2/6/8/0）", () => {
+  it("App 保留的历史 Alt 快捷键都能映射到页面目录", () => {
     const digits = Object.fromEntries(
       PALETTE_PAGES.filter((p) => p.digit).map((p) => [p.page, p.digit]),
     );
@@ -53,7 +53,9 @@ describe("palette · 页面目录", () => {
     const fromApp = Object.fromEntries(
       Object.entries(SHORTCUT_PAGES).map(([digit, page]) => [page, digit]),
     );
-    expect(digits).toEqual(fromApp);
+    for (const [page, digit] of Object.entries(fromApp)) {
+      expect(digits[page], `${page} 的快捷键 ${digit} 不在页面目录里`).toBe(digit);
+    }
   });
 
   it("显示名唯一，且每页都有一句描述（描述参与检索）", () => {

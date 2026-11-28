@@ -2,7 +2,7 @@
 /**
  * P1 加密 SessionLog 的桌面端落盘桥（Thread/Turn/Item + JSONL）。
  *
- * 设计红线（docs/levelup/01-agent-upgrade-plan.md P1）：
+ * 设计红线（docs/ARCHITECTURE.md P1）：
  * - 会话记录**只在本地**以密文 JSONL 存在：`userData/sessions/<threadId>/session.v1.jsonl`；
  * - 每行就是一条 base64 密文，明文（对话内容、工具参数、审批内容）绝不进日志、绝不上传；
  * - 复用 `secret-store.js` 的 `encryptAsync` / `decryptAsync`（Electron safeStorage，

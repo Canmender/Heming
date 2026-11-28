@@ -15,8 +15,6 @@ import { useInfohubStore } from "./lib/infohub/store.js";
 import { bindTeamShareUser } from "./lib/team/share.js";
 import { ensureDesktopGateway } from "./lib/magpieHost.js";
 import { useAppPresence } from "./lib/appPresence.js";
-import { startWidgetEvents } from "./lib/widgetEvents.js";
-import { refreshWidgets } from "./lib/widgets/store.js";
 import { useLlmStore } from "./store/llm.js";
 import { hasOpenModal } from "./components/useModalA11y.js";
 import { SkeletonBlock, SkeletonLine } from "./components/ui/Skeleton.js";
@@ -27,8 +25,7 @@ import { useQuickAskTransfer } from "./lib/vault/quickAskTransfer.js";
 import { V2Shell } from "./components/v2/V2Shell.js";
 import { BlueprintDesk } from "./components/blueprint/BlueprintDesk.js";
 import { useBlueprintStore } from "./store/blueprint.js";
-import { usePluginPageEntries } from "./lib/pages/usePluginPages.js";
-import { pluginPageEntry } from "./lib/pages/registry.js";
+import { useAgentCapsuleStore } from "./store/agentCapsule.js";
 
 /**
  * 路由级懒加载：只留「按需出现」的全局浮层。
@@ -37,9 +34,6 @@ import { pluginPageEntry } from "./lib/pages/registry.js";
  * 而 `lazy()` 只认 default。这层包一下既满足契约，又不改任何组件的导出形态
  * （改导出形态会波及全部引用与测试）。
  */
-const CommandPalette = lazy(() =>
-  import("./components/CommandPalette.js").then((m) => ({ default: m.CommandPalette })),
-);
 const RegistryInstallCard = lazy(() =>
   import("./components/RegistryInstallCard.js").then((m) => ({ default: m.RegistryInstallCard })),
 );
@@ -97,7 +91,6 @@ export const SHORTCUT_PAGES: Partial<Record<string, Page>> = {
   "2": "team",
   "6": "settings",
   "8": "chat",
-  "0": "plugins",
 };
 
 /**
@@ -129,7 +122,6 @@ export function App() {
   const [bootDone, setBootDone] = useState(false);
   const handleBootDone = useCallback(() => setBootDone(true), []);
   const shellRef = useRef<HTMLDivElement>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // 启动动画的圆环落位：登录页用右半区（clipped），其它页保持中心扩散。
@@ -171,7 +163,7 @@ export function App() {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (hasOpenModal()) return;
-        setPaletteOpen((v) => !v);
+        useAgentCapsuleStore.getState().requestFocus();
         return;
       }
       const helpKey =
@@ -211,11 +203,7 @@ export function App() {
         />
       )}
       {/* 全局加一层除了命令面板之外的空壳：面板自己带着遮罩，不需要外层容器 */}
-      {paletteOpen && (
-        <Suspense fallback={null}>
-          <CommandPalette onClose={() => setPaletteOpen(false)} />
-        </Suspense>
-      )}
+
       {/* 快捷键帮助：`?` / Ctrl+/；Esc 由 useModalA11y 只关自己 */}
       {shortcutsOpen && <ShortcutsHelp onClose={() => setShortcutsOpen(false)} />}
     </>
@@ -300,7 +288,7 @@ function AppShell() {
     const reduced =
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setDeskPhase("in-desk"), reduced ? 160 : 680);
+    const timer = window.setTimeout(() => setDeskPhase("in-desk"), reduced ? 160 : 780);
     return () => window.clearTimeout(timer);
   }, [deskPhase]);
 
@@ -339,26 +327,6 @@ function AppShell() {
     });
   }, [authUser, mcpReady]);
 
-  // d.115：信息中枢插件生效 = 自动拉起本机边车（不依赖页面挂载），并自动识别、
-  // 空库时采集一次；插件停用 = 运行时一起下线（不删任何归档数据）。
-  // 2.0 没有插件页路由，但插件注册表投影仍是判据（插件浮层读同一份）。
-  const pluginPageEntries = usePluginPageEntries();
-  const infohubPluginOn =
-    pluginPageEntry(pluginPageEntries, "plugin:heming.infohub")?.available === true;
-  useEffect(() => {
-    if (!infohubPluginOn) {
-      if (!useInfohubStore.getState().running) return;
-      void useInfohubStore
-        .getState()
-        .disconnect()
-        .catch(() => {
-          /* 停用时的进程回收失败不该影响界面：页面入口已下线，重新启用会再拉起 */
-        });
-      return;
-    }
-    void useInfohubStore.getState().ensureRunning();
-  }, [infohubPluginOn]);
-
   // 系统通知点击 → 主进程回传会话 id → 打开会话（未登录时忽略，登录后再点即可）
   useEffect(() => {
     const bridge = typeof window !== "undefined" ? window.__heming_notify : undefined;
@@ -369,85 +337,8 @@ function AppShell() {
     });
   }, []);
 
-  // 界面插件（原桌宠，d.98）的「打开设置 / 气泡直达页面」出口：主进程只转发白名单页面。
-  // 2.0 里「设置」落到浮窗、「团队」落到右侧看板；旧页面色（会话/任务/幕僚）统一忽略。
-  useEffect(() => {
-    const bridge = typeof window !== "undefined" ? window.__heming_widgets : undefined;
-    if (!bridge?.onOpenPage) return;
-    return bridge.onOpenPage((request) => {
-      const page = request?.page;
-      const desk = useBlueprintStore.getState();
-      if (page === "settings") {
-        desk.openModal("settings");
-      } else if (page === "team" || page === "tasks") {
-        desk.setBoardExpanded(true);
-      }
-      // 白名单之外的 page（主进程已过滤过）一律忽略
-    });
-  }, []);
-
-  // 界面插件的对话上下文（d.98 §3.4 `chatConfig`）：widget 要一句话短回复时向主进程要，
-  // 主进程再向主窗要一次「可用智能体 + 绑定」。Key 不出主进程——这里只给智能体列表与提示词，
-  // 网关地址/Key 由主进程补（用户供应商 Key 不经过这条通道）。
-  // ★ `binding.agentId` 固定回 null：桌宠绑哪个智能体是**插件设置**（主进程持有），
-  //   主进程转发给 widget 前会用 settings.agentId 覆盖；主窗不替它决定。
-  useEffect(() => {
-    const bridge = typeof window !== "undefined" ? window.__heming_widgets : undefined;
-    if (!bridge?.onChatConfigRequest || !bridge?.replyChatConfig) return;
-    return bridge.onChatConfigRequest((request) => {
-      const requestId = request?.requestId;
-      if (!requestId) return;
-      void (async () => {
-        try {
-          // 单智能体固定：名册只为拿内置智能体（服务端保证存在一个），拉不到就回落到本地常量。
-          const { useChatStore } = await import("./store/chat.js");
-          if (useChatStore.getState().agentsRoster.length === 0) {
-            try {
-              await useChatStore.getState().loadAgentsRoster();
-            } catch {
-              /* 名册拉不到也不要让 widget 空着：下面回落到 SYSTEM_AGENT */
-            }
-          }
-          const llm = useLlmStore.getState();
-          const prompt = llm.prompts[SYSTEM_AGENT_ID]?.trim();
-          const agent = useChatStore.getState().agentsRoster[0] ?? SYSTEM_AGENT;
-          const agents = [{ id: agent.id, name: agent.name, ...(prompt ? { prompt } : {}) }];
-          bridge.replyChatConfig?.(requestId, {
-            agents,
-            binding: { agentId: null },
-            // d.125：后台任务模型（归档/摘要）与模型目录一起下发；主进程再按目录校验 id
-            models: llm.models.map((model) => ({ id: model.id, name: model.name })),
-            backgroundModel: llm.backgroundModel,
-          });
-        } catch {
-          bridge.replyChatConfig?.(requestId, {
-            agents: [],
-            binding: { agentId: null },
-            models: [],
-            backgroundModel: null,
-          });
-        }
-      })();
-    });
-  }, []);
-
-  // 通知中心 → 界面插件的事件转发（脱敏后交给主进程；主进程再按 permissions.events 分发）。
-  // 静态引入：这只是几十行的纯逻辑，不牵任何重模块（首屏零负担）。
-  useEffect(() => {
-    return startWidgetEvents();
-  }, []);
-
-  // d.124：界面插件的页面入口由主进程记录驱动，进入应用时先拉一次列表
-  // （浏览器里没有 `__heming_widgets`，refreshWidgets 是 no-op，不会多发请求）。
-  useEffect(() => {
-    void refreshWidgets();
-  }, []);
-
-  if (!authUser) {
-    // token 仍在 = 只是暂时恢复不了（断网/服务重启）；显示重连面板而不是登录页，
-    // 避免一次网络抖动就把已登录用户踢回登录。401 会清 token，这里自然回落登录页。
-    const hasToken = Boolean(getToken());
-    if (!hasToken) return <LoginPage entering={false} />;
+  const hasToken = Boolean(getToken());
+  if (!authUser && hasToken) {
     return (
       <div className="flex h-screen flex-col overflow-hidden">
         <TitleBar />
@@ -466,14 +357,18 @@ function AppShell() {
     );
   }
 
-  const entering = deskPhase === "entering-desk";
+  const entering = Boolean(authUser) && deskPhase === "entering-desk";
+  const showLogin = !authUser || entering;
+  const stackPhase = !authUser ? "logged-out" : entering ? "entering" : "in-desk";
   return (
-    <div className="v2-auth-stack" data-phase={entering ? "entering" : "in-desk"}>
-      <V2Shell key="desk" desk={<BlueprintDesk />} />
-      {entering ? <LoginPage key="login" entering /> : null}
-      <Suspense fallback={null}>
-        <RegistryInstallCard />
-      </Suspense>
+    <div className="v2-auth-stack" data-phase={stackPhase}>
+      {authUser ? <V2Shell key="desk" desk={<BlueprintDesk />} /> : null}
+      {showLogin ? <LoginPage key="login" entering={entering} /> : null}
+      {authUser ? (
+        <Suspense fallback={null}>
+          <RegistryInstallCard />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

@@ -3,7 +3,7 @@
  *
  * 这一层是**纯类型 + 一层薄规整**（零 React、零 store），对齐 Registry v0.1 的实测响应。
  *
- * 两个必须记住的实测结论（详见 docs/research/2026-10-22-registry-architecture.md §0）：
+ * 两个必须记住的实测结论（详见 docs/ARCHITECTURE.md §0）：
  * 1. 字段是**驼峰**（`registryType`），不是 snake_case——按 snake_case 写会把所有包判成未知，列表直接空；
  * 2. **同一个 `server.name` 会重复出现多次**（每个版本一条），必须去重。
  */

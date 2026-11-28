@@ -1,12 +1,11 @@
 /**
- * 精装双页卷宗：左页工程记录、右页工坊（意图 Diff / 实测凭证 / 页边批注），
- * 底部朱砂方印落印验收、打回修订，Esc 收起。
+ * 精装双页卷宗：左页工程记录（时间选择器 + 多负责人 + 无路径代码）、右页便签墙。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { DiveInDossier } from "./DiveInDossier.js";
-import { makeNode, makeNote, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.test-fixtures.js";
+import { makeNode, makeWire, resetBlueprintStore, seedDesk } from "./fixtures.test-fixtures.js";
 
 function reviewNode(): ReturnType<typeof makeNode> {
   return makeNode({
@@ -18,11 +17,10 @@ function reviewNode(): ReturnType<typeof makeNode> {
     ownerId: "member-you",
     ownerName: "我",
     status: "in_review",
-    dueLabel: "周五",
+    dueLabel: "2026-11-28 18:00",
     nudgeCount: 2,
     x: 0,
     y: 0,
-    meta: { diffSummary: "+ retryQueue.attach(session)\n- 直接丢弃", proofSummary: "npm test: 41 passed" },
   });
 }
 
@@ -36,10 +34,16 @@ afterEach(() => {
 });
 
 describe("卷宗 · 左页工程记录", () => {
-  it("编号、标题、状态、负责人、截止、催办与上下游连线都写清楚", () => {
+  it("编号、标题、状态、多负责人、时间选择器与上下游连线都齐全，且无路径字段", () => {
     const node = reviewNode();
     const wires = [makeWire("w1", "work-a", "flow_out", "review-1", "flow_in", "flow")];
-    seedDesk([node, upstream()], wires, { dossierNodeId: node.id });
+    seedDesk([node, upstream()], wires, {
+      dossierNodeId: node.id,
+      members: [
+        { userId: "member-you", displayName: "我", role: "owner", online: true },
+        { userId: "member-lin", displayName: "林晚", role: "member", online: true },
+      ],
+    });
     render(<DiveInDossier node={node} />);
 
     const dossier = screen.getByTestId("dossier");
@@ -48,63 +52,53 @@ describe("卷宗 · 左页工程记录", () => {
     expect(within(dossier).getByDisplayValue("验收续期链路")).toBeTruthy();
     expect(within(dossier).getByText("#R-01 · 编审")).toBeTruthy();
     expect((within(dossier).getByRole("combobox", { name: "状态" }) as HTMLSelectElement).value).toBe("in_review");
-    expect(within(dossier).getByDisplayValue("周五")).toBeTruthy();
+    expect((within(dossier).getByLabelText("截止时间") as HTMLInputElement).value).toBe("2026-11-28T18:00");
+    expect(within(dossier).queryByText("路径 / 代码位置")).toBeNull();
     expect(within(dossier).getByText(/已催 2 次/)).toBeTruthy();
     expect(within(dossier).getByText("来自 会话续期弱网 · 执行流")).toBeTruthy();
+
+    // 多选负责人并保存
+    fireEvent.click(within(dossier).getByRole("button", { name: "林晚" }));
+    fireEvent.click(within(dossier).getByRole("button", { name: "保存" }));
+    return waitFor(() => {
+      const updated = useBlueprintStore.getState().nodes.find((n) => n.id === "review-1");
+      expect(updated?.ownerName).toBe("我、林晚");
+    });
   });
 
-  it("没有记录与连线时给中文空态，不装客服腔", () => {
+  it("没有连线时给中文空态", () => {
     const node = makeNode({ id: "work-a", kind: "work", title: "会话续期弱网", x: 0, y: 0 });
     seedDesk([node], [], { dossierNodeId: node.id });
     render(<DiveInDossier node={node} />);
-    expect(screen.getAllByText("暂无").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("暂无")).toBeTruthy();
   });
 });
 
-describe("卷宗 · 右页工坊", () => {
-  it("有意图 Diff 与实测凭证就显示等宽正文，没有就给占位", () => {
+describe("卷宗 · 右页便签墙", () => {
+  it("空便签墙显示引导，贴上便签后持久化到 node.meta.stickyNotesJson 并支持撕掉", async () => {
     const node = reviewNode();
     seedDesk([node], [], { dossierNodeId: node.id });
-    const { unmount } = render(<DiveInDossier node={node} />);
-    expect(screen.getByText(/retryQueue\.attach/)).toBeTruthy();
-    expect(screen.getByText("npm test: 41 passed")).toBeTruthy();
-    unmount();
+    render(<DiveInDossier node={node} />);
 
-    const bare = makeNode({ id: "review-2", kind: "review", status: "in_review", x: 0, y: 0 });
-    seedDesk([bare], [], { dossierNodeId: bare.id });
-    render(<DiveInDossier node={bare} />);
-    expect(screen.getAllByText("暂无").length).toBeGreaterThanOrEqual(2);
-  });
+    expect(screen.getByText("还没有便签")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "薄荷绿" }));
+    fireEvent.change(screen.getByLabelText("写一张便签"), { target: { value: "先补一个弱网重试单测" } });
+    fireEvent.click(screen.getByRole("button", { name: "贴上便签" }));
 
-  it("页边批注显示作者、正文与未决状态，可标为已处理", () => {
-    const node = reviewNode();
-    seedDesk([node], [], {
-      dossierNodeId: node.id,
-      marginalia: { [node.id]: [makeNote({ id: "note-1", nodeId: node.id, body: "弱网重试要退避" })] },
+    expect(await screen.findByDisplayValue("先补一个弱网重试单测")).toBeInTheDocument();
+    await waitFor(() => {
+      const updated = useBlueprintStore.getState().nodes.find((n) => n.id === node.id);
+      const parsed = JSON.parse(String(updated?.meta?.stickyNotesJson ?? "[]"));
+      expect(parsed).toHaveLength(1);
+      expect(parsed[0]).toMatchObject({ text: "先补一个弱网重试单测", color: "mint" });
     });
-    render(<DiveInDossier node={node} />);
-    expect(screen.getByText("周叙", { selector: ".bp-note-author" })).toBeTruthy();
-    expect(screen.getByText("弱网重试要退避")).toBeTruthy();
-    expect(screen.getByText("悬而未决")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "把 周叙 的批注标为已处理" }));
-    expect(useBlueprintStore.getState().marginalia[node.id][0].resolved).toBe(true);
-  });
-
-  it("写一条页边批注：落笔后进列表，批注锚在右页当前区块", () => {
-    const node = reviewNode();
-    seedDesk([node], [], { dossierNodeId: node.id });
-    render(<DiveInDossier node={node} />);
-
-    fireEvent.pointerDown(screen.getByText("实测凭证"));
-    fireEvent.change(screen.getByLabelText("在页边留一句话"), { target: { value: "退避上限要写进约定" } });
-    fireEvent.click(screen.getByRole("button", { name: "落笔" }));
-
-    const notes = useBlueprintStore.getState().marginalia[node.id];
-    expect(notes).toHaveLength(1);
-    expect(notes[0].body).toBe("退避上限要写进约定");
-    expect(notes[0].anchor).toBe("实测凭证");
-    expect(notes[0].author).toBe("我");
+    fireEvent.click(screen.getByRole("button", { name: "撕掉这张便签" }));
+    await waitFor(() => {
+      const updated = useBlueprintStore.getState().nodes.find((n) => n.id === node.id);
+      const parsed = JSON.parse(String(updated?.meta?.stickyNotesJson ?? "[]"));
+      expect(parsed).toHaveLength(0);
+    });
   });
 });
 

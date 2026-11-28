@@ -6,7 +6,7 @@
  * HITL 反过来 import 这里的纯函数（见 `lib/hitl/policy.ts`）。
  * 这样 45+ 个用例可以全是纯函数单测，不需要 jsdom、不需要 mock 网络。
  *
- * 协议形状见规格 `docs/superpowers/specs/2026-11-02-d53-file-edit-primitive.md` §3。
+ * 协议形状见规格 `docs/CODE-MAP.md` §3。
  */
 
 /** 补丁里的一行：上下文 / 新增 / 删除。 */

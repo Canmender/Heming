@@ -15,9 +15,6 @@ import "../../styles/v2-shell.css";
 const KnowledgePage = lazy(() =>
   import("../knowledge/KnowledgePage.js").then((module) => ({ default: module.KnowledgePage })),
 );
-const PluginsPage = lazy(() =>
-  import("../PluginsPage.js").then((module) => ({ default: module.PluginsPage })),
-);
 const ConversationSurface = lazy(() =>
   import("../chat/ConversationSurface.js").then((module) => ({
     default: module.ConversationSurface,
@@ -32,7 +29,6 @@ const FOCUSABLE =
 
 const OVERLAY_COPY = {
   knowledge: { eyebrow: "脉络", title: "团队活记忆与工艺库" },
-  plugins: { eyebrow: "插件", title: "能力与外部接入" },
   conversation: { eyebrow: "会话", title: "和鸣会话" },
   model: { eyebrow: "模型", title: "模型网关" },
 } as const;
@@ -143,8 +139,6 @@ export function OverlayHost() {
           <Suspense fallback={<p className="v2-overlay-loading">正在翻开这一页…</p>}>
             {overlay === "knowledge" ? (
               <KnowledgePage />
-            ) : overlay === "plugins" ? (
-              <PluginsPage />
             ) : overlay === "model" ? (
               <ModelPage />
             ) : (

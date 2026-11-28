@@ -1,5 +1,5 @@
 /**
- * Cache-Safe 上下文分层（docs/levelup/01-agent-upgrade-plan.md §P0-A）。
+ * Cache-Safe 上下文分层（docs/ARCHITECTURE.md §P0-A）。
  *
  * 问题：`buildAgentContext` 把「人设 + 项目约定 + 运行环境（now / todos /
  * contextUsage / activeSubagents / teamTasks / 记忆召回 / 命中技能）」全部拼进

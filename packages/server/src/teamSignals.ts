@@ -1,6 +1,7 @@
 import type { TeamSignal, TeamTask } from "@heming/shared";
 import type { Store } from "./sqliteStore.js";
 import { publishBroadcast } from "./events.js";
+import { clipByCodePoints } from "./textClip.js";
 
 /**
  * 团队高价值信号的构造与定向推送（文档02 §3.6 / §5.2）。
@@ -32,7 +33,7 @@ export interface BuildTeamSignalInput {
 
 /** 按「字符」而不是 UTF-16 码元截断，中文不会被切成半个字符。 */
 function clip60(value: string): string {
-  return [...value.trim()].slice(0, 60).join("");
+  return clipByCodePoints(value.trim(), 60);
 }
 
 const TIER_BY_KIND: Record<string, TeamSignal["tier"]> = {

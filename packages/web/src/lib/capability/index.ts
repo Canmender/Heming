@@ -4,7 +4,6 @@ import {
   filesProvider,
   infohubProvider,
   mcpProvider,
-  pluginMarketProvider,
   selfProvider,
   shellProvider,
   todoProvider,
@@ -42,7 +41,6 @@ export const capabilityRegistry = new CapabilityRegistry()
   .register(toolOutputProvider)
   .register(webToolsProvider)
   .register(infohubProvider)
-  .register(pluginMarketProvider)
   .register(teamProvider)
   .register(selfProvider);
 
@@ -53,7 +51,6 @@ export {
   filesProvider,
   infohubProvider,
   mcpProvider,
-  pluginMarketProvider,
   selfProvider,
   shellProvider,
   teamProvider,

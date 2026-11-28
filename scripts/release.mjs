@@ -2,7 +2,7 @@
 /**
  * 和鸣一条命令发版。
  *
- * 过去发版是照着 `docs/VERSION-MANAGEMENT.md` 的「发布顺序」和 `docs/deploy.md` §2/§6/§9
+ * 过去发版是照着 `docs/DEVELOPMENT.md` 的「版本与发布」和 `docs/OPERATIONS.md` 的部署流程
  * 手工敲一串命令：build → test → bump → changelog → 打包 → 备份 → 部署 → 上传更新源。
  * 手工编排踩过的坑（每一条都在文档里留了记录）：
  *   - r31 内嵌旧前端：`build-desktop.mjs` 不会替你跑 `build-desktop-web.mjs`，
@@ -99,10 +99,6 @@ const TAR_EXCLUDES = [
    * 约定），云端进程只读 `HEMING_PLUGIN_DIR`，部署快照里再放一份就是「伪仓库」，只会让
    * 人分不清哪份才是权威的。
    *
-   * `plugin-kit` **不能整目录排除**：`pnpm-workspace.yaml` 把
-   * `plugin-kit/plugins/pet-widget` 列为 workspace 项目，云端 `install-app.sh` 的
-   * `pnpm install --frozen-lockfile` 会校验全部 workspace 清单——缺了这个目录，
-   * 安装会以 `ERR_PNPM_OUTDATED_LOCKFILE` 失败（d.122 首次部署实测）。所以只排它的构建产物。
    */
   "plugins-catalog",
   "*.log",
@@ -131,8 +127,6 @@ const TAR_EXCLUDES = [
   "__pycache__",
   "packages/desktop/update-helper",
   ".tmp-module-dl",
-  "plugin-kit/plugins/pet-widget/dist",
-  "plugin-kit/plugins/workflow-kit/dist",
   "vendor",
   ".tmp-engine-lib",
   ".tmp-engine-wheels",
@@ -895,7 +889,7 @@ const STEPS = [
     id: "deploy",
     n: 8,
     title: "备份 + 部署云端（可选）",
-    hint: "部署已在本脚本中止，不会再往下走。先看是哪一阶段失败：backup 失败就手工跑 `python -u .superpowers/deploy-bare.py backup` 查 SSH/paramiko/服务状态；upload 之后失败，按 docs/deploy.md §3 分步重跑（各阶段幂等）。",
+    hint: "部署已在本脚本中止，不会再往下走。先看是哪一阶段失败：backup 失败就手工跑 `python -u .superpowers/deploy-bare.py backup` 查 SSH/paramiko/服务状态；upload 之后失败，按 docs/OPERATIONS.md 的部署步骤分步重跑（各阶段幂等）。",
     skipReason: (ctx) => (ctx.opts.deploy ? null : "未指定 --deploy（默认永不部署）"),
     plan: planDeploy,
     run: runDeploy,
@@ -994,7 +988,7 @@ async function runPreflight(ctx) {
   const pnpm = await capture(ctx, "pnpm --version");
   if (pnpm.code !== 0) {
     throw new StepError("pnpm 不可用", {
-      hint: "本机没装 pnpm 或不在 PATH：`corepack enable pnpm` 或按 docs/deploy.md §10 的版本装 10.x。",
+      hint: "本机没装 pnpm 或不在 PATH：`corepack enable pnpm` 或按 docs/DEVELOPMENT.md 的环境要求安装 pnpm 10.x。",
       tail: pnpm.tail40,
     });
   }
@@ -1662,7 +1656,7 @@ async function runDeploy(ctx) {
   const script = locateDeployScript();
   if (!script) {
     throw new StepError("找不到 .superpowers/deploy-bare.py", {
-      hint: "该文件在主检出 D:/Heming/.superpowers/ 下且不入库；从 worktree 跑时会向上查找主检出。确认它存在，或手工按 docs/deploy.md §2–§3 部署。",
+      hint: "该文件在主检出 D:/Heming/.superpowers/ 下且不入库；从 worktree 跑时会向上查找主检出。确认它存在，或手工按 docs/OPERATIONS.md 部署。",
     });
   }
   ctx.deployScript = script;
@@ -1826,7 +1820,7 @@ async function runDeploy(ctx) {
   });
   if (install.code !== 0) {
     throw new StepError(`安装失败（退出码 ${formatExitCode(install.code)}）`, {
-      hint: "回滚靠 /opt/heming/keep 里的旧包重放（docs/deploy.md §5）。先看 install.log 里的 INSTALL DONE 前最后几行。",
+      hint: "回滚靠 /opt/heming/keep 里的旧包重放（见 docs/OPERATIONS.md 的更新与回滚）。先看 install.log 里的 INSTALL DONE 前最后几行。",
       tail: install.tail40,
     });
   }
@@ -2086,7 +2080,7 @@ function printMarkdownBlock(ctx) {
   if (ctx.releaseDir) rows.push(["产物目录", ctx.releaseDir]);
   rows.push(["步骤（前 9 步）", `${passed} OK / ${skipped} SKIP / ${ctx.results.length} 总`]);
 
-  print("\n可粘进 docs/HANDOFF.md §2 的 Markdown：");
+  print("\n可粘进 docs/INDEX.md 的导航表：");
   print("");
   print("```markdown");
   print("| 项 | 值 |");

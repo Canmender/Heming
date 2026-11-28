@@ -5,7 +5,7 @@
  * 真源（主题切换靠它），这里给需要在 JS 里读色值的场景（画布、图表计算、测试断言）
  * 一份可树的镜像。改动任一侧时请两边同步，勿让它们漂移。
  *
- * 升级背景（docs/VISUAL-DESIGN-UPGRADE-SPEC.md § UPG-CORE-DESIGN-001）：
+ * 升级背景（docs/v2-minimal-refactor/RULES.md § UPG-CORE-DESIGN-001）：
  * 旧版这里只有 5 个写死的浅色 hex + 一个模糊卡片阴影，既不支持暗色也不是 3-ground
  * 体系。现在收口为「三层底色 + 11% 墨 hairline + 无模糊描边 + 非对称零回弹动效」，
  * 与 docs/visual-upgrade-prototype/styles.css 的基准逐值对齐。

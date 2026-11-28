@@ -1,5 +1,5 @@
 /**
- * 和鸣 2.0 冻结协议（docs/v2/agent-a/CONTRACT.md 与 agent-b/CONTRACT.md 的可执行真源）。
+ * 和鸣 2.0 冻结协议（docs/DATA-AND-API.md 与 agent-b/CONTRACT.md 的可执行真源）。
  *
  * 这里只定义 DTO / 报文形状与校验，不依赖任何运行时（web / server / cli 共用）。
  * 所有对象 schema 都是 strict()：多一个字段即拒绝，避免「前后端各自脑补字段」。
@@ -55,7 +55,7 @@ export const PIN_SLOTS: Readonly<Record<BlueprintNodeKind, readonly BlueprintPin
   ],
 };
 
-const MetaValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+export const BlueprintMetaValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
 export const BlueprintNodeSchema = z.object({
   id: z.string().min(1),
@@ -71,7 +71,7 @@ export const BlueprintNodeSchema = z.object({
   nudgeCount: z.number().int().min(0).optional(),
   x: z.number().finite(),
   y: z.number().finite(),
-  meta: z.record(z.string(), MetaValueSchema).optional(),
+  meta: z.record(z.string(), BlueprintMetaValueSchema).optional(),
   updatedAt: z.string(),
 }).strict();
 export type BlueprintNodeDTO = z.infer<typeof BlueprintNodeSchema>;
@@ -83,8 +83,15 @@ export const BlueprintWireSchema = z.object({
   toNode: z.string().min(1),
   toPin: z.string().min(1),
   type: BlueprintPinTypeSchema,
+  /** 备注/关系词等兼容扩展；旧客户端可完全忽略。 */
+  meta: z.record(z.string(), BlueprintMetaValueSchema).optional(),
 }).strict();
 export type BlueprintWireDTO = z.infer<typeof BlueprintWireSchema>;
+
+export const PatchWireBodySchema = z.object({
+  meta: z.record(z.string(), BlueprintMetaValueSchema),
+}).strict();
+export type PatchWireInput = z.infer<typeof PatchWireBodySchema>;
 
 export const CreateNodeBodySchema = z.object({
   kind: BlueprintNodeKindSchema,
@@ -95,7 +102,7 @@ export const CreateNodeBodySchema = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
   ownerName: z.string().optional(),
-  meta: z.record(z.string(), MetaValueSchema).optional(),
+  meta: z.record(z.string(), BlueprintMetaValueSchema).optional(),
 }).strict();
 export type CreateNodeInput = z.infer<typeof CreateNodeBodySchema>;
 
@@ -104,10 +111,11 @@ export const PatchNodeBodySchema = z.object({
   summary: z.string().max(120).optional(),
   ownerId: z.string().min(1).nullable().optional(),
   status: WorkItemStatusSchema.optional(),
+  dueLabel: z.string().max(40).optional(),
   x: z.number().finite().optional(),
   y: z.number().finite().optional(),
   nudgeCount: z.number().int().min(0).optional(),
-  meta: z.record(z.string(), MetaValueSchema).optional(),
+  meta: z.record(z.string(), BlueprintMetaValueSchema).optional(),
 }).strict();
 export type PatchNodeInput = z.infer<typeof PatchNodeBodySchema>;
 
@@ -117,6 +125,7 @@ export const WireEndpointsSchema = z.object({
   toNode: z.string().min(1),
   toPin: z.string().min(1),
   type: BlueprintPinTypeSchema,
+  meta: z.record(z.string(), BlueprintMetaValueSchema).optional(),
 }).strict();
 export type WireEndpoints = z.infer<typeof WireEndpointsSchema>;
 

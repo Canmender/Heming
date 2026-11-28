@@ -24,6 +24,9 @@ export function openDb(dbPath: string): DatabaseSyncType {
   // journal_mode 设置，否则这行 pragma 自己就可能抢锁失败。连接级设置，每次开库都要给。
   db.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS};`);
   db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA synchronous = NORMAL;");
+  db.exec("PRAGMA temp_store = MEMORY;");
+  db.exec("PRAGMA cache_size = -16000;");
   db.exec("PRAGMA foreign_keys = ON;");
   initSchema(db);
   return db;
@@ -465,4 +468,18 @@ export function initSchema(db: DatabaseSyncType): void {
   // 这里一次性、幂等地清掉存量；读侧另有强制投影兜底（旧库恢复/第三方导入也能挡住）。
   // 单条 UPDATE 自身原子，不需要事务。
   db.exec("UPDATE team_activities SET title = '任务' WHERE kind = 'task' AND title <> '任务'");
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS cloud_sync_blobs (
+      user_id TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, scope)
+    );
+    CREATE INDEX IF NOT EXISTS idx_conv_members_member ON conversation_members(member_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+    CREATE INDEX IF NOT EXISTS idx_team_tasks_assignee_status ON team_tasks(assignee_id, status);
+    CREATE INDEX IF NOT EXISTS idx_shared_files_owner ON shared_files(owner);
+  `);
 }

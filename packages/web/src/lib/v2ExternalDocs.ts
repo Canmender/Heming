@@ -7,7 +7,7 @@ export function externalApiBase(): string {
   if (typeof location !== "undefined" && location.origin && location.origin !== "null") {
     return location.origin.replace(/\/+$/, "");
   }
-  return "http://127.0.0.1:8686";
+  return "http://127.0.0.1:8787";
 }
 
 export function buildMcpConfig(teamId: string, apiBase = externalApiBase()): string {
@@ -38,7 +38,7 @@ export function buildSubmitExample(
     '  -H "Authorization: Bearer hmk_live_<令牌>" \\',
     '  -H "Content-Type: application/json" \\',
     '  -H "Idempotency-Key: 7f3c1a2e-<自备唯一串>" \\',
-    `  -d '{"teamId":"${teamId}","result":"改完了，脚本在 scripts/check.mjs","branch":"feat/check"}'`,
+    `  -d '{"sourcePlatform":"cli","repoFingerprint":"local-repo","branch":"feat/check","summary":"改完了，脚本在 scripts/check.mjs","intentGroups":[],"verificationReceipts":[{"command":"pnpm test","passed":true,"summary":"all passed"}]}'`,
   ].join("\n");
 }
 

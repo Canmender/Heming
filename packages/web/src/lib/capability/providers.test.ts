@@ -31,7 +31,6 @@ describe("内置能力提供者", () => {
       ["tool-output", "builtin"],
       ["webtools", "builtin"],
       ["infohub", "builtin"],
-      ["plugin-market", "plugin"],
       ["team", "builtin"],
       ["self", "self"],
     ]);

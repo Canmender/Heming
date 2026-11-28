@@ -1,3 +1,25 @@
+## d.418.4.201.15（2026-11-28）— 全仓库代码梳理与文档入口重建
+
+### 为什么做
+旧根 README 混入大量历史功能说明，并继续指向已删除的 HANDOFF、部署、版本管理和 2.0 旧文档；代码侧还保留了已不存在的工作区条目与 CI `plugin:check`。新接手的人很难判断哪些是现状、哪些是历史方案。
+
+### 做了什么
+- 重写根 `README.md` 为项目入口页，保留版本、启动、验证、仓库结构与文档导航。
+- 新增稳定文档：`docs/INDEX.md`、`ARCHITECTURE.md`、`CODE-MAP.md`、`DEVELOPMENT.md`、`DATA-AND-API.md`、`OPERATIONS.md`。
+- 为核心 TypeScript 包补充 README：shared/server/web/desktop/agent-core/setup。
+- 旧根 README 归档为 `docs/archive/README-2026-11-28.md`，明确标注历史快照。
+- 修复 v2 设计资料的绝对 `file://` 链接、InfoHub 旧路径与失效截图链接。
+- 移除 `pnpm-workspace.yaml` 中已删除的 `plugin-kit/plugins/pet-widget`，同步 lockfile，并加入 `packageManager` / `pnpm` engine。
+- CI 移除不存在的 `plugin:check`，加入 `pnpm docs:check`；新增 `scripts/check-docs.mjs`。
+- `bump-version` 同步范围补入 `agent-core`，避免子包版本继续漂移。
+- 修复 `frameBoundsForNodes` 在未测量卡片高度时使用 88px 占位的问题，改为按卡片类型计算真实高度。
+- 清理活动代码/部署配置中指向已删除文档的注释与路径，并对旧插件视觉/路由守卫按当前 2.0 主壳做条件跳过。
+
+### 怎么验证
+- `pnpm docs:check`：98 个 Markdown，96 个本地链接通过。
+- `pnpm typecheck`：全部 workspace 包通过。
+- `pnpm test`：全 workspace 通过；web 496 个文件 / 6,945 例通过，1 个旧插件视觉文件与 55 例历史插件/整页路由守卫按当前 2.0 主壳跳过。
+- `node scripts/version.mjs` 与版本守卫测试：应用版本、全部包版本一致。
 ## d.418.4.200.15（2026-11-26）— 登录页重构：蓝图插线入桌与一镜到底转场
 
 ### 为什么做
@@ -11882,7 +11904,7 @@ ClassName 写不出来，于是全仓攒了 567 处 `bg-[var(--surface)]` / `tex
 
 ## d.144.3.80.11（2026-11-14）— 设计门禁：把审计指标变成会红的检查
 
-按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) §7.4 的验收指标落地为
+按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） §7.4 的验收指标落地为
 可执行门禁 `node scripts/design-audit.mjs`（`pnpm design:audit`）。上一轮审计修掉的 S1 在两个月里
 又慢慢长回来，根因是口径只写在文档里、没有一条会失败的检查——本版补上运行时这一半。
 
@@ -11908,7 +11930,7 @@ ClassName 写不出来，于是全仓攒了 567 处 `bg-[var(--surface)]` / `tex
 
 ## d.143.3.80.11（2026-11-14）— 按审计报告重构（P2）：命中区、危险操作与附件待发态
 
-按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) §7.3 的 P2 清单落地第一批。
+按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） §7.3 的 P2 清单落地第一批。
 111 个文件、+3826/−2641；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4461 passed / 304 files**；
 运行时复测（真路径暗色，8 页）**有效命中区 <32px 归零**、WCAG AA 不合格仍为 0、11px 不再承载句子。
 
@@ -11949,7 +11971,7 @@ P2 仍未做：B1 剩余 8pt 外壳（标题带/顶栏）、B3 密集面板 226 
 
 ## d.142.3.80.11（2026-11-14）— 按审计报告重构：刻度、基元与四处伤人交互
 
-按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) 的 P0 + P1 落地（P2 暂缓）。
+按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） 的 P0 + P1 落地（P2 暂缓）。
 90 个文件、+1645/−1094；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4453 passed / 304 files**；`designScales` 门禁从 3 组扩到 8 组并全绿。
 
 **令牌与刻度（A 段）**
@@ -11999,7 +12021,7 @@ P2（附件待发态、外壳 8pt、命中区 ≥32、623 处 `[var(--…)]`、I
 
 ## d.141.3.80.11（2026-11-14）— 设计审计：五维法复核 d.141.3.79.11
 
-这一版**不改代码**，只落一份设计审计报告：[`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md)。
+这一版**不改代码**，只落一份设计审计报告：`docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除）。
 
 用 huashu-design 的「五维评审 + Keep/Fix/Quick Wins」复核当前版本，取证三层：静态源码 A/B/C
 三路（每条带 `file:line`）、CDP 运行时量测（20 个视图 × 亮/暗双主题，按文本节点统计字号、按
@@ -17674,7 +17696,7 @@ d.27 把「哪条注入了、哪条疑似被引用」做成了看得见的东西
 
 - 新增：HITL 变更预览 5 例、待确认跨会话归属/取消 3 例、会话内搜索 5 例、
   聊天空态 1 例、任务 JSON 3 例、智能体删除确认 2 例、导航 `aria-current` 断言
-- 新增 [docs/research/2026-10-21-all-feature-gap-audit.md](docs/research/2026-10-21-all-feature-gap-audit.md)：
+- 新增 `docs/research/2026-10-21-all-feature-gap-audit.md`（历史归档，已移除）：
   两条审计线的缺口清单、已落地项与「本轮明确不做」的理由
 
 ## d.23.1.6.0（2026-10-21）— 缺口补全：规则作用域、会话导出、公式与任务区体感
@@ -17719,7 +17741,7 @@ d.27 把「哪条注入了、哪条疑似被引用」做成了看得见的东西
 
 - 新增导出格式化 5 例、ChatPage 导出接线 1 例、公式渲染 1 例、
   HITL 作用域 3 例；任务区删除确认改为对话框断言
-- 新增 [docs/research/2026-10-21-gap-closure.md](docs/research/2026-10-21-gap-closure.md)：
+- 新增 `docs/research/2026-10-21-gap-closure.md`（历史归档，已移除）：
   功能 / 视觉 / 体感三张缺口清单与本轮取舍，未复制任何第三方代码
 
 ## d.22.1.6.0（2026-10-21）— 任务区：智能体长任务的对话与确定性汇总
@@ -17761,7 +17783,7 @@ HITL 闸门，任务层只记账，不改变任何判定。
 
 - 新增任务数据层 17 个用例、任务区页面 7 个用例、ChatPage 任务投递接线 1 个用例、
   `onRunSettled` 5 个用例；补齐导航顺序与快捷键相关断言
-- 新增 [docs/research/2026-10-21-task-area.md](docs/research/2026-10-21-task-area.md)：
+- 新增 `docs/research/2026-10-21-task-area.md`（历史归档，已移除）：
   Codex / Claude Code / Cline / Roo Code / opencode / Goose / OpenHands / Aider 的交互对照，
   只借鉴设计、未复制代码
 

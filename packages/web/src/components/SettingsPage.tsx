@@ -5,7 +5,6 @@ import { TextField } from "./ui/Field.js";
 import { KeyStorageCard } from "./KeyStorageCard.js";
 import { ContextSettingsCard } from "./ContextSettingsCard.js";
 import { BackgroundModelCard } from "./BackgroundModelCard.js";
-import { FileEditCard } from "./FileEditCard.js";
 import { NetworkPolicyCard } from "./NetworkPolicyCard.js";
 import { PersonaCard } from "./PersonaCard.js";
 import { HitlPolicyCard } from "./HitlPolicyCard.js";
@@ -50,7 +49,6 @@ const ADVANCED_CARD_IDS = new Set([
   "local-safety",
   "context-budget",
   "background-model",
-  "file-edit",
   "net-policy",
 ]);
 
@@ -502,13 +500,6 @@ export function SettingsPage() {
 
                   <div className="mt-4">
                     <h3 className="ui-block-title">写操作边界</h3>
-                    {/* 工具调用确认 / 文件编辑：一个管「智能体会做什么」，一个管「能改哪些文件」。 */}
-                    <div
-                      data-settings-id="file-edit"
-                      className={anchorClass(highlightId === "file-edit")}
-                    >
-                      <FileEditCard />
-                    </div>
                     <div
                       data-settings-id="net-policy"
                       className={anchorClass(highlightId === "net-policy")}

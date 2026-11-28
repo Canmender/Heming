@@ -3,8 +3,8 @@
  *
  * 三个来源按优先级落地，只用一套 token 名（`--v2-*`），避免与既有 1.x 的
  * `--ground` / `--panel` 撞名：
- *   - docs/v2/UI-DESIGN.md（语义与纪律）
- *   - docs/v2/prototype/index.html（取值与两套明暗）
+ *   - docs/v2-minimal-refactor/RULES.md（语义与纪律）
+ *   - docs/v2-minimal-refactor/examples/minimal-workbench.html（取值与两套明暗）
  *   - 现行 index.css（1.x 已落地的暖纸朱砂观感，保持连续）
  *
  * 红线：全表没有 #ffffff / #000000 / 紫色；宣纸底是 #F2ECE1，端砚是 #141311，

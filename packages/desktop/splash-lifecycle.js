@@ -39,10 +39,16 @@ function attachSplashLifecycle({
   let bootDoneSignaled = false;
   let readySignaled = false;
 
+  let fadeTimer = null;
+
   const clearTimers = () => {
     if (closeTimer !== null) {
       clearTimer(closeTimer);
       closeTimer = null;
+    }
+    if (fadeTimer !== null) {
+      clearTimer(fadeTimer);
+      fadeTimer = null;
     }
     if (watchdog !== null) {
       clearTimer(watchdog);
@@ -80,18 +86,42 @@ function attachSplashLifecycle({
     }
   };
 
-  const closeSplash = () => {
-    if (!splash.isDestroyed()) splash.close();
+  const closeSplash = (immediate = false) => {
+    // 先在置顶 splash 背后把主窗露出并最大化、触发 BootWave，避免关闭 splash 时闪出桌面或跳尺寸。
     if (!mainWin.isDestroyed() && !mainWin.isVisible()) mainWin.show();
     notifyBootDone();
+    signalBootWave();
+    if (splash.isDestroyed()) return;
+    if (!immediate && !reduced && typeof splash.setOpacity === "function") {
+      let step = 0;
+      const steps = 4;
+      const tick = () => {
+        fadeTimer = null;
+        if (splash.isDestroyed()) return;
+        step += 1;
+        if (step >= steps) {
+          splash.close();
+          return;
+        }
+        try {
+          splash.setOpacity(Math.max(0, 1 - step / steps));
+        } catch {
+          splash.close();
+          return;
+        }
+        fadeTimer = setTimer(tick, 32);
+      };
+      fadeTimer = setTimer(tick, 32);
+      return;
+    }
+    splash.close();
   };
 
-  const finish = () => {
+  const finish = (immediate = false) => {
     if (settled) return;
     settled = true;
     clearTimers();
-    closeSplash();
-    signalBootWave();
+    closeSplash(immediate);
   };
 
   const maybeFinish = () => {
@@ -135,7 +165,7 @@ function attachSplashLifecycle({
       notifyBootDone();
       return;
     }
-    finish();
+    finish(true);
   }
 
   function setReducedMotion(value) {
@@ -148,7 +178,7 @@ function attachSplashLifecycle({
 
   const abortSplash = () => {
     if (settled) return;
-    finish();
+    finish(true);
   };
 
   function onFailLoad(event, errorCode, errorDescription, validatedURL, isMainFrame) {

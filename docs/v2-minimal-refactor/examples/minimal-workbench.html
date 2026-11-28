@@ -1,0 +1,1731 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>和鸣 · 极简画桌（1 种卡片 · 1 种连线 · 1 个贴顶灵动岛）</title>
+  <style>
+    /* =====================================================================
+       Editorial Ink 4.0 · 高级精工令牌（宣纸微纹 + 黑曜石玻璃 + 物理景深）
+       ===================================================================== */
+    :root {
+      --bg: #f3ede2;
+      --bg-glow: radial-gradient(ellipse 75% 42% at 50% 0%, rgb(255 250 242 / 78%) 0%, transparent 72%);
+      --surface: #fcfaf5;
+      --surface-hi: rgb(255 255 255 / 85%);
+      --ink: #1a1815;
+      --ink-soft: #595248;
+      --muted: #8b8276;
+      --line: rgb(168 154 134 / 32%);
+      --line-strong: rgb(148 132 110 / 54%);
+
+      /* 黑曜石液态灵动岛 */
+      --island-bg: linear-gradient(180deg, #1d1b18 0%, #12110f 100%);
+      --island-panel: rgb(255 255 255 / 5.5%);
+      --island-hover: rgb(255 255 255 / 10%);
+      --island-ink: #f6f1e8;
+      --island-muted: #9e9589;
+      --island-line: rgb(255 255 255 / 12%);
+
+      --accent: #b83d2c;
+      --accent-bright: #e9836a;
+      --accent-soft: rgb(184 61 44 / 9%);
+      --sage: #266c4f;
+      --sage-soft: rgb(38 108 79 / 12%);
+
+      --dot-grid: rgb(30 26 20 / 11%);
+      --card-shadow:
+        0 1px 2px rgb(28 24 18 / 5%),
+        0 8px 22px -4px rgb(28 24 18 / 7%),
+        inset 0 1px 0 var(--surface-hi);
+      --card-hover:
+        0 2px 4px rgb(28 24 18 / 6%),
+        0 16px 34px -6px rgb(28 24 18 / 11%),
+        inset 0 1px 0 var(--surface-hi);
+      --card-lift:
+        0 8px 16px -4px rgb(28 24 18 / 12%),
+        0 28px 56px -10px rgb(28 24 18 / 22%),
+        inset 0 1px 0 var(--surface-hi);
+      --island-shadow:
+        0 24px 60px -8px rgb(12 10 8 / 46%),
+        0 6px 18px -2px rgb(12 10 8 / 28%),
+        inset 0 1px 0 rgb(255 255 255 / 14%);
+
+      --font-display: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #11100e;
+      --bg-glow: radial-gradient(ellipse 75% 42% at 50% 0%, rgb(66 56 44 / 24%) 0%, transparent 72%);
+      --surface: #1b1916;
+      --surface-hi: rgb(255 255 255 / 6%);
+      --ink: #f0eae0;
+      --ink-soft: #b6ada0;
+      --muted: #7f776b;
+      --line: rgb(255 245 230 / 9%);
+      --line-strong: rgb(255 245 230 / 18%);
+      --island-bg: linear-gradient(180deg, #161412 0%, #090807 100%);
+      --island-panel: rgb(255 255 255 / 5%);
+      --island-hover: rgb(255 255 255 / 10%);
+      --accent: #e9836a;
+      --accent-soft: rgb(233 131 106 / 14%);
+      --sage: #62b88f;
+      --dot-grid: rgb(245 238 228 / 9%);
+      --card-shadow: 0 2px 6px rgb(0 0 0 / 35%), 0 10px 26px rgb(0 0 0 / 28%), inset 0 1px 0 var(--surface-hi);
+      --card-hover: 0 4px 10px rgb(0 0 0 / 40%), 0 18px 38px rgb(0 0 0 / 38%), inset 0 1px 0 var(--surface-hi);
+      --card-lift: 0 10px 22px rgb(0 0 0 / 45%), 0 32px 64px rgb(0 0 0 / 58%), inset 0 1px 0 var(--surface-hi);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: var(--font-sans);
+      user-select: none;
+    }
+
+    /* =====================================================================
+       1. 顶部悬浮灵动岛（四圆角胶囊形态 + JS 实时物理弹簧）
+       ===================================================================== */
+    .notch-wrap {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 80;
+      pointer-events: none;
+    }
+    .notch {
+      pointer-events: auto;
+      background: var(--island-bg);
+      color: var(--island-ink);
+      border: 1px solid var(--island-line);
+      border-radius: 22px;
+      box-shadow: var(--island-shadow), inset 0 1px 0 rgb(255 255 255 / 9%);
+      overflow: hidden;
+      will-change: width, height, border-radius;
+    }
+
+    .notch-bar {
+      height: 40px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      white-space: nowrap;
+    }
+    .notch-sep {
+      width: 1px; height: 14px; background: var(--island-line); flex: none;
+    }
+    .notch-space-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      height: 28px; padding: 0 8px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--island-ink);
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .notch-space-btn:hover { background: var(--island-hover); }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--sage); flex: none;
+      box-shadow: 0 0 0 3px rgb(43 112 82 / 26%);
+    }
+    .live-dot.is-team {
+      background: var(--accent-bright);
+      box-shadow: 0 0 0 3px rgb(233 131 106 / 28%);
+    }
+
+    /* 顶岛成员头像：单击聚光，按住往画布拖＝直接贴制作人！ */
+    .notch-people {
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .notch-avatar {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 1.5px solid var(--island-line);
+      background: var(--island-panel); color: var(--island-ink);
+      font-size: 11px; font-weight: 600;
+      display: inline-grid; place-items: center;
+      cursor: grab; padding: 0;
+      transition: transform 160ms cubic-bezier(0.34, 1.4, 0.64, 1), border-color 140ms ease, background 140ms ease;
+    }
+    .notch-avatar:hover { transform: scale(1.16); border-color: var(--accent-bright); }
+    .notch-avatar.is-ai { background: rgb(43 112 82 / 26%); border-color: rgb(98 184 143 / 50%); color: #8be0b8; font-size: 10px; }
+    .notch-avatar.is-spot { background: var(--accent); border-color: var(--accent-bright); color: #fff; }
+    .notch-plus {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 1px dashed var(--island-line); background: transparent;
+      color: var(--island-muted); font-size: 13px; cursor: pointer;
+      display: inline-grid; place-items: center; padding: 0;
+      transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+    .notch-plus:hover { color: var(--island-ink); border-color: var(--accent-bright); background: var(--island-hover); }
+
+    .notch-min-btn {
+      height: 26px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid var(--island-line); background: var(--island-panel);
+      color: var(--island-muted); font-size: 11px; cursor: pointer;
+      transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+    .notch-min-btn:hover { color: var(--island-ink); border-color: rgb(255 255 255 / 24%); background: var(--island-hover); }
+
+    /* 灵动岛展开内容区（无拉伸，跟随弹簧高度自然显露） */
+    .notch-body {
+      padding: 4px 16px 16px;
+      border-top: 1px solid var(--island-line);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .notch.is-open .notch-body {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .notch-pane[hidden] { display: none; }
+
+    .notch-heading {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: var(--island-muted); margin: 6px 0 8px;
+    }
+    .notch-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 10px; background: var(--island-panel);
+      margin-bottom: 5px; font-size: 12.5px; cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .notch-row:hover { background: var(--island-hover); }
+    .notch-row.is-active { background: rgb(230 125 100 / 16%); color: var(--accent-bright); font-weight: 600; }
+
+    .notch-input-row { display: flex; gap: 6px; margin-top: 8px; }
+    .notch-input {
+      flex: 1; min-width: 0; height: 34px; padding: 0 11px;
+      border-radius: 10px; border: 1px solid var(--island-line);
+      background: #0c0b0a; color: var(--island-ink); font-size: 12.5px; outline: none;
+    }
+    .notch-input:focus { border-color: var(--accent-bright); }
+    .notch-btn {
+      height: 34px; padding: 0 12px; border-radius: 10px;
+      border: 1px solid var(--island-line); background: var(--island-panel);
+      color: var(--island-ink); font-size: 12px; cursor: pointer;
+    }
+    .notch-btn:hover { background: var(--island-hover); }
+    .notch-btn--accent {
+      border-color: transparent; background: var(--accent-bright); color: #16110e; font-weight: 600;
+    }
+    .notch-btn--sm { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 11px; }
+
+    .notch-transfer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 6px;
+    }
+    .notch-drop-target {
+      padding: 10px;
+      border-radius: 11px;
+      border: 1.5px dashed rgb(255 255 255 / 20%);
+      background: var(--island-panel);
+      color: var(--island-ink);
+      font-size: 12px;
+      text-align: left;
+      transition: border-color 140ms ease, background 140ms ease, transform 150ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    .notch-drop-target.is-over {
+      border-color: var(--accent-bright);
+      background: rgb(230 125 100 / 22%);
+      transform: scale(1.03);
+    }
+    .notch-drop-target small { display: block; font-size: 10.5px; color: var(--island-muted); margin-top: 2px; }
+
+    /* 卡面极简跨库传递按钮（悬停才轻现） */
+    .card-send-btn {
+      position: absolute; top: 8px; right: 8px;
+      height: 22px; padding: 0 7px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--bg);
+      color: var(--muted); font-size: 10.5px; cursor: pointer;
+      opacity: 0; transition: opacity 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .card:hover .card-send-btn { opacity: 1; }
+    .card-send-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .transfer-pop {
+      position: fixed; z-index: 95; width: 220px; padding: 8px;
+      border-radius: 13px; border: 1px solid var(--line-strong);
+      background: var(--surface); box-shadow: var(--card-lift);
+      animation: card-in 180ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+    }
+    .transfer-pop[hidden] { display: none; }
+    .transfer-opt {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 9px; border: 0; border-radius: 8px; background: transparent;
+      color: var(--ink); font-size: 12px; text-align: left; cursor: pointer;
+    }
+    .transfer-opt:hover { background: var(--accent-soft); color: var(--accent); }
+
+    /* 桌面常驻：文件/文字直甩接收槽（Notch Shelf） */
+    .notch-shelf {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1.5px dashed rgb(255 255 255 / 18%);
+      background: rgb(255 255 255 / 3%);
+      text-align: center;
+      font-size: 12px;
+      color: var(--island-muted);
+      transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+    }
+    .notch-shelf.is-dragover {
+      border-color: var(--accent-bright);
+      background: rgb(230 125 100 / 14%);
+      color: var(--island-ink);
+      transform: scale(1.015);
+    }
+    .notch-reply {
+      margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+      background: var(--island-panel); border-left: 2px solid var(--accent-bright);
+      font-size: 12px; line-height: 1.5; color: var(--island-ink);
+    }
+
+    /* =====================================================================
+       2. 纯净画布与 1 种万能卡片
+       ===================================================================== */
+    .shell {
+      position: fixed; inset: 0;
+      transform-origin: 50% 0;
+      transition: opacity 300ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1), filter 300ms ease;
+    }
+    .shell.is-minimized {
+      opacity: 0; transform: scale(0.72) translateY(-40px); filter: blur(8px); pointer-events: none;
+    }
+
+    .desk {
+      position: absolute; inset: 0; overflow: hidden; cursor: default;
+      background-color: var(--bg);
+      background-image:
+        var(--bg-glow),
+        radial-gradient(var(--dot-grid) 1.15px, transparent 1.15px);
+      background-size: 100% 100%, 28px 28px;
+    }
+    .desk.is-space-pan { cursor: grab; }
+    /* 极淡宣纸颗粒纹理：让留白有高级纸面触感而非死板纯色 */
+    .desk::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.28;
+      background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.14'/%3E%3C/svg%3E");
+    }
+    .desk.is-panning { cursor: grabbing; }
+    .desk.is-wiring { cursor: crosshair; }
+
+    .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+
+    /* 智能对齐参考线（拖卡时自动吸附对齐） */
+    .guide-line {
+      position: absolute; pointer-events: none; z-index: 25;
+      background: color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+    .guide-line--v { width: 1px; top: -4000px; height: 8000px; }
+    .guide-line--h { height: 1px; left: -4000px; width: 8000px; }
+
+    /* 高级磨砂分组框（Glass Editorial Frame） */
+    .frame-box {
+      position: absolute;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--surface) 44%, transparent);
+      backdrop-filter: blur(8px);
+      box-shadow: inset 0 1px 0 var(--surface-hi), 0 8px 28px -8px rgb(28 24 18 / 6%);
+      pointer-events: auto;
+      cursor: grab;
+      transition: border-color 180ms ease, box-shadow 200ms ease;
+    }
+    .frame-box:hover {
+      border-color: var(--line-strong);
+      box-shadow: inset 0 1px 0 var(--surface-hi), 0 14px 36px -8px rgb(28 24 18 / 10%);
+    }
+    .frame-title {
+      position: absolute; top: -13px; left: 16px;
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--ink-soft);
+      padding: 3px 10px; border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: 0 2px 8px rgb(28 24 18 / 5%);
+    }
+    .frame-title small { font-family: var(--font-mono); font-size: 10px; color: var(--muted); font-weight: 500; }
+    .frame-title-text { outline: none; cursor: text; }
+    .frame-title-text[contenteditable="true"] { background: var(--accent-soft); border-radius: 4px; padding: 0 4px; user-select: text; }
+    .frame-del {
+      position: absolute; top: -11px; right: 14px;
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+      font-size: 11px; cursor: pointer; opacity: 0;
+      display: inline-grid; place-items: center; padding: 0;
+      transition: opacity 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+    .frame-box:hover .frame-del { opacity: 1; }
+    .frame-del:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* 框选矩形 + 底部浮现成组胶囊 */
+    .marquee-box {
+      position: fixed; z-index: 45; pointer-events: none;
+      border: 1.5px solid var(--accent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      border-radius: 8px;
+    }
+    .marquee-box[hidden] { display: none; }
+    .card.is-selected {
+      border-color: var(--accent);
+      box-shadow: var(--card-hover), 0 0 0 3px var(--accent-soft);
+    }
+    .selection-bar {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 70; display: inline-flex; align-items: center; gap: 10px;
+      padding: 6px 8px 6px 14px; border-radius: 999px;
+      background: var(--island-bg); color: var(--island-ink);
+      border: 1px solid var(--island-line); box-shadow: var(--island-shadow);
+      font-size: 12px; animation: card-in 200ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+    }
+    .selection-bar[hidden] { display: none; }
+    .corner-btn.is-on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    /* 唯一的一种连线（四边自动选最近边，双击写标签） */
+    .wire-layer { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+    .wire-path { fill: none; stroke: var(--line-strong); stroke-width: 2; stroke-linecap: round; transition: stroke 140ms ease, stroke-width 140ms ease; }
+    .wire-g:hover .wire-path { stroke: var(--accent); stroke-width: 2.8; }
+    .wire-hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+    .wire-label-bg { fill: var(--surface); stroke: var(--line); stroke-width: 1; cursor: pointer; pointer-events: all; }
+    .wire-label-txt { fill: var(--ink-soft); font-size: 11px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+    .wire-draft { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 5; stroke-linecap: round; }
+
+    /* 万能卡片：精工纸面 + 悬停微浮 + 拖拽动力学微倾 */
+    .card {
+      position: absolute;
+      width: 256px;
+      padding: 15px 16px;
+      border-radius: 16px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: var(--card-shadow);
+      pointer-events: auto;
+      cursor: grab;
+      transition: box-shadow 200ms ease, border-color 180ms ease, transform 240ms cubic-bezier(0.22, 1.2, 0.36, 1), opacity 200ms ease;
+      animation: card-in 280ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+    }
+    @keyframes card-in { from { opacity: 0; transform: scale(0.93) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+    .card:hover { border-color: var(--line-strong); box-shadow: var(--card-hover); transform: translateY(-2px); }
+    .card.is-dragging {
+      cursor: grabbing; z-index: 30;
+      border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+      box-shadow: var(--card-lift);
+      transition: box-shadow 140ms ease, border-color 140ms ease;
+    }
+    .card.is-drop-hover { border-color: var(--accent); box-shadow: var(--card-lift), 0 0 0 4px var(--accent-soft); transform: scale(1.02); }
+    .card.is-dim { opacity: 0.22; }
+    .card.is-done { opacity: 0.68; }
+    .card.is-done .card-title { text-decoration: line-through; color: var(--muted); }
+
+    /* 四边悬停连线点（平时隐身，悬停卡片才柔和浮现，零视觉噪音） */
+    .edge-dot {
+      position: absolute; width: 14px; height: 14px; border-radius: 50%;
+      border: 2px solid var(--surface); background: var(--accent);
+      opacity: 0; transform: scale(0.6); cursor: crosshair; padding: 0; z-index: 5;
+      transition: opacity 150ms ease, transform 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    .edge-dot--top    { top: -7px; left: 50%; margin-left: -7px; }
+    .edge-dot--bottom { bottom: -7px; left: 50%; margin-left: -7px; }
+    .edge-dot--left   { left: -7px; top: 50%; margin-top: -7px; }
+    .edge-dot--right  { right: -7px; top: 50%; margin-top: -7px; }
+    .card:hover .edge-dot, .desk.is-wiring .edge-dot { opacity: 0.9; transform: scale(1); }
+    .edge-dot:hover { transform: scale(1.35) !important; }
+
+    .card-top { display: flex; align-items: flex-start; gap: 8px; }
+    .check-circle {
+      width: 17px; height: 17px; margin-top: 2px; border-radius: 50%; flex: none;
+      border: 1.5px solid var(--line-strong); background: transparent; cursor: pointer;
+      display: inline-grid; place-items: center; padding: 0; color: transparent; font-size: 10px;
+      transition: all 160ms ease;
+    }
+    .check-circle:hover { border-color: var(--sage); }
+    .card.is-done .check-circle { border-color: var(--sage); background: var(--sage); color: #fff; }
+
+    .card-title {
+      flex: 1; margin: 0; font-family: var(--font-display);
+      font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--ink);
+      outline: none; cursor: text;
+    }
+    .card-body {
+      margin: 6px 0 0 25px; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft);
+      outline: none; cursor: text;
+    }
+    .card-title[contenteditable="true"], .card-body[contenteditable="true"] {
+      background: var(--accent-soft); border-radius: 5px; padding: 1px 4px; margin-left: -4px; user-select: text;
+    }
+
+    /* 贴上来的制作人 / AI 徽章（不贴完全不占空间！按住往外拽就揭掉！） */
+    .card-stamps {
+      display: flex; flex-wrap: wrap; gap: 5px;
+      margin: 10px 0 0 25px;
+    }
+    .stamp {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 24px; padding: 0 8px 0 3px; border-radius: 999px;
+      border: 1px solid var(--line-strong); background: var(--bg);
+      font-size: 11px; font-weight: 500; color: var(--ink);
+      cursor: grab; animation: card-in 200ms cubic-bezier(0.34, 1.5, 0.64, 1) both;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .stamp:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .stamp i {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent);
+      font-style: normal; font-size: 10px; font-weight: 700;
+      display: inline-grid; place-items: center;
+    }
+    .stamp.is-ai i { background: var(--sage-soft); color: var(--sage); }
+
+    /* =====================================================================
+       3. 右下角极简控制粒（唯一辅助控件）
+       ===================================================================== */
+    .corner-tools {
+      position: fixed; right: 18px; bottom: 18px; z-index: 40;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 7px; border-radius: 999px;
+      border: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(12px); box-shadow: var(--card-shadow);
+      opacity: 0.78; transition: opacity 160ms ease;
+    }
+    .corner-tools:hover { opacity: 1; }
+    .corner-btn {
+      height: 28px; padding: 0 10px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer;
+    }
+    .corner-btn:hover { background: var(--bg); color: var(--ink); }
+    .corner-btn--primary { background: var(--accent); color: #fff; font-weight: 600; }
+    .corner-btn--primary:hover { opacity: 0.92; background: var(--accent); color: #fff; }
+
+    /* 拖拽头像印章的浮动幽灵 */
+    .drag-stamp-ghost {
+      position: fixed; z-index: 120; pointer-events: none;
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 30px; padding: 0 12px 0 5px; border-radius: 999px;
+      background: var(--island-bg); color: var(--island-ink);
+      border: 1.5px solid var(--accent-bright); box-shadow: var(--island-shadow);
+      font-size: 12px; font-weight: 600;
+      transform: translate(-50%, -50%) scale(1.08);
+    }
+    .drag-stamp-ghost[hidden] { display: none; }
+
+    /* 模拟桌面（最小化后体验贴顶刘海悬停展开 + 甩文字存卡） */
+    .desktop-sim {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(circle at 50% 0%, #2e3b4e 0%, #19202a 55%, #161412 100%);
+      color: #f4eee4; display: flex; flex-direction: column; justify-content: space-between;
+      opacity: 0; pointer-events: none; transition: opacity 320ms ease;
+    }
+    .desktop-sim.is-active { opacity: 1; pointer-events: auto; }
+    .desktop-center {
+      margin: auto; text-align: center; max-width: 460px; padding: 26px 30px;
+      border-radius: 20px; background: rgb(14 16 20 / 48%);
+      border: 1px solid rgb(255 255 255 / 11%); backdrop-filter: blur(16px);
+    }
+    .desktop-center h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 20px; }
+    .desktop-center p { margin: 0 0 16px; font-size: 13px; color: #c7c0b5; line-height: 1.65; }
+    .draggable-sample {
+      display: inline-block; padding: 8px 14px; border-radius: 10px;
+      border: 1px dashed rgb(230 125 100 / 60%); background: rgb(230 125 100 / 14%);
+      color: #f5f0e7; font-size: 12px; cursor: grab; margin-bottom: 14px;
+    }
+    .desktop-bar {
+      height: 44px; padding: 0 18px; background: rgb(12 14 18 / 88%);
+      border-top: 1px solid rgb(255 255 255 / 10%);
+      display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #a7a095;
+    }
+    .tray-pill {
+      display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px;
+      border-radius: 999px; border: 1px solid rgb(230 125 100 / 45%);
+      background: rgb(230 125 100 / 16%); color: #f5f0e7; font-size: 12px; cursor: pointer;
+    }
+
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(14px);
+      z-index: 130; padding: 8px 16px; border-radius: 999px;
+      background: var(--island-bg); color: var(--island-ink); border: 1px solid var(--island-line);
+      font-size: 12px; box-shadow: var(--island-shadow);
+      opacity: 0; pointer-events: none; transition: opacity 160ms ease, transform 200ms cubic-bezier(0.34, 1.4, 0.64, 1);
+    }
+    .toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <!-- ===================================================================
+       1. 顶部唯一核心 UI：贴顶四合一灵动岛（JS 实时弹簧驱动）
+       =================================================================== -->
+  <div class="notch-wrap">
+    <div class="notch" id="notch">
+      <div class="notch-bar" id="notchBar">
+        <button type="button" class="notch-space-btn" id="spaceBtn" title="切换个人私密看板 / 团队">
+          <span class="live-dot" id="spaceDot"></span>
+          <span id="spaceText">个人 · 架构草图</span>
+          <span style="opacity:0.55;font-size:10px">▾</span>
+        </button>
+
+        <span class="notch-sep"></span>
+
+        <!-- 直接按住头像拖到画布卡片上 = 指派制作人/AI！单击 = 按人聚光 -->
+        <div class="notch-people" id="notchPeople"></div>
+        <button type="button" class="notch-plus" id="peoplePlusBtn" title="添加好友 / 邀请入队">＋</button>
+
+        <span class="notch-sep"></span>
+
+        <button type="button" class="notch-min-btn" id="minToDesktopBtn" title="模拟最小化到桌面，体验悬停刘海岛">桌面常驻</button>
+      </div>
+
+      <div class="notch-body" id="notchBody">
+        <!-- 面板 A：空间与多个人看板 -->
+        <div class="notch-pane" id="paneSpaces" hidden>
+          <div class="notch-heading"><span>个人看板（默认常驻桌面 · 私密）</span><span id="personalCount"></span></div>
+          <div id="personalList"></div>
+          <form class="notch-input-row" id="addPersonalForm">
+            <input class="notch-input" id="addPersonalInput" placeholder="新建个人私密看板…" maxlength="20" />
+            <button type="submit" class="notch-btn notch-btn--accent">新建</button>
+          </form>
+
+          <div class="notch-heading" style="margin-top:14px"><span>团队看板</span></div>
+          <div id="teamList"></div>
+          <form class="notch-input-row" id="addTeamForm">
+            <input class="notch-input" id="addTeamInput" placeholder="创建新团队看板…" maxlength="20" />
+            <button type="submit" class="notch-btn">建团队</button>
+          </form>
+        </div>
+
+        <!-- 面板 D：拖卡直甩灵动岛 → 跨看板快速传递 -->
+        <div class="notch-pane" id="paneTransfer" hidden>
+          <div class="notch-heading">
+            <span style="color:var(--accent-bright);font-weight:600">松手传递到目标看板（默认复制，按住 Shift 移动）</span>
+          </div>
+          <div class="notch-transfer-grid" id="transferDropGrid"></div>
+        </div>
+
+        <!-- 面板 B：好友与邀请 -->
+        <div class="notch-pane" id="panePeople" hidden>
+          <div class="notch-heading"><span>搜索添加好友（无需离开画桌）</span></div>
+          <div class="notch-input-row" style="margin-top:0">
+            <input class="notch-input" id="friendSearch" placeholder="输入名字如：林 / 苏 / 周…" />
+          </div>
+          <div id="friendSearchRes" style="margin-top:6px"></div>
+
+          <div class="notch-heading" style="margin-top:10px"><span>待处理申请</span></div>
+          <div id="reqList"></div>
+
+          <div class="notch-heading" style="margin-top:10px"><span>我的好友（拖顶栏头像到卡片即可指派）</span></div>
+          <div id="friendList"></div>
+        </div>
+
+        <!-- 面板 C：桌面常驻万能栏（悬停即开：1 个输入框 + 拖入直存） -->
+        <div class="notch-pane" id="paneDesktop" hidden>
+          <form class="notch-input-row" id="deskAskForm" style="margin-top:4px">
+            <input class="notch-input" id="deskAskInput" placeholder="直接问和鸣，或输入一条想法存成卡片…" />
+            <button type="submit" class="notch-btn notch-btn--accent">问和鸣</button>
+            <button type="button" class="notch-btn" id="deskSaveCardBtn">存卡片</button>
+          </form>
+          <div class="notch-reply" id="deskReply" hidden></div>
+
+          <div class="notch-shelf" id="notchShelf">
+            把文字、截图或文件直接拖到这里松手 → 自动存入当前看板
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:11px;color:var(--island-muted)">
+            <span id="deskBoardHint">默认存入：个人看板（默认）</span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="notch-btn notch-btn--sm" id="deskSwitchVaultBtn">切目标板</button>
+              <button type="button" class="notch-btn notch-btn--sm notch-btn--accent" id="restoreBtn">恢复主窗口</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模拟桌面（体验悬停贴顶刘海 + 甩文字入岛） -->
+  <section class="desktop-sim" id="desktopSim">
+    <div></div>
+    <div class="desktop-center">
+      <h2>主窗已在后台运行 · 桌面灵动岛贴顶常驻</h2>
+      <p>
+        1. 把鼠标滑到<strong>屏幕最顶部中央</strong>，灵动岛自动弹簧展开，移开自动收回；<br />
+        2. 试着把下面这条文字<strong>直接拖到屏幕最顶部的灵动岛上松手</strong>！
+      </p>
+      <div class="draggable-sample" draggable="true" id="sampleDragChip">
+        📄 拖我甩进顶部灵动岛：明天下午 3 点评审 2.0 极简画桌
+      </div>
+      <div>
+        <button type="button" class="notch-btn notch-btn--accent" id="restoreBtnCenter">恢复和鸣主窗口</button>
+      </div>
+    </div>
+    <footer class="desktop-bar">
+      <span>Windows 桌面 · 其他软件工作中…</span>
+      <button type="button" class="tray-pill" id="trayBtn">● 和鸣（后台托盘）</button>
+    </footer>
+  </section>
+
+  <!-- ===================================================================
+       2. 纯净画布（双击空白建卡 · 双击文字直编 · 悬停边缘拉线）
+       =================================================================== -->
+  <div class="shell" id="mainShell">
+    <div class="desk" id="desk">
+      <div class="world" id="world">
+        <div id="framesLayer"></div>
+        <div id="guidesLayer"></div>
+        <svg class="wire-layer" id="wireLayer"></svg>
+        <div id="cardsLayer"></div>
+      </div>
+    </div>
+
+    <!-- 右下角唯一辅助控制粒（砍掉框选模式按钮：默认左键直接框选，Space/右键平移！） -->
+    <div class="corner-tools">
+      <button type="button" class="corner-btn corner-btn--primary" id="newCardBtn" title="双击空白处、或选中卡片按 Tab/Enter 也能极速建卡">＋ 卡片</button>
+      <button type="button" class="corner-btn" id="fitBtn">归位</button>
+      <button type="button" class="corner-btn" id="zoomLabel" title="重置 100%">100%</button>
+      <button type="button" class="corner-btn" id="themeBtn">暗色</button>
+    </div>
+
+    <!-- 框选多张卡片后的快捷成组/批量操作浮条 -->
+    <div class="selection-bar" id="selectionBar" hidden>
+      <span id="selectionCount">已选 2 张卡片</span>
+      <button type="button" class="notch-btn notch-btn--sm notch-btn--accent" id="groupSelectedBtn">设为分组框 ⌘G</button>
+      <button type="button" class="notch-btn notch-btn--sm" id="deleteSelectedBtn">删除</button>
+      <button type="button" class="notch-btn notch-btn--sm" id="clearSelectBtn">取消</button>
+    </div>
+    <div class="marquee-box" id="marqueeBox" hidden></div>
+  </div>
+
+  <div class="transfer-pop" id="transferPop" hidden></div>
+  <div class="drag-stamp-ghost" id="stampGhost" hidden></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =================================================================
+         1. 真实物理弹簧引擎（速度守恒，随时可打断，彻底告别生硬动画）
+         ================================================================= */
+      const notchEl = document.getElementById("notch");
+      const spring = {
+        w: 440, h: 40, r: 22,
+        vw: 0, vh: 0, vr: 0,
+        tw: 440, th: 40, tr: 22,
+        running: false,
+      };
+      function setNotchTarget(w, h, r) {
+        spring.tw = w; spring.th = h; spring.tr = r;
+        if (!spring.running) { spring.running = true; requestAnimationFrame(stepSpring); }
+      }
+      function stepSpring() {
+        const k = 0.19, d = 0.72; // 轻盈有机弹簧：略带 2% 自然过冲
+        spring.vw = (spring.vw + (spring.tw - spring.w) * k) * d;
+        spring.vh = (spring.vh + (spring.th - spring.h) * k) * d;
+        spring.vr = (spring.vr + (spring.tr - spring.r) * k) * d;
+        spring.w += spring.vw; spring.h += spring.vh; spring.r += spring.vr;
+
+        notchEl.style.width = `${spring.w.toFixed(1)}px`;
+        notchEl.style.height = `${spring.h.toFixed(1)}px`;
+        notchEl.style.borderRadius = `${spring.r.toFixed(1)}px`;
+
+        const done = Math.abs(spring.tw - spring.w) < 0.4 && Math.abs(spring.th - spring.h) < 0.4
+          && Math.abs(spring.vw) < 0.15 && Math.abs(spring.vh) < 0.15;
+        if (done) {
+          spring.w = spring.tw; spring.h = spring.th; spring.r = spring.tr;
+          notchEl.style.width = `${spring.w}px`;
+          notchEl.style.height = `${spring.h}px`;
+          spring.running = false;
+        } else {
+          requestAnimationFrame(stepSpring);
+        }
+      }
+
+      /* =================================================================
+         2. 极简状态（1 种万能卡片 + 1 种连线 + 多私密看板 + 好友团队）
+         ================================================================= */
+      const state = {
+        spaceKind: "personal",
+        activePersonalId: "pb_1",
+        activeTeamId: "tm_1",
+        notchPane: null, // null | "spaces" | "people" | "desktop"
+        minimized: false,
+        spotlight: null,
+        spacePressed: false,
+        selectedIds: new Set(),
+        viewport: { x: 0, y: 0, zoom: 1 },
+        pendingWire: null,
+        personalBoards: [
+          {
+            id: "pb_1", name: "个人看板（默认）",
+            frames: [{ id: "f1", title: "本周核心", x: 140, y: 120, w: 640, h: 310 }],
+            cards: [
+              { id: "c1", title: "双击这里直接改标题", body: "空白处双击新建卡片，把卡片往顶部灵动岛一拖就能跨看板快速传递！", done: false, x: 170, y: 165, stamps: [{ name: "陈砚", ai: false }] },
+              { id: "c2", title: "把顶部头像拖到我身上", body: "按住顶栏的「林」或「AI」直接拖过来贴上，不需要时往外一拽就揭掉", done: false, x: 500, y: 165, stamps: [] },
+              { id: "c3", title: "试试点「桌面常驻」", body: "桌面常驻默认存入个人看板，整理好后可一键传递到其他个人或团队看板", done: false, x: 500, y: 315, stamps: [{ name: "AI", ai: true }] },
+            ],
+            wires: [
+              { id: "w1", from: "c1", to: "c2", label: "下一步" },
+              { id: "w2", from: "c2", to: "c3", label: "" },
+            ],
+          },
+          {
+            id: "pb_2", name: "架构草图（私密）",
+            frames: [],
+            cards: [
+              { id: "p1", title: "完全独立的个人看板", body: "卡片可以在各个个人私密看板与团队看板之间快速传递", done: false, x: 340, y: 200, stamps: [] },
+            ],
+            wires: [],
+          },
+        ],
+        teams: [
+          {
+            id: "tm_1", name: "核心研发组",
+            members: [
+              { name: "我", ai: false }, { name: "陈砚", ai: false }, { name: "林清", ai: false },
+            ],
+            frames: [],
+            cards: [
+              { id: "t1", title: "团队共享画桌", body: "点顶部头像可按人聚光，把头像拖到卡片上即指派负责人", done: false, x: 260, y: 190, stamps: [{ name: "陈砚", ai: false }] },
+              { id: "t2", title: "上线前最终验收", body: "完成后点左上小圆圈即可打勾", done: false, x: 590, y: 190, stamps: [{ name: "林清", ai: false }] },
+            ],
+            wires: [{ id: "tw1", from: "t1", to: "t2", label: "交接" }],
+          },
+        ],
+        directory: [{ id: "u1", name: "苏禾" }, { id: "u2", name: "周牧" }, { id: "u3", name: "许安" }],
+        friends: [{ id: "f1", name: "陈砚" }, { id: "f2", name: "林清" }],
+        requests: [{ id: "r1", from: "苏禾", note: "一起用和鸣画图" }],
+        sentReq: new Set(),
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const desk = $("desk"), world = $("world"), wireLayer = $("wireLayer"), cardsLayer = $("cardsLayer"), framesLayer = $("framesLayer");
+
+      let toastTimer = null;
+      function toast(msg) {
+        const el = $("toast"); el.textContent = msg; el.classList.add("is-show");
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("is-show"), 2400);
+      }
+      function board() {
+        return state.spaceKind === "personal"
+          ? state.personalBoards.find((b) => b.id === state.activePersonalId) || state.personalBoards[0]
+          : state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
+      }
+
+      /* =================================================================
+         3. 视口平滑运镜
+         ================================================================= */
+      let camAnim = null;
+      function applyVp() {
+        const { x, y, zoom } = state.viewport;
+        world.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        desk.style.backgroundPosition = `0 0, ${x}px ${y}px`;
+        desk.style.backgroundSize = `100% 100%, ${28 * zoom}px ${28 * zoom}px`;
+        $("zoomLabel").textContent = `${Math.round(zoom * 100)}%`;
+      }
+      function animateVp(target) {
+        if (camAnim) cancelAnimationFrame(camAnim);
+        const s = { ...state.viewport }, t0 = performance.now();
+        function tick(now) {
+          const p = Math.min(1, (now - t0) / 280), e = 1 - Math.pow(1 - p, 3);
+          state.viewport.x = s.x + (target.x - s.x) * e;
+          state.viewport.y = s.y + (target.y - s.y) * e;
+          state.viewport.zoom = s.zoom + (target.zoom - s.zoom) * e;
+          applyVp();
+          if (p < 1) camAnim = requestAnimationFrame(tick); else camAnim = null;
+        }
+        camAnim = requestAnimationFrame(tick);
+      }
+      function screenToWorld(cx, cy) {
+        const r = desk.getBoundingClientRect();
+        return { x: (cx - r.left - state.viewport.x) / state.viewport.zoom, y: (cy - r.top - state.viewport.y) / state.viewport.zoom };
+      }
+      function fitView() {
+        const b = board();
+        if (!b.cards.length) { animateVp({ x: 0, y: 0, zoom: 1 }); return; }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const c of b.cards) { minX = Math.min(minX, c.x); minY = Math.min(minY, c.y); maxX = Math.max(maxX, c.x + 256); maxY = Math.max(maxY, c.y + 150); }
+        const vw = desk.clientWidth || 1200, vh = desk.clientHeight || 760;
+        const zoom = Math.max(0.55, Math.min(1.05, Math.min((vw - 180) / (maxX - minX), (vh - 180) / (maxY - minY))));
+        animateVp({ x: vw / 2 - ((minX + maxX) / 2) * zoom, y: vh / 2 - ((minY + maxY) / 2) * zoom, zoom });
+      }
+
+      /* =================================================================
+         4. 四边自动最近锚点连线算法（FigJam / Miro 风格）
+         ================================================================= */
+      function cardBox(c) {
+        const el = cardsLayer.querySelector(`[data-cid="${c.id}"]`);
+        return { x: c.x, y: c.y, w: el ? el.offsetWidth : 248, h: el ? el.offsetHeight : 112 };
+      }
+      function bestEdgePair(a, b) {
+        const ba = cardBox(a), bb = cardBox(b);
+        const ptsA = [
+          { x: ba.x + ba.w / 2, y: ba.y, dir: "top" },
+          { x: ba.x + ba.w / 2, y: ba.y + ba.h, dir: "bottom" },
+          { x: ba.x, y: ba.y + ba.h / 2, dir: "left" },
+          { x: ba.x + ba.w, y: ba.y + ba.h / 2, dir: "right" },
+        ];
+        const ptsB = [
+          { x: bb.x + bb.w / 2, y: bb.y, dir: "top" },
+          { x: bb.x + bb.w / 2, y: bb.y + bb.h, dir: "bottom" },
+          { x: bb.x, y: bb.y + bb.h / 2, dir: "left" },
+          { x: bb.x + bb.w, y: bb.y + bb.h / 2, dir: "right" },
+        ];
+        let best = null;
+        for (const pa of ptsA) for (const pb of ptsB) {
+          const dist = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+          if (!best || dist < best.dist) best = { pa, pb, dist };
+        }
+        return best;
+      }
+      function smoothCurve(p1, p2) {
+        const off = Math.max(42, Math.min(120, Math.hypot(p2.x - p1.x, p2.y - p1.y) * 0.35));
+        const ctrl = (p, d) => d === "left" ? { x: p.x - off, y: p.y } : d === "right" ? { x: p.x + off, y: p.y } : d === "top" ? { x: p.x, y: p.y - off } : { x: p.x, y: p.y + off };
+        const c1 = ctrl(p1, p1.dir), c2 = ctrl(p2, p2.dir || "left");
+        return `M ${p1.x} ${p1.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
+      }
+
+      /* =================================================================
+         5. 渲染画布 & 灵动岛
+         ================================================================= */
+      function renderWires() {
+        const b = board();
+        let html = `<defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="currentColor"/></marker></defs>`;
+        for (const w of b.wires) {
+          const ca = b.cards.find((c) => c.id === w.from), cb = b.cards.find((c) => c.id === w.to);
+          if (!ca || !cb) continue;
+          const { pa, pb } = bestEdgePair(ca, cb);
+          const d = smoothCurve(pa, pb);
+          const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+          html += `<g class="wire-g" style="color:var(--line-strong)">
+            <path class="wire-path" d="${d}" marker-end="url(#arr)" />
+            <path class="wire-hit" d="${d}" data-del-wire="${w.id}"><title>点击断开连线，双击中间可写文字</title></path>
+            ${w.label ? `<rect class="wire-label-bg" data-edit-wire="${w.id}" x="${mid.x - 24}" y="${mid.y - 10}" width="48" height="20" rx="10" /><text class="wire-label-txt" x="${mid.x}" y="${mid.y}">${w.label}</text>` : ""}
+          </g>`;
+        }
+        if (state.pendingWire) {
+          const p = state.pendingWire;
+          html += `<path class="wire-draft" d="${smoothCurve(p.fromPt, { x: p.toPt.x, y: p.toPt.y, dir: "left" })}" />`;
+        }
+        wireLayer.innerHTML = html;
+      }
+
+      function renderCanvas() {
+        const b = board();
+        framesLayer.innerHTML = (b.frames || []).map((f) => {
+          const cnt = b.cards.filter((c) => c.x + 128 >= f.x && c.x + 128 <= f.x + f.w && c.y + 45 >= f.y && c.y + 45 <= f.y + f.h).length;
+          return `
+          <div class="frame-box" data-fid="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">
+            <span class="frame-title"><span class="frame-title-text" data-edit-frame="${f.id}">${f.title}</span> <small>${cnt} 卡</small></span>
+            <button type="button" class="frame-del" data-del-frame="${f.id}" title="解散分组框（保留里面的卡片）">✕</button>
+          </div>`;
+        }).join("");
+
+        cardsLayer.innerHTML = b.cards.map((c) => {
+          const dim = state.spotlight && !(c.stamps || []).some((s) => s.name === state.spotlight);
+          const sel = state.selectedIds.has(c.id);
+          const stampsHtml = (c.stamps && c.stamps.length)
+            ? `<div class="card-stamps">${c.stamps.map((s) => `
+                <span class="stamp${s.ai ? " is-ai" : ""}" data-pull-stamp="${c.id}:${s.name}" title="按住往卡外一拽即可揭掉">
+                  <i>${s.ai ? "AI" : s.name.slice(0, 1)}</i>${s.ai ? "和鸣" : s.name}
+                </span>
+              `).join("")}</div>`
+            : "";
+          return `<article class="card${c.done ? " is-done" : ""}${dim ? " is-dim" : ""}${sel ? " is-selected" : ""}" data-cid="${c.id}" style="left:${c.x}px;top:${c.y}px">
+            <button type="button" class="card-send-btn" data-open-transfer="${c.id}" title="快速传递到其他看板">↗ 传递</button>
+            <button type="button" class="edge-dot edge-dot--top" data-edge="${c.id}:top"></button>
+            <button type="button" class="edge-dot edge-dot--bottom" data-edge="${c.id}:bottom"></button>
+            <button type="button" class="edge-dot edge-dot--left" data-edge="${c.id}:left"></button>
+            <button type="button" class="edge-dot edge-dot--right" data-edge="${c.id}:right"></button>
+            <div class="card-top">
+              <button type="button" class="check-circle" data-toggle-done="${c.id}" title="标记完成">✓</button>
+              <h3 class="card-title" data-edit-title="${c.id}">${c.title}</h3>
+            </div>
+            ${c.body ? `<p class="card-body" data-edit-body="${c.id}">${c.body}</p>` : ""}
+            ${stampsHtml}
+          </article>`;
+        }).join("");
+
+        desk.classList.toggle("is-wiring", Boolean(state.pendingWire));
+        desk.classList.toggle("is-space-pan", state.spacePressed);
+        $("selectionBar").hidden = state.selectedIds.size < 2;
+        $("selectionCount").textContent = `已选 ${state.selectedIds.size} 张卡片`;
+        renderWires();
+      }
+
+      function renderNotch() {
+        const b = board(), isP = state.spaceKind === "personal";
+        $("spaceDot").className = `live-dot${isP ? "" : " is-team"}`;
+        $("spaceText").textContent = isP ? `个人 · ${b.name}` : `团队 · ${b.name}`;
+        $("deskBoardHint").textContent = `当前目标：${$("spaceText").textContent}`;
+        $("minToDesktopBtn").textContent = state.minimized ? "恢复主窗" : "桌面常驻";
+
+        // 顶部可拖拽贴到卡片上的头像（制作人 + 和鸣 AI）
+        const roster = isP
+          ? [{ name: "陈砚", ai: false }, { name: "林清", ai: false }, { name: "AI", ai: true }]
+          : [...b.members, { name: "AI", ai: true }];
+        $("notchPeople").innerHTML = roster.slice(0, 4).map((p) => `
+          <button type="button" class="notch-avatar${p.ai ? " is-ai" : ""}${state.spotlight === p.name ? " is-spot" : ""}"
+            data-notch-person="${p.name}" data-is-ai="${p.ai ? "1" : "0"}"
+            title="按住拖到卡片上＝指派${p.ai ? "和鸣 AI" : p.name}；单击＝按人高亮">
+            ${p.ai ? "AI" : p.name.slice(0, 1)}
+          </button>
+        `).join("");
+
+        // 展开内容面板
+        $("paneSpaces").hidden = state.notchPane !== "spaces";
+        $("panePeople").hidden = state.notchPane !== "people";
+        $("paneDesktop").hidden = state.notchPane !== "desktop";
+        $("paneTransfer").hidden = state.notchPane !== "transfer";
+        notchEl.classList.toggle("is-open", state.notchPane !== null);
+
+        if (state.notchPane === "transfer") {
+          const targets = otherVaults();
+          $("transferDropGrid").innerHTML = targets.map((v) => `
+            <div class="notch-drop-target" data-drop-vault="${v.kind}:${v.id}">
+              <strong>${v.kind === "personal" ? "●" : "◎"} ${v.name}</strong>
+              <small>${v.kind === "personal" ? "个人看板" : "团队看板"} · ${v.cards.length} 卡</small>
+            </div>
+          `).join("");
+        }
+
+        if (state.notchPane === "spaces") {
+          $("personalCount").textContent = `${state.personalBoards.length} 张`;
+          $("personalList").innerHTML = state.personalBoards.map((pb) => `
+            <div class="notch-row${isP && state.activePersonalId === pb.id ? " is-active" : ""}" data-pick-pb="${pb.id}">
+              <span>● ${pb.name}</span>
+              <span style="font-size:11px;opacity:0.65">${pb.cards.length} 卡</span>
+            </div>
+          `).join("");
+          $("teamList").innerHTML = state.teams.map((tm) => `
+            <div class="notch-row${!isP && state.activeTeamId === tm.id ? " is-active" : ""}" data-pick-tm="${tm.id}">
+              <span>◎ ${tm.name}</span>
+              <span style="font-size:11px;opacity:0.65">${tm.members.length} 人</span>
+            </div>
+          `).join("");
+        }
+
+        if (state.notchPane === "people") {
+          const kw = $("friendSearch").value.trim();
+          const res = kw ? state.directory.filter((u) => u.name.includes(kw)) : [];
+          $("friendSearchRes").innerHTML = res.map((u) => `
+            <div class="notch-row">
+              <span>${u.name}</span>
+              <button type="button" class="notch-btn notch-btn--sm notch-btn--accent" data-send-fr="${u.id}" ${state.sentReq.has(u.id) ? "disabled" : ""}>${state.sentReq.has(u.id) ? "已申请" : "加好友"}</button>
+            </div>
+          `).join("");
+          $("reqList").innerHTML = state.requests.length
+            ? state.requests.map((r) => `
+              <div class="notch-row">
+                <span>${r.from} <small style="opacity:0.6">· ${r.note}</small></span>
+                <button type="button" class="notch-btn notch-btn--sm notch-btn--accent" data-acc-fr="${r.id}">同意</button>
+              </div>
+            `).join("")
+            : `<div style="font-size:11.5px;color:var(--island-muted);padding:4px 2px">暂无待处理申请</div>`;
+          $("friendList").innerHTML = state.friends.map((f) => `
+            <div class="notch-row">
+              <span>● ${f.name}</span>
+              <button type="button" class="notch-btn notch-btn--sm" data-inv-fr="${f.name}">拉进团队</button>
+            </div>
+          `).join("");
+        }
+
+        // 用真实物理弹簧计算目标尺寸
+        requestAnimationFrame(() => {
+          if (!state.notchPane) {
+            setNotchTarget(state.minimized ? 360 : 448, 40, 20);
+          } else {
+            const bodyH = $("notchBody").scrollHeight;
+            setNotchTarget(state.notchPane === "desktop" ? 470 : 450, 42 + bodyH, 24);
+          }
+        });
+      }
+
+      function setNotchPane(pane) {
+        state.notchPane = pane;
+        renderNotch();
+      }
+
+      function renderAll() {
+        renderCanvas();
+        renderNotch();
+      }
+
+      /* =================================================================
+         6. 极简画布交互：双击建卡 / 双击直编 / 四边拉线 / 拖头像贴卡片
+         ================================================================= */
+      let drag = null;
+
+      // 双击画布空白处直接落卡！双击卡片标题/正文直接行内编辑！
+      desk.addEventListener("dblclick", (e) => {
+        const frameTitleEl = e.target.closest("[data-edit-frame]");
+        if (frameTitleEl) {
+          e.stopPropagation();
+          frameTitleEl.contentEditable = "true";
+          frameTitleEl.focus();
+          const finish = () => {
+            frameTitleEl.contentEditable = "false";
+            const f = (board().frames || []).find((x) => x.id === frameTitleEl.dataset.editFrame);
+            if (f) f.title = frameTitleEl.textContent.trim() || "分组";
+          };
+          frameTitleEl.addEventListener("blur", finish, { once: true });
+          frameTitleEl.addEventListener("keydown", (ke) => { if (ke.key === "Enter") { ke.preventDefault(); frameTitleEl.blur(); } });
+          return;
+        }
+        const titleEl = e.target.closest("[data-edit-title],[data-edit-body]");
+        if (titleEl) {
+          e.stopPropagation();
+          titleEl.contentEditable = "true";
+          titleEl.focus();
+          const finish = () => {
+            titleEl.contentEditable = "false";
+            const cid = titleEl.dataset.editTitle || titleEl.dataset.editBody;
+            const c = board().cards.find((x) => x.id === cid);
+            if (c) {
+              if (titleEl.dataset.editTitle) c.title = titleEl.textContent.trim() || "未命名卡片";
+              else c.body = titleEl.textContent.trim();
+            }
+            renderWires();
+          };
+          titleEl.addEventListener("blur", finish, { once: true });
+          titleEl.addEventListener("keydown", (ke) => { if (ke.key === "Enter" && !ke.shiftKey) { ke.preventDefault(); titleEl.blur(); } });
+          return;
+        }
+        const editWire = e.target.closest("[data-edit-wire]");
+        if (editWire) {
+          const w = board().wires.find((x) => x.id === editWire.dataset.editWire);
+          if (!w) return;
+          const next = window.prompt("连线说明（留空清除）：", w.label || "");
+          if (next !== null) { w.label = next.trim(); renderWires(); }
+          return;
+        }
+        if (e.target.closest(".card,.frame-box")) return;
+        const pt = screenToWorld(e.clientX, e.clientY);
+        const id = "c_" + Date.now().toString(36);
+        board().cards.push({ id, title: "新卡片", body: "双击这里写下内容…", done: false, x: Math.round(pt.x - 124), y: Math.round(pt.y - 46), stamps: [] });
+        renderAll();
+        const newTitle = cardsLayer.querySelector(`[data-edit-title="${id}"]`);
+        if (newTitle) newTitle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+
+      // 从顶部灵动岛按住头像拖到画布卡片上 = 贴制作人/AI！单击 = 聚光
+      $("notchPeople").addEventListener("pointerdown", (e) => {
+        const btn = e.target.closest("[data-notch-person]");
+        if (!btn) return;
+        e.preventDefault();
+        drag = { kind: "stamp-add", name: btn.dataset.notchPerson, ai: btn.dataset.isAi === "1", startX: e.clientX, startY: e.clientY, moved: false };
+      });
+
+      function allVaults() {
+        return [
+          ...state.personalBoards.map((b) => ({ kind: "personal", id: b.id, name: b.name, cards: b.cards })),
+          ...state.teams.map((t) => ({ kind: "team", id: t.id, name: t.name, cards: t.cards })),
+        ];
+      }
+      function otherVaults() {
+        const curId = state.spaceKind === "personal" ? state.activePersonalId : state.activeTeamId;
+        return allVaults().filter((v) => !(v.kind === state.spaceKind && v.id === curId));
+      }
+      function transferCardTo(cardId, targetKind, targetId, moveMode) {
+        const src = board();
+        const card = src.cards.find((c) => c.id === cardId);
+        const dst = targetKind === "personal"
+          ? state.personalBoards.find((b) => b.id === targetId)
+          : state.teams.find((t) => t.id === targetId);
+        if (!card || !dst) return;
+        const copy = {
+          ...card,
+          id: "c_" + Date.now().toString(36),
+          x: 260 + Math.round(Math.random() * 140),
+          y: 170 + Math.round(Math.random() * 90),
+          stamps: (card.stamps || []).map((s) => ({ ...s })),
+        };
+        dst.cards.push(copy);
+        if (moveMode) {
+          src.cards = src.cards.filter((c) => c.id !== cardId);
+          src.wires = src.wires.filter((w) => w.from !== cardId && w.to !== cardId);
+        }
+        renderAll();
+        toast(`${moveMode ? "已移动" : "已复制传递"}「${card.title}」→「${dst.name}」`);
+      }
+
+      function focusCardTitle(cid) {
+        const el = cardsLayer.querySelector(`[data-edit-title="${cid}"]`);
+        if (!el) return;
+        el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+
+      desk.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      desk.addEventListener("pointerdown", (e) => {
+        // 中键 / 右键 / Space+左键 = 平移画布（Figma/Miro 黄金规则）
+        if (e.button === 1 || e.button === 2 || (e.button === 0 && state.spacePressed)) {
+          e.preventDefault();
+          drag = { kind: "pan", startX: e.clientX, startY: e.clientY, ox: state.viewport.x, oy: state.viewport.y };
+          desk.classList.add("is-panning");
+          return;
+        }
+        if (e.button !== 0) return;
+        $("transferPop").hidden = true;
+        if (state.notchPane && !state.minimized) setNotchPane(null);
+
+        const sendBtn = e.target.closest("[data-open-transfer]");
+        if (sendBtn) {
+          e.stopPropagation();
+          const cid = sendBtn.dataset.openTransfer;
+          const pop = $("transferPop");
+          const targets = otherVaults();
+          pop.innerHTML = `<div style="font-size:11px;color:var(--muted);padding:3px 8px 6px">传递到其他看板</div>` +
+            targets.map((v) => `
+              <div style="display:flex;gap:4px;margin-bottom:3px">
+                <button type="button" class="transfer-opt" style="flex:1" data-tf-copy="${cid}:${v.kind}:${v.id}">
+                  <span>${v.kind === "personal" ? "●" : "◎"} ${v.name}</span><small style="opacity:0.65">复制</small>
+                </button>
+                <button type="button" class="transfer-opt" style="width:auto;padding:7px 8px" data-tf-move="${cid}:${v.kind}:${v.id}" title="移动（从当前库移走）">移</button>
+              </div>
+            `).join("");
+          pop.style.left = `${Math.min(e.clientX, window.innerWidth - 234)}px`;
+          pop.style.top = `${Math.min(e.clientY + 8, window.innerHeight - 200)}px`;
+          pop.hidden = false;
+          return;
+        }
+
+        const doneBtn = e.target.closest("[data-toggle-done]");
+        if (doneBtn) {
+          e.stopPropagation();
+          const c = board().cards.find((x) => x.id === doneBtn.dataset.toggleDone);
+          if (c) { c.done = !c.done; renderCanvas(); }
+          return;
+        }
+
+        // 按住卡片上已贴的头像往外拽 = 像揭贴纸一样揭掉！
+        const pullStamp = e.target.closest("[data-pull-stamp]");
+        if (pullStamp) {
+          e.stopPropagation();
+          const [cid, name] = pullStamp.dataset.pullStamp.split(":");
+          drag = { kind: "stamp-pull", cid, name, startX: e.clientX, startY: e.clientY, moved: false };
+          return;
+        }
+
+        // 四边连线圆点起线
+        const edgeBtn = e.target.closest("[data-edge]");
+        if (edgeBtn) {
+          e.stopPropagation();
+          const [cid, dir] = edgeBtn.dataset.edge.split(":");
+          const c = board().cards.find((x) => x.id === cid);
+          if (!c) return;
+          const b = cardBox(c);
+          const pt = dir === "top" ? { x: b.x + b.w / 2, y: b.y, dir } : dir === "bottom" ? { x: b.x + b.w / 2, y: b.y + b.h, dir } : dir === "left" ? { x: b.x, y: b.y + b.h / 2, dir } : { x: b.x + b.w, y: b.y + b.h / 2, dir };
+          state.pendingWire = { fromId: cid, fromPt: pt, toPt: { ...pt } };
+          drag = { kind: "wire", startX: e.clientX, startY: e.clientY };
+          renderCanvas();
+          return;
+        }
+
+        const delWire = e.target.closest("[data-del-wire]");
+        if (delWire) {
+          e.stopPropagation();
+          board().wires = board().wires.filter((w) => w.id !== delWire.dataset.delWire);
+          toast("已断开连线");
+          renderWires();
+          return;
+        }
+
+        const cardEl = e.target.closest(".card");
+        if (cardEl) {
+          if (e.target.isContentEditable) return;
+          const c = board().cards.find((x) => x.id === cardEl.dataset.cid);
+          if (!c) return;
+          if (e.shiftKey) {
+            if (state.selectedIds.has(c.id)) state.selectedIds.delete(c.id);
+            else state.selectedIds.add(c.id);
+            renderCanvas();
+            return;
+          }
+          // 若当前卡不在多选集合里，切换为单选当前卡；若已在多选集合里，拖动时整体一起走！
+          if (!state.selectedIds.has(c.id)) {
+            state.selectedIds.clear();
+            state.selectedIds.add(c.id);
+            renderCanvas();
+          }
+          const groupDrag = [...state.selectedIds]
+            .map((id) => board().cards.find((x) => x.id === id))
+            .filter(Boolean)
+            .map((item) => ({ c: item, ox: item.x, oy: item.y, el: cardsLayer.querySelector(`[data-cid="${item.id}"]`) }));
+          const activeEl = cardsLayer.querySelector(`[data-cid="${c.id}"]`) || cardEl;
+          drag = { kind: "card", cid: c.id, startX: e.clientX, startY: e.clientY, ox: c.x, oy: c.y, el: activeEl, groupDrag };
+          for (const g of groupDrag) if (g.el) g.el.classList.add("is-dragging");
+          return;
+        }
+
+        const delFrame = e.target.closest("[data-del-frame]");
+        if (delFrame) {
+          e.stopPropagation();
+          board().frames = (board().frames || []).filter((f) => f.id !== delFrame.dataset.delFrame);
+          toast("已解散分组框（卡片已保留）");
+          renderCanvas();
+          return;
+        }
+
+        // 拖动轻分组框：框内的卡片自动跟着一起移动（不断线、不吞卡）
+        const frameEl = e.target.closest(".frame-box");
+        if (frameEl) {
+          if (e.target.isContentEditable) return;
+          const f = board().frames.find((x) => x.id === frameEl.dataset.fid);
+          if (!f) return;
+          const inside = board().cards
+            .filter((c) => c.x + 128 >= f.x && c.x + 128 <= f.x + f.w && c.y + 45 >= f.y && c.y + 45 <= f.y + f.h)
+            .map((c) => ({ c, ox: c.x, oy: c.y }));
+          drag = { kind: "frame", f, ox: f.x, oy: f.y, inside, startX: e.clientX, startY: e.clientY };
+          return;
+        }
+
+        // 默认左键拖空白 = 直接框选（零模式切换！）
+        if (state.selectedIds.size) { state.selectedIds.clear(); renderCanvas(); }
+        drag = { kind: "marquee", startX: e.clientX, startY: e.clientY, curX: e.clientX, curY: e.clientY };
+      });
+
+      function cardAtScreen(cx, cy) {
+        const pt = screenToWorld(cx, cy);
+        for (let i = board().cards.length - 1; i >= 0; i--) {
+          const c = board().cards[i], b = cardBox(c);
+          if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) return c;
+        }
+        return null;
+      }
+
+      window.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+
+        if (drag.kind === "stamp-add") {
+          if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
+          if (!drag.moved) return;
+          const g = $("stampGhost");
+          g.textContent = drag.ai ? "✦ 贴上「和鸣 AI」" : `● 贴上「${drag.name}」`;
+          g.style.left = `${e.clientX}px`; g.style.top = `${e.clientY}px`; g.hidden = false;
+          const hit = cardAtScreen(e.clientX, e.clientY);
+          cardsLayer.querySelectorAll(".card").forEach((el) => el.classList.toggle("is-drop-hover", Boolean(hit && el.dataset.cid === hit.id)));
+          return;
+        }
+
+        if (drag.kind === "stamp-pull") {
+          if (!drag.moved && Math.hypot(dx, dy) > 12) drag.moved = true;
+          if (!drag.moved) return;
+          const g = $("stampGhost");
+          g.textContent = `✕ 松手揭掉「${drag.name}」`;
+          g.style.left = `${e.clientX}px`; g.style.top = `${e.clientY}px`; g.hidden = false;
+          return;
+        }
+
+        if (drag.kind === "marquee") {
+          drag.curX = e.clientX; drag.curY = e.clientY;
+          const x = Math.min(drag.startX, e.clientX), y = Math.min(drag.startY, e.clientY);
+          const w = Math.abs(e.clientX - drag.startX), h = Math.abs(e.clientY - drag.startY);
+          const mb = $("marqueeBox");
+          mb.style.left = `${x}px`; mb.style.top = `${y}px`; mb.style.width = `${w}px`; mb.style.height = `${h}px`;
+          mb.hidden = w < 6 && h < 6;
+          return;
+        }
+        if (drag.kind === "pan") {
+          state.viewport.x = drag.ox + dx; state.viewport.y = drag.oy + dy; applyVp(); return;
+        }
+        if (drag.kind === "card") {
+          const c = board().cards.find((x) => x.id === drag.cid); if (!c) return;
+          let nx = Math.round(drag.ox + dx / state.viewport.zoom);
+          let ny = Math.round(drag.oy + dy / state.viewport.zoom);
+
+          // 智能磁吸对齐参考线（靠近其他卡片 ±6px 自动对齐）
+          let gx = null, gy = null;
+          for (const other of board().cards) {
+            if (other.id === c.id) continue;
+            if (Math.abs(other.x - nx) <= 6) { nx = other.x; gx = other.x; }
+            if (Math.abs(other.y - ny) <= 6) { ny = other.y; gy = other.y; }
+          }
+          $("guidesLayer").innerHTML =
+            (gx !== null ? `<div class="guide-line guide-line--v" style="left:${gx}px"></div>` : "") +
+            (gy !== null ? `<div class="guide-line guide-line--h" style="top:${gy}px"></div>` : "");
+
+          // 动力学微倾 + 多选整体同步拖动
+          const vx = e.clientX - (drag.lastX ?? e.clientX);
+          drag.lastX = e.clientX;
+          const tilt = Math.max(-1.8, Math.min(1.8, vx * 0.12));
+          const deltaX = nx - drag.ox, deltaY = ny - drag.oy;
+          for (const g of drag.groupDrag || [{ c, ox: drag.ox, oy: drag.oy, el: drag.el }]) {
+            g.c.x = g.ox + deltaX; g.c.y = g.oy + deltaY;
+            if (g.el) {
+              g.el.style.left = `${g.c.x}px`; g.el.style.top = `${g.c.y}px`;
+              g.el.style.transform = `scale(1.028) rotate(${tilt.toFixed(2)}deg)`;
+            }
+          }
+          renderWires();
+
+          // 拖卡靠近顶部灵动岛 → 自动弹簧展开所有目标看板槽位，松手即跨看板传递！
+          if (e.clientY < 130 && state.notchPane !== "transfer") {
+            setNotchPane("transfer");
+          } else if (e.clientY > 230 && state.notchPane === "transfer") {
+            setNotchPane(null);
+          }
+          if (state.notchPane === "transfer") {
+            let overKey = null;
+            document.querySelectorAll("[data-drop-vault]").forEach((el) => {
+              const r = el.getBoundingClientRect();
+              const hit = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+              el.classList.toggle("is-over", hit);
+              if (hit) overKey = el.dataset.dropVault;
+            });
+            drag.dropVaultKey = overKey;
+          } else {
+            drag.dropVaultKey = null;
+          }
+          return;
+        }
+        if (drag.kind === "frame") {
+          const wdx = Math.round(dx / state.viewport.zoom), wdy = Math.round(dy / state.viewport.zoom);
+          drag.f.x = drag.ox + wdx; drag.f.y = drag.oy + wdy;
+          for (const item of drag.inside) { item.c.x = item.ox + wdx; item.c.y = item.oy + wdy; }
+          renderCanvas(); return;
+        }
+        if (drag.kind === "wire" && state.pendingWire) {
+          state.pendingWire.toPt = screenToWorld(e.clientX, e.clientY);
+          const hit = cardAtScreen(e.clientX, e.clientY);
+          cardsLayer.querySelectorAll(".card").forEach((el) => el.classList.toggle("is-drop-hover", Boolean(hit && hit.id !== state.pendingWire.fromId && el.dataset.cid === hit.id)));
+          renderWires();
+        }
+      });
+
+      window.addEventListener("pointerup", (e) => {
+        if (!drag) return;
+        const cur = drag; drag = null;
+        $("stampGhost").hidden = true;
+        cardsLayer.querySelectorAll(".card.is-drop-hover").forEach((el) => el.classList.remove("is-drop-hover"));
+
+        if (cur.kind === "stamp-add") {
+          if (!cur.moved) {
+            state.spotlight = state.spotlight === cur.name ? null : cur.name;
+            renderAll();
+            toast(state.spotlight ? `已聚光查看「${cur.name}」的卡片` : "已取消聚光");
+            return;
+          }
+          const hit = cardAtScreen(e.clientX, e.clientY);
+          if (hit) {
+            hit.stamps = hit.stamps || [];
+            if (!hit.stamps.some((s) => s.name === cur.name)) {
+              hit.stamps.push({ name: cur.name, ai: cur.ai });
+              toast(`已将「${cur.ai ? "和鸣 AI" : cur.name}」贴到卡片上`);
+              renderCanvas();
+            }
+          }
+          return;
+        }
+
+        if (cur.kind === "stamp-pull") {
+          if (cur.moved) {
+            const c = board().cards.find((x) => x.id === cur.cid);
+            if (c) { c.stamps = (c.stamps || []).filter((s) => s.name !== cur.name); toast(`已揭掉「${cur.name}」`); renderCanvas(); }
+          }
+          return;
+        }
+
+        if (cur.kind === "marquee") {
+          $("marqueeBox").hidden = true;
+          const p1 = screenToWorld(Math.min(cur.startX, cur.curX), Math.min(cur.startY, cur.curY));
+          const p2 = screenToWorld(Math.max(cur.startX, cur.curX), Math.max(cur.startY, cur.curY));
+          state.selectedIds.clear();
+          for (const c of board().cards) {
+            const b = cardBox(c);
+            const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+            if (cx >= p1.x && cx <= p2.x && cy >= p1.y && cy <= p2.y) state.selectedIds.add(c.id);
+          }
+          renderCanvas();
+          return;
+        }
+        if (cur.kind === "pan") { desk.classList.remove("is-panning"); return; }
+        if (cur.kind === "card") {
+          for (const g of cur.groupDrag || [{ el: cur.el }]) {
+            if (g.el) { g.el.classList.remove("is-dragging"); g.el.style.transform = ""; }
+          }
+          $("guidesLayer").innerHTML = "";
+          if (cur.dropVaultKey) {
+            const [tKind, tId] = cur.dropVaultKey.split(":");
+            // 还原原卡位置，再执行跨看板传递
+            const orig = board().cards.find((x) => x.id === cur.cid);
+            if (orig) { orig.x = cur.ox; orig.y = cur.oy; }
+            setNotchPane(null);
+            transferCardTo(cur.cid, tKind, tId, e.shiftKey);
+            return;
+          }
+          if (state.notchPane === "transfer") setNotchPane(null);
+          return;
+        }
+
+        if (cur.kind === "wire" && state.pendingWire) {
+          const fromId = state.pendingWire.fromId;
+          const hit = cardAtScreen(e.clientX, e.clientY);
+          const dropPt = screenToWorld(e.clientX, e.clientY);
+          state.pendingWire = null;
+          if (hit && hit.id !== fromId) {
+            if (!board().wires.some((w) => w.from === fromId && w.to === hit.id)) {
+              board().wires.push({ id: "w_" + Date.now().toString(36), from: fromId, to: hit.id, label: "" });
+              toast("已连线");
+            }
+          } else if (Math.hypot(e.clientX - cur.startX, e.clientY - cur.startY) > 28) {
+            // 拉到空白处松手 → 直接在落点新建卡片并连上！一步到位！
+            const nid = "c_" + Date.now().toString(36);
+            board().cards.push({ id: nid, title: "后续卡片", body: "双击直接编辑…", done: false, x: Math.round(dropPt.x - 124), y: Math.round(dropPt.y - 45), stamps: [] });
+            board().wires.push({ id: "w_" + Date.now().toString(36), from: fromId, to: nid, label: "" });
+            toast("已在落点新建卡片并连线");
+          }
+          renderCanvas();
+        }
+      });
+
+      desk.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const nextZoom = Math.max(0.45, Math.min(2, state.viewport.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+        const r = desk.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+        state.viewport.x = mx - (mx - state.viewport.x) * (nextZoom / state.viewport.zoom);
+        state.viewport.y = my - (my - state.viewport.y) * (nextZoom / state.viewport.zoom);
+        state.viewport.zoom = nextZoom; applyVp();
+      }, { passive: false });
+
+      /* =================================================================
+         7. 灵动岛面板 & 桌面悬停自动展开（Hover-to-Peek）+ 甩文字存卡
+         ================================================================= */
+      $("spaceBtn").onclick = () => setNotchPane(state.notchPane === "spaces" ? null : "spaces");
+      $("peoplePlusBtn").onclick = () => setNotchPane(state.notchPane === "people" ? null : "people");
+
+      function toggleMinimize(toDesk) {
+        state.minimized = toDesk;
+        if (toDesk) {
+          // 常驻桌面默认落入「个人看板（默认）」
+          state.spaceKind = "personal";
+          state.activePersonalId = state.personalBoards[0].id;
+        }
+        $("mainShell").classList.toggle("is-minimized", toDesk);
+        $("desktopSim").classList.toggle("is-active", toDesk);
+        setNotchPane(toDesk ? "desktop" : null);
+      }
+      $("deskSwitchVaultBtn").onclick = () => setNotchPane("spaces");
+      $("transferPop").addEventListener("click", (e) => {
+        const cp = e.target.closest("[data-tf-copy]");
+        if (cp) {
+          const [cid, k, id] = cp.dataset.tfCopy.split(":");
+          $("transferPop").hidden = true;
+          transferCardTo(cid, k, id, false);
+          return;
+        }
+        const mv = e.target.closest("[data-tf-move]");
+        if (mv) {
+          const [cid, k, id] = mv.dataset.tfMove.split(":");
+          $("transferPop").hidden = true;
+          transferCardTo(cid, k, id, true);
+        }
+      });
+      $("minToDesktopBtn").onclick = () => toggleMinimize(!state.minimized);
+      $("restoreBtn").onclick = () => toggleMinimize(false);
+      $("restoreBtnCenter").onclick = () => toggleMinimize(false);
+      $("trayBtn").onclick = () => toggleMinimize(false);
+
+      // 桌面模式下：悬停自动弹簧展开，移出自动丝滑收回（输入框聚焦时不收回）
+      let leaveTimer = null;
+      notchEl.addEventListener("pointerenter", () => {
+        clearTimeout(leaveTimer);
+        if (state.minimized && state.notchPane !== "desktop") setNotchPane("desktop");
+      });
+      notchEl.addEventListener("pointerleave", () => {
+        if (!state.minimized) return;
+        if (document.activeElement && notchEl.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+        leaveTimer = setTimeout(() => { if (state.minimized) setNotchPane(null); }, 260);
+      });
+
+      // 甩文字进灵动岛直存卡片（Notch Shelf）
+      $("sampleDragChip").addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", "明天下午 3 点评审 2.0 极简画桌");
+        if (state.minimized) setNotchPane("desktop");
+      });
+      const shelf = $("notchShelf");
+      shelf.addEventListener("dragover", (e) => { e.preventDefault(); shelf.classList.add("is-dragover"); });
+      shelf.addEventListener("dragleave", () => shelf.classList.remove("is-dragover"));
+      shelf.addEventListener("drop", (e) => {
+        e.preventDefault(); shelf.classList.remove("is-dragover");
+        const text = e.dataTransfer.getData("text/plain") || "拖入的桌面内容";
+        board().cards.push({ id: "c_" + Date.now().toString(36), title: text.slice(0, 26), body: "从桌面直接甩入灵动岛生成", done: false, x: 320 + Math.random() * 80, y: 200 + Math.random() * 60, stamps: [] });
+        renderCanvas();
+        toast("已接住并存为当前看板卡片！");
+      });
+
+      $("deskAskForm").onsubmit = (e) => {
+        e.preventDefault();
+        const q = $("deskAskInput").value.trim(); if (!q) return;
+        const r = $("deskReply"); r.hidden = false;
+        r.innerHTML = `<strong>和鸣：</strong>收到「${q}」。我可以帮你直接整理成画桌卡片，点右侧「存卡片」即可落盘。`;
+        renderNotch();
+      };
+      $("deskSaveCardBtn").onclick = () => {
+        const text = $("deskAskInput").value.trim(); if (!text) return;
+        board().cards.push({ id: "c_" + Date.now().toString(36), title: text, body: "从桌面灵动岛速记", done: false, x: 340, y: 220, stamps: [] });
+        $("deskAskInput").value = "";
+        renderCanvas(); toast("已存为卡片");
+      };
+
+      // 空间切换与新建
+      $("paneSpaces").addEventListener("click", (e) => {
+        const pb = e.target.closest("[data-pick-pb]");
+        if (pb) { state.spaceKind = "personal"; state.activePersonalId = pb.dataset.pickPb; state.spotlight = null; setNotchPane(null); renderAll(); fitView(); return; }
+        const tm = e.target.closest("[data-pick-tm]");
+        if (tm) { state.spaceKind = "team"; state.activeTeamId = tm.dataset.pickTm; state.spotlight = null; setNotchPane(null); renderAll(); fitView(); }
+      });
+      $("addPersonalForm").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("addPersonalInput").value.trim(); if (!name) return;
+        const id = "pb_" + Date.now().toString(36);
+        state.personalBoards.push({ id, name, frames: [], cards: [], wires: [] });
+        state.spaceKind = "personal"; state.activePersonalId = id;
+        $("addPersonalInput").value = ""; setNotchPane(null); renderAll(); fitView(); toast(`已新建私密看板「${name}」`);
+      };
+      $("addTeamForm").onsubmit = (e) => {
+        e.preventDefault();
+        const name = $("addTeamInput").value.trim(); if (!name) return;
+        const id = "tm_" + Date.now().toString(36);
+        state.teams.push({ id, name, members: [{ name: "我", ai: false }], frames: [], cards: [], wires: [] });
+        state.spaceKind = "team"; state.activeTeamId = id;
+        $("addTeamInput").value = ""; setNotchPane(null); renderAll(); fitView(); toast(`已创建团队「${name}」`);
+      };
+
+      // 好友与邀请
+      $("friendSearch").oninput = renderNotch;
+      $("panePeople").addEventListener("click", (e) => {
+        const send = e.target.closest("[data-send-fr]");
+        if (send) { state.sentReq.add(send.dataset.sendFr); toast("已发送好友申请"); renderNotch(); return; }
+        const acc = e.target.closest("[data-acc-fr]");
+        if (acc) {
+          const r = state.requests.find((x) => x.id === acc.dataset.accFr); if (!r) return;
+          state.requests = state.requests.filter((x) => x.id !== r.id);
+          state.friends.push({ id: "f_" + Date.now(), name: r.from });
+          toast(`已同意 ${r.from} 为好友`); renderNotch(); return;
+        }
+        const inv = e.target.closest("[data-inv-fr]");
+        if (inv) {
+          const tm = state.teams.find((t) => t.id === state.activeTeamId) || state.teams[0];
+          if (!tm.members.some((m) => m.name === inv.dataset.invFr)) tm.members.push({ name: inv.dataset.invFr, ai: false });
+          toast(`已将 ${inv.dataset.invFr} 拉进「${tm.name}」`); renderNotch();
+        }
+      });
+
+      $("newCardBtn").onclick = () => {
+        const cx = (desk.clientWidth / 2 - state.viewport.x) / state.viewport.zoom;
+        const cy = (desk.clientHeight / 2 - state.viewport.y) / state.viewport.zoom;
+        board().cards.push({ id: "c_" + Date.now().toString(36), title: "新卡片", body: "双击直接写内容…", done: false, x: Math.round(cx - 124), y: Math.round(cy - 46), stamps: [] });
+        renderAll();
+      };
+      function groupSelectedCards() {
+        const picked = board().cards.filter((c) => state.selectedIds.has(c.id));
+        if (!picked.length) return;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const c of picked) {
+          const b = cardBox(c);
+          minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
+          maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
+        }
+        const pad = 28, fid = "f_" + Date.now().toString(36);
+        board().frames = board().frames || [];
+        board().frames.push({ id: fid, title: "新分组", x: Math.round(minX - pad), y: Math.round(minY - pad - 10), w: Math.round(maxX - minX + pad * 2), h: Math.round(maxY - minY + pad * 2 + 10) });
+        state.selectedIds.clear();
+        renderCanvas();
+        toast("已框选生成磨砂分组框，双击标题可改名");
+        const titleEl = framesLayer.querySelector(`[data-edit-frame="${fid}"]`);
+        if (titleEl) titleEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      }
+      function deleteSelectedCards() {
+        if (!state.selectedIds.size) return;
+        const b = board();
+        b.cards = b.cards.filter((c) => !state.selectedIds.has(c.id));
+        b.wires = b.wires.filter((w) => !state.selectedIds.has(w.from) && !state.selectedIds.has(w.to));
+        state.selectedIds.clear();
+        renderAll();
+        toast("已删除选中卡片");
+      }
+
+      $("clearSelectBtn").onclick = () => { state.selectedIds.clear(); renderCanvas(); };
+      $("groupSelectedBtn").onclick = groupSelectedCards;
+      $("deleteSelectedBtn").onclick = deleteSelectedCards;
+
+      // 键盘极速交互：Space 平移 · Tab 右侧建子卡连线 · Enter 下方建同级卡 · Ctrl+G 成组 · Delete 删除
+      window.addEventListener("keydown", (e) => {
+        const typing = document.activeElement && (document.activeElement.tagName === "INPUT" || document.activeElement.isContentEditable);
+        if (e.code === "Space" && !typing) {
+          e.preventDefault();
+          if (!state.spacePressed) { state.spacePressed = true; desk.classList.add("is-space-pan"); }
+          return;
+        }
+        if (typing) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "g" && state.selectedIds.size >= 1) {
+          e.preventDefault(); groupSelectedCards(); return;
+        }
+        if ((e.key === "Delete" || e.key === "Backspace") && state.selectedIds.size >= 1) {
+          e.preventDefault(); deleteSelectedCards(); return;
+        }
+        if (e.key === "Escape") {
+          state.selectedIds.clear();
+          if (state.notchPane && !state.minimized) setNotchPane(null);
+          renderCanvas(); return;
+        }
+        // Tab = 在选中卡片右侧极速新建下游卡并自动连线；Enter = 在下方新建同级卡
+        if ((e.key === "Tab" || e.key === "Enter") && state.selectedIds.size === 1) {
+          e.preventDefault();
+          const anchorId = [...state.selectedIds][0];
+          const anchor = board().cards.find((c) => c.id === anchorId);
+          if (!anchor) return;
+          const b = cardBox(anchor);
+          const nid = "c_" + Date.now().toString(36);
+          const isChild = e.key === "Tab";
+          board().cards.push({
+            id: nid,
+            title: isChild ? "下一步卡片" : "同级卡片",
+            body: "",
+            done: false,
+            x: isChild ? Math.round(anchor.x + b.w + 76) : anchor.x,
+            y: isChild ? anchor.y : Math.round(anchor.y + b.h + 26),
+            stamps: [],
+          });
+          if (isChild) board().wires.push({ id: "w_" + Date.now().toString(36), from: anchor.id, to: nid, label: "" });
+          state.selectedIds.clear();
+          state.selectedIds.add(nid);
+          renderAll();
+          focusCardTitle(nid);
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "Space" && state.spacePressed) {
+          state.spacePressed = false;
+          desk.classList.remove("is-space-pan");
+        }
+      });
+      $("fitBtn").onclick = fitView;
+      $("zoomLabel").onclick = () => animateVp({ x: 0, y: 0, zoom: 1 });
+      $("themeBtn").onclick = () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        $("themeBtn").textContent = next === "dark" ? "浅色" : "暗色";
+      };
+
+      renderAll();
+      applyVp();
+      setTimeout(fitView, 60);
+    })();
+  </script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 /**
  * Registry 发现页的状态与安装流。
  *
- * 设计口径（`docs/research/2026-10-22-registry-architecture.md` T08/T09 + d.25 本地包）：
+ * 设计口径（`docs/ARCHITECTURE.md` T08/T09 + d.25 本地包）：
  * - 离线是常态假设：`load()` **永不抛**，失败保留旧缓存并置 `stale`；
  * - 缓存 6 小时（`localStorage`，注入 `StorageLike` 以便单测）；
  * - 安装**永远走确认**，不受 HITL 档位影响（供应链决策 ≠ 工具执行）；

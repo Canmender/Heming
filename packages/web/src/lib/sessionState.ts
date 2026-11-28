@@ -8,7 +8,7 @@ import { useCallback, useState } from "react";
  * 用户关掉应用再开，回到默认视图比回到上个月的某个 Tab 更符合预期。
  *
  * 为什么不用 URL：项目没有路由（Electron `app://` 内嵌产物），见
- * `docs/superpowers/specs/2026-11-07-heming-core-round2.md` §1。
+ * `docs/CODE-MAP.md` §1。
  */
 
 function viewStorage(): Pick<Storage, "getItem" | "setItem"> | null {

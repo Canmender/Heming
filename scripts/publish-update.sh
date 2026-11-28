@@ -39,7 +39,7 @@ if [ -z "${HEMING_SSH_PWD:-}" ]; then
   exit 1
 fi
 
-# 产物目录与仓库内一致（由 scripts/release-dir.mjs 解析，见 docs/VERSION-MANAGEMENT.md）
+# 产物目录与仓库内一致（由 scripts/release-dir.mjs 解析，见 docs/DEVELOPMENT.md / docs/OPERATIONS.md）
 RELEASE_DIR="${HEMING_RELEASE_DIR:-D:/Heming/packages/desktop/release}"
 if [ ! -d "$RELEASE_DIR" ]; then
   echo "错误：找不到产物目录 $RELEASE_DIR" >&2

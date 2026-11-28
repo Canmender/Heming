@@ -8,7 +8,6 @@ import { useChatStore, type AgentStreamState, type ToolTrace, type TranscriptSte
 import type { ChatMessage } from "../../lib/llmClient.js";
 import { docFileBlock } from "../../lib/docs/parse.js";
 import { downloadEncryptedFile, fetchFileBlobUrl } from "../../lib/api.js";
-import { isLocalGuestActive } from "../../lib/localGuest.js";
 import { FOCUS_RING_TIGHT } from "../../lib/a11y/focus.js";
 import { FileIcon, PauseIcon, PlayIcon } from "../icons.js";
 import { Button } from "../ui/Button.js";
@@ -126,11 +125,6 @@ export function AttachmentPreview({
     let owned: string | null = null; // 本 effect 实例持有的 objectURL（闭包内跨 then/cleanup 可见）
     setUrl(null);
     setFailed(false);
-    // 本地单机模式没有文件服务：不发起 /api/files/* 请求，直接落到「加载失败」的元数据态。
-    if (isLocalGuestActive()) {
-      setFailed(true);
-      return;
-    }
     const load: Promise<string> = file.key
       ? downloadEncryptedFile(file.id, file.key, file.mime).then((b) => URL.createObjectURL(b))
       : fetchFileBlobUrl(file.id);

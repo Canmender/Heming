@@ -25,10 +25,8 @@ const {
   injectWidgetBridgeScript,
   isWidgetBridgeRequest,
 } = require("./app-protocol");
-const { createPluginStore } = require("./plugin-store");
-const { createWidgetHost } = require("./plugin-host");
-const { readWidgetTheme, writeWidgetTheme } = require("./widget-theme");
-const { WIDGET_SCHEME } = require("./plugin-window");
+function readWidgetTheme(file) { try { const d = JSON.parse(fs.readFileSync(file, "utf8")); return d && (d.theme === "light" || d.theme === "dark" || d.theme === "system") ? d.theme : "system"; } catch { return "system"; } }
+function writeWidgetTheme(file, theme) { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ theme }), "utf8"); } catch {} }
 const { appVersion } = require("./app-version");
 const { attachCspReporter, createCspReporter } = require("./csp-report.js");
 const { buildChildEnv, createStdioBridge } = require("./mcp-stdio");
@@ -43,18 +41,10 @@ const { helperPath, planPath, buildUpdatePlan, helperEnv } = require("./update-h
 const { createIslandBridge } = require("./island-bridge");
 const { ISLAND_CANVAS_WIDTH, ISLAND_CANVAS_HEIGHT } = require("./island-window");
 
-/**
- * 本地开发（未打包）允许使用内置的 dev-* 首方公钥，否则界面插件在 `electron .` 下装不上。
- * 正式安装包不带这个环境变量 → `plugin-signature.js` 对「只有 dev-* 公钥」的表失败关闭，
- * 必须在 `resources/official-keys.json` 里换成正式公钥（见该文件 _rotate 说明）。
- */
-if (!app.isPackaged && !process.env.HEMING_ALLOW_DEV_PLUGIN_KEYS) {
-  process.env.HEMING_ALLOW_DEV_PLUGIN_KEYS = "1";
-}
 
 const pkg = require("./package.json");
 // 数据根模块必须在下面立即使用前 require（不能等文件后部的 import 行，否则 TDZ）。
-const { ensureDataLayout, migrateUserData, resolveDataRoot } = require("./data-root");
+const { ensureDataLayout, migrateUserData, resolveDataRoot, seedWikiRules } = require("./data-root");
 
 /**
  * 数据根（d.133）：打包版默认 <安装目录>/data（数据库/插件/知识库/日志都在这里），
@@ -99,7 +89,6 @@ const { registerShellIpc } = require("./shell-run");
 const { registerSecretIpc, encryptAsync, decryptAsync } = require("./secret-store");
 const { registerSessionLogIpc } = require("./sessionlog-store");
 const { registerNotifyIpc } = require("./notify-bridge");
-const { createPluginNotifier } = require("./plugin-notify");
 const { registerWorkflowHttpIpc } = require("./http-bridge");
 const { createInfohubEngine } = require("./infohub-engine");
 const { createInfohubBridge, registerInfohubIpc, resolveDefaultHome, resolveInfohubPackageDir } =
@@ -180,6 +169,8 @@ const TRUSTED_CHANNELS = [
   "runtime:status",
   // 工作区选目录（d.147.4.91.11）：只回绝对路径给渲染层做会话分组，不读目录、不写文件。
   "app:pickDirectory",
+  "app:getDataRoot",
+  "app:openDataRoot",
   // web 模块体系（d.131）已下线：模块页/模块包全部改由插件体系承担，
   // 这里不再保留 modules:web-list / modules:install / modules:remove 三条主窗通道。
   "update:check",
@@ -206,30 +197,6 @@ const TRUSTED_CHANNELS = [
   "magpie:terminal",
   "magpie:backup:info",
   "magpie:backup:pick",
-  // ── 界面插件（desktopWidget · d.98）──
-  // 这些是**主窗专用**的安装/启停/设置通道（widget 窗口永远碰不到：它不是 mainWindow，
-  // 且 widget 自己的桥在 widget-preload.js 里，只有窗口动作与环境）。
-  "widgets:list",
-  "widgets:pickPackage",
-  "widgets:install",
-  "widgets:installFromFile",
-  "widgets:uninstall",
-  "widgets:setEnabled",
-  "widgets:settingsGet",
-  "widgets:settingsSet",
-  "widgets:action",
-  "widgets:state",
-  "widgets:publish",
-  "widgets:migrateLegacy",
-  "widgets:chat-config-reply",
-  // d.141：插件页面在主窗的 <iframe> 里（widget:// 直接内嵌），主进程只登记
-  // 「当前打开的页面」并按帧身份派发调用。只认主窗口：页面帧没有独立 webContents。
-  "widgets:page-open",
-  "widgets:page-close",
-  "widgets:page-call",
-  "widgets:page-send",
-  // contract §4：主窗拉插件首页卡片（只读；插件渲染面拿不到这份桥）
-  "plugins:homecards",
   // REQ-023 全局随手问：主窗口是检索执行方，只由主窗口回结果 / 配置快捷键。
   // （浮窗 -> 主进程的 query/transfer/close 走 quickAskIpc 独立门面，不进这份清单。）
   "quickask:results",
@@ -270,10 +237,6 @@ protocol.registerSchemesAsPrivileged([
     scheme: EMBEDDED_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
-  {
-    scheme: WIDGET_SCHEME,
-    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
-  },
 ]);
 
 /** 嵌入产物目录：打包后是 resources/web（electron-builder extraResources），开发时是 web-dist。 */
@@ -299,45 +262,6 @@ function resolveAppUrl(env) {
   if (e.HEMING_WEB_URL) return e.HEMING_WEB_URL;
   if (hasEmbeddedWeb()) return EMBEDDED_URL;
   return APP_DEFAULT_URL;
-}
-
-/**
- * d.141：允许内嵌 widget:// 页面的宿主 origin 列表。
- *
- * 页面从主进程的独立视图变成主窗里的 `<iframe>` 后，`frame-ancestors` 不能
- * 再是 `'none'`（那会把宿主自己也挡掉）；但也不能放开成 `*`。这里只列主窗
- * 真实可能的加载源：内嵌产物 `app://heming` + 当前 `resolveAppUrl()` 的 origin
- * （开发期 HEMING_DEV_URL / 远程 HEMING_WEB_URL），由 app-protocol 归一化去重。
- */
-function widgetFrameAncestors() {
-  const origins = [EMBEDDED_ORIGIN];
-  const appSource = frameAncestorSource(resolveAppUrl());
-  if (appSource) origins.push(appSource);
-  return origins;
-}
-
-/** d.141：页面通道的 sender 判定，只认主窗口 webContents（fail-closed）。 */
-function isMainWindowSender(event) {
-  if (!mainWindow || mainWindow.isDestroyed()) return false;
-  const contents = mainWindow.webContents;
-  return Boolean(contents && !contents.isDestroyed() && event && event.sender === contents);
-}
-
-/**
- * d.141：请求里的 id 必须对得上当前打开的页面。
- * close/send 允许 payload 不带 id（主窗自己的信任级别 + 只有一个活动页面），
- * 带了 id 就必须精确匹配——这条是给 page-call/page-send 防「拿着别人的 id 串门」。
- */
-function activePageOwns(payload) {
-  const page = widgetHost ? widgetHost.activePage : null;
-  if (!page) return false;
-  const id = payload && payload.id;
-  return typeof id !== "string" || id === "" || id === page.id;
-}
-
-/** d.141：页面通道的统一失败形状（preload/渲染层不用区分抛异常与业务失败）。 */
-function pageScopeError(message) {
-  return { ok: false, error: { code: "ERR_WIDGET_PAGE_SCOPE", message } };
 }
 
 function isSafeExternalUrl(url) {
@@ -725,6 +649,8 @@ function createSplashWindow(mainWin, theme = "light", options = {}) {
   splashWindow = splash;
   splash.once("closed", () => {
     if (splashWindow === splash) splashWindow = null;
+    if (!mainWin.isDestroyed() && mainWin.isVisible()) mainWin.focus();
+    if (islandBridge) islandBridge.refresh();
   });
 
   // 首帧画完立刻全屏展示，不等主窗或 8MB 视频慢解码，杜绝启动先闪主界面。
@@ -742,11 +668,16 @@ function createSplashWindow(mainWin, theme = "light", options = {}) {
       if (splash.isDestroyed()) return;
       if (!splash.isVisible()) splash.show();
     },
-    // 开屏收尾时再露出并最大化主窗口，并恢复主窗口标准后台节流。
+    // 开屏收尾时在置顶 splash 背后先露出并最大化主窗口，splash 关闭后再聚焦。
     onBootDone: () => {
       if (mainWin.isDestroyed()) return;
-      if (!mainWin.isVisible()) mainWin.show();
+      if (!mainWin.isVisible()) {
+        if (typeof mainWin.showInactive === "function") mainWin.showInactive();
+        else mainWin.show();
+      }
       if (restoreMaximized && !mainWin.isMaximized()) mainWin.maximize();
+      if (splash.isDestroyed()) mainWin.focus();
+      if (islandBridge) islandBridge.refresh();
       if (mainWin.webContents.isDestroyed()) return;
       try {
         mainWin.webContents.setBackgroundThrottling(true);
@@ -815,6 +746,7 @@ function quickAskTheme() {
 }
 let quickAskWindow = null;
 let splashWindow = null;
+let islandBridge = null;
 
 /**
  * 把当前主题应用到原生壳：标题栏控件配色 + 主窗/splash 底色。
@@ -857,8 +789,8 @@ function applyThemeToWindows() {
 }
 
 // 桌宠宿主（d.46）：独立透明置顶窗 + 托盘。浏览器端没有这个概念。
-let widgetStore = null;
-let widgetHost = null;
+let appTray = null;
+let isQuitting = false;
 
 /** 界面插件的主题记忆：主窗挂载后会把浅/深色推过来，下次启动先按它初始化（见 widget-theme.js）。 */
 function widgetThemeFile() {
@@ -960,10 +892,15 @@ if (!gotLock) {
     applyThemeToWindows();
     // CSP 违例收集（report-only 期的主要证据来源；enforce 期也能看到被挡了什么）
     attachCspReportLogger(win);
-    win.on("close", () => {
+    win.on("close", (event) => {
+      // 关闭主窗默认退到系统托盘；只有托盘「退出和鸣」/ before-quit 才真关闭。
+      if (!isQuitting) {
+        event.preventDefault();
+        win.hide();
+        islandBridge.refresh();
+        return;
+      }
       // d.141：页面是主窗里的 iframe，主窗关掉页面自然消失；这里只清宿主登记，
-      // 避免 widgetHost 里残留一个指向已销毁窗口的 activePage。
-      if (widgetHost) widgetHost.pageClose();
     });
     win.on("closed", () => {
       if (mainWindow === win) mainWindow = null;
@@ -1017,19 +954,6 @@ if (!gotLock) {
       openInSystemBrowser(url);
     });
 
-    // d.141：插件页面是主窗里的 <iframe>，子 frame 只允许停留在「当前打开的那个
-    // 插件页面」的 widget:// 源内。页面跳到别的插件、跳到外网、或 activePage 已经
-    // 换人，都直接拦下（页面没有独立窗口，不存在放它出去的正当理由）。
-    win.webContents.on("will-frame-navigate", (event, details) => {
-      const info = details && typeof details === "object" ? details : event;
-      const target = typeof details === "string" ? details : String((info && info.url) || "");
-      if (!info || info.isMainFrame !== false) return;
-      const page = widgetHost ? widgetHost.activePage : null;
-      const allowed = page ? `widget://${page.id}/` : "";
-      if (allowed && target.startsWith(allowed)) return;
-      event.preventDefault();
-      console.log("[heming] 拦截插件页面子 frame 导航:", target);
-    });
 
     // 开发模式 F12 快捷键打开开发者工具（Ctrl+Shift+I 由菜单 role 提供）
     if (!app.isPackaged) {
@@ -1336,8 +1260,9 @@ if (!gotLock) {
     return win;
   }
 
-  const islandBridge = createIslandBridge({
+  islandBridge = createIslandBridge({
     getMainWindow: () => mainWindow,
+    isSplashVisible: () => !!(splashWindow && !splashWindow.isDestroyed()),
     createIslandWindow,
     loadWindow: (win) => win.loadFile(ISLAND_HTML),
     showInactive: (win) => win.showInactive(),
@@ -1402,7 +1327,8 @@ if (!gotLock) {
     win.on("blur", refresh);
     win.on("minimize", refresh);
     win.on("restore", refresh);
-    win.on("closed", () => islandBridge.destroy());
+    win.on("hide", refresh);
+    win.on("show", refresh);
     islandBridge.start();
   }
 
@@ -1449,47 +1375,17 @@ if (!gotLock) {
   /** 反代按需创建：只有真的要用网关（且 magpie 已就绪）时才监听端口。 */
   let magpieProxy = null;
 
-  /**
-   * 界面插件 origin 能否用本机网关（d.98）。
-   *
-   * 只放行「已安装 + 已启用 + 文件完好 + 清单声明了渲染能力」的 widget：
-   * 插件窗口要直连 magpie 反代（对话），但反代不能变成任意本机页面都能读的网关。
-   * 不传这个判定 = 拒绝所有 widget（fail-closed），绝不放开 `widget://*` 通配。
-   */
-  const isWidgetOriginAllowed = (origin) => {
-    const match = /^widget:\/\/([a-z0-9][a-z0-9._-]{0,63})$/.exec(String(origin || ""));
-    if (!match) return false;
-    const record = widgetStore ? widgetStore.get(match[1]) : null;
-    if (!record || !record.enabled || record.error) return false;
-    // d.124：只带页面的 bundle（没有浮窗）同样是一个可渲染的插件 origin，按同一口径放行；
-    // 完全没有渲染面的记录（将来可能的纯数据包）仍然拒绝。
-    if (!record.widget && !record.page) return false;
-    const permissions = record.permissions || {};
-    const graphics = Array.isArray(permissions.graphics) ? permissions.graphics : [];
-    // 「需要渲染/执行能力」的界面插件才需要网关：全是静态展示的 widget 不用放行
-    return permissions.eval === true || graphics.includes("webgl") || graphics.includes("webgl2") || graphics.includes("wasm");
-  };
 
   const ensureMagpieProxy = async () => {
     if (!magpieProxy) {
       magpieProxy = await startMagpieProxy({
         upstreamPort: magpieHost.port,
         log: (line) => console.log(line),
-        isWidgetOriginAllowed,
       });
     }
     const baseUrl = `http://127.0.0.1:${magpieProxy.port}/v1`;
-    // widget CSP 只放行这个精确 origin（审计 P0-1：不再有 127.0.0.1:* 通配）
-    try {
-      const url = new URL(baseUrl);
-      widgetGatewayOrigin = `${url.protocol}//${url.host}`;
-    } catch {
-      widgetGatewayOrigin = null;
-    }
     return baseUrl;
   };
-  // 首个 widget 请求若发生在反代之前，按需解析一次（启动时也会自动 startMagpieGateway）
-  widgetGatewayOriginProvider = async () => ensureMagpieProxy();
 
   /** 启动（若未运行）并确保反代存在；失败把原因带回去给设置页展示。 */
   const startMagpieGateway = async () => {
@@ -1516,7 +1412,6 @@ if (!gotLock) {
     if (magpieProxy) {
       await magpieProxy.close().catch(() => {});
       magpieProxy = null;
-      widgetGatewayOrigin = null; // 端口已释放：CSP 里不能再放旧 origin
     }
     return magpieHost.status();
   });
@@ -1707,8 +1602,21 @@ if (!gotLock) {
     event.returnValue = appVersion();
   });
 
+  // 必须在 createWindow() 之前注册：preload 顶层就会 sendSync 取一次。
+  registerSecretIpc(secureIpc);
+
   // 选一个本机文件夹当「工作区」（d.147.4.91.11）：只回传绝对路径给渲染层做分组，
   // 不读目录内容、不写任何文件。取消/异常一律 null，让界面按「没选」处理。
+  secureIpc.handle("app:getDataRoot", () => ({
+    path: DATA_ROOT || app.getPath("userData"),
+    isInstallDir: Boolean(DATA_ROOT),
+  }));
+  secureIpc.handle("app:openDataRoot", async () => {
+    const target = DATA_ROOT || app.getPath("userData");
+    const err = await shell.openPath(target);
+    return !err;
+  });
+
   secureIpc.handle("app:pickDirectory", async (_event, title) => {
     try {
       const options = {
@@ -1761,7 +1669,6 @@ if (!gotLock) {
       // 界面插件窗口与托盘：同步销毁（托盘不销毁会在托盘区留下一个幽灵图标）。
       // 它们不是子进程，但同属「退出前必须收口」的资源；放在这里统一收口，
       // 而不是再挂一个无 event 的 will-quit——那种处理器拦不住退出（见 main.test 的守卫）。
-      if (widgetHost) list.push(() => widgetHost.destroyAll());
     },
     onQuit: () => app.quit(),
     log: (line) => console.warn(line),
@@ -2018,14 +1925,64 @@ if (!gotLock) {
   // CSP 灰度模式：off / report（默认）/ enforce。report 期违例会写 ~/Heming/logs/csp-report.log
   console.log("[heming] CSP 模式", cspMode());
 
+function showMainWindowFromTray() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  islandBridge.refresh();
+}
+
+function requestQuickCreateCardFromTray() {
+  showMainWindowFromTray();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const send = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("heming:quick-create-card");
+  };
+  if (mainWindow.webContents.isLoading()) mainWindow.webContents.once("did-finish-load", send);
+  else send();
+}
+
+function setupApplicationTray() {
+  if (appTray) return appTray;
+  try {
+    const icon = nativeImage.createFromPath(path.join(__dirname, "assets", "widget-tray.png"));
+    appTray = new Tray(icon.isEmpty() ? undefined : icon.resize({ width: 16, height: 16 }));
+    appTray.setToolTip("和鸣 · 个人看板（默认）");
+    appTray.on("click", showMainWindowFromTray);
+    const preferences = islandBridge.getState().preferences || {};
+    const setIslandMode = (desktopMode) => {
+      const current = islandBridge.getState().preferences || {};
+      islandBridge.setPreferences({ ...current, desktopMode, showWhenDormant: true });
+    };
+    appTray.setContextMenu(Menu.buildFromTemplate([
+      { label: "显示主工作台", click: showMainWindowFromTray },
+      { label: "快速记一张卡", click: requestQuickCreateCardFromTray },
+      { type: "separator" },
+      { label: "灵动岛：最小化/托盘时桌面顶置", type: "radio", checked: preferences.desktopMode !== "off", click: () => setIslandMode("auto-handoff") },
+      { label: "关闭桌面灵动岛", type: "radio", checked: preferences.desktopMode === "off", click: () => setIslandMode("off") },
+      { type: "separator" },
+      {
+        label: "退出和鸣",
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]));
+    return appTray;
+  } catch (error) {
+    console.warn("[heming] 系统托盘创建失败：", (error && error.message) || error);
+    appTray = null;
+    return null;
+  }
+}
 app.whenReady().then(() => {
     // 自定义协议处理器须在创建窗口之前装好，否则首次 loadURL 会拿到空响应
-    // 插件注册表必须在协议与窗口之前就绪：widget:// 处理器要按它查插件目录
-    widgetStore = createPluginStore({
-      dir: pluginsRoot(),
-      log: (line) => console.log(line),
-    });
-    widgetStore.init();
     // 自定义协议处理器须在创建窗口之前装好，否则首次 loadURL 会拿到空响应
     installAppProtocol();
     if (dataWikiRoot) {
@@ -2033,7 +1990,6 @@ app.whenReady().then(() => {
         console.warn("[heming] 初始化默认知识库结构失败：", (err && err.message) || err);
       });
     }
-    installWidgetProtocol();
     setupMenu();
     // 个人知识库文件桥（卡帕西 LLM Wiki 标准）：必须在窗口创建前注册
     registerWikiIpc(secureIpc);
@@ -2056,7 +2012,7 @@ app.whenReady().then(() => {
       getMainWindow: () => mainWindow,
       // 未分组会话的默认工作区：桌面端固定给 ~/文档/和鸣，主进程建目录后把路径下发；
       // 渲染层只能拿到这一个路径，不能指定别处（file-fs.js 的 file:default-root 不接受参数）。
-      defaultRootDir: path.join(app.getPath("documents"), "和鸣"),
+      defaultRootDir: path.join(DATA_ROOT || app.getPath("userData"), "files"),
       // 写入备份目录（d.170）：撤销上一次写入靠它。放 userData 下而不是工作区里——
       // 备份是应用自己的账，不该出现在用户的文件树里（也避免被 file_glob 当成源文件）。
       backupDir: path.join(app.getPath("userData"), "backups"),
@@ -2094,8 +2050,7 @@ app.whenReady().then(() => {
     });
     // 本机密钥信封桥（d.36）：preload 在页面加载时用 sendSync 问可用性，
     // 所以必须早于 createWindow()。
-    registerSecretIpc(secureIpc);
-    // P1 加密 SessionLog：复用 secret-store 的 safeStorage 异步加解密，
+        // P1 加密 SessionLog：复用 secret-store 的 safeStorage 异步加解密，
     // 密文 JSONL 落在 userData/sessions/<threadId>/session.v1.jsonl；
     // 只经 secureIpc 暴露给主窗口，渲染层拿不到文件根路径，内容永远是密文落盘。
     registerSessionLogIpc(secureIpc, {
@@ -2150,6 +2105,7 @@ app.whenReady().then(() => {
       return result;
     });
     createWindow();
+    setupApplicationTray();
 
     // 桌面悬浮岛（形态 B）：多屏/分辨率变化时重新取工作区并钳制画布位置（§7.4-2）。
     for (const islandDisplayEvent of ["display-metrics-changed", "display-added", "display-removed"]) {
@@ -2165,218 +2121,25 @@ app.whenReady().then(() => {
     });
 
     // ── 界面插件宿主（d.98：桌宠已拆成 heming.pet 插件）──
-    // 只给「已安装 + enabled + 文件完好」的插件建窗。老 pet-state.json 一次性种入
-    // heming.pet 的 state.json（幂等；老文件保留一版不删，方便回滚）。
-    widgetStore.seedLegacyState("heming.pet", readLegacyPetState());
-    // contract §3：插件 notify 先投给主窗（web 侧进现有通知 store），主窗不可用再退回系统通知。
-    // 通知的目标只由主进程决定：插件渲染面只能表达「标题/正文/级别」，决定不了投递渠道。
-    const pluginNotifier = createPluginNotifier({
-      getMainWindow: () => mainWindow,
-      Notification,
-      log: (line) => console.log(line),
-    });
-    widgetHost = createWidgetHost({
-      BrowserWindow,
-      Tray,
-      Menu,
-      nativeImage,
-      screen,
-      ipcMain,
-      app,
-      store: widgetStore,
-      preloadPath: path.join(__dirname, "widget-preload.js"),
-      // 托盘兜底图标（插件没声明 tray.icon 时用）：沿用 d.46 的桌宠图标
-      defaultTrayIconPath: path.join(__dirname, "assets", "widget-tray.png"),
-      getMainWindow: () => mainWindow,
-      appVersion: () => appVersion(),
-      getTheme: () => readWidgetTheme(widgetThemeFile()),
-      // 对话上下文只给本机网关（用户供应商 Key 不出主进程；P0 口径见规格 §3.4）
-      getGateway: async () => {
-        if (!magpieHost.status().running) return { baseUrl: null, key: "local" };
-        try {
-          return { baseUrl: await ensureMagpieProxy(), key: "local" };
-        } catch {
-          return { baseUrl: null, key: "local" };
-        }
-      },
-      requestChatConfig: (timeoutMs) => requestChatConfigFromMainWindow(timeoutMs),
-      // d.125：插件自带引擎（第一方签名 bundle）用内置 Python 运行时；
-      // 知识库只读注册表、只把「根 + writeDirs」交给声明过 permissions.kb 的插件。
-      spawn: require("node:child_process").spawn,
-      bundledPythonPath: bundledPython(),
-      getKbRoots: async () => {
-        const registry = await readRegistry(defaultRegistryFile());
-        return (registry.vaults || []).map((vault) => ({
-          id: vault.id,
-          name: vault.name,
-          root: vault.root,
-          writeDirs: [...(vault.writeDirs || [])],
-        }));
-      },
-      // contract §3：widget 桥的三条新语义都以「外部边界」注入宿主，而不是 host 直接
-      // require infohub / Notification——单测可替换，host 也不持有额外权限。
-      infohubRequest: (method, params, options) => {
-        if (!infohubBridge) return Promise.reject(new Error("信息中枢不可用"));
-        const timeoutMs = (options && options.timeoutMs) || 60_000;
-        let timer = null;
-        // infohub-bridge.call 自身没有超时参数：用 race 给插件侧一个明确的 deadline，
-        // 避免后台页 await 一个永不返回的调用（插件的超时语义属于 widget 桥契约）。
-        const deadline = new Promise((_resolve, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`信息中枢调用超时（${method}，${timeoutMs}ms）`)),
-            timeoutMs,
-          );
-          if (timer && typeof timer.unref === "function") timer.unref();
-        });
-        const work = infohubBridge.call(
-          method,
-          params && typeof params === "object" ? params : {},
-          {},
-        );
-        return Promise.race([work, deadline]).finally(() => {
-          if (timer) clearTimeout(timer);
-        });
-      },
-      notifyPlugin: (payload) => pluginNotifier.notify(payload),
-      openPage: (payload) => openPageInMainWindow(payload),
-      log: (line) => console.log(line),
-    });
-    widgetHost.start();
-
-    /* ── 主窗专用：界面插件安装/启停/设置/动作（secureIpc 只认 mainWindow） ── */
-    const pluginDialogFilters = [{ name: "界面插件包", extensions: ["tgz"] }];
-
-    const pickPluginFile = async () => {
-      const picked = await dialog.showOpenDialog(mainWindow, {
-        properties: ["openFile"],
-        filters: pluginDialogFilters,
-      });
-      if (picked.canceled || picked.filePaths.length === 0) return null;
-      return picked.filePaths[0];
-    };
-
-    /** 安装后统一收口：对账建窗 + 让 chatConfig 缓存失效（新插件的 agents 可能不同）。 */
-    const afterInstallChange = () => {
-      if (widgetHost) {
-        widgetHost.reconcile();
-        widgetHost.invalidateChatConfig();
-      }
-    };
-
-    secureIpc.handle("widgets:list", () => widgetStore.list());
-    // contract §4：首页卡片全量拉取（含 homeCardSet 覆盖后的文案）
-    secureIpc.handle("plugins:homecards", () => widgetHost.homeCards());
-    secureIpc.handle("widgets:pickPackage", async () => {
-      const filePath = await pickPluginFile();
-      return filePath ? { canceled: false, path: filePath } : { canceled: true };
-    });
-    secureIpc.handle("widgets:install", (_event, payload) => {
-      const bytes = payload && payload.bytes;
-      if (!bytes) return { ok: false, error: "缺少插件包内容" };
-      const result = widgetStore.install({ bytes, expectedSha256: payload.expectedSha256 });
-      if (!result.ok) return { ok: false, error: result.error };
-      afterInstallChange();
-      return { ok: true, record: result.record };
-    });
-    secureIpc.handle("widgets:installFromFile", async () => {
-      const filePath = await pickPluginFile();
-      if (!filePath) return { ok: false, error: "已取消" };
-      let bytes;
-      try {
-        bytes = fs.readFileSync(filePath);
-      } catch (err) {
-        return { ok: false, error: `读取插件包失败：${(err && err.message) || err}` };
-      }
-      const result = widgetStore.install({ bytes });
-      if (!result.ok) return { ok: false, error: result.error };
-      afterInstallChange();
-      return { ok: true, record: result.record };
-    });
-    secureIpc.handle("widgets:uninstall", async (_event, payload) => {
-      const id = payload && payload.id;
-      if (typeof id !== "string" || !id) return { ok: false, error: "缺少插件 id" };
-      // 顺序要紧：插件引擎的工作目录就是这个插件的安装目录，进程还在跑时 Windows
-      // 拒绝删除（EPERM），卸载会稳定失败。先停引擎/页面视图/后台页，再删文件。
-      if (widgetHost) await widgetHost.stopForUninstall(id);
-      const result = widgetStore.uninstall(id, { removeData: payload.removeData !== false });
-      afterInstallChange();
-      return result;
-    });
-    secureIpc.handle("widgets:setEnabled", (_event, payload) => {
-      const id = payload && payload.id;
-      if (typeof id !== "string" || !id) return { ok: false, error: "缺少插件 id" };
-      const result = widgetStore.setEnabled(id, payload.enabled === true);
-      afterInstallChange();
-      return result;
-    });
-    secureIpc.handle("widgets:settingsGet", (_event, payload) => widgetStore.readSettings(payload && payload.id));
-    secureIpc.handle("widgets:settingsSet", (_event, payload) => {
-      const id = payload && payload.id;
-      const next = widgetStore.patchSettings(id, payload && payload.patch);
-      // 设置变了 → chatConfig 缓存立刻失效（绑定/模型路径最多 30s 才生效是不可接受的）
-      if (widgetHost) widgetHost.invalidateChatConfig();
-      // 主窗改了设置也要让插件的**所有渲染面**立刻看到（widget 窗口 + d.124 页面视图）
-      if (widgetHost) widgetHost.notifySettings(id, next);
-      return next;
-    });
-    secureIpc.handle("widgets:action", (_event, payload) =>
-      widgetHost.action(payload && payload.id, payload && payload.action),
-    );
-    secureIpc.handle("widgets:state", (_event, payload) => widgetHost.stateOf(payload && payload.id));
-    /* ── d.141：插件页面内嵌在主窗 iframe 里，通道只认主窗口 sender + 当前页面 ── */
-    secureIpc.handle("widgets:page-open", (event, payload) => {
-      if (!isMainWindowSender(event)) return pageScopeError("页面通道只接受主窗口请求");
-      if (!widgetHost) return pageScopeError("插件宿主尚未就绪");
-      return widgetHost.pageOpen(payload);
-    });
-    secureIpc.on("widgets:page-close", (event, payload) => {
-      if (!isMainWindowSender(event)) return;
-      if (!activePageOwns(payload)) return;
-      if (widgetHost) widgetHost.pageClose();
-    });
-    secureIpc.handle("widgets:page-call", (event, payload) => {
-      if (!isMainWindowSender(event)) return pageScopeError("页面通道只接受主窗口请求");
-      if (!widgetHost) return pageScopeError("插件宿主尚未就绪");
-      return widgetHost.pageCall(payload);
-    });
-    secureIpc.on("widgets:page-send", (event, payload) => {
-      if (!isMainWindowSender(event)) return;
-      if (!activePageOwns(payload)) return;
-      if (widgetHost) widgetHost.pageSend(payload);
-    });
-    // preload 的 publish 走 ipcRenderer.send（不等返回值），这里必须用 on 注册：
-    // handle(invoke) 与 on(send) 是 Electron 两条独立通道表，用 handle 会导致发布全部丢失。
-    secureIpc.on("widgets:publish", (_event, payload) => {
-      widgetHost.publish(payload);
-      // REQ-005：主题是唯一需要主进程记住的跨窗口状态（widget 窗口可能比主窗先建好）。
-      // 复用本通道，不新增 IPC channel；严格枚举校验，非法值直接忽略，不写盘、不应用。
-      if (payload && payload.kind === "theme") {
-        const theme = payload.theme;
-        if (!isSupportedTheme(theme)) return;
-        writeWidgetTheme(widgetThemeFile(), theme);
-        currentTheme = theme;
-        applyThemeToWindows();
+    app.on("before-quit", () => {
+      isQuitting = true;
+      islandBridge.stop();
+      islandBridge.destroy();
+      if (appTray) {
+        try { appTray.destroy(); } catch { /* 退出阶段托盘可能已被系统回收 */ }
+        appTray = null;
       }
     });
-    secureIpc.handle("widgets:migrateLegacy", (_event, payload) =>
-      widgetStore.migrateLegacy(payload && payload.prefs),
-    );
-    secureIpc.handle("widgets:chat-config-reply", (_event, payload) => {
-      const requestId = payload && payload.requestId;
-      const pending = typeof requestId === "string" ? chatConfigPending.get(requestId) : null;
-      if (pending) pending(payload && payload.config);
-      return { ok: true };
-    });
-
-    // 兜底：退出前停掉岛的光标轮询（岛窗本身在主窗 closed 时已 destroy）。
-    app.on("before-quit", () => islandBridge.stop());
 
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+      else showMainWindowFromTray();
     });
   });
 
   app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    if (isQuitting || !appTray) {
+      if (process.platform !== "darwin") app.quit();
+    }
   });
 }

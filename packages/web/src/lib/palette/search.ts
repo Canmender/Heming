@@ -5,14 +5,10 @@ import {
   type InfohubSearchHit,
 } from "../infohub/client.js";
 import { PALETTE_ACTIONS, findPaletteAction, type PaletteActionId } from "./actions.js";
-import type { PluginCommandInfo } from "../plugins/index.js";
-import { pluginCommandDetail, searchPluginCommands } from "./pluginCommands.js";
 import { PALETTE_PAGES, findPalettePage, type PalettePage } from "./pages.js";
 import { PALETTE_SETTINGS, findPaletteSetting, type PaletteSettingSection } from "./settings.js";
 import {
-  searchLocalPlugins,
   searchLocalTasks,
-  type LocalPluginItem,
   type LocalSnapshot,
   type LocalTaskItem,
 } from "./local.js";
@@ -139,9 +135,7 @@ export type PaletteItemKind =
   | "vault"
   | "setting"
   | "action"
-  | "plugin-command"
   | "task"
-  | "plugin"
   | "member"
   | "skill"
   | "archive";
@@ -167,10 +161,6 @@ export interface PaletteItem {
   /** task 项：任务 id 与所属会话（跳转用）。 */
   taskId?: string;
   conversationId?: string;
-  /** plugin 项：插件 id（定位用）。 */
-  pluginId?: string;
-  /** plugin-command 项：原始命令（执行时按 target 分发）。 */
-  command?: PluginCommandInfo;
   /** page 项的 Alt 快捷键数字（无则 undefined）。 */
   digit?: string;
   /** vault 项：笔记的库内相对路径（执行时投递 vaultIntent open）。 */
@@ -190,9 +180,7 @@ export type PaletteGroupId =
   | "vault"
   | "setting"
   | "action"
-  | "plugin-command"
   | "task"
-  | "plugin"
   | "member"
   | "skill"
   | "archive";
@@ -211,9 +199,7 @@ export const GROUP_LABELS: Record<PaletteGroupId, string> = {
   vault: "知识库笔记",
   setting: "设置",
   action: "常用动作",
-  "plugin-command": "插件命令",
   task: "任务",
-  plugin: "插件",
   member: "团队成员",
   skill: "技能",
   archive: "本机归档",
@@ -226,9 +212,7 @@ export const GROUP_LIMITS: Record<PaletteGroupId, number> = {
   vault: 8,
   setting: 5,
   action: 4,
-  "plugin-command": 5,
   task: 5,
-  plugin: 5,
   member: MEMBER_LIMIT,
   skill: SKILL_LIMIT,
   archive: ARCHIVE_LIMIT,
@@ -240,9 +224,7 @@ const SEARCH_ORDER: PaletteGroupId[] = [
   "vault",
   "setting",
   "action",
-  "plugin-command",
   "task",
-  "plugin",
   "member",
   "skill",
   "archive",
@@ -330,18 +312,6 @@ export function archiveItem(hit: InfohubSearchHit): PaletteItem {
   return { kind: "archive", id: r.id, name: r.name, detail: r.detail, hit };
 }
 
-/** 插件命令 → 面板项（id 用 store 给的 `plugin:<插件>:<命令>`，不用另拼）。 */
-export function pluginCommandPaletteItem(command: PluginCommandInfo): PaletteItem {
-  return {
-    kind: "plugin-command",
-    id: command.id,
-    name: command.title,
-    detail: pluginCommandDetail(command),
-    command,
-    pluginId: command.pluginId,
-  };
-}
-
 /* ---- 本机三组（任务 / 记忆 / 插件）：只带定位 id，不带任何正文快照 ---- */
 
 export function taskPaletteItem(t: LocalTaskItem): PaletteItem {
@@ -352,16 +322,6 @@ export function taskPaletteItem(t: LocalTaskItem): PaletteItem {
     detail: t.detail,
     taskId: t.id,
     conversationId: t.conversationId,
-  };
-}
-
-export function pluginPaletteItem(p: LocalPluginItem): PaletteItem {
-  return {
-    kind: "plugin",
-    id: `plugin:${p.id}`,
-    name: p.name,
-    detail: p.detail,
-    pluginId: p.id,
   };
 }
 
@@ -436,8 +396,7 @@ export function searchPalette(
     archiveHits: InfohubSearchHit[];
     local?: LocalSnapshot;
     /** 启用中插件贡献的命令（面板打开时现读 store）；不传则本组为空。 */
-    commands?: PluginCommandInfo[];
-    /** 可用页面目录（d.70：停用模块页不参与检索）；缺省为完整目录。 */
+      /** 可用页面目录（d.70：停用模块页不参与检索）；缺省为完整目录。 */
     pages?: readonly PalettePage[];
     /** 知识库笔记命中（命令面板用 `rankQuickOpen` 预排序后传入）。 */
     vaultNotes?: readonly VaultNoteItem[];
@@ -488,23 +447,12 @@ export function searchPalette(
   found.set("archive", ctx.archiveHits.map(archiveItem));
 
   // 插件命令：只来自启用中的插件（store.commands() 已过滤），面板每次打开现读。
-  const commandRes = searchPluginCommands(
-    q,
-    ctx.commands ?? [],
-    GROUP_LIMITS["plugin-command"],
-  );
-  found.set("plugin-command", commandRes.hits.map(pluginCommandPaletteItem));
 
   // 本机三组：只在本机内存里匹配，不发网络请求（见 local.ts 顶部隐私边界）。
   const local = ctx.local;
   const taskRes = local
     ? searchLocalTasks(q, local.tasks, GROUP_LIMITS.task)
     : { hits: [] as LocalTaskItem[], total: 0 };
-  const pluginRes = local
-    ? searchLocalPlugins(q, local.plugins, GROUP_LIMITS.plugin)
-    : { hits: [] as LocalPluginItem[], total: 0 };
-  found.set("task", taskRes.hits.map(taskPaletteItem));
-  found.set("plugin", pluginRes.hits.map(pluginPaletteItem));
 
   const groups: PaletteGroup[] = [];
   const totals: Partial<Record<PaletteGroupId, number>> = {
@@ -512,9 +460,7 @@ export function searchPalette(
     vault: vaultNotes.length,
     setting: PALETTE_SETTINGS.filter((s) => matches(q, s.label, s.description, s.keywords)).length,
     action: PALETTE_ACTIONS.filter((a) => matches(q, a.label, a.description, a.keywords)).length,
-    "plugin-command": commandRes.total,
     task: taskRes.total,
-    plugin: pluginRes.total,
     // 成员/技能的命中总数要自己数：`searchAllDetailed` 只给「成员+技能」合计，
     // 且它会把结果截断，不能反推每类各有多少。
     member: ctx.members.filter(

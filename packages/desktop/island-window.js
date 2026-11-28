@@ -57,6 +57,7 @@ const ACTION_TYPES = [
   "blueprint:nudge",
   "blueprint:seal",
   "radar:split-worktree",
+  "quick-add-card",
 ];
 
 function isFiniteNumber(value) {
@@ -158,17 +159,27 @@ function createIslandPlacement() {
 /**
  * 桌面窗要不要显示：
  * - `off`：用户关掉了桌面岛；
- * - 没有任何活动（dormant）：不悬一块空胶囊；
- * - `always-on`：只要有活动就常驻，即使主窗口在前台；
- * - `auto-handoff`（默认）：主窗口失焦/最小化时才接管，避免和主窗里的形态 A 重复。
+ * - `splashVisible === true`：开屏动画期间不显示桌面岛；
+ * - 只有主窗口最小化（`mainWindowMinimized === true`）或隐藏到托盘（`mainWindowVisible === false`）时，
+ *   才显示桌面顶置灵动岛；主窗口可见且未最小化时一律只在软件内显示。
  */
-function shouldShowIsland({ snapshot, preferences, mainWindowFocused, mainWindowMinimized } = {}) {
+function shouldShowIsland({
+  snapshot,
+  preferences,
+  mainWindowMinimized,
+  mainWindowVisible,
+  splashVisible,
+} = {}) {
   const mode = preferences && DESKTOP_MODES.includes(preferences.desktopMode) ? preferences.desktopMode : "auto-handoff";
   if (mode === "off") return false;
+  if (splashVisible === true) return false;
+  if (mainWindowMinimized !== true && mainWindowVisible !== false) {
+    return false;
+  }
   const presentation = snapshot && typeof snapshot.presentation === "string" ? snapshot.presentation : "dormant";
-  if (presentation === "dormant") return false;
-  if (mode === "always-on") return true;
-  return mainWindowFocused !== true || mainWindowMinimized === true;
+  const showWhenDormant = !preferences || preferences.showWhenDormant !== false;
+  if (presentation === "dormant" && !showWhenDormant) return false;
+  return true;
 }
 
 /** 文本净化：跨进程边界只接受短字符串，复用 notify-bridge 的 cleanText 语义。 */
@@ -418,6 +429,12 @@ function sanitizeIslandAction(action, cleanText) {
     case "island:dismiss": {
       const activityId = id(action.activityId);
       return activityId ? { type: action.type, activityId } : null;
+    }
+    case "quick-add-card": {
+      const title = cleanString(action.title, 120, cleanText);
+      if (!title) return null;
+      const summary = cleanString(action.summary, 400, cleanText);
+      return summary ? { type: action.type, title, summary } : { type: action.type, title };
     }
     default:
       return null;

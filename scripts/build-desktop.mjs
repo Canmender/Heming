@@ -37,31 +37,7 @@ if (!version) {
   process.exit(1);
 }
 
-// 内置运行时校验（见文件头注释第 5 条）。
-// d.147.4.94.11 起这是硬性依赖：系统能力（Windows 桌面控制 / 网页抓取）全部跑在包内
-// `runtime/python` 上。早期版本允许「不内置」的构建方式，结果 r100 带着一个裸 venv
-// 发了出去——用户机器上连 `import os` 都失败。宁可打不出包，也不要再发一个坏包。
-const runtimePythonDir = join(desktopDir, "runtime", "python");
-if (!existsSync(runtimePythonDir)) {
-  console.error(
-    [
-      "[build-desktop] 缺内置运行时 packages/desktop/runtime/python，已中止打包。",
-      "  系统能力（Windows 桌面控制 / 网页抓取）依赖它，没有它装完就是坏的。",
-      "  先跑：node scripts/build-mcp-runtime.mjs",
-      "  （需要本机有 uv 与 Python 3.12，约 5 分钟，产物 ~500MB，不进 git）",
-    ].join("\n"),
-  );
-  process.exit(1);
-}
-{
-  const prepared = spawnSync(process.execPath, [join(root, "scripts", "prepare-runtime.mjs"), "--check"], {
-    stdio: "inherit",
-  });
-  if (prepared.status !== 0) {
-    console.error("[build-desktop] 内置运行时未预编译，已中止打包（会显著拖慢 MCP 启动）");
-    process.exit(1);
-  }
-}
+// 已移除随包 Python 运行时（runtime/python），不再在打包阶段强制拦截。
 
 // web-dist 是打包的**输入**，不是产物：直接跑本脚本时很容易忘了先跑
 // build-desktop-web.mjs（r64 就因此把上一版 UI 打进了新版本号里——安装包写 d.75，
@@ -129,7 +105,7 @@ function detectElectronDist() {
 // —— 更新助手暂存 ——
 //
 // 应用内「重启并安装」要显示与首次安装同一套自绘窗口（见
-// docs/superpowers/specs/2026-11-12-setup-installer.md 的「更新助手」一节）。
+// docs/CODE-MAP.md 的「更新助手」一节）。
 // 那个窗口必须在应用退出后仍然活着（Windows 会锁住正在运行的程序文件），
 // 所以是独立进程：packages/setup 打出来的单 exe，由 extraResources 原样搬进
 // resources/updater/。这里在打包前把它放进暂存目录，避免 desktop 包直接依赖
@@ -180,7 +156,7 @@ function stageUpdateHelper() {
   console.log(`[build-desktop] 更新助手已暂存：${relative(root, helperSource)}（${megabytes} MB）`);
 }
 
-stageUpdateHelper();
+// 已移除嵌套更新助手（update-helper/setup.exe），应用内更新走 electron-updater 原生安装。
 
 // 输出目录：调用方显式指定则尊重，否则用统一解析（D 盘优先）
 const releaseDir = resolveReleaseDir({ create: true });

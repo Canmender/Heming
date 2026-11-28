@@ -96,27 +96,26 @@ test("createIslandPlacement：同屏移动不触发 displayChanged，换屏才�
   assert.equal(placement.update(displays, { x: 2500, y: 400 }).displayChanged, false);
 });
 
-test("shouldShowIsland：off / dormant 一律不显示", () => {
+test("shouldShowIsland：off 或开屏期不显示；仅在主窗最小化或隐藏到托盘时才显示桌面顶置岛", () => {
   const compact = { presentation: "compact" };
-  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "off" } }), false);
-  assert.equal(shouldShowIsland({ snapshot: { presentation: "dormant" }, preferences: { desktopMode: "always-on" } }), false);
-  assert.equal(shouldShowIsland({ snapshot: null, preferences: { desktopMode: "always-on" } }), false);
-});
-
-test("shouldShowIsland：always-on 只要有活动就常驻", () => {
-  assert.equal(
-    shouldShowIsland({ snapshot: { presentation: "compact" }, preferences: { desktopMode: "always-on" }, mainWindowFocused: true }),
-    true,
-  );
-});
-
-test("shouldShowIsland：auto-handoff 只在主窗失焦/最小化时接管", () => {
-  const base = { snapshot: { presentation: "compact" }, preferences: { desktopMode: "auto-handoff" } };
-  assert.equal(shouldShowIsland({ ...base, mainWindowFocused: true }), false);
-  assert.equal(shouldShowIsland({ ...base, mainWindowFocused: false }), true);
-  assert.equal(shouldShowIsland({ ...base, mainWindowFocused: true, mainWindowMinimized: true }), true);
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "off" }, mainWindowMinimized: true }), false);
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "auto-handoff" }, mainWindowMinimized: true, splashVisible: true }), false);
+  // 主窗可见且未最小化（即使失焦或残留 always-on）绝不显示桌面顶置岛
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "always-on" }, mainWindowFocused: true, mainWindowVisible: true, mainWindowMinimized: false }), false);
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "auto-handoff" }, mainWindowFocused: false, mainWindowVisible: true, mainWindowMinimized: false }), false);
+  // 最小化或隐藏到托盘：显示桌面顶置岛
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "auto-handoff" }, mainWindowFocused: true, mainWindowMinimized: true }), true);
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: { desktopMode: "auto-handoff" }, mainWindowFocused: true, mainWindowVisible: false }), true);
+  // dormant 默认显示，显式关闭 showWhenDormant 时隐藏
+  assert.equal(shouldShowIsland({ snapshot: { presentation: "dormant" }, preferences: { desktopMode: "auto-handoff" }, mainWindowMinimized: true }), true);
+  assert.equal(shouldShowIsland({
+    snapshot: { presentation: "dormant" },
+    preferences: { desktopMode: "auto-handoff", showWhenDormant: false },
+    mainWindowMinimized: true,
+  }), false);
+  assert.equal(shouldShowIsland({ snapshot: null, preferences: { desktopMode: "auto-handoff" }, mainWindowVisible: false }), true);
   // 偏好缺失/非法时退回 auto-handoff。
-  assert.equal(shouldShowIsland({ snapshot: { presentation: "compact" }, preferences: {} }), true);
+  assert.equal(shouldShowIsland({ snapshot: compact, preferences: {}, mainWindowMinimized: true }), true);
 });
 
 test("sanitizeIslandSnapshot：空快照退化为 dormant，字段齐全", () => {
@@ -414,4 +413,7 @@ test("island.html 的 render/click 不再用 var activity 遮蔽同名函数", (
   assert.ok(html.includes("var current = activity();"));
   assert.ok(html.includes("if (!current || !current.delivery) return;"));
   assert.ok(html.includes("if (current && current.delivery && current.delivery.nodeId)"));
+  assert.ok(html.includes("function renderDormant()"));
+  assert.ok(html.includes('root.setAttribute("data-act", "expand-dormant")'));
+  assert.ok(!html.includes("root.hidden = true"));
 });

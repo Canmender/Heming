@@ -16,7 +16,6 @@ import { ChevronIcon, PackageIcon, PlusIcon, TrashIcon } from "./icons.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { RegistryPage } from "./RegistryPage.js";
 import { PageShell } from "./layout/PageShell.js";
-import { pluginStore, type PluginStore } from "../lib/plugins/index.js";
 import { useUiStore } from "../store/ui.js";
 import { Button } from "../components/ui/Button.js";
 import { Select } from "./ui/Select.js";
@@ -80,12 +79,10 @@ const SERVER_STATE_TEXT: Record<McpConnState, string> = {
 export interface InterfacesViewProps {
   registry?: McpRegistry;
   /** 插件 store（取「插件：<名>」来源徽标要用的显示名；测试可注入）。 */
-  plugins?: PluginStore;
   /**
    * 「插件：<名>」徽标被点时做什么。
    * 嵌入插件区时由宿主打开插件详情（同页弹窗）；不传则退回旧行为（投意图 + 切插件区）。
    */
-  onOpenPlugin?: (pluginId: string) => void;
   /** 额外容器类（宿主控制高度/内边距用；视图本身不自带 PageShell）。 */
   className?: string;
 }
@@ -94,28 +91,8 @@ export type InterfacesPageProps = InterfacesViewProps;
 
 export function InterfacesView({
   registry = mcpRegistry,
-  plugins = pluginStore,
-  onOpenPlugin,
   className = "",
 }: InterfacesViewProps = {}) {
-  /** 插件 id → 显示名；来源徽标与 aria-label 共用。 */
-  const pluginNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of plugins.list()) map.set(item.manifest.id, item.manifest.name);
-    return map;
-  }, [plugins]);
-
-  /**
-   * 「插件：<名>」徽标的动作：
-   * - 嵌入式（宿主传 onOpenPlugin）→ 宿主打开插件详情，留在插件区内；
-   * - 独立渲染（旧外壳/旧用例）→ 仍投既有 open-plugin 内存意图再切插件区。
-   */
-  const openPlugin =
-    onOpenPlugin ??
-    ((pluginId: string) => {
-      useUiStore.getState().setPaletteIntent("open-plugin", { id: pluginId });
-      useUiStore.getState().setPage("plugins");
-    });
   const [tick, setTick] = useState(0);
   const [discover, setDiscover] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<McpServerConfig | null>(null);
@@ -335,25 +312,7 @@ export function InterfacesView({
               }`}
             </span>
           )}
-          {server.origin === "plugin" && (() => {
-            const pluginId = pluginIdFromServerId(server.id);
-            const pluginName = pluginId ? pluginNames.get(pluginId) : undefined;
-            return (
-              <button
-                type="button"
-                aria-label={`打开插件 ${pluginName ?? pluginId ?? "（未知插件）"}`}
-                title="随插件安装；停用或卸载插件时同步"
-                onClick={() => {
-                  if (pluginId) openPlugin(pluginId);
-                }}
-                className="ui-link min-h-8 gap-1"
-              >
-                <PackageIcon width={12} height={12} aria-hidden="true" />
-                <span>插件：{pluginName ?? "未知插件"}</span>
-                <ChevronIcon width={12} height={12} aria-hidden="true" className="-rotate-90" />
-              </button>
-            );
-          })()}
+
           <span
             className={`ui-chip ${SERVER_STATE_CHIP[state]}`}
             title={state === "stale" ? registry.status(server.id)?.error ?? "最近一次连接失败" : undefined}
@@ -745,14 +704,14 @@ export function InterfacesView({
  * App 侧已不再引用本组件。保留一个带 PageShell 的导出，只是让旧引用/旧用例
  * 在这段时间里不会把构建打挂；新代码请用 `InterfacesView`。
  */
-export function InterfacesPage({ registry, plugins }: InterfacesPageProps = {}) {
+export function InterfacesPage({ registry }: InterfacesPageProps = {}) {
   return (
     <PageShell
       title="接口区"
       subtitle={`MCP 服务与工具已并入插件区的「MCP」视图；此独立入口仅作旧链接兼容（协议 ${MCP_PROTOCOL_VERSION}）。`}
       width="wide"
     >
-      <InterfacesView registry={registry} plugins={plugins} />
+      <InterfacesView registry={registry} />
     </PageShell>
   );
 }

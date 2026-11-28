@@ -105,7 +105,7 @@ describe("命令面板 · 本机归档检索", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(useUiStore.getState()).toMatchObject({
-      page: "plugin:heming.infohub",
+      page: "chat",
       infohubIntent: { tab: "search", query: "免检单" },
     });
   });

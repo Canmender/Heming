@@ -102,7 +102,7 @@ describe("BootWave", () => {
     expect(css).toContain("inset: 0");
     // 白底 + 中心透明洞；洞沿有羽化带（内容随扩散渐显，不是硬边跳变）
     // 2026-11-14 审计 D4：写死 #fff 会让暗色用户每次启动闪一屏白，改用主题底色（亮色仍是 #fff）
-    expect(css).toContain("background: var(--surface, #ffffff)");
+    expect(css).toContain("background: var(--v2-ground, var(--surface, #f2ece1))");
     expect(css).toContain("mask-image: var(--reveal-mask, radial-gradient(circle at 50% 50%, transparent 0%");
     expect(css).toContain("-webkit-mask-image: var(--reveal-mask, radial-gradient(circle at 50% 50%, transparent 0%");
     expect(css).toContain(".boot-wave-front");

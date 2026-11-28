@@ -87,7 +87,7 @@ function fail(message, hint) {
 if (!existsSync(PYTHON)) {
   fail(
     `找不到内置 Python：${PYTHON}`,
-    "先构建运行时（见 docs/VERSION-MANAGEMENT.md 的内置运行时章节），或跳过内置打包。",
+    "先构建运行时（见 docs/DEVELOPMENT.md / docs/OPERATIONS.md 的内置运行时章节），或跳过内置打包。",
   );
 }
 

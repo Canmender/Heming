@@ -454,20 +454,36 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           <ul className="vm-list" aria-label="搜索结果">
             {searchResults.map((user) => {
               const alreadyRequested = requestedIds.has(user.id);
+              const relation = user.relation ?? (alreadyRequested ? "outgoing_pending" : "none");
+              const relationLabel = relation === "friend"
+                ? "已是好友"
+                : relation === "outgoing_pending"
+                  ? "已递出申请"
+                  : relation === "incoming_pending"
+                    ? "待你同意"
+                    : addingId === user.id
+                      ? "正在递…"
+                      : "加好友";
               return (
                 <li key={user.id} className="vm-row">
                   <span className="vm-row__main">
-                    <span className="vm-name">{user.displayName || user.username}</span>
-                    <span className="vm-meta">@{user.username}</span>
+                    <span className="vm-name">
+                      {user.online ? <span className="vm-dot vm-dot--online" role="img" aria-label="在线" /> : null}
+                      {user.displayName || user.username}
+                    </span>
+                    <span className="vm-meta">
+                      @{user.username}
+                      {relation !== "none" ? ` · ${relationLabel}` : ""}
+                    </span>
                   </span>
                   <button
                     type="button"
                     className="vm-btn vm-btn--small"
                     onClick={() => void addFriend(user)}
-                    disabled={alreadyRequested || addingId === user.id}
-                    aria-label={`加 ${user.displayName || user.username} 为好友`}
+                    disabled={relation !== "none" || addingId === user.id}
+                    aria-label={relation === "none" ? `加 ${user.displayName || user.username} 为好友` : relationLabel}
                   >
-                    {alreadyRequested ? "已递出申请" : addingId === user.id ? "正在递…" : "加好友"}
+                    {relationLabel}
                   </button>
                 </li>
               );

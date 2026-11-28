@@ -386,7 +386,7 @@ async function main(argv: string[]): Promise<number> {
     const options = parsed.options;
     const token = process.env.HEMING_API_TOKEN?.trim() ?? "";
     const team = options.team ?? process.env.HEMING_TEAM_ID?.trim() ?? "";
-    const server = options.server ?? process.env.HEMING_SERVER_URL?.trim() ?? "http://127.0.0.1:8686";
+    const server = options.server ?? process.env.HEMING_SERVER_URL?.trim() ?? "http://127.0.0.1:8787";
     if (!team) { writeErr("heming: submit 需要 --team <团队 id> 或 HEMING_TEAM_ID\n"); return 2; }
     if (!token) { writeErr("heming: submit 需要 HEMING_API_TOKEN（团队作用域令牌）\n"); return 2; }
     const bridge = createTeamBridge({ teamId: team, server, token, cwd: options.cwd ?? process.cwd(), platform: options.platform });

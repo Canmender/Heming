@@ -84,12 +84,6 @@ export const SETTINGS_CARDS: readonly SettingsCardMeta[] = [
     section: "model",
   },
   {
-    id: "file-edit",
-    title: "文件编辑",
-    keywords: ["文件", "可写根", "写入", "只读", "路径", "file_patch", "补丁", "越界", "授权"],
-    section: "model",
-  },
-  {
     id: "net-policy",
     title: "网络访问",
     keywords: ["网络", "域名", "白名单", "允许列表", "allowlist", "联网", "上网", "web_read", "外网"],

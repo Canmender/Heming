@@ -25,15 +25,16 @@ export interface ObservabilityOptions {
 const LATENCY_BUCKETS_MS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PREFIXED_ID_RE = /^(?:fr|n|w|tk|pr|conv|msg|doc|file|ss|lm)_[A-Za-z0-9_-]{6,}$/;
 
 /**
- * 路由归一化：纯数字段与 uuid 段替换成 `:id`。
+ * 路由归一化：纯数字段、uuid 段与前缀 ID 段替换成 `:id`。
  * 例：`/api/teams/42/tasks/3f2c...` → `/api/teams/:id/tasks/:id`。
  */
 export function normalizeRoute(path: string): string {
   return path
     .split("/")
-    .map((seg) => (/^\d+$/.test(seg) || UUID_RE.test(seg) ? ":id" : seg))
+    .map((seg) => (/^\d+$/.test(seg) || UUID_RE.test(seg) || PREFIXED_ID_RE.test(seg) ? ":id" : seg))
     .join("/");
 }
 
@@ -108,7 +109,8 @@ export function createObservability(opts: ObservabilityOptions = {}): Observabil
     } else {
       byStatus["2xx"] += 1;
     }
-    byRoute.set(route, (byRoute.get(route) ?? 0) + 1);
+    const routeKey = byRoute.has(route) || byRoute.size < 500 ? route : "__other__";
+    byRoute.set(routeKey, (byRoute.get(routeKey) ?? 0) + 1);
     const idx = LATENCY_BUCKETS_MS.findIndex((upper) => ms <= upper);
     buckets[idx >= 0 ? idx : LATENCY_BUCKETS_MS.length] += 1;
     if (ms > maxMs) maxMs = ms;

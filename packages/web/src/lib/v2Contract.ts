@@ -1,7 +1,7 @@
 /**
  * 和鸣 2.0 前端契约（本地类型镜像）。
  *
- * 冻结真源是 `docs/v2/agent-b-frontend-desktop/CONTRACT.md` 与智能体 A 的
+ * 冻结真源是 `docs/DATA-AND-API.md` 与智能体 A 的
  * `packages/shared` 实现。双端合流前，web 侧**不 import @heming/shared 的 2.0 类型**：
  * 那会让本分支在 A 合并前无法编译，也会把「契约不匹配」的发现推迟到合流当天。
  * 合流时把这里的类型整体换成 `@heming/shared/v2` 的 re-export 即可，字段名逐字一致。
@@ -111,6 +111,8 @@ export interface BlueprintWireDTO {
   toNode: string;
   toPin: string;
   type: BlueprintPinType;
+  /** 兼容扩展：`wireLabel` 等。旧数据无此字段。 */
+  meta?: Record<string, string | number | boolean>;
 }
 
 /** 一条待提交的连线（服务端 body 的四个端点 + 类型）。 */
@@ -120,6 +122,7 @@ export interface WireEndpoints {
   toNode: string;
   toPin: string;
   type: BlueprintPinType;
+  meta?: Record<string, string | number | boolean>;
 }
 
 export interface RadarConflictActor {
@@ -206,6 +209,9 @@ export interface UserBriefDTO {
   id: string;
   username: string;
   displayName: string;
+  /** 搜索结果由服务端注入；其它旧接口可省略。 */
+  online?: boolean;
+  relation?: "friend" | "outgoing_pending" | "incoming_pending" | "none";
 }
 
 export interface FriendRequestDTO {

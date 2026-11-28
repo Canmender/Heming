@@ -1,6 +1,6 @@
 /**
  * E2E 密码核心（纯函数，仅 WebCrypto，零新依赖）。
- * 规格：docs/superpowers/specs/2026-10-17-e2e-encryption-design.md
+ * 规格：docs/CODE-MAP.md
  *   §1 算法红线：P-256 ECDH + ECDSA、HKDF-SHA256、AES-256-GCM
  *   §3.1 设备身份与 X3DH 简化版（首版免 OPK）
  *   §3.2 会话棘轮：msgKey = HKDF(CK_n, "msg")，CK_{n+1} = HKDF(CK_n, "chain")

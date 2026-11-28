@@ -166,7 +166,7 @@ export interface McpOptions {
   rewind: boolean;
   /** 团队 id：配了它、--server 与 HEMING_API_TOKEN 才暴露团队工具。 */
   team?: string;
-  /** 和鸣服务地址（如 http://127.0.0.1:8686）。 */
+  /** 和鸣服务地址（如 http://127.0.0.1:8787）。 */
   server?: string;
 }
 

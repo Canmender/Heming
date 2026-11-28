@@ -1413,17 +1413,10 @@ describe("Editorial Ink 2.5：主窗原生菜单栏与关于页（UPG-DESK-SELEC
     expect(main).not.toContain('dialog.showMessageBox({ type: "info"');
   });
 
-  it("托盘显隐项带勾选，应用内「关于」页承接跳页", () => {
-    const host = desktopText("plugin-host.js").replace(/\r\n/g, "\n");
-    expect(host).toContain("label: `显示${spec.name}`");
-    expect(host).not.toContain("visible ? `隐藏${spec.name}` : `显示${spec.name}`");
-    expect(host).toContain('type: "checkbox",\n            checked: Boolean(visible),');
-    expect(host).toContain('label: "设置…"');
-
-    // 主窗侧白名单跳页最终落到应用内「设置」浮窗（2.0 里设置页降级为浮窗，
-    // 浮窗里仍是 SettingsPage 那张卡，含 about 页签）
-    const app = repoText("packages/web/src/App.tsx");
-    expect(app).toContain('desk.openModal("settings")');
+  it("应用内「关于」页承接设置跳页", () => {
+    // 旧 plugin-host 托盘菜单已随插件宿主移除；保留应用内设置/关于页的入口守卫。
+    const island = repoText("packages/web/src/components/island/DynamicIslandHost.tsx");
+    expect(island).toContain('useBlueprintStore.getState().openModal("settings")');
     const settings = repoText("packages/web/src/components/SettingsPage.tsx");
     expect(settings).toContain('{ id: "about", label: "关于" }');
     expect(settings).toContain("<AboutSection highlightedId={highlightId} />");

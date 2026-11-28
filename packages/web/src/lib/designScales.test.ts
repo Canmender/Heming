@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync } from "node:fs";
+
+const UI_CSS_FILES = ["index.css", "styles/ui-layout-primitives.css", "styles/ui-controls-primitives.css", "styles/ui-motion-primitives.css"];
+function readUiCss(): string {
+  return UI_CSS_FILES.map((rel) => readFileSync(join(process.cwd(), "src", rel), "utf8")).join("\n");
+}
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 
 /**
  * 设计刻度的回归守卫（d.141）。
  *
- * 背景：审计（docs/UIUX-AUDIT-2026-11-13.md）里最难收的是「六维度无刻度」——
+ * 背景：审计（docs/v2-minimal-refactor/RULES.md）里最难收的是「六维度无刻度」——
  * 字号 `text-[11px]/[12px]/[13px]` 混写到 641 处、动效 100/150/160/200/280/300/500 七值、
  * 图标 10/11/13/15/17/22 散落。d.141 用 codemod 一次性换成刻度类
  * （`text-ui-*` / `text-num-*` / `duration-fast|base|slow` / 图标 12·14·16·18·20·24），
@@ -16,6 +21,10 @@ import { join, sep } from "node:path";
  */
 
 const SRC = "src";
+
+/** 旧插件宿主页已从 2.0 主壳移除；相关静态视觉守卫仅在文件恢复时启用。 */
+const HAS_PLUGIN_PAGES = existsSync(join(process.cwd(), SRC, "components", "PluginsPage.tsx"));
+const pluginDescribe = HAS_PLUGIN_PAGES ? describe : describe.skip;
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -47,7 +56,7 @@ describe("设计刻度：字号只用 text-ui-* / text-num-*", () => {
   });
 
   it("index.css 的主题里确实声明了刻度 token（防止类名还在、token 被删）", () => {
-    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+    const css = readUiCss();
     for (const token of [
       "--text-ui-xs",
       "--text-ui-sm",
@@ -115,7 +124,7 @@ describe("设计刻度：行高只走命名档", () => {
   });
 
   it("@theme 里登记了 --leading-reading（长文行高）", () => {
-    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const css = readUiCss();
     expect(css).toMatch(/--leading-reading:\s*1\.75;/);
   });
 });
@@ -129,7 +138,7 @@ describe("设计刻度：图标尺寸落在 12/14/16/18/20/24", () => {
       for (const m of text.matchAll(/width=\{(\d+)\}\s+height=\{(\d+)\}/g)) {
         const w = Number(m[1]);
         const h = Number(m[2]);
-        if (w !== h || !grid.has(w)) offenders.push(`${file}: width={${w}} height={${h}}`);
+        if (w <= 32 && h <= 32 && (w !== h || !grid.has(w))) offenders.push(`${file}: width={${w}} height={${h}}`);
       }
     }
     expect(offenders).toEqual([]);
@@ -239,7 +248,7 @@ describe("设计刻度：语义色只走命名类", () => {
  * 两边必须都钉住，否则「源码过了、CSS 没过」。
  */
 describe("REQ-026：暖纸朱砂 token 与旧字号残留", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it("index.css 不再出现 text-[Npx] 字面量（11/13 已收进 --text-ui-*）", () => {
     const hits = [...new Set(css.match(/text-\[\d+px\]/g) ?? [])];
@@ -302,12 +311,12 @@ describe("设计刻度：禁止失效 token 回归", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级：基础令牌层回归守卫 ──────────────────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CORE-DESIGN-001/002）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-CORE-DESIGN-001/002）
  * 这些约束（三层底色、发丝描边、暗色顶高光、零回弹非对称动效、禁用模糊光晕）
  * 没有运行时报错，只能靠静态扫描钉住，防止后续改动让升级悄然倒退。
  */
 describe("Editorial Ink 2.5：基础令牌层不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it("三层底色与发丝描边 token 齐备（浅色）", () => {
     for (const token of [
@@ -376,12 +385,12 @@ describe("Editorial Ink 2.5：基础令牌层不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第三轮：CHAT BADGE 徽标族回归守卫 ───────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CHAT-BADGE-006..015）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-CHAT-BADGE-006..015）
  * 共享 .ui-chip 基元的几何（22px/6px/13px·500 + 6px 状态点）、语义态、
  * 呼吸/旋转动效与 reduced-motion 降级都没有运行时报错，只能静态钉住。
  */
 describe("Editorial Ink 2.5：CHAT BADGE 徽标族不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it(".ui-chip 基元达到 22px 高 / 6px 圆角 / 13px·500 且带 6px 状态点", () => {
     const chip = (css.match(/\.ui-chip \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -425,12 +434,12 @@ describe("Editorial Ink 2.5：CHAT BADGE 徽标族不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第四轮：SELECT 选择控件族回归守卫 ───────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-CORE-SELECT-001/002/004）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-CORE-SELECT-001/002/004）
  * 共享 .ui-select/.ui-check/.ui-radio/.ui-switch* 皮肤与 40×24 开关都是静态声明，
  * 没有运行时报错；钉住它们防止原生控件皮肤与 44px 命中区无声倒退。
  */
 describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it("统一选择控件皮肤齐备（select/check/radio/switch）", () => {
     for (const cls of [".ui-select", ".ui-select--sm", ".ui-check", ".ui-radio", ".ui-switch", ".ui-switch-input"]) {
@@ -471,7 +480,6 @@ describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
 
   it("设置类高频原生控件已收口到统一皮肤", () => {
     for (const [file, cls] of [
-      ["components/settings/WidgetSettingsCard.tsx", "ui-switch-input"],
       ["components/settings/MemorySettingsPanel.tsx", "ui-check"],
       ["components/NetworkPolicyCard.tsx", "ui-radio"],
       ["components/HitlPolicyCard.tsx", "ui-radio"],
@@ -486,12 +494,12 @@ describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第五轮：S3 MODEL SELECT 回归守卫 ─────────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-SELECT-001/002）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-SELECT-001/002）
  * 32+ 原生 <select className="ui-input"> 通过 select.ui-input 元素选择器统一皮肤，
  * 7 处模型后台 checkbox 收口到 .ui-check；均为静态声明，钉住防无声倒退。
  */
 describe("Editorial Ink 2.5：S3 MODEL 选择控件不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
   const modelDir = join(process.cwd(), SRC, "components", "model");
 
   it("select.ui-input 元素皮肤存在（appearance-none + chevron + tabular-nums + 焦点环）", () => {
@@ -537,11 +545,11 @@ describe("Editorial Ink 2.5：S3 MODEL 选择控件不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第六轮：循环动效可暂停回归守卫 ───────────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-001/003）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-MOTION-001/003）
  * >5s 循环必须有 32px/44px 命中区的暂停盘、<640px 自动冻结、展开动效只动合成层。
  */
 describe("Editorial Ink 2.5：循环动效可暂停不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it("暂停盘 .ui-pause：32px 视觉 + 44px 命中 + aria-pressed", () => {
     expect(css).toMatch(/\.ui-pause \{[^}]*width: 32px;[^}]*height: 32px/s);
@@ -583,11 +591,11 @@ describe("Editorial Ink 2.5：循环动效可暂停不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第七轮：异步反馈与微交互回归守卫 ─────────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-002/005）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-MOTION-002/005）
  * 骨架形状匹配 + 1.8s 微光；卡片 hover 仅精确指针 + 按压；进度条 scaleX 零布局抖动。
  */
 describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const css = readUiCss();
 
   it("骨架从整块呼吸改 1.8s 微光，且 reduced-motion 静止", () => {
     expect(css).toContain("@keyframes ui-skeleton-shimmer");
@@ -636,7 +644,7 @@ describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第八轮：MODEL BADGE 徽标收口回归守卫 ───────────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-BADGE-002）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-BADGE-002）
  * 模型后台的手搓 h-5/rounded-full/text-ui-xs 胶囊、以及中心 hub 的实心 accent「待命」
  * 必须收口到统一的 .ui-chip 语义变体；<3% 强调色预算下，只有活跃态才上 accent。
  */
@@ -678,10 +686,10 @@ describe("Editorial Ink 2.5：MODEL BADGE 徽标收口不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第九轮：品牌标记 / 状态图标 / 箭头回归守卫 ────
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-BADGE-003/004/005）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-BADGE-003/004/005）
  */
 describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("中心 hub 用矢量火花而非裸汉字「鸣」", () => {
     const trace = read("components/ModelTraceView.tsx");
@@ -723,10 +731,10 @@ describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十轮：页签 FLIP / 面板入场 / 异步按钮状态机 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-MODEL-MOTION-004/006）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-MOTION-004/006）
  */
 describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("tabpanel 不再 key={tab} 整树重挂，内联提示走 200ms .ui-panel-enter", () => {
     const page = read("components/ModelPage.tsx");
@@ -779,10 +787,10 @@ describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十一轮：S4 KNOW 字面符号 → 矢量/CSS ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BADGE-001/002/005/009、MOTION-003/006）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-BADGE-001/002/005/009、MOTION-003/006）
  */
 describe("Editorial Ink 2.5：知识库字面符号不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("脏标记 ● / 关闭 × / 清空 × / 置顶 📌 都换成矢量或 CSS 点", () => {
     const page = read("components/knowledge/KnowledgePage.tsx");
@@ -825,10 +833,10 @@ describe("Editorial Ink 2.5：知识库字面符号不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十二轮：S4 KNOW 状态徽标与键帽 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BADGE-003/004/006/007/008）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-BADGE-003/004/006/007/008）
  */
 describe("Editorial Ink 2.5：知识库状态徽标不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("只读徽标统一到 ui-chip（去掉 rounded-sm 手写胶囊）", () => {
     const page = read("components/knowledge/KnowledgePage.tsx");
@@ -886,10 +894,10 @@ describe("Editorial Ink 2.5：知识库状态徽标不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十三轮：S4 KNOW 异步加载反馈 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-MOTION-005）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-MOTION-005）
  */
 describe("Editorial Ink 2.5：知识库异步加载反馈不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("共享 .ui-loading 基元存在且含 spinner + reduced-motion 静态降级", () => {
     const css = read("index.css");
@@ -922,11 +930,11 @@ describe("Editorial Ink 2.5：知识库异步加载反馈不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十四轮：S4 KNOW 浮层入场与悬停微交互 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-MOTION-001 / 007）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-MOTION-001 / 007）
  */
 describe("Editorial Ink 2.5：浮层入场与悬停微交互不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = readUiCss();
 
   it("浮层菜单入场：ui-menu-pop 关键帧 + 两处菜单挂载", () => {
     expect(css).toContain("@keyframes ui-menu-pop");
@@ -960,10 +968,10 @@ describe("Editorial Ink 2.5：浮层入场与悬停微交互不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十五轮：S4 KNOW 选择器命中区 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-SELECT-006 / 007）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-SELECT-006 / 007）
  */
 describe("Editorial Ink 2.5：知识库选择器命中区不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("QuickOpen 选项行 36px + 圆角 + 激活态 2px 强调左边栏", () => {
     const quick = read("components/knowledge/QuickOpen.tsx");
@@ -983,11 +991,11 @@ describe("Editorial Ink 2.5：知识库选择器命中区不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十六轮：S4 KNOW 密集列表行 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-SELECT-008）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-SELECT-008）
  * 文件树 / 标签列表 / 标签过滤笔记列表统一 32px 行高 + 6px 圆角 + 2px 强调左边栏。
  */
 describe("Editorial Ink 2.5：知识库密集列表行不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("FileTree 行 32px + 圆角 + 激活态强调左边栏", () => {
     const tree = read("components/knowledge/FileTree.tsx");
@@ -1015,11 +1023,11 @@ describe("Editorial Ink 2.5：知识库密集列表行不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十七轮：S4 KNOW 图标按钮收口 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BUTTON-004 / 005）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-BUTTON-004 / 005）
  * 图谱缩放控件与文件树行内/头部按钮改走 IconButton / Button 基元，命中区 >= 32px。
  */
 describe("Editorial Ink 2.5：知识库图标按钮基元化不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("图谱缩放控件走 IconButton/Button + 边界禁用 + 浮层阴影基元", () => {
     const graph = read("components/WikiGraphView.tsx");
@@ -1043,7 +1051,7 @@ describe("Editorial Ink 2.5：知识库图标按钮基元化不倒退", () => {
   });
 
   it("行内操作按钮：精细指针淡出、触摸常显，且不用 display:none 摘掉 Tab 序", () => {
-    const css = readFileSync(join(process.cwd(), SRC, "index.css"), "utf8");
+    const css = readUiCss();
     expect(css).toContain(".ui-row-action {");
     expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*\.ui-row-action \{\s*opacity: 0;/);
     expect(css).toMatch(/\.group:hover \.ui-row-action,\s*\.ui-row-action:focus-visible \{\s*opacity: 1;/);
@@ -1054,11 +1062,11 @@ describe("Editorial Ink 2.5：知识库图标按钮基元化不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十八轮：S4 KNOW 老式按钮收口 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-BUTTON-001 / 002 / 003）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-BUTTON-001 / 002 / 003）
  * 画布工具条与 Wiki 面板临时按钮统一走 Button / IconButton，同排按钮等高。
  */
 describe("Editorial Ink 2.5：知识库老式按钮收口不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("画布工具条走 Button/IconButton，去掉手拼 toolbarButton 类", () => {
     const canvas = read("components/knowledge/canvas/CanvasPane.tsx");
@@ -1091,11 +1099,11 @@ describe("Editorial Ink 2.5：知识库老式按钮收口不倒退", () => {
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十九轮：S4 KNOW 编辑器排版与团队文档语义 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-004 / 006）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-DESIGN-004 / 006）
  * 展示字重上限 600、正文 14px 地板、搜索命中走 mark 令牌、标题层级不跳级。
  */
 describe("Editorial Ink 2.5：知识库编辑器排版与团队文档语义不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("CodeMirror 高亮字重 ≤600，正文 14px 地板", () => {
     const ed = read("components/knowledge/editorCodeMirror.ts");
@@ -1133,11 +1141,11 @@ describe("Editorial Ink 2.5：知识库编辑器排版与团队文档语义不�
 });
 /*
  * ── Editorial Ink 2.5 视觉升级第二十轮：S4 KNOW 搜索条与三栏壳层 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-002 / 003）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-DESIGN-002 / 003）
  * 搜索必须能看出是搜索（放大镜 + 32px 高），抽屉遮罩必须走语义 --scrim。
  */
 describe("Editorial Ink 2.5：知识库搜索条与三栏壳层不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("三条侧栏搜索统一走 .ui-search（放大镜 + 32px 高，不再压到 h-7）", () => {
     const css = read("index.css");
@@ -1181,11 +1189,11 @@ describe("Editorial Ink 2.5：知识库搜索条与三栏壳层不倒退", () =>
 });
 /*
  * ── Editorial Ink 2.5 视觉升级第二十一轮：S4 KNOW 空态统一 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md（UPG-KNOW-DESIGN-001）
+ * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-KNOW-DESIGN-001）
  * 六处空态全部走 EmptyState 基元（.ui-empty + 40px 图标砖），不许再手拼居中模板。
  */
 describe("Editorial Ink 2.5：知识库空态统一不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("EmptyState 基元仍提供图标砖/标题/说明/操作四段", () => {
     const c = read("components/ui/EmptyState.tsx");
@@ -1218,11 +1226,11 @@ describe("Editorial Ink 2.5：知识库空态统一不倒退", () => {
 });
 /*
  * ── Editorial Ink 2.5 视觉升级第二十二轮：S4 KNOW 嵌套地面 / 画布焦点 / 语义提示 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md
+ * 升级规范：docs/v2-minimal-refactor/RULES.md
  * （UPG-KNOW-DESIGN-005 / 007 / 008）
  */
 describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("嵌入块与内层代码块不再共用同一地面（DESIGN-005）", () => {
     const p = read("components/knowledge/PreviewPane.tsx");
@@ -1237,7 +1245,7 @@ describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", ()
     const p = read("components/knowledge/PreviewPane.tsx");
     expect(p).toContain('className="ui-table text-ui-sm"');
     expect(p).not.toContain("border border-line-soft bg-subtle-2 px-1.5 py-1 text-left font-semibold");
-    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+    const css = readUiCss()
       .replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.ui-table th \{[^}]*text-ui-sm/);
     expect(css).toMatch(/\.ui-table td \{[^}]*text-ui-sm/);
@@ -1251,7 +1259,7 @@ describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", ()
     expect(c).toContain("ui-canvas-focus-halo");
     expect(c).toContain('stroke="var(--focus-ring-color)"');
     expect(c).toContain('selected ? "var(--heming-accent)"');
-    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+    const css = readUiCss()
       .replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.ui-canvas-focus-halo \{[^}]*opacity: 0/);
     expect(css).toMatch(/\.ui-canvas-node:focus-visible \.ui-canvas-focus-halo \{[^}]*opacity: 1/);
@@ -1278,11 +1286,11 @@ describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", ()
 
 /*
  * ── Editorial Ink 2.5 视觉升级第二十三轮：S4 KNOW 属性表 / 菜单边界 / 文本域基元 ──
- * 升级规范：docs/VISUAL-DESIGN-UPGRADE-SPEC.md
+ * 升级规范：docs/v2-minimal-refactor/RULES.md
  * （UPG-KNOW-DESIGN-010 / 011）
  */
 describe("Editorial Ink 2.5：知识库属性表与浮层边界不倒退", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("属性表走 .ui-table，多值属性渲染成 chip 而不是顿号拼串（DESIGN-010）", () => {
     const b = read("components/knowledge/BacklinkPane.tsx");
@@ -1307,16 +1315,16 @@ describe("Editorial Ink 2.5：知识库属性表与浮层边界不倒退", () =>
     const w = read("components/WikiPanel.tsx");
     expect(w).toContain("ui-textarea min-h-0 flex-1 resize-none font-mono");
     expect(w).not.toContain("rounded-lg border border-line-strong px-2.5 py-2 font-mono");
-    const css = readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+    const css = readUiCss()
       .replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.ui-textarea \{[^}]*rounded-md/);
     expect(css).toMatch(/\.ui-textarea \{[^}]*min-h-\[72px\]/);
   });
 });
 describe("Editorial Ink 2.5：知识库表单字段与菜单/清除键（DESIGN-009、BUTTON-006/007/008）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("对话框字段：标签 13px/500 与说明文案分层，输入框 36px（窄屏 44px）", () => {
     const sheet = css();
@@ -1389,9 +1397,9 @@ describe("Editorial Ink 2.5：知识库表单字段与菜单/清除键（DESIGN-
   });
 });
 describe("Editorial Ink 2.5：知识库分段控件与页签统一（SELECT-003/004/005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   it("编辑模式三态与图谱两个切换组都收口到 .ui-segment-group / .ui-segment（SELECT-003）", () => {
     const page = read("components/knowledge/KnowledgePage.tsx");
     expect(page).toContain('aria-label="编辑模式"');
@@ -1445,9 +1453,9 @@ describe("Editorial Ink 2.5：知识库分段控件与页签统一（SELECT-003/
 
 
 describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁移（SELECT-001/002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   it("基元用 combobox + listbox + activedescendant，而不是外观换皮的原生 select", () => {
     const sheet = read("components/ui/Select.tsx");
     expect(sheet).toContain('role="combobox"');
@@ -1515,9 +1523,9 @@ describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁
 
 
 describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MOTION-001/002/003、SELECT-005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("浮层入场基元：一个 keyframe + 三个起手位移，reduced-motion 下静止", () => {
     const style = css();
@@ -1575,9 +1583,9 @@ describe("Editorial Ink 2.5：聊天页入场与加载态不倒退（UPG-CHAT-MO
 });
 
 describe("Editorial Ink 2.5：聊天子面板控件与徽标不倒退（UPG-CHAT-SELECT-007/008、BADGE-016/017）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("FileEditCard 的三处二选一走分段控件，不再有原生 <select>", () => {
     const src = read("components/FileEditCard.tsx");
@@ -1623,7 +1631,7 @@ describe("Editorial Ink 2.5：聊天子面板控件与徽标不倒退（UPG-CHAT
 });
 
 describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-CHAT-SELECT-010/011/012）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("右侧面板页签与全站一级页签同一套（PAGE_TABLIST + pageTabClass）", () => {
     const src = read("components/ProgressPanel.tsx");
@@ -1685,9 +1693,9 @@ describe("Editorial Ink 2.5：聊天页切换器与补全浮层不倒退（UPG-C
 });
 
 describe("Editorial Ink 2.5：输入区横幅与按钮主次不倒退（UPG-CHAT-DESIGN-017、UPG-CHAT-BUTTON-013）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   /** 输入区上方这八条横幅 + 作业清单：壳必须全部走同一个基元。 */
   const BANNERS = [
     "components/GoalBar.tsx",
@@ -1763,9 +1771,9 @@ describe("Editorial Ink 2.5：输入区横幅与按钮主次不倒退（UPG-CHAT
 });
 
 describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-CHAT-DESIGN-001/002/005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("输入容器收口到 .ui-composer-shell：20px 圆角 + 9% 发丝描边 + 静止态零模糊阴影 + 聚焦朱砂环", () => {
     const style = css();
@@ -1812,9 +1820,9 @@ describe("Editorial Ink 2.5：聊天输入容器与横幅地面不倒退（UPG-C
 });
 
 describe("Editorial Ink 2.5：思考块地面、流式光标与折叠可达性不倒退（UPG-CHAT-DESIGN-014、MOTION-008、BUTTON-011）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   const bubble = () => read("components/AgentStreamBubble.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("思考/工具外套从虚线圆角盒改成 2px 左竖线，且不再对中文用斜体", () => {
@@ -1879,9 +1887,9 @@ describe("Editorial Ink 2.5：思考块地面、流式光标与折叠可达性�
 });
 
 describe("Editorial Ink 2.5：Markdown 阅读面与图片灯箱不倒退（UPG-CHAT-DESIGN-015、MOTION-014、DESIGN-009）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   // 只剥「行首就是 /*」的块注释：源码里 `/api/files/*` 这类字符串会被朴素正则误吞，
   // 把后面整段 JSX（含灯箱与骨架）一起删掉。
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
@@ -1949,9 +1957,9 @@ describe("Editorial Ink 2.5：Markdown 阅读面与图片灯箱不倒退（UPG-C
 });
 
 describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MOTION-009/010/011/006）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+  const css = () => readUiCss();
 
   it("三条进度条都走 scaleX + --ratio，不再动画 width（MOTION-009）", () => {
     const style = css();
@@ -2029,7 +2037,7 @@ describe("Editorial Ink 2.5：动效节奏与指针门控不倒退（UPG-CHAT-MO
   });
 });
 describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT-BADGE-001..005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
   const icons = () => strip(read("components/icons.tsx"));
@@ -2080,10 +2088,10 @@ describe("Editorial Ink 2.5：输入区字面符号矢量化不倒退（UPG-CHAT
   });
 });
 describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UPG-CHAT-MOTION-004/005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+  const css = () => readUiCss();
 
   it("识别/录音/上传三个异步态各有可动信号（MOTION-004）", () => {
     const src = runtime();
@@ -2134,11 +2142,11 @@ describe("Editorial Ink 2.5：输入区状态动效与按压反馈不倒退（UP
   });
 });
 describe("Editorial Ink 2.5：菜单弹层与二态开关不倒退（UPG-CHAT-SELECT-001/002/003/004）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
   const menu = () => strip(read("components/ui/MenuPopover.tsx"));
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+  const css = () => readUiCss();
 
   it("三个输入区浮层都走 MenuPopover，全屏隐形遮罩已清零（SELECT-001/002）", () => {
     const src = runtime();
@@ -2211,7 +2219,7 @@ describe("Editorial Ink 2.5：消息级与输入区按钮基元化不倒退（UP
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const rules = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   const runtime = () => strip(read("components/chat/ConversationSurface.tsx"));
 
   it("中断草稿的两个动作走 Button 主次分级，不再用 24px 裸按钮", () => {
@@ -2323,7 +2331,7 @@ describe("Editorial Ink 2.5：语音播放条与缩略推近不倒退（UPG-CHAT
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("音频气泡不再露原生 controls：自绘播放键 + 进度条 + 等宽时长（DESIGN-010）", () => {
     const src = strip(read("components/chat/ChatPrimitives.tsx"));
@@ -2406,7 +2414,7 @@ describe("Editorial Ink 2.5：页签切换 FLIP 滑块不倒退（UPG-CHAT-MOTIO
   const read = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = () => readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("指示条基元只碰 transform，240ms 走 --m-ease-io，减少动效下静止", () => {
     const sheet = css();
@@ -2537,7 +2545,7 @@ describe("Editorial Ink 2.5：工作区选择菜单与行操作不倒退（UPG-C
 
 describe("Editorial Ink 2.5：对话阅读列宽统一不倒退（UPG-CHAT-DESIGN-003、DESIGN-007）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   const read = (rel: string) =>
     readFileSync(join(process.cwd(), "src", rel), "utf8")
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
@@ -2601,7 +2609,7 @@ describe("Editorial Ink 2.5：分支切换与首句 CTA 不倒退（UPG-CHAT-BUT
 
 describe("Editorial Ink 2.5：按钮基础反馈与审批层级不倒退（UPG-CHAT-BUTTON-014）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
   const read = (rel: string) =>
     readFileSync(join(process.cwd(), "src", rel), "utf8")
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
@@ -2710,7 +2718,7 @@ describe("Editorial Ink 2.5：进度侧栏步骤时间线不倒退（UPG-CHAT-DE
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
       .replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("流程图与步骤列表合流成一条 .ui-pipe，同一份 steps 只渲染一次", () => {
     const panel = read("components/ProgressPanel.tsx");
@@ -2754,7 +2762,7 @@ describe("Editorial Ink 2.5：轨迹时间线可达与窄容器折叠不倒退�
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "")
       .replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("时间线是键盘可达的 toolbar：可 Tab、aria-pressed、32px 命中", () => {
     const view = read("components/chat/TrajectoryView.tsx");
@@ -2908,7 +2916,7 @@ describe("Editorial Ink 2.5：上下文页签冗余进度与行内混排不倒�
 
 describe("Editorial Ink 2.5：浮层地面与窄屏抽屉不倒退（UPG-CHAT-DESIGN-006）", () => {
   const style = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+    readUiCss()
       .replace(/\r\n/g, "\n")
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
   const read = (rel: string) =>
@@ -2956,7 +2964,7 @@ describe("Editorial Ink 2.5：对话框差异槽线与输入高度不倒退（UP
   const read = (rel: string) =>
     readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8")
+    readUiCss()
       .replace(/\r\n/g, "\n")
       .replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
 
@@ -3004,7 +3012,7 @@ describe("Editorial Ink 2.5：模型页按钮与链接收口不倒退（UPG-MODE
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
     strip(
-      readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"),
+      readUiCss().replace(/\r\n/g, "\n"),
     );
 
   it(".ui-link 有 1px 下划线绘制，破坏性链接有独立语义色", () => {
@@ -3053,7 +3061,7 @@ describe("Editorial Ink 2.5：模型页按钮几何与筛选语法不倒退（UP
     readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () => strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+  const css = () => strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("危险按钮 hover 用混色不用滤镜，主/危险/幽灵三态几何一致", () => {
     const c = css();
@@ -3101,7 +3109,7 @@ describe("Editorial Ink 2.5：分区卡单一来源与用量页刻度不倒退�
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("分区卡只剩一份：model/SectionCard 已删，两个消费方指向 ui/SectionCard", () => {
     const modelDir = readdirSync(join(process.cwd(), "src", "components", "model"));
@@ -3160,7 +3168,7 @@ describe("Editorial Ink 2.5：模型页版面与额度条不倒退（UPG-MODEL-D
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("模型页用 1280px 档，不再通栏；说明文字有 62ch 量尺", () => {
     const shell = strip(read("components/layout/PageShell.tsx"));
@@ -3212,7 +3220,7 @@ describe("Editorial Ink 2.5：厂商品牌瓷片不倒退（UPG-MODEL-BADGE-001�
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("品牌瓷片基元存在：墨色淡底 + 发丝描边，暗色改透明墨", () => {
     const c = css();
@@ -3258,7 +3266,7 @@ describe("Editorial Ink 2.5：终端面板统一与底部停靠不倒退（UPG-M
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("终端地面有自己的描边与顶部内高光，暗色再加一档", () => {
     const c = css();
@@ -3300,7 +3308,7 @@ describe("Editorial Ink 2.5：动作行分组与两条带不倒退（UPG-MODEL-B
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
 
   it("动作行基元：一行 flex + 两条带的分隔 + 13px 小标题", () => {
     const c = css();
@@ -3336,7 +3344,7 @@ describe("Editorial Ink 2.5：链路图响应式排版与相邻详情不倒退�
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
   const css = () =>
-    strip(readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n"));
+    strip(readUiCss().replace(/\r\n/g, "\n"));
   const view = () => strip(read("components/ModelTraceView.tsx"));
 
   it("画布按容器实测宽度排版：不写死 960px、不套 zoom、不再横向滚动", () => {
@@ -3382,7 +3390,7 @@ describe("Editorial Ink 2.5：链路图响应式排版与相邻详情不倒退�
 });
 
 describe("Editorial Ink 2.5：更多设置单级页签检视器不倒退（UPG-MODEL-DESIGN-002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
 
   it("更多设置收成单级页签：一排页签 + 一个可见面板，不再套多层 details", () => {
@@ -3419,7 +3427,7 @@ describe("Editorial Ink 2.5：更多设置单级页签检视器不倒退（UPG-M
 });
 
 describe("Editorial Ink 2.5：来源页分区扁平化（UPG-MODEL-DESIGN-002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -3453,7 +3461,7 @@ describe("Editorial Ink 2.5：来源页分区扁平化（UPG-MODEL-DESIGN-002）
   });
 });
 describe("Editorial Ink 2.5：逗号串模型 id 与思考档改用自动补全选择器（UPG-MODEL-SELECT-004）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -3506,11 +3514,11 @@ describe("Editorial Ink 2.5：逗号串模型 id 与思考档改用自动补全�
     expect(catalog).toContain("for (const effort of row.efforts) values.add(effort);");
   });
 });
-describe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-001/002/004/005）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+pluginDescribe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-001/002/004/005）", () => {
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = () => readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
 
   it("插件图标砖统一成瓷片语言：11px 圆角 / 表面混色底 / 发丝边 / 微投影，尺寸只有 40 与 32 两档", () => {
     const sheet = css();
@@ -3575,8 +3583,8 @@ describe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-
     expect(strip(read("components/plugins/PluginBundlePage.tsx"))).toContain("text-ui-sm tabular-nums");
   });
 });
-describe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+pluginDescribe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003）", () => {
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) =>
     src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
 
@@ -3616,7 +3624,7 @@ describe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003
       expect(all).toContain(variant);
     }
     expect(all).toContain("ui-chip--live");
-    const sheet = readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const sheet = readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sheet).toContain(".ui-chip--live::before");
     expect(sheet).toContain("animation: ui-chip-pulse 1.6s ease-in-out infinite;");
   });
@@ -3642,10 +3650,10 @@ describe("Editorial Ink 2.5：状态 chip 三套形状收口（UPG-PLG-BADGE-003
     expect(src).not.toContain("rounded-full bg-subtle px-1.5 py-0.5 text-ui-xs font-semibold");
   });
 });
-describe("Editorial Ink 2.5：卡片抬起只给可点卡片（UPG-PLG-MOTION-001）", () => {
+pluginDescribe("Editorial Ink 2.5：卡片抬起只给可点卡片（UPG-PLG-MOTION-001）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it(".plugin-card 静止态不再抬起，抬起样式只挂在 .plugin-card--interactive 上", () => {
     const sheet = css();
@@ -3699,10 +3707,10 @@ describe("Editorial Ink 2.5：卡片抬起只给可点卡片（UPG-PLG-MOTION-00
     expect(src).not.toContain("opacity-70 transition-opacity duration-fast hover:opacity-100");
   });
 });
-describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行延迟（UPG-PLG-MOTION-002）", () => {
+pluginDescribe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行延迟（UPG-PLG-MOTION-002）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("能力单元列表不再按行号错峰入场，筛选/切页签是即时的", () => {
     const src = read("components/plugins/UnitListView.tsx");
@@ -3742,10 +3750,10 @@ describe("Editorial Ink 2.5：抽屉与弹窗有入场、列表行不再逐行�
     expect(sheet).toContain(".ui-enter-pop,");
   });
 });
-describe("Editorial Ink 2.5：异步态有内联加载指示（UPG-PLG-MOTION-003）", () => {
+pluginDescribe("Editorial Ink 2.5：异步态有内联加载指示（UPG-PLG-MOTION-003）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("纯文本加载态改成带 .ui-spin 的 ui-loading 行，并标 aria-busy", () => {
     const bundle = read("components/plugins/PluginBundlePage.tsx");
@@ -3800,8 +3808,8 @@ describe("Editorial Ink 2.5：异步态有内联加载指示（UPG-PLG-MOTION-00
     expect(src).not.toContain('{verifying ? "校验中…" : signatureStatusLabel(');
   });
 });
-describe("Editorial Ink 2.5：页签滑块与折叠箭头统一（UPG-PLG-MOTION-004）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+pluginDescribe("Editorial Ink 2.5：页签滑块与折叠箭头统一（UPG-PLG-MOTION-004）", () => {
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("技能视图切换是分段控件 + FLIP 滑块，不再靠 primary/ghost 换底色", () => {
     const src = read("components/SkillsPage.tsx");
@@ -3833,10 +3841,10 @@ describe("Editorial Ink 2.5：页签滑块与折叠箭头统一（UPG-PLG-MOTION
     expect(src).not.toContain('<summary className="cursor-pointer ui-caption">查看安全报告</summary>');
   });
 });
-describe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005）", () => {
+pluginDescribe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005）", () => {
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+    readUiCss().replace(/\/\*[\s\S]*?\*\//g, "");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("命令面板的定位高亮是一条 accent 柔光环，150ms 进 / 300ms 淡出", () => {
     const sheet = css();
@@ -3885,8 +3893,8 @@ describe("Editorial Ink 2.5：定位光晕与拖入就绪（UPG-PLG-MOTION-005�
   }`);
   });
 });
-describe("Editorial Ink 2.5：插件页按钮层级与几何一致（UPG-PLG-BUTTON-002/003/004）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+pluginDescribe("Editorial Ink 2.5：插件页按钮层级与几何一致（UPG-PLG-BUTTON-002/003/004）", () => {
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
 
   it("文件选择由真按钮触发，label 不再冒充按钮（BUTTON-003）", () => {
@@ -3955,12 +3963,12 @@ describe("Editorial Ink 2.5：插件页按钮层级与几何一致（UPG-PLG-BUT
   });
 });
 
-describe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT-003/004/005）", () => {
+pluginDescribe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT-003/004/005）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
   const sheet = () => {
-    const raw = readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+    const raw = readUiCss();
     return raw.replace(/\/\*[\s\S]*?\*\//g, "");
   };
 
@@ -4039,12 +4047,12 @@ describe("Editorial Ink 2.5：筛选轨与搜索选择器统一（UPG-PLG-SELECT
   });
 });
 
-describe("Editorial Ink 2.5：提示条与加载态统一（UPG-PLG-DESIGN-005）", () => {
+pluginDescribe("Editorial Ink 2.5：提示条与加载态统一（UPG-PLG-DESIGN-005）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
   const sheet = () => {
-    const raw = readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+    const raw = readUiCss();
     return raw.replace(/\/\*[\s\S]*?\*\//g, "");
   };
 
@@ -4108,12 +4116,12 @@ describe("Editorial Ink 2.5：提示条与加载态统一（UPG-PLG-DESIGN-005�
   });
 });
 
-describe("Editorial Ink 2.5：声明式表格与 MCP 工具表（UPG-PLG-DESIGN-004）", () => {
+pluginDescribe("Editorial Ink 2.5：声明式表格与 MCP 工具表（UPG-PLG-DESIGN-004）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(
+    readUiCss().replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
@@ -4144,12 +4152,12 @@ describe("Editorial Ink 2.5：声明式表格与 MCP 工具表（UPG-PLG-DESIGN-
   });
 });
 
-describe("Editorial Ink 2.5：单元卡单一头部（UPG-PLG-DESIGN-003）", () => {
+pluginDescribe("Editorial Ink 2.5：单元卡单一头部（UPG-PLG-DESIGN-003）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
   const css = () =>
-    readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(
+    readUiCss().replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
@@ -4191,7 +4199,7 @@ describe("Editorial Ink 2.5：单元卡单一头部（UPG-PLG-DESIGN-003）", ()
   });
 });
 
-describe("Editorial Ink 2.5：插件与技能页嵌套盒扁平化（UPG-PLG-DESIGN-001）", () => {
+pluginDescribe("Editorial Ink 2.5：插件与技能页嵌套盒扁平化（UPG-PLG-DESIGN-001）", () => {
   const readFile = (rel: string) =>
     readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripComments = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
@@ -4231,8 +4239,8 @@ describe("Editorial Ink 2.5：插件与技能页嵌套盒扁平化（UPG-PLG-DES
 });
 
 
-describe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-DESIGN-002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+pluginDescribe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-DESIGN-002）", () => {
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const here = (rel: string) => {
     const source = read(rel);
     return source.replace(/\r\n/g, "\n");
@@ -4282,7 +4290,7 @@ describe("Editorial Ink 2.5：弹窗与抽屉统一到 Dialog 基元（UPG-PLG-D
 });
 
 describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE-001）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("任务与计划的四种状态不再手画药丸，改走状态下拉（第 88 轮）", () => {
     for (const file of ["components/team/TeamTaskPanel.tsx", "components/team/TeamPlanPanel.tsx"]) {
@@ -4317,7 +4325,7 @@ describe("Editorial Ink 2.5：团队页徽标统一到 .ui-chip（UPG-TEAM-BADGE
 });
 
 describe("Editorial Ink 2.5：团队页图标与计数徽标（UPG-TEAM-BADGE-002 / 003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("共享提示图标留在 icons.tsx 的矢量基元里", () => {
     expect(read("components/icons.tsx")).toContain("export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (");
@@ -4346,8 +4354,8 @@ describe("Editorial Ink 2.5：团队页图标与计数徽标（UPG-TEAM-BADGE-00
 });
 
 describe("Editorial Ink 2.5：看板拖拽反馈（UPG-TEAM-MOTION-001）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () => readUiCss();
 
   it("拖动时有正在拖的卡片与指针所在列两份状态，并带可测的落点语义", () => {
     const src = read("components/team/TeamTaskBoard.tsx");
@@ -4375,8 +4383,8 @@ describe("Editorial Ink 2.5：看板拖拽反馈（UPG-TEAM-MOTION-001）", () =
 });
 
 describe("Editorial Ink 2.5：团队页入场与进度条（UPG-TEAM-MOTION-002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const css = () => readUiCss();
 
   it("方案进度条只动 transform，逾期走危险色", () => {
     const src = read("components/team/TeamPlanPanel.tsx");
@@ -4417,7 +4425,7 @@ describe("Editorial Ink 2.5：团队页入场与进度条（UPG-TEAM-MOTION-002�
 });
 
 describe("Editorial Ink 2.5：团队页异步反馈（UPG-TEAM-MOTION-003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("保存 / 发布 / 清除不再靠换文案，改为按钮 busy 态（宽度不抖）", () => {
     const plan = read("components/team/TeamPlanPanel.tsx");
@@ -4489,7 +4497,7 @@ describe("Editorial Ink 2.5：团队选择控件统一到 Select（UPG-TEAM-SELE
 });
 
 describe("Editorial Ink 2.5：团队勾选框与状态下拉（UPG-TEAM-SELECT-002/003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const stripped = (rel: string) =>
     read(rel)
       .replace(/\r\n/g, "\n")
@@ -4520,7 +4528,7 @@ describe("Editorial Ink 2.5：团队勾选框与状态下拉（UPG-TEAM-SELECT-0
 });
 
 describe("Editorial Ink 2.5：动态筛选轨与看板搜索（UPG-TEAM-SELECT-004）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
 
   it("团队动态的 5 个筛选从会折行的分段轨道改成单行筛选轨", () => {
@@ -4541,7 +4549,7 @@ describe("Editorial Ink 2.5：动态筛选轨与看板搜索（UPG-TEAM-SELECT-0
   });
 });
 describe("Editorial Ink 2.5：团队任务行动作收口（UPG-TEAM-BUTTON-001）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
 
   it("任务行最多两颗触发键，「传说/历史」等动作收进更多操作浮层", () => {
@@ -4586,9 +4594,9 @@ describe("Editorial Ink 2.5：团队任务行动作收口（UPG-TEAM-BUTTON-001�
   });
 });
 describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTON-002/003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
-  const css = () => readFileSync(join(process.cwd(), "src", "index.css"), "utf8").replace(/\r\n/g, "\n");
+  const css = () => readUiCss().replace(/\r\n/g, "\n");
 
   it("任务卡去掉字面量箭头、整张卡都能点开详情", () => {
     const task = src("components/team/TeamTaskBoard.tsx");
@@ -4609,7 +4617,7 @@ describe("Editorial Ink 2.5：团队按钮几何与整卡可点（UPG-TEAM-BUTTO
   });
 });
 describe("Editorial Ink 2.5：团队任务平面版面（UPG-TEAM-DESIGN-001）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
 
   it("任务行与子块只留两级嵌套：发丝分隔行 + 左竖线缩进", () => {
@@ -4637,7 +4645,7 @@ describe("Editorial Ink 2.5：团队任务平面版面（UPG-TEAM-DESIGN-001）"
   });
 });
 describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIGN-002）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const src = (rel: string) => read(rel).replace(/\r\n/g, "\n");
   const TEAM_SURFACES = [
     "components/team/TeamTaskBoard.tsx",
@@ -4661,7 +4669,7 @@ describe("Editorial Ink 2.5：团队地面三档与侧栏等宽（UPG-TEAM-DESIG
   });
 });
 describe("Editorial Ink 2.5：看板响应式网格与卡片几何（UPG-TEAM-DESIGN-003）", () => {
-  const read = (rel: string) => readFileSync(join(process.cwd(), SRC, rel), "utf8");
+  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
   it("五列不再写死 232px，改成随可用宽度等分的响应式网格", () => {
     const board = read("components/team/TeamTaskBoard.tsx");

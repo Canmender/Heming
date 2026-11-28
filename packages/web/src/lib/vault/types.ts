@@ -5,7 +5,7 @@
  * 谁都不许改这个文件里的形状——要改先改这里并通知所有人。索引层、桥、界面、记忆适配
  * 全部按本文件的类型互相编译，接口漂移会在 `pnpm -r typecheck` 第一步就暴露。
  *
- * 安全口径（详见 docs/superpowers/specs/2026-11-08-d113-native-knowledge-vault.md §4）：
+ * 安全口径（详见 docs/CODE-MAP.md §4）：
  * 库根由主进程登记，渲染层只传 `vaultId` + 相对路径；所有路径在主进程再夹一次。
  */
 

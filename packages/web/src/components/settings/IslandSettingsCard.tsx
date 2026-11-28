@@ -5,7 +5,8 @@
  * 偏好真源是 `store/island.ts`（localStorage 落盘），桌面主进程只拿其中
  * `desktopMode` 决定何时接管，不重复维护配置。
  */
-import type { KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
+import { isHemingSoundMuted, setHemingSoundMuted } from "../../lib/audio/hemingSound.js";
 
 import { useIslandStore } from "../../store/island.js";
 import type { DesktopIslandMode, IslandPreferences } from "../../lib/island/types.js";
@@ -28,8 +29,7 @@ function handleRadioArrowKeys(event: KeyboardEvent<HTMLButtonElement>) {
 }
 
 const DESKTOP_MODES: { id: DesktopIslandMode; label: string }[] = [
-  { id: "auto-handoff", label: "自动接管" },
-  { id: "always-on", label: "常驻" },
+  { id: "auto-handoff", label: "最小化/托盘时桌面顶置" },
   { id: "off", label: "关闭" },
 ];
 
@@ -83,6 +83,7 @@ function SwitchRow({
 export function IslandSettingsCard() {
   const preferences = useIslandStore((state) => state.preferences);
   const updatePreferences = useIslandStore((state) => state.updatePreferences);
+  const [soundOn, setSoundOn] = useState(() => !isHemingSoundMuted());
 
   return (
     <section aria-label="灵动岛" className="ui-card max-w-full p-4">
@@ -102,6 +103,14 @@ export function IslandSettingsCard() {
           onChange={(next) => updatePreferences({ autoExpandHitlOnDesktop: next })}
         />
         <SwitchRow
+          label="界面微音效"
+          checked={soundOn}
+          onChange={(next) => {
+            setSoundOn(next);
+            setHemingSoundMuted(!next);
+          }}
+        />
+        <SwitchRow
           label="勿扰模式"
           checked={preferences.dndMode}
           onChange={(next) => updatePreferences({ dndMode: next })}
@@ -110,9 +119,12 @@ export function IslandSettingsCard() {
 
       <div className="mt-4">
         <div className="ui-body-sm font-medium">桌面悬浮岛</div>
-        <div role="radiogroup" aria-label="桌面悬浮岛" className="mt-2 grid gap-2 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="桌面悬浮岛" className="mt-2 grid gap-2 sm:grid-cols-2">
           {DESKTOP_MODES.map((item) => {
-            const checked = preferences.desktopMode === item.id;
+            const checked =
+              item.id === "auto-handoff"
+                ? preferences.desktopMode !== "off"
+                : preferences.desktopMode === "off";
             return (
               <button
                 key={item.id}

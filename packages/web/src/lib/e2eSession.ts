@@ -1,6 +1,6 @@
 /**
  * E2E 会话层：链管理、封解密、乱序暂挂与本地明文缓存。
- * 规格：docs/superpowers/specs/2026-10-17-e2e-encryption-design.md §3.2/§5/§6。
+ * 规格：docs/CODE-MAP.md §3.2/§5/§6。
  *
  * - 密码原语一律 import ./e2eCrypto.js（X3DH/hkdfChain/GCM，Task 1 已评审），本文件禁止重实现。
  * - 纯逻辑 + E2eDeps 注入（fetchPeerKeys/sendRaw/now），测试不碰真实网络。

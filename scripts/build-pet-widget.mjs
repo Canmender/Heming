@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// 历史遗留脚本：当前 `plugin-kit/` 不在工作区，也不参与 CI/发布。
+// 只有恢复旧桌宠插件源码后才可使用；现行产品请以 packages/desktop 与 docs/CODE-MAP.md 为准。
 /**
  * 桌宠界面插件包：构建（vite）→ 组装包根（plugin.json + files/**）。
  *

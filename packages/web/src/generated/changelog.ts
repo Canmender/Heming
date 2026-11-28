@@ -12,6 +12,32 @@ export interface ChangelogEntry {
 /** 更新日志条目，按 CHANGELOG.md 原文顺序（新 → 旧）。 */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "d.418.4.201.15",
+    "date": "2026-11-28",
+    "title": "全仓库代码梳理与文档入口重建",
+    "bullets": [
+      "重写根 `README.md` 为项目入口页，保留版本、启动、验证、仓库结构与文档导航。",
+      "新增稳定文档：`docs/INDEX.md`、`ARCHITECTURE.md`、`CODE-MAP.md`、`DEVELOPMENT.md`、`DATA-AND-API.md`、`OPERATIONS.md`。",
+      "为核心 TypeScript 包补充 README：shared/server/web/desktop/agent-core/setup。",
+      "旧根 README 归档为 `docs/archive/README-2026-11-28.md`，明确标注历史快照。",
+      "修复 v2 设计资料的绝对 `file://` 链接、InfoHub 旧路径与失效截图链接。",
+      "移除 `pnpm-workspace.yaml` 中已删除的 `plugin-kit/plugins/pet-widget`，同步 lockfile，并加入 `packageManager` / `pnpm` engine。",
+      "CI 移除不存在的 `plugin:check`，加入 `pnpm docs:check`；新增 `scripts/check-docs.mjs`。",
+      "`bump-version` 同步范围补入 `agent-core`，避免子包版本继续漂移。",
+      "修复 `frameBoundsForNodes` 在未测量卡片高度时使用 88px 占位的问题，改为按卡片类型计算真实高度。",
+      "清理活动代码/部署配置中指向已删除文档的注释与路径，并对旧插件视觉/路由守卫按当前 2.0 主壳做条件跳过。",
+      "`pnpm docs:check`：98 个 Markdown，96 个本地链接通过。",
+      "`pnpm typecheck`：全部 workspace 包通过。",
+      "`pnpm test`：全 workspace 通过；web 496 个文件 / 6,945 例通过，1 个旧插件视觉文件与 55 例历史插件/整页路由守卫按当前 2.0 主壳跳过。",
+      "`node scripts/version.mjs` 与版本守卫测试：应用版本、全部包版本一致。"
+    ],
+    "paragraphs": [
+      "为什么做旧根 README 混入大量历史功能说明，并继续指向已删除的 HANDOFF、部署、版本管理和 2.0 旧文档；代码侧还保留了已不存在的工作区条目与 CI `plugin:check`。新接手的人很难判断哪些是现状、哪些是历史方案。",
+      "做了什么",
+      "怎么验证"
+    ]
+  },
+  {
     "version": "d.418.4.200.15",
     "date": "2026-11-26",
     "title": "登录页重构：蓝图插线入桌与一镜到底转场",
@@ -8737,7 +8763,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "`tsc --noEmit` 0 错误、web 全量 **4461 passed / 304 files**、`vite build` 通过。"
     ],
     "paragraphs": [
-      "按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) §7.4 的验收指标落地为可执行门禁 `node scripts/design-audit.mjs`（`pnpm design:audit`）。上一轮审计修掉的 S1 在两个月里又慢慢长回来，根因是口径只写在文档里、没有一条会失败的检查——本版补上运行时这一半。",
+      "按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） §7.4 的验收指标落地为可执行门禁 `node scripts/design-audit.mjs`（`pnpm design:audit`）。上一轮审计修掉的 S1 在两个月里又慢慢长回来，根因是口径只写在文档里、没有一条会失败的检查——本版补上运行时这一半。",
       "**门禁脚本（新增 `scripts/design-audit.mjs`）**",
       "**首次跑出来的两个真问题（已修）**「可用模型」+ 数据态六个卡片组、`KnowledgePage.tsx:786/891/1087` 三栏 `sr-only` 标题——原先都是 `<div>/<span class=\"ui-section-title\">`，视觉像标题但读屏拿不到大纲。",
       "**验证**"
@@ -8759,7 +8785,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "登录页手写字样宽度 `min(320px,26vw)` → `min(280px,20vw)`；页面纵向内边距统一 24px。"
     ],
     "paragraphs": [
-      "按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) §7.3 的 P2 清单落地第一批。111 个文件、+3826/−2641；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4461 passed / 304 files**；运行时复测（真路径暗色，8 页）**有效命中区 <32px 归零**、WCAG AA 不合格仍为 0、11px 不再承载句子。",
+      "按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） §7.3 的 P2 清单落地第一批。111 个文件、+3826/−2641；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4461 passed / 304 files**；运行时复测（真路径暗色，8 页）**有效命中区 <32px 归零**、WCAG AA 不合格仍为 0、11px 不再承载句子。",
       "**可点与可达（D1/D2/G1–G5）**不横向扩，避免相邻按钮互相吃点击；对话框关闭按钮 24→32。小图标按钮补热区或补 `aria-label`。",
       "**危险操作与文案（F4 语言统一）**",
       "**对话与任务区（E1）**顺带修两处：纯附件消息不再因「未绑定模型」被发送按钮拦住；`restorePending()` 按会话校验回写。",
@@ -8787,7 +8813,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "`designScales.test.ts` 新增四组守卫：`font-bold` 全仓 0 处、`<h2>` 不得用元信息字号、除 `ui/Kbd.tsx` 外禁手写 `<kbd>`、禁 `plugin-segment*`；并把 `--text-ui-block` 纳入 token 清单。"
     ],
     "paragraphs": [
-      "按 [`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md) 的 P0 + P1 落地（P2 暂缓）。90 个文件、+1645/−1094；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4453 passed / 304 files**；`designScales` 门禁从 3 组扩到 8 组并全绿。",
+      "按 `docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除） 的 P0 + P1 落地（P2 暂缓）。90 个文件、+1645/−1094；`tsc --noEmit` 0 错误、`vite build` 通过、web 全量 **4453 passed / 304 files**；`designScales` 门禁从 3 组扩到 8 组并全绿。",
       "**令牌与刻度（A 段）**13 正文 / 14 强调 / 16 区块标题 / 18 次级数字 / 22 页标题」，并明确「11px 不承载句子」。",
       "**基元收口（C 段）**`[var(--…)]`。",
       "**四处伤人交互（P0）**一处误导。",
@@ -8803,7 +8829,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     "title": "设计审计：五维法复核 d.141.3.79.11",
     "bullets": [],
     "paragraphs": [
-      "这一版**不改代码**，只落一份设计审计报告：[`docs/DESIGN-AUDIT-2026-11-14.md`](docs/DESIGN-AUDIT-2026-11-14.md)。",
+      "这一版**不改代码**，只落一份设计审计报告：`docs/DESIGN-AUDIT-2026-11-14.md`（历史归档，已移除）。",
       "用 huashu-design 的「五维评审 + Keep/Fix/Quick Wins」复核当前版本，取证三层：静态源码 A/B/C三路（每条带 `file:line`）、CDP 运行时量测（20 个视图 × 亮/暗双主题，按文本节点统计字号、按祖先合成算对比度、按 `getBoundingClientRect` 量命中区）、真实用户路径（设置→外观→主题模式，而不是直接改 `data-theme`）。综合 **6.4 / 10**：哲学 7.3 / 层级 6.0 / 细节 6.0 / 功能 6.3 / 创新 6.3。",
       "最该动的五件事：`text-ui-xs`（11px）承担正文（令牌用量 296/602，主页 65.4% 文本节点）、页内缺第二级标题（h2 11px 竟小于正文 14px、26px 数字压过 22px 页标题）、25 处命中区小于28×24 且团队页 4 个 14×14 图标按钮无 `aria-label`、对话区两处误操作风险（附件选完即发、审批弹窗默认点主按钮等于全部拒绝）、口径未收口（3 套分段控件 / 3 套 kbd / 4 套列表行 /141 处 `font-bold` / 外壳几何 54·38·20·28·10·14 不在 8pt 网格）。",
       "报告里 42 条 Fix 按主题归并（A 字号与层级 / B 间距与几何 / C 组件口径 / D 可点与可达性 /E 对话与任务区 / F 页面结构与 IA / G 细节），每条给证据、为什么是问题、含数值的修复建议；另有三套设计方向（瑞士网格 / 原研哉式白 / Rams 式仪器面板，推荐「网格打底 + 白收敛 + 仪器面板局部」）与 P0/P1/P2 路线、可自动化的 9 项验收指标。审计脚本与 40+ 张截图留在`.tmp/design-audit-2026-11-14/`，`measure3.mjs` 可直接复跑。",
@@ -13152,7 +13178,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "分割线 token 统一为 `#ececec`（`DESIGN_TOKENS.lineSoft` 与 Tailwind 同值）",
       "设置页快捷键提示改为 Alt+1–8，并补归档 / 任务区快捷键用例",
       "新增：HITL 变更预览 5 例、待确认跨会话归属/取消 3 例、会话内搜索 5 例、聊天空态 1 例、任务 JSON 3 例、智能体删除确认 2 例、导航 `aria-current` 断言",
-      "新增 [docs/research/2026-10-21-all-feature-gap-audit.md](docs/research/2026-10-21-all-feature-gap-audit.md)：两条审计线的缺口清单、已落地项与「本轮明确不做」的理由"
+      "新增 `docs/research/2026-10-21-all-feature-gap-audit.md`（历史归档，已移除）：两条审计线的缺口清单、已落地项与「本轮明确不做」的理由"
     ],
     "paragraphs": [
       "这一版对全部功能做了一轮功能 / 视觉 / 体感审计，只补「本机能闭环、不放宽安全边界」的缺口。核心是让用户在批准之前看清要改什么，在长会话里找得到消息，在任务结束后拿得走结构化记录。",
@@ -13188,7 +13214,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "任务列表增加状态圆点与执行中脉冲条；空状态补细线图标容器",
       "删除任务改用应用内 `ConfirmDialog`，说明只删本机记录、不动会话消息",
       "新增导出格式化 5 例、ChatPage 导出接线 1 例、公式渲染 1 例、HITL 作用域 3 例；任务区删除确认改为对话框断言",
-      "新增 [docs/research/2026-10-21-gap-closure.md](docs/research/2026-10-21-gap-closure.md)：功能 / 视觉 / 体感三张缺口清单与本轮取舍，未复制任何第三方代码"
+      "新增 `docs/research/2026-10-21-gap-closure.md`（历史归档，已移除）：功能 / 视觉 / 体感三张缺口清单与本轮取舍，未复制任何第三方代码"
     ],
     "paragraphs": [
       "这一版不加新主线，只把已有能力的「最后一公里」补齐：HITL 规则不再跨智能体串用，会话可以带出应用，公式能读，任务区在执行中真正「动起来」。",
@@ -13218,7 +13244,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "10 分钟无更新视为陈旧：应用异常退出后，下次启动/定时扫描把 `running` 收口为 `failed`",
       "不引入 auto-approve、不自动重试写操作、不在后台排队执行；每个工具仍逐次过 HITL 闸门",
       "新增任务数据层 17 个用例、任务区页面 7 个用例、ChatPage 任务投递接线 1 个用例、`onRunSettled` 5 个用例；补齐导航顺序与快捷键相关断言",
-      "新增 [docs/research/2026-10-21-task-area.md](docs/research/2026-10-21-task-area.md)：Codex / Claude Code / Cline / Roo Code / opencode / Goose / OpenHands / Aider 的交互对照，"
+      "新增 `docs/research/2026-10-21-task-area.md`（历史归档，已移除）：Codex / Claude Code / Cline / Roo Code / opencode / Goose / OpenHands / Aider 的交互对照，"
     ],
     "paragraphs": [
       "新增「任务区」：把一次智能体长任务的目标、执行步骤、工具结果与最终状态串成一条可回看的本机记录，左侧选任务、中间继续对话、右侧看确定性汇总。执行仍走原有会话与HITL 闸门，任务层只记账，不改变任何判定。",

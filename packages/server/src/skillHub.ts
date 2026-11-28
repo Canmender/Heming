@@ -11,6 +11,7 @@ import {
   type SkillHubStatus,
 } from "@heming/shared";
 import { MAX_ZIP_BYTES, ZipError, readZipEntries } from "./zip.js";
+import { clipByCodePoints } from "./textClip.js";
 
 /**
  * 技能社区（d.109）：把国内技能社区「虾评」代理成和鸣自己的 HTTP 接口。
@@ -116,10 +117,7 @@ function routeParam(req: Request, name: string): string {
  * （JSON 响应里变成 \ud83d 这种转义，UI 显示成乱码方块）。
  * 与 normalizeRegisterName 的「按码点计长度」口径一致。
  */
-function clipByCodePoints(value: string, max: number): string {
-  const chars = Array.from(value);
-  return chars.length <= max ? value : chars.slice(0, max).join("");
-}
+
 
 function text(value: unknown, max: number): string {
   return typeof value === "string" ? clipByCodePoints(value, max) : "";

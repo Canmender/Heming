@@ -12,12 +12,7 @@ import {
 import { useInfohubStore } from "../lib/infohub/store.js";
 import { readLocalSnapshot, type LocalSnapshot } from "../lib/palette/local.js";
 import { shortcutLabel, visiblePalettePages } from "../lib/palette/pages.js";
-import { isLocalGuest } from "../lib/localGuest.js";
-import { runPluginCommandTarget } from "../lib/palette/pluginCommands.js";
-import { pluginStore } from "../lib/plugins/index.js";
 import { skillPool } from "../lib/skills/index.js";
-import { refreshWidgets, useWidgetsStore, widgetsAvailable } from "../lib/widgets/store.js";
-import { widgetCommands } from "../lib/widgets/commands.js";
 
 import { loadRecent, recordRecent, type RecentEntry } from "../lib/palette/recent.js";
 import {
@@ -80,13 +75,6 @@ interface PaletteViewEntry {
 }
 
 const PALETTE_VIEWS: PaletteViewEntry[] = [
-  {
-    page: "plugins",
-    view: "plugins",
-    label: "插件 › 插件",
-    description: "安装、删除或启停插件本体",
-    keywords: ["插件", "安装", "卸载", "模块", "plugin"],
-  },
   {
     page: "plugins",
     view: "skills",
@@ -198,8 +186,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const focusTask = useUiStore((s) => s.focusTask);
   const infohubRunning = useInfohubStore((s) => s.running);
   /** d.02 §4.1：单机访客不显示团队页；带页面的插件由插件命令/注册表走另一条路径。 */
-  const authUser = useAuthStore((s) => s.user);
-  const pages = visiblePalettePages(isLocalGuest(authUser));
+  const pages = visiblePalettePages(false);
 
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -302,16 +289,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
    *
    * 浏览器端没有桌面桥 → `widgetsAvailable()` 为 false，列表恒为空；只是少一组命令，不报错。
    */
-  const widgetRecords = useWidgetsStore((s) => s.records);
-  const commands = useMemo(
-    () => [...pluginStore.commands(), ...widgetCommands(widgetRecords)],
-    [widgetRecords],
-  );
-  useEffect(() => {
-    if (!widgetsAvailable()) return;
-    // 面板可能在插件区之外打开：主动拉一次注册表，失败只影响「界面插件命令」这一组
-    void refreshWidgets();
-  }, []);
 
   /**
    * 二级视图入口（F1）：**只在有检索词时**参与。
@@ -334,7 +311,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const groups = useMemo<PaletteGroup[]>(() => {
     const base = query.trim()
-      ? searchPalette(query, { members, archiveHits, local, commands, pages, vaultNotes })
+      ? searchPalette(query, { members, archiveHits, local,  pages, vaultNotes })
       : buildEmptyGroups(recent, pages);
     if (!viewMatches.length) return base;
     // 并进「页面跳转」组、排在页面项之后：同类结果相邻，键盘游标不用跨组跳。
@@ -359,7 +336,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       ...mergedGroups,
     ];
-  }, [query, members, archiveHits, local, commands, recent, pages, vaultNotes, viewMatches]);
+  }, [query, members, archiveHits, local,  recent, pages, vaultNotes, viewMatches]);
   const items = useMemo(() => flattenGroups(groups), [groups]);
   const indexByKey = useMemo(() => {
     const map = new Map<string, number>();
@@ -488,33 +465,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         // 归档页自己会跑同词检索；这里只投递意图，不复制结果页
         openInfohub({ tab: "search", query: query.trim() });
         break;
-      case "plugin-command": {
-        // 只走既有能力：page → 切页；skill → 技能区定位意图；plugin → 插件详情意图；
-        // settings → 设置页定位卡片意图（d.108）；unit → 统一单元列表定位（复用 open-plugin 槽）。
-        // d.124：分发抽到 `runPluginCommandTarget`，声明式插件页的 `actions` 块共用同一套落点，
-        // 避免两处各写一遍 target → 页面/意图的映射。
-        const command = item.command;
-        if (!command) break;
-        runPluginCommandTarget(command.target, {
-          pluginId: command.pluginId,
-          // 页面白名单不在这里复制：用已按「插件安装/启用」过滤过的面板页面目录。
-          canOpenPage: (page) => pages.some((p) => p.page === page),
-          skillIdOf: (name) => skillPool.list().find((s) => s.name === name)?.id ?? null,
-          setPage,
-          setPaletteIntent,
-        });
-        break;
-      }
       case "task":
         // 复用既有 focusTask：切任务区 + taskFocusId，任务区自己选中该记录并消费。
         if (item.taskId) focusTask(item.taskId, item.conversationId);
-        break;
-      case "plugin":
-        // 插件页同理：投插件 id，挂载后打开该插件详情并高亮卡片。
-        if (item.pluginId) {
-          setPaletteIntent("open-plugin", { id: item.pluginId });
-          setPage("plugins");
-        }
         break;
       default:
         break;
@@ -759,9 +712,6 @@ function kindIcon(kind: PaletteItem["kind"]) {
       return <GearIcon {...p} />;
     case "action":
       return <SparkIcon {...p} />;
-    case "plugin-command":
-    case "plugin":
-      return <PlugIcon {...p} />;
     case "task":
       return <TaskIcon {...p} />;
     case "skill":

@@ -38,6 +38,7 @@ function normalizePreferences(value) {
   return {
     desktopMode: DESKTOP_MODES.includes(next.desktopMode) ? next.desktopMode : DEFAULT_PREFERENCES.desktopMode,
     contentProtection: next.contentProtection === true,
+    showWhenDormant: next.showWhenDormant !== false,
   };
 }
 
@@ -54,6 +55,7 @@ function normalizePreferences(value) {
  * @param {(win: any, focusable: boolean) => void} deps.setFocusable
  * @param {(win: any) => void} deps.focusWindow
  * @param {(win: any, enabled: boolean) => void} [deps.setContentProtection]
+ * @param {() => boolean} [deps.isSplashVisible]
  * @param {(win: any, snapshot: object) => void} deps.sendSnapshot
  * @param {(channel: string, payload: any) => boolean} deps.sendToMain
  * @param {() => any[]} deps.getDisplays
@@ -76,6 +78,7 @@ function createIslandBridge(deps) {
     setFocusable,
     focusWindow,
     setContentProtection,
+    isSplashVisible,
     sendSnapshot,
     sendToMain,
     getDisplays,
@@ -179,14 +182,30 @@ function createIslandBridge(deps) {
     }
   }
 
-  function applyVisibility() {
+  function currentMainWindowState() {
     const main = typeof getMainWindow === "function" ? getMainWindow() : null;
-    const mainAlive = !!main && !(typeof main.isDestroyed === "function" && main.isDestroyed());
+    const alive = !!main && !(typeof main.isDestroyed === "function" && main.isDestroyed());
+    const visible = alive && (typeof main.isVisible !== "function" || main.isVisible());
+    const minimized = alive && typeof main.isMinimized === "function" && main.isMinimized();
+    const focused = visible && !minimized && typeof main.isFocused === "function" && main.isFocused();
+    const splashVisible = typeof isSplashVisible === "function" && isSplashVisible() === true;
+    return {
+      focused,
+      minimized,
+      visible,
+      splashVisible,
+    };
+  }
+
+  function applyVisibility() {
+    const mainState = currentMainWindowState();
     const show = shouldShowIsland({
       snapshot,
       preferences,
-      mainWindowFocused: mainAlive && typeof main.isFocused === "function" ? main.isFocused() : false,
-      mainWindowMinimized: mainAlive && typeof main.isMinimized === "function" ? main.isMinimized() : false,
+      mainWindowFocused: mainState.focused,
+      mainWindowMinimized: mainState.minimized,
+      mainWindowVisible: mainState.visible,
+      splashVisible: mainState.splashVisible,
     });
     if (!windowAlive()) {
       // 该展示才建窗；建完由 loadWindow 的 then 回调再进一次这里。
@@ -330,7 +349,15 @@ function createIslandBridge(deps) {
     snapshot = next;
     if (!windowAlive()) {
       // 没有活动/未开启时不必建窗——省一个渲染进程。
-      if (!shouldShowIsland({ snapshot, preferences, mainWindowFocused: true })) return true;
+      const mainState = currentMainWindowState();
+      if (!shouldShowIsland({
+        snapshot,
+        preferences,
+        mainWindowFocused: mainState.focused,
+        mainWindowMinimized: mainState.minimized,
+        mainWindowVisible: mainState.visible,
+        splashVisible: mainState.splashVisible,
+      })) return true;
       ensureWindow();
     }
     pushSnapshot();

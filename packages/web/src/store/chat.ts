@@ -24,17 +24,6 @@ import { listAgents } from "../lib/agentsApi.js";
 import type { RouteAttempt } from "../lib/llmClient.js";
 import type { DenyCause } from "../lib/hitl/types.js";
 import { sealMessage, msgCache, type E2eDeps, type PlainEnvelope } from "../lib/e2eSession.js";
-import {
-  createGuestConversation,
-  isLocalGuestActive,
-  loadGuestConversations,
-  loadGuestMessages,
-  loadGuestWorkspaces,
-  removeGuestMessages,
-  saveGuestConversations,
-  saveGuestMessages,
-  saveGuestWorkspaces,
-} from "../lib/localGuest.js";
 import { localStore } from "../lib/localStore/idb.js";
 
 // —— E2E Task 4：收信解密注入面（store 不 import e2eSession 的 openMessage 实现，
@@ -790,10 +779,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   ): Promise<{ ok: true; list: Message[]; landed: boolean } | { ok: false; error: string }> => {
     let fetched: Message[];
     try {
-      if (isLocalGuestActive()) {
-        const all = loadGuestMessages(convId);
-        fetched = limit && limit > 0 ? all.slice(-limit) : all;
-      } else if (limit && limit > 0) {
+      if (limit && limit > 0) {
         // REQ-011：窗口化读取。api.ts 的 fetchMessages 保持老签名不动，
         // 这里直接带查询串调用同一 fetch 面（后端与内存 store 口径一致）。
         fetched = await api<Message[]>(
@@ -876,16 +862,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     // 并发合并：同一时刻的多次触发复用同一个 Promise（失败也一起收到）。
     if (loadingWorkspace) return loadingWorkspace;
     const run = (async () => {
-      // 本地单机模式：左栏完全来自 heming.localGuest.conversations，不碰 /api/*。
-      if (isLocalGuestActive()) {
-        set({
-          conversations: loadGuestConversations(),
-          conversationsHasMore: false,
-          workspaceReady: true,
-          workspaceError: null,
-        });
-        return;
-      }
       // 首帧才管状态：之后的每次刷新（WS 事件、建会话后）都只更新数据，
       // 失败也保留旧列表——为一次后台刷新失败把整页打回重试态是倒退。
       const first = !get().workspaceReady;
@@ -916,10 +892,6 @@ export const useChatStore = create<ChatState>((set, get) => {
   async loadWorkspaces() {
     if (loadingWorkspaces) return loadingWorkspaces;
     const run = (async () => {
-      if (isLocalGuestActive()) {
-        set({ workspaces: loadGuestWorkspaces() });
-        return;
-      }
       try {
         set({ workspaces: await fetchWorkspaces() });
       } catch {
@@ -935,14 +907,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async addWorkspace(path) {
-    if (isLocalGuestActive()) {
-      const list = loadGuestWorkspaces();
-      if (!list.some((w) => w.path === path)) {
-        saveGuestWorkspaces([...list, { path, updatedAt: new Date().toISOString() }]);
-      }
-      await get().loadWorkspaces();
-      return;
-    }
     try {
       await addWorkspaceApi(path);
     } finally {
@@ -951,29 +915,10 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async removeWorkspace(path) {
-    if (isLocalGuestActive()) {
-      // 与服务端同口径：还有会话挂在下面时拒绝删除（否则会话会变成游离状态）。
-      if (loadGuestConversations().some((c) => c.workspace === path)) {
-        throw new Error("该工作区下还有会话");
-      }
-      saveGuestWorkspaces(loadGuestWorkspaces().filter((w) => w.path !== path));
-      await get().loadWorkspaces();
-      return;
-    }
     await removeWorkspaceApi(path);
     await get().loadWorkspaces();
   },
   async moveConversation(convId, workspace) {
-    if (isLocalGuestActive()) {
-      const next = loadGuestConversations().map((c) =>
-        c.id === convId
-          ? { ...c, ...(workspace ? { workspace } : { workspace: undefined }) }
-          : c,
-      );
-      saveGuestConversations(next);
-      set({ conversations: next });
-      return;
-    }
     const updated = await updateConversationWorkspace(convId, workspace);
     set({
       conversations: get().conversations.map((c) =>
@@ -984,8 +929,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     });
   },
   async loadMoreConversations() {
-    // 本机会话一次性全在内存里，没有分页概念。
-    if (isLocalGuestActive()) return;
     const { conversations, conversationsHasMore, conversationsLoadingMore } = get();
     if (!conversationsHasMore || conversationsLoadingMore) return;
     set({ conversationsLoadingMore: true });
@@ -1006,13 +949,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   },
   async openAgent(agentId, options = {}) {
-    if (isLocalGuestActive()) {
-      const list = loadGuestConversations();
-      const conv = createGuestConversation({ ...options, existing: list });
-      if (!list.some((c) => c.id === conv.id)) saveGuestConversations([conv, ...list]);
-      await get().loadWorkspace();
-      return conv.id;
-    }
     const conv = await createAgentConversation(agentId, options);
     // 服务端幂等：已存在则返回原会话。这里仍走一次全量刷新而不是就地插入——
     // 就地插入要自己补 unreadCount 等字段，与服务端口径容易漂移。
@@ -1020,15 +956,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     return conv.id;
   },
   async renameConversation(convId, title) {
-    if (isLocalGuestActive()) {
-      const clean = title.trim().slice(0, 80);
-      const next = loadGuestConversations().map((c) =>
-        c.id === convId ? { ...c, ...(clean ? { title: clean } : { title: undefined }) } : c,
-      );
-      saveGuestConversations(next);
-      set({ conversations: next });
-      return;
-    }
     const updated = await updateConversationTitle(convId, title);
     // 服务端口径为准（trim/截断在服务端做），本地只替换这一条，避免整表刷新打断正在看的会话。
     set({
@@ -1040,21 +967,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     });
   },
   async deleteConversation(convId) {
-    if (isLocalGuestActive()) {
-      removeGuestMessages(convId);
-      try {
-        localStore.removeItem(TRANSCRIPT_STORAGE_PREFIX + convId);
-      } catch {
-        /* 同上：本机存储不可用时不影响删除会话本身 */
-      }
-      get().clearStreamsForConversation(convId);
-      const next = loadGuestConversations().filter((c) => c.id !== convId);
-      saveGuestConversations(next);
-      const nextMessages = { ...get().messages };
-      delete nextMessages[convId];
-      set({ conversations: next, messages: nextMessages });
-      return;
-    }
     await deleteConversationApi(convId);
     // 本机会话级残留一起清：转录缓存、该会话的流式项与流归属；否则换设备前一直占 localStorage。
     try {
@@ -1075,10 +987,6 @@ export const useChatStore = create<ChatState>((set, get) => {
     });
   },
   async loadAgentsRoster() {
-    if (isLocalGuestActive()) {
-      set({ agentsRoster: [SYSTEM_AGENT] }); // 本机只有内置智能体
-      return;
-    }
     const agentsRoster = await listAgents();
     set({ agentsRoster });
   },
@@ -1104,7 +1012,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     const next = [...list, tagged];
     set({ messages: { ...get().messages, [m.conversationId]: next } });
     noteForkMessage(m.conversationId, tagged, activeId);
-    if (isLocalGuestActive()) saveGuestMessages(m.conversationId, next);
+
   },
   /**
    * REQ-021：编辑已发送的用户消息 → 建派生分支并切过去。
@@ -1184,7 +1092,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       else merged.splice(at, 0, m);
     }
     set({ messages: { ...get().messages, [convId]: merged } });
-    if (isLocalGuestActive()) saveGuestMessages(convId, merged);
+
   },
   removeMessages(convId, ids) {
     if (ids.length === 0) return;
@@ -1194,7 +1102,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     // 一条都没少就不写 state：避免无意义的整树重渲染
     if (kept.length === list.length) return;
     set({ messages: { ...get().messages, [convId]: kept } });
-    if (isLocalGuestActive()) saveGuestMessages(convId, kept);
+
   },
   recordTranscript(convId, messageId, transcript) {
     const clean = truncateTranscript(transcript);

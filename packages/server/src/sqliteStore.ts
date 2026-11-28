@@ -268,6 +268,7 @@ export interface Store {
   /** 删除整段会话（消息一并删）；非成员 forbidden、不存在 conversation not found。 */
   deleteConversation(conversationId: string, userId: string): void;
   isMember(conversationId: string, userId: string): boolean;
+  conversationMemberIds(conversationId: string): string[];
   /** 智能体会话对应的 agent id（非 agent 会话 / 不存在返回 null）。 */
   conversationAgentId(conversationId: string): string | null;
   addMessage(
@@ -321,6 +322,7 @@ export interface Store {
   addFile(meta: SharedFileMeta, contentBase64: string): SharedFileMeta;
   /** 取文件（元数据 + base64 内容）；不存在返回 null。 */
   getFile(id: string): { meta: SharedFileMeta; contentBase64: string } | null;
+  getFileBuffer(id: string): { meta: SharedFileMeta; buffer: Buffer; contentHash: string } | null;
   /** 全部共享文件元数据，按 updatedAt 降序。 */
   listFiles(): SharedFileMeta[];
   /** 删除文件；存在并删除成功 true，不存在 false。 */
@@ -433,6 +435,10 @@ export interface Store {
   listTeamBriefs(userId: string): TeamBrief[];
   /** 团队工作台快照（成员 + 方案 + 任务）；不是成员 / 不存在 → null。 */
   getWorkspaceTeam(teamId: string, userId: string): TeamWorkspaceSnapshot | null;
+  getTeamMemberRoster(teamId: string, userId: string): Array<{ userId: string; displayName: string; role: string }> | null;
+  getCloudSync(userId: string, scope: string): { payload: string; updatedAt: string } | null;
+  putCloudSync(userId: string, scope: string, payload: string): string;
+  runInTransaction<T>(fn: () => T): T;
   /** 建团队并把自己写成 owner 成员；返回空快照。 */
   createWorkspaceTeam(ownerId: string, body: WorkspaceTeamCreateInput): TeamWorkspaceSnapshot;
   /** 仅 owner 可改名/改目标；非成员 null，成员非 owner "forbidden"。 */
@@ -1606,6 +1612,12 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         .get(conversationId, userId);
       return !!row;
     },
+    conversationMemberIds(conversationId) {
+      const rows = db
+        .prepare("SELECT member_id FROM conversation_members WHERE conv_id = ?")
+        .all(conversationId) as Array<{ member_id: string }>;
+      return rows.map((r) => r.member_id);
+    },
     conversationAgentId(conversationId) {
       const row = db
         .prepare("SELECT agent_id FROM conversation_agents WHERE conv_id = ? LIMIT 1")
@@ -2097,6 +2109,30 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       }
       return { meta, contentBase64: row.content_base64 ?? "" };
     },
+    getFileBuffer(id) {
+      const row = db
+        .prepare("SELECT id, owner, name, mime, size, updated_at, content_base64, blob_key, content_hash FROM shared_files WHERE id = ?")
+        .get(id) as {
+          id: string; owner: string; name: string; mime: string;
+          size: number; updated_at: string; content_base64: string | null;
+          blob_key: string | null; content_hash: string | null;
+        } | undefined;
+      if (!row) return null;
+      const meta: SharedFileMeta = { id: row.id, owner: row.owner, name: row.name, mime: row.mime, size: row.size, updatedAt: row.updated_at };
+      let buffer: Buffer | null = null;
+      if (row.blob_key) {
+        try {
+          const p = resolveBlobPath(getBlobsDir(), row.blob_key);
+          if (existsSync(p)) buffer = readFileSync(p);
+        } catch { return null; }
+      }
+      if (!buffer) {
+        if (!row.content_base64) return null;
+        buffer = Buffer.from(row.content_base64, "base64");
+      }
+      const contentHash = row.content_hash || createHash("sha256").update(buffer).digest("hex");
+      return { meta, buffer, contentHash };
+    },
     listFiles() {
       const rows = db
         // updatedAt 相同时按 id 兜底，避免同毫秒上传的文件顺序随 rowid 漂移（与内存版同口径，d.412.4.207）。
@@ -2445,10 +2481,21 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         });
       }
       // d.256：概览按团队一次性算好（任务表按 team_id 查，团队数量很小）。
+      const teamIds = [...briefs.keys()];
+      const tasksByTeam = new Map<string, TaskRow[]>();
+      if (teamIds.length > 0) {
+        const placeholders = teamIds.map(() => "?").join(", ");
+        const allTaskRows = db
+          .prepare(`SELECT * FROM team_tasks WHERE team_id IN (${placeholders})`)
+          .all(...teamIds) as TaskRow[];
+        for (const t of allTaskRows) {
+          let list = tasksByTeam.get(t.team_id);
+          if (!list) { list = []; tasksByTeam.set(t.team_id, list); }
+          list.push(t);
+        }
+      }
       for (const brief of briefs.values()) {
-        const taskRows = db
-          .prepare("SELECT * FROM team_tasks WHERE team_id = ?")
-          .all(brief.id) as TaskRow[];
+        const taskRows = tasksByTeam.get(brief.id) ?? [];
         const summary = summarizeTeamTasks(taskRows.map(rowToTask));
         brief.counts = summary.counts;
         // 与内存实现同口径：组长在前、同类按中文名排序（d.412.4.189）。
@@ -2463,6 +2510,27 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     },
     getWorkspaceTeam(teamId, userId) {
       return visibleTeam(teamId, userId) ? snapshotOf(teamId) : null;
+    },
+    getTeamMemberRoster(teamId, userId) {
+      if (!visibleTeam(teamId, userId)) return null;
+      const rows = db
+        .prepare(`SELECT u.id, u.display_name, m.role FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = ?`)
+        .all(teamId) as Array<{ id: string; display_name: string; role: string }>;
+      return rows.map((r) => ({ userId: r.id, displayName: r.display_name, role: r.role }));
+    },
+    getCloudSync(userId, scope) {
+      const row = db
+        .prepare("SELECT payload, updated_at FROM cloud_sync_blobs WHERE user_id = ? AND scope = ?")
+        .get(userId, scope) as { payload: string; updated_at: string } | undefined;
+      return row ? { payload: row.payload, updatedAt: row.updated_at } : null;
+    },
+    putCloudSync(userId, scope, payload) {
+      const at = new Date().toISOString();
+      db.prepare(`INSERT INTO cloud_sync_blobs (user_id, scope, payload, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, scope) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`).run(userId, scope, payload, at);
+      return at;
+    },
+    runInTransaction(fn) {
+      return runTx(fn);
     },
     createWorkspaceTeam(ownerId, body) {
       const id = randomUUID();

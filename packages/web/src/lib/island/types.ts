@@ -1,7 +1,7 @@
 /**
  * 灵动岛（Dynamic Island）跨组件契约。
  *
- * 设计依据：`docs/levelup/03-dynamic-island-design.md` §7.2。
+ * 设计依据：`docs/v2-minimal-refactor/02-island-and-desktop-tray.md` §7.2。
  *
  * 这里只放「纯数据」：活动（activity）是事实快照，优先级决定谁占主槽；
  * 调度与呈现分别由 `scheduler.ts`（纯函数）与 `store/island.ts`（状态）负责。
@@ -212,7 +212,8 @@ export type IslandRemoteAction =
   | { type: "nav:open-dialogue" }
   | { type: "blueprint:nudge"; nodeId: string }
   | { type: "blueprint:seal"; nodeId: string }
-  | { type: "radar:split-worktree"; nodeId: string; filePath?: string; branch?: string };
+  | { type: "radar:split-worktree"; nodeId: string; filePath?: string; branch?: string }
+  | { type: "quick-add-card"; title: string; summary?: string };
 
 /** 裁决载荷的结构同 `HitlVerdict`；单独声明避免 store 反向依赖 HITL 组件层。 */
 export interface HitlVerdictLike {

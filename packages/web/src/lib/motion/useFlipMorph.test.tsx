@@ -71,9 +71,9 @@ describe("useFlipMorph（可打断 WAAPI FLIP）", () => {
     rerender({ morphKey: "compact", opts: undefined });
     expect(animate).toHaveBeenCalledTimes(1);
     const [from, to] = animate.mock.calls[0]?.[0] as [Keyframe, Keyframe];
-    // dx = 0-10 = -10, dy = 0-4 = -4；scale = 100/200 x 40/80 = 0.5
-    expect(from.transform).toBe("translate(-10px, -4px) scale(0.5, 0.5)");
-    expect(to.transform).toBe("translate(0, 0) scale(1, 1)");
+    // 为避免非等比缩放拉伸文字，当前实现只做 35% 位移 + 0.985 等比微缩放。
+    expect(from.transform).toBe("translate(-3.5px, -1.4px) scale(0.985)");
+    expect(to.transform).toBe("translate(0, 0) scale(1)");
     expect(animate.mock.calls[0]?.[1]).toMatchObject({ fill: "none" });
   });
 

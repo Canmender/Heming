@@ -46,8 +46,10 @@ export function attachWs(
   }
 
   function broadcastToConversation(conversationId: string, event: WsServerEvent): void {
-    for (const [userId, sockets] of socketsByUser) {
-      if (!store.isMember(conversationId, userId)) continue;
+    const memberIds = store.conversationMemberIds(conversationId);
+    for (const userId of memberIds) {
+      const sockets = socketsByUser.get(userId);
+      if (!sockets) continue;
       for (const ws of sockets) send(ws, event);
     }
   }
@@ -98,8 +100,6 @@ export function attachWs(
       presence.online(uid);
       store.touchUser(uid);
     }
-
-    if (authed) register(userId);
 
     // 鉴权超时：连上后 authTimeoutMs 内没等到 auth 帧 → 服务端主动断开。
     // 定时器 .unref() 不阻塞进程退出（与 ringTimeoutTimer 同模式）。

@@ -1,9 +1,5 @@
 import type { JSX, SVGProps } from "react";
-import { BookIcon, ModelIcon, PlugIcon, TeamIcon } from "./icons.js";
-import { usePluginPageEntries } from "../lib/pages/usePluginPages.js";
-import { isLocalGuest } from "../lib/localGuest.js";
-import { PluginPageIcon } from "./plugins/PluginPageIcon.js";
-import { useAuthStore } from "../store/auth.js";
+import { BookIcon, ModelIcon, TeamIcon } from "./icons.js";
 import { useUiStore, type Page } from "../store/ui.js";
 
 /**
@@ -24,9 +20,8 @@ interface NavItem {
   Icon: (props: SVGProps<SVGSVGElement>) => JSX.Element;
 }
 
-/** 固定四项宿主页（图标与页面语义对齐：插件=插头、团队=多人、模型=芯片、知识库=书）。 */
+/** 固定三项宿主页（团队=多人、模型=芯片、知识库=书）。 */
 const NAV_ITEMS: NavItem[] = [
-  { page: "plugins", label: "插件", Icon: PlugIcon },
   { page: "team", label: "团队", Icon: TeamIcon },
   { page: "model", label: "模型", Icon: ModelIcon },
   { page: "vault", label: "知识库", Icon: BookIcon },
@@ -42,13 +37,8 @@ export function sidebarRowClass(active: boolean): string {
 export function SidebarNav() {
   const page = useUiStore((s) => s.page);
   const setPage = useUiStore((s) => s.setPage);
-  const pluginEntries = usePluginPageEntries();
-  const authUser = useAuthStore((s) => s.user);
 
-  // d.02 §4.1：单机模式没有队伍可看，团队导航整条隐身。
-  const navItems = NAV_ITEMS.filter((item) => !(isLocalGuest(authUser) && item.page === "team"));
-  // 只列装好且可用的插件页：预置但没装的条目不该占着导航位置。
-  const available = pluginEntries.filter((entry) => entry.available);
+  const navItems = NAV_ITEMS;
 
   return (
     <nav aria-label="主导航" className="flex shrink-0 flex-col gap-0.5 px-2 pb-1 pt-2">
@@ -62,20 +52,6 @@ export function SidebarNav() {
         >
           <Icon width={16} height={16} aria-hidden="true" className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">{label}</span>
-        </button>
-      ))}
-      {/* 插件页：紧随知识库之后，装/卸即时增减（注册表本身是响应式的）。 */}
-      {available.map((entry) => (
-        <button
-          key={entry.pageId}
-          type="button"
-          title={entry.title}
-          aria-current={page === entry.pageId ? "page" : undefined}
-          onClick={() => setPage(entry.pageId)}
-          className={sidebarRowClass(page === entry.pageId)}
-        >
-          <PluginPageIcon icon={entry.icon} size={16} className="shrink-0" />
-          <span className="min-w-0 flex-1 truncate">{entry.title}</span>
         </button>
       ))}
     </nav>

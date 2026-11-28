@@ -31,6 +31,8 @@ function makeEnv(overrides = {}) {
   const state = {
     mainFocused: overrides.mainFocused !== false,
     mainMinimized: overrides.mainMinimized === true,
+    mainVisible: overrides.mainVisible !== false,
+    splashVisible: overrides.splashVisible === true,
     cursor: overrides.cursor || { x: 100, y: 100 },
     now: overrides.now ?? 1000,
   };
@@ -40,6 +42,7 @@ function makeEnv(overrides = {}) {
     isDestroyed: () => false,
     isFocused: () => state.mainFocused,
     isMinimized: () => state.mainMinimized,
+    isVisible: () => state.mainVisible,
   };
 
   const win = {
@@ -80,6 +83,7 @@ function makeEnv(overrides = {}) {
       calls.focused += 1;
     },
     setContentProtection: (_win, enabled) => calls.contentProtection.push(enabled),
+    isSplashVisible: () => state.splashVisible,
     sendSnapshot: (_win, snapshot) => calls.snapshots.push(snapshot),
     sendToMain: (channel, payload) => {
       calls.toMain.push({ channel, payload });
@@ -116,14 +120,16 @@ function compactSnapshot(overrides = {}) {
 }
 
 test("normalizePreferences：非法值退回默认（auto-handoff / 不加密）", () => {
-  assert.deepEqual(normalizePreferences(null), { desktopMode: "auto-handoff", contentProtection: false });
+  assert.deepEqual(normalizePreferences(null), { desktopMode: "auto-handoff", contentProtection: false, showWhenDormant: true });
   assert.deepEqual(normalizePreferences({ desktopMode: "evil", contentProtection: "yes" }), {
     desktopMode: "auto-handoff",
     contentProtection: false,
+    showWhenDormant: true,
   });
   assert.deepEqual(normalizePreferences({ desktopMode: "always-on", contentProtection: true }), {
     desktopMode: "always-on",
     contentProtection: true,
+    showWhenDormant: true,
   });
 });
 
@@ -140,50 +146,91 @@ test("start 只装光标轮询，dormant 不建渲染进程（懒建窗）", asy
   assert.equal(calls.showInactive, 0);
 });
 
-test("always-on + compact：建窗、定位到工作区顶部居中、推送快照并显示", async () => {
-  const { bridge, calls } = makeEnv();
-  bridge.setPreferences({ desktopMode: "always-on" });
-  assert.equal(bridge.syncSnapshot(compactSnapshot()), true);
+test("主窗可见未最小化时哪怕失焦或 always-on 也不显示桌面岛；最小化/托盘才显示", async () => {
+  const env = makeEnv({ mainFocused: true });
+  env.bridge.setPreferences({ desktopMode: "always-on" });
+  assert.equal(env.bridge.syncSnapshot(compactSnapshot()), true);
+  await flush();
+  assert.equal(env.calls.created, 0);
+  assert.equal(env.calls.showInactive, 0);
+
+  // 仅失焦但窗口仍可见未最小化 -> 不显示桌面岛
+  env.state.mainFocused = false;
+  env.bridge.refresh();
+  await flush();
+  assert.equal(env.calls.created, 0);
+
+  // 最小化后才显示桌面岛
+  env.state.mainMinimized = true;
+  env.bridge.refresh();
   await flush();
 
-  assert.equal(calls.created, 1);
-  assert.equal(calls.showInactive, 1);
-  assert.equal(calls.bounds.length, 1);
-  assert.equal(calls.bounds[0].x, Math.round((1920 - ISLAND_CANVAS_WIDTH) / 2));
-  assert.equal(calls.bounds[0].y, 8);
-  assert.equal(calls.snapshots.length, 1);
-  assert.equal(calls.snapshots[0].primary.kind, "turn-progress");
+  assert.equal(env.calls.created, 1);
+  assert.equal(env.calls.showInactive, 1);
+  assert.equal(env.calls.bounds.length, 1);
+  assert.equal(env.calls.bounds[0].x, Math.round((1920 - ISLAND_CANVAS_WIDTH) / 2));
+  assert.equal(env.calls.bounds[0].y, 8);
+  assert.equal(env.calls.snapshots.length, 1);
+  assert.equal(env.calls.snapshots[0].primary.kind, "turn-progress");
   // 新出现的岛默认穿透 + 不可聚焦（杜绝幽灵遮挡）。
-  assert.equal(calls.ignore.at(-1), true);
-  assert.equal(calls.focusable.at(-1), false);
+  assert.equal(env.calls.ignore.at(-1), true);
+  assert.equal(env.calls.focusable.at(-1), false);
 
-  const state = bridge.getState();
+  const state = env.bridge.getState();
   assert.equal(state.windowCreated, true);
   assert.equal(state.visible, true);
   assert.equal(state.handoffSlaMs, ISLAND_HANDOFF_MS);
 });
 
-test("auto-handoff：主窗在前台不显示，失焦后 refresh 才接管", async () => {
-  const env = makeEnv({ mainFocused: true });
+test("主窗最小化/隐藏到托盘时显示桌面岛；开屏期不显示，开屏关闭后接管", async () => {
+  const env = makeEnv({ mainFocused: true, mainMinimized: false, mainVisible: false, splashVisible: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   assert.equal(env.calls.created, 0);
 
-  env.state.mainFocused = false;
+  // 开屏关闭后，主窗仍在托盘隐藏态 -> 桌面岛显示
+  env.state.splashVisible = false;
   env.bridge.refresh();
   await flush();
   assert.equal(env.calls.created, 1);
   assert.equal(env.calls.showInactive, 1);
 
-  // 回到前台：隐藏并复位穿透/焦点。
+  // 恢复主窗到前台 -> 隐藏桌面岛
+  env.state.mainVisible = true;
+  env.state.mainFocused = true;
+  env.bridge.refresh();
+  await flush();
+  assert.equal(env.calls.hide, 1);
+
+  // 最小化主窗 -> 重新显示桌面岛
+  env.state.mainMinimized = true;
+  env.bridge.refresh();
+  await flush();
+  assert.equal(env.calls.showInactive, 2);
+});
+
+test("auto-handoff：主窗可见未最小化不显示，最小化后 refresh 才接管", async () => {
+  const env = makeEnv({ mainFocused: true });
+  env.bridge.syncSnapshot(compactSnapshot());
+  await flush();
+  assert.equal(env.calls.created, 0);
+
+  env.state.mainMinimized = true;
+  env.bridge.refresh();
+  await flush();
+  assert.equal(env.calls.created, 1);
+  assert.equal(env.calls.showInactive, 1);
+
+  // 还原窗口：隐藏并复位穿透/焦点。
+  env.state.mainMinimized = false;
   env.state.mainFocused = true;
   env.bridge.refresh();
   await flush();
   assert.equal(env.calls.hide, 1);
 });
 
-test("off 模式即使有活动也不建窗", async () => {
-  const env = makeEnv();
+test("off 模式即使最小化也不建窗", async () => {
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.setPreferences({ desktopMode: "off" });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
@@ -191,10 +238,9 @@ test("off 模式即使有活动也不建窗", async () => {
 });
 
 test("setInteractive：只在可见时生效，收回时强制不可聚焦", async () => {
-  const env = makeEnv();
+  const env = makeEnv({ mainMinimized: true });
   assert.equal(env.bridge.setInteractive(true), false); // 还没显示
 
-  env.bridge.setPreferences({ desktopMode: "always-on" });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
 
@@ -212,10 +258,9 @@ test("setInteractive：只在可见时生效，收回时强制不可聚焦", asy
 });
 
 test("requestFocus：放行鼠标 + 可聚焦 + 聚焦窗口", async () => {
-  const env = makeEnv();
+  const env = makeEnv({ mainMinimized: true });
   assert.equal(env.bridge.requestFocus(), false);
 
-  env.bridge.setPreferences({ desktopMode: "always-on" });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
 
@@ -226,8 +271,7 @@ test("requestFocus：放行鼠标 + 可聚焦 + 聚焦窗口", async () => {
 });
 
 test("receiveAction：净化后转发给主窗，动作后收回交互", async () => {
-  const env = makeEnv();
-  env.bridge.setPreferences({ desktopMode: "always-on" });
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   env.bridge.setInteractive(true);
@@ -253,8 +297,7 @@ test("receiveAction：净化后转发给主窗，动作后收回交互", async (
 });
 
 test("blur 兜底：无论状态都回到不可聚焦 + 全穿透", async () => {
-  const env = makeEnv();
-  env.bridge.setPreferences({ desktopMode: "always-on" });
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   env.bridge.requestFocus();
@@ -265,8 +308,7 @@ test("blur 兜底：无论状态都回到不可聚焦 + 全穿透", async () => 
 });
 
 test("tick：同屏不动窗口，换屏才 setBounds 并记录接力", async () => {
-  const env = makeEnv();
-  env.bridge.setPreferences({ desktopMode: "always-on" });
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   const firstCount = env.calls.bounds.length;
@@ -285,9 +327,8 @@ test("tick：同屏不动窗口，换屏才 setBounds 并记录接力", async ()
 });
 
 test("暂停/隐藏后 tick 不再定位；stop 清轮询并隐藏", async () => {
-  const env = makeEnv();
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.start();
-  env.bridge.setPreferences({ desktopMode: "always-on" });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   const boundsBefore = env.calls.bounds.length;
@@ -303,8 +344,7 @@ test("暂停/隐藏后 tick 不再定位；stop 清轮询并隐藏", async () =>
 });
 
 test("destroy：销毁岛窗（否则 window-all-closed 永远不触发）", async () => {
-  const env = makeEnv();
-  env.bridge.setPreferences({ desktopMode: "always-on" });
+  const env = makeEnv({ mainMinimized: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
 
@@ -314,12 +354,12 @@ test("destroy：销毁岛窗（否则 window-all-closed 永远不触发）", asy
 });
 
 test("内容保护偏好透传到窗口（隐私：锁屏/录屏时岛不露出 diff）", async () => {
-  const env = makeEnv();
-  env.bridge.setPreferences({ desktopMode: "always-on", contentProtection: true });
+  const env = makeEnv({ mainMinimized: true });
+  env.bridge.setPreferences({ desktopMode: "auto-handoff", contentProtection: true });
   env.bridge.syncSnapshot(compactSnapshot());
   await flush();
   assert.equal(env.calls.contentProtection.at(-1), true);
-  env.bridge.setPreferences({ desktopMode: "always-on", contentProtection: false });
+  env.bridge.setPreferences({ desktopMode: "auto-handoff", contentProtection: false });
   assert.equal(env.calls.contentProtection.at(-1), false);
 });
 

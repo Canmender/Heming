@@ -193,8 +193,18 @@ export function summarizeTeamUsage(
 ): TeamUsageResponse {
   const { viewerId, range, from, to, names } = opts;
   const selfRows = rows.filter((row) => row.actorId === viewerId);
-  const ranking = buildUsageRanking(rows, from, to, names);
-  const rankingTotal = countUsageRankingActors(rows, from, to);
+  const byActor = aggregateUsageRankActors(rows, from, to);
+  const rankingTotal = byActor.size;
+  const ranking = [...byActor.entries()]
+    .map(([userId, entry]) => ({
+      userId,
+      displayName: names.get(userId) ?? "成员",
+      tokens: entry.tokens,
+      unreported: entry.unreported,
+      days: entry.dates.size,
+    }))
+    .sort((a, b) => b.tokens - a.tokens || b.days - a.days || a.displayName.localeCompare(b.displayName))
+    .slice(0, USAGE_RANKING_LIMIT);
   return {
     range,
     from,

@@ -71,7 +71,6 @@ import {
   deleteMessages,
 } from "../../lib/api.js";
 import { hasSubtle } from "../../lib/e2eCrypto.js";
-import { isLocalGuest, isLocalGuestActive } from "../../lib/localGuest.js";
 import {
   initSession,
   sealMessage,
@@ -211,7 +210,6 @@ import {
   type MyTaskBadge,
 } from "../../lib/team/myTaskBadge.js";
 import { describeTeamBriefLines, describeTeamRuleIndex } from "../../lib/team/teamBrief.js";
-import { peekPluginInstallNotices, takePluginInstallNotices } from "../../lib/plugins/installedNotice.js";
 import {
   collectFileRefs,
   describeFileRefIssues,
@@ -600,8 +598,8 @@ export function ConversationSurface({
   const sweepStaleStreams = useChatStore((s) => s.sweepStaleStreams);
   const agentsRoster = useChatStore((s) => s.agentsRoster);
   const me = useAuthStore((s) => s.user);
-  /** 本地单机模式：没有后端/WS，消息与流全部走本机的本地存储与模型网关。 */
-  const guestMode = isLocalGuest(me);
+  // 2.x 纯联网：保留常量兼容历史分支，生产恒为 false。
+  const guestMode = false;
   const [draft, setDraft] = useState("");  /** 最新草稿的只读镜像：重试成功后判断「用户有没有在这期间改过字」。 */
   const draftRef = useRef(draft);
   useEffect(() => {
