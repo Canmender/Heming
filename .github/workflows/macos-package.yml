@@ -21,7 +21,7 @@ env:
 jobs:
   package:
     name: 构建 macOS dmg 与 zip（Intel / Apple Silicon）
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: 检出代码
