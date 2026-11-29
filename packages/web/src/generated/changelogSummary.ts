@@ -8,10 +8,60 @@ export interface UserUpdateSummary {
 }
 
 /** CHANGELOG 的最新版本号（构建期快照，等于当前应用版本）。 */
-export const CURRENT_CHANGELOG_VERSION: string = "d.418.4.202.15";
+export const CURRENT_CHANGELOG_VERSION: string = "d.419.4.214.15";
 
 /** 最近 20 个版本的用户视角摘要（用户版说明标题优先，不含 bullets/paragraphs）。 */
 export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
+  {
+    "version": "d.419.4.214.15",
+    "date": "2026-11-29",
+    "title": "更轻、更快的整理版"
+  },
+  {
+    "version": "d.419.4.213.15",
+    "date": "2026-11-29",
+    "title": "更轻的 API 接入与更顺手的画桌"
+  },
+  {
+    "version": "d.419.4.212.15",
+    "date": "2026-11-29",
+    "title": "文件更清晰，拖拽更顺手"
+  },
+  {
+    "version": "d.419.4.211.15",
+    "date": "2026-11-29",
+    "title": "PPT 完整画面预览"
+  },
+  {
+    "version": "d.419.4.210.15",
+    "date": "2026-11-29",
+    "title": "文件袋、PDF 与交互动效升级"
+  },
+  {
+    "version": "d.419.4.209.15",
+    "date": "2026-11-29",
+    "title": "开屏动画更清晰"
+  },
+  {
+    "version": "d.419.4.208.15",
+    "date": "2026-11-29",
+    "title": "三列任务抽屉、团队管理者与 Office 预览"
+  },
+  {
+    "version": "d.419.4.207.15",
+    "date": "2026-11-28",
+    "title": "待办浮窗与文件拖入"
+  },
+  {
+    "version": "d.419.4.206.15",
+    "date": "2026-11-28",
+    "title": "任务抽屉、资料预览与媒体卡"
+  },
+  {
+    "version": "d.419.4.205.15",
+    "date": "2026-11-28",
+    "title": "待办色点、可缩放照片"
+  },
   {
     "version": "d.418.4.202.15",
     "date": "2026-11-28",
@@ -61,55 +111,5 @@ export const LATEST_USER_UPDATES: UserUpdateSummary[] = [
     "version": "d.414.4.198.14",
     "date": "2026-11-24",
     "title": "视觉美术升级：Editorial Ink 2.5 全站落地"
-  },
-  {
-    "version": "d.413.4.198.14",
-    "date": "2026-11-22",
-    "title": "本体功能、性能与安全修复累积"
-  },
-  {
-    "version": "d.413.4.197.14",
-    "date": "2026-11-21",
-    "title": "团队页只留三个页签"
-  },
-  {
-    "version": "d.412.4.197.14",
-    "date": "2026-11-21",
-    "title": "正则回溯防护与知识库去重修复"
-  },
-  {
-    "version": "d.412.4.196.14",
-    "date": "2026-11-21",
-    "title": "中断请求与记忆去重修复"
-  },
-  {
-    "version": "d.412.4.195.14",
-    "date": "2026-11-21",
-    "title": "导出文件名不再误拒合法名字"
-  },
-  {
-    "version": "d.412.4.194.14",
-    "date": "2026-11-21",
-    "title": "日记格式歧义与知识库日期口径修复"
-  },
-  {
-    "version": "d.412.4.193.14",
-    "date": "2026-11-21",
-    "title": "摘要提示词码点边界与服务启动报错修复"
-  },
-  {
-    "version": "d.412.4.192.14",
-    "date": "2026-11-21",
-    "title": "网页实体解码落单代理修复"
-  },
-  {
-    "version": "d.412.4.191.14",
-    "date": "2026-11-21",
-    "title": "工具结果回灌码点边界修复"
-  },
-  {
-    "version": "d.412.4.190.14",
-    "date": "2026-11-21",
-    "title": "提示词截断码点边界修复"
   }
 ];

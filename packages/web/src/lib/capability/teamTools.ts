@@ -381,7 +381,7 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
     name: "team_task_nudge",
     riskHint: "write",
     description:
-      `${SHARED_HEAD}催办一件派给别人、还没完成的任务（只有组长能催）。` +
+      `${SHARED_HEAD}催办一件派给别人、还没完成的任务（只有组长或管理者能催）。` +
       "只是留一条提醒：不改状态、不改负责人。对方和它的智能体下一轮会看到「组长在什么时候催过、催过几次」，任务板上也会显示出来。写操作，执行前会请用户确认。",
     parameters: {
       type: "object",
@@ -396,7 +396,7 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
     name: "team_task_review",
     riskHint: "write",
     description:
-      `${SHARED_HEAD}验收一件已完成的任务（只有组长能验收）：通过，或者打回重做。` +
+      `${SHARED_HEAD}验收一件已完成的任务（只有组长或管理者能验收）：通过，或者打回重做。` +
       "打回必须写一句原因（note），会把任务状态改回「进行中」、保留上一版结论，做的人下一轮会看到要改什么。" +
       "写操作，执行前会请用户确认。",
     parameters: {
@@ -504,7 +504,7 @@ export const TEAM_TOOLS: TeamToolSpec[] = [
     description:
       `${SHARED_HEAD}给团队派一条任务：可挂到方案下（planId）、指派给成员` +
       "（assigneeId 必须是团队成员，可先用 team_get 查 members）、设置截止时间（dueAt，ISO 时间）。" +
-      "只有组长能把任务派给别人（成员只能给自己派活或留空等认领）；派给谁，谁的智能体下一轮就会在「团队任务」里看到。" +
+      "只有组长或管理者能把任务派给别人（普通成员只能认领或做自己的）；派给谁，谁的智能体下一轮就会在「团队任务」里看到。" +
       "轻重缓急用 priority 标（low / normal / high，不填 = normal）：真正要插队的活标 high，别把什么都标高。" +
       "一个方案要拆成几步（2–8 件）时，用 items 一次派完，别一件一件调 team_task_add：每件都要有 title，" +
       "可选 detail / assigneeId / planId / dueAt / priority / attachmentFileId / acceptanceCriteria / constraints / knowledgeDocIds。" +
@@ -850,7 +850,7 @@ const COMMENT_CLIP = 200;
 const PRIORITY_SET = new Set(Object.keys(PRIORITY_LABEL));
 
 /** 成员角色：owner 叫「队长」，避免和任务的「负责人」撞词。 */
-const ROLE_LABEL: Record<string, string> = { owner: "队长", member: "成员" };
+const ROLE_LABEL: Record<string, string> = { owner: "队长", manager: "管理者", member: "成员" };
 
 /**
  * 快照里单条「说明」最多显示多少字。
@@ -933,6 +933,7 @@ const EVENT_KIND_LABEL: Record<TeamEvent["kind"], string> = {
   plan_removed: "删方案",
   member_added: "加人",
   member_removed: "移人",
+  member_role_changed: "调角色",
   owner_transferred: "换队长",
   join_requested: "申请加入",
   join_approved: "通过申请",

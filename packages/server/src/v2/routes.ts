@@ -51,7 +51,7 @@ export function createV2Router(opts: V2RouteOptions): Router {
 
   const authOnly = createAuthOnly(store);
 
-  interface Ctx { teamId: string; uid: string; members: MemberBrief[]; isOwner: boolean }
+  interface Ctx { teamId: string; uid: string; members: MemberBrief[]; isOwner: boolean; isManager: boolean }
   function ctx(req: Request, res: Response): Ctx | null {
     const uid = (req as Request & { userId?: string }).userId;
     if (!uid) { res.status(401).json({ error: "unauthorized" }); return null; }
@@ -60,7 +60,7 @@ export function createV2Router(opts: V2RouteOptions): Router {
     if (!members) { res.status(404).json({ error: "not_found" }); return null; }
     const me = members.find((m) => m.userId === uid);
     if (!me) { res.status(403).json({ error: "forbidden" }); return null; }
-    return { teamId, uid, members, isOwner: me.role === "owner" };
+    return { teamId, uid, members, isOwner: me.role === "owner", isManager: me.role === "owner" || me.role === "manager" };
   }
 
   function emit(c: Ctx, event: object, excludeUid?: string): void {
@@ -326,6 +326,10 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const parsed = CreateNodeBodySchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const c = ctx(req, res); if (!c) return;
+    if (parsed.data.meta?.cardType === "todo" && !c.isManager) {
+      res.status(403).json({ error: "只有团队管理者可以在团队画板创建待办卡" });
+      return;
+    }
     capture(c, "建卡前");
     const owner = parsed.data.ownerId ? c.members.find((m) => m.userId === parsed.data.ownerId) : undefined;
     const ownerName = parsed.data.ownerName ?? owner?.displayName ?? store.findUserById(c.uid)?.displayName ?? c.uid;
@@ -339,6 +343,10 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const parsed = PatchNodeBodySchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     const c = ctx(req, res); if (!c) return;
+    if (parsed.data.meta?.cardType === "todo" && !c.isManager) {
+      res.status(403).json({ error: "只有团队管理者可以在团队画板创建待办卡" });
+      return;
+    }
     const keys = Object.keys(parsed.data);
     const posOnly = keys.length > 0 && keys.every((k) => k === "x" || k === "y");
     const existing = v2.listNodes(c.teamId).find((n) => n.id === ps(req, "nodeId"));
@@ -422,8 +430,8 @@ export function createV2Router(opts: V2RouteOptions): Router {
     const node = v2.listNodes(c.teamId).find((n) => n.id === ps(req, "nodeId"));
     if (!node || node.kind !== "work" || !node.status) { res.status(404).json({ error: "not_found" }); return; }
     const owner = c.members.find((m) => m.userId === c.uid);
-    if (!c.isOwner && node.ownerId !== c.uid) { res.status(403).json({ error: "forbidden" }); return; }
-    if (parsed.data.decision === "accept" && !c.isOwner && owner?.role !== "owner") {
+    if (!c.isManager && node.ownerId !== c.uid) { res.status(403).json({ error: "forbidden" }); return; }
+    if (parsed.data.decision === "accept" && !c.isManager) {
       res.status(403).json({ error: "forbidden" }); return;
     }
     const status = parsed.data.decision === "accept" ? "accepted" : "changes_needed";

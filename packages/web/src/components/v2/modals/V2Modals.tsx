@@ -9,7 +9,7 @@ import type { WorkspaceTeam } from "@heming/shared";
 import { useBlueprintStore, type V2Modal } from "../../../store/blueprint.js";
 import "../../../styles/v2-modals.css";
 
-import { ModelGatewayModal } from "./ModelGatewayModal.js";
+import { ApiSettingsModal } from "./ApiSettingsModal.js";
 import { OpenPlatformModal } from "./OpenPlatformModal.js";
 import { SettingsModal } from "./SettingsModal.js";
 import { TeamAndFriendsModal } from "./TeamAndFriendsModal.js";
@@ -23,7 +23,7 @@ export interface V2ModalsProps {
 
 const MODAL_TITLES: Record<V2Modal, string> = {
   team: "团队与好友",
-  model: "模型网关",
+  model: "API 设置",
   settings: "设置",
   openPlatform: "开放平台",
 };
@@ -45,7 +45,7 @@ export function V2Modals({ teamId, onSelectTeam }: V2ModalsProps) {
     );
   }
   if (modal === "model") {
-    return <ModelGatewayModal onClose={closeModal} />;
+    return <ApiSettingsModal onClose={closeModal} />;
   }
   if (modal === "settings") {
     return <SettingsModal onClose={closeModal} />;

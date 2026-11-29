@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { DAILY_CONFIG_KEY, dailyRelOf, readDailyConfig, saveDailyConfig, templatesOfTree } from "./daily.js";
 import { DEFAULT_DAILY_CONFIG } from "../../lib/vault/daily.js";
 import { NewNoteDialog } from "./NewNoteDialog.js";
-import { VaultSettingsDialog } from "./VaultSettingsDialog.js";
 
 function fakeStorage(seed: Record<string, string> = {}) {
   const data = new Map(Object.entries(seed));
@@ -92,39 +91,5 @@ describe("新建笔记弹窗", () => {
     render(<NewNoteDialog dir="" templates={[]} onCancel={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getByRole("button", { name: "新建" })).toBeDisabled();
     expect(screen.getByText(/还没有模板/)).toBeInTheDocument();
-  });
-});
-
-describe("知识库设置弹窗", () => {
-  it("展示引擎算出的今日路径，保存回填引擎配置", () => {
-    const onSave = vi.fn();
-    render(
-      <VaultSettingsDialog
-        config={DEFAULT_DAILY_CONFIG}
-        templates={[{ rel: "templates/日记.md", label: "日记" }]}
-        onCancel={vi.fn()}
-        onSave={onSave}
-      />,
-    );
-    // 默认 daily 目录在文案里出现
-    expect(screen.getByText(/daily\//)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("日记文件夹"), { target: { value: "日志" } });
-    fireEvent.change(screen.getByLabelText("日期格式"), { target: { value: "YYYYMMDD" } });
-    fireEvent.click(screen.getByRole("combobox", { name: "日记模板" }));
-    fireEvent.click(screen.getByRole("option", { name: "日记" }));
-    fireEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect(onSave).toHaveBeenCalledWith({
-      folder: "日志",
-      format: "YYYYMMDD",
-      templatePath: "templates/日记.md",
-    });
-  });
-
-  it("非法配置显示引擎回退原因", () => {
-    render(
-      <VaultSettingsDialog config={DEFAULT_DAILY_CONFIG} templates={[]} onCancel={vi.fn()} onSave={vi.fn()} />,
-    );
-    fireEvent.change(screen.getByLabelText("日记文件夹"), { target: { value: "../逃逸" } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/日记文件夹/);
   });
 });

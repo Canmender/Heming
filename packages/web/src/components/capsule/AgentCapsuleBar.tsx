@@ -4,7 +4,7 @@
  * 直接通过自然语言与模型工具调用控制画桌卡片、连线、便签与分组，
  * 支持快速切换对话模型；拖卡投喂由 BlueprintDesk 写入 capsule store。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { CAPSULE_MODEL_AGENT_ID, runBlueprintAgent } from "../../lib/blueprint/workflowAgent.js";
 import { playHemingSound } from "../../lib/audio/hemingSound.js";
 import { useAgentCapsuleStore } from "../../store/agentCapsule.js";
@@ -81,6 +81,7 @@ export function AgentCapsuleBar() {
   const shellRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const runAbortRef = useRef<AbortController | null>(null);
+  const sealClickTimerRef = useRef<number | null>(null);
 
   const activeModelProfile = useMemo(() => {
     const boundId = bindings[CAPSULE_MODEL_AGENT_ID];
@@ -154,8 +155,31 @@ export function AgentCapsuleBar() {
 
   useEffect(() => () => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    if (sealClickTimerRef.current !== null) window.clearTimeout(sealClickTimerRef.current);
     runAbortRef.current?.abort();
   }, []);
+
+  const handleSealClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (event.detail >= 2) {
+      if (sealClickTimerRef.current !== null) window.clearTimeout(sealClickTimerRef.current);
+      sealClickTimerRef.current = null;
+      runAbortRef.current?.abort();
+      runAbortRef.current = null;
+      setWorking(false);
+      useAgentCapsuleStore.getState().clearMessages();
+      setSheetOpen(false);
+      setFocused(true);
+      flashToast("已开始新对话");
+      requestAnimationFrame(() => inputRef.current?.focus());
+      return;
+    }
+    if (sealClickTimerRef.current !== null) window.clearTimeout(sealClickTimerRef.current);
+    sealClickTimerRef.current = window.setTimeout(() => {
+      sealClickTimerRef.current = null;
+      setSheetOpen(true);
+      setFocused(false);
+    }, 220);
+  };
 
   const flashToast = useCallback((next: string, actionLabel?: string, onAction?: () => void) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -314,7 +338,7 @@ export function AgentCapsuleBar() {
             </div>
           </div>
           {profiles.length === 0 ? (
-            <p className="v2-capsule-model-empty">暂无可用模型，请先在「模型设置」中配置网关。</p>
+            <p className="v2-capsule-model-empty">暂无可用模型，请先在「API 设置」中配置接口。</p>
           ) : (
             <div className="v2-capsule-model-list">
               {profiles.map((profile) => {
@@ -347,16 +371,9 @@ export function AgentCapsuleBar() {
         <button
           type="button"
           className="v2-capsule-seal"
-          aria-label={working ? "查看执行状态" : "展开智能体"}
-          onClick={() => {
-            if (messages.length > 0 || working) {
-              setSheetOpen(!sheetOpen);
-              setFocused(false);
-            } else {
-              setFocused(true);
-              inputRef.current?.focus();
-            }
-          }}
+          aria-label={working ? "查看执行历史，双击开始新对话" : "查看聊天记录，双击开始新对话"}
+          title="单击查看聊天记录 · 双击开始新对话"
+          onClick={handleSealClick}
         >
           <span className="v2-capsule-seal-core" aria-hidden="true" />
         </button>

@@ -42,7 +42,7 @@ import {
 export interface TeamMemberBrief {
   userId: string;
   displayName: string;
-  role: "owner" | "maintainer" | "member";
+  role: "owner" | "manager" | "member";
   online: boolean;
 }
 

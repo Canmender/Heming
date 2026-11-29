@@ -50,45 +50,6 @@ if (webBuilt.status !== 0) {
   process.exit(1);
 }
 
-// 内置模型网关内核（d.97）：安装包里要带 `resources/magpie/magpie-core.exe`。
-// 它由 vendor/magpie-core 的源码（MIT，见 PROVENANCE.md）在本仓库编译产出，不再下载第三方二进制；
-// 打包前确保产物存在且不比源码旧，缺/旧就现场构建（需要 Go ≥ 1.26.8）。
-const coreChecked = spawnSync(
-  process.execPath,
-  [join(root, "scripts", "build-magpie-core.mjs"), "--check"],
-  { stdio: "inherit" },
-);
-if (coreChecked.status !== 0) {
-  console.log("[build-desktop] 模型网关内核未就位/已过期，开始构建…");
-  const built = spawnSync(process.execPath, [join(root, "scripts", "build-magpie-core.mjs")], {
-    stdio: "inherit",
-  });
-  if (built.status !== 0) {
-    console.error("[build-desktop] 模型网关内核构建失败，已中止打包（安装包里不能缺模型网关）");
-    process.exit(1);
-  }
-}
-
-// 国产智能体随包预置（d.413 产品化改造）：resources/magpie-domestic/ 里要带随包 Bun
-// + 6 个国产插件的离线状态，新机开箱即用、不再联网装插件。缺/旧就现场构建（需联网拉
-// npm 镜像与 Bun，构建期做一次即可，产物进安装包）。这一步必须在 magpie-core 之后——
-// 构建脚本要用它给临时配置目录装插件。
-const domesticChecked = spawnSync(
-  process.execPath,
-  [join(root, "scripts", "build-magpie-domestic.mjs"), "--check"],
-  { stdio: "inherit" },
-);
-if (domesticChecked.status !== 0) {
-  console.log("[build-desktop] 国产智能体预置包未就位/已过期，开始构建…");
-  const builtDomestic = spawnSync(process.execPath, [join(root, "scripts", "build-magpie-domestic.mjs")], {
-    stdio: "inherit",
-  });
-  if (builtDomestic.status !== 0) {
-    console.error("[build-desktop] 国产智能体预置包构建失败，已中止打包（新机将无法接入国产智能体）");
-    process.exit(1);
-  }
-}
-
 const args = process.argv.slice(2);
 
 /** 找 node_modules/.pnpm 下已解包的 electron 目录（有 electron.exe/electron 才是完整包）。 */
@@ -211,7 +172,8 @@ if (existsSync(unpackedDir)) {
 }
 
 const alreadyPointed = args.some((a) => a.startsWith("--config.electronDist"));
-if (!alreadyPointed) {
+const buildingMac = args.some((a) => a === "--mac" || a === "--macos" || a.startsWith("--mac="));
+if (!alreadyPointed && !buildingMac) {
   const dist = detectElectronDist();
   if (dist) {
     args.push(`--config.electronDist=${dist}`);
@@ -219,6 +181,10 @@ if (!alreadyPointed) {
   } else {
     console.warn("[build-desktop] 未找到本地 electron 解包目录，将尝试联网下载（可能很慢或失败）");
   }
+} else if (buildingMac) {
+  // macOS 多架构构建由 electron-builder 自行下载对应 Electron；
+  // 若强行复用当前宿主机的 electronDist，会把 x64/arm64 包打错。
+  console.log("[build-desktop] macOS 构建：由 electron-builder 解析目标架构的 Electron");
 }
 
 // 更新元数据：electron-builder **默认不生成** latest.yml / .blockmap 之外的

@@ -30,7 +30,7 @@
 | 2.0 REST 路由 | `packages/server/src/v2/routes.ts` | 好友、蓝图、雷达、约定、外部令牌/Webhook |
 | WebSocket | `packages/server/src/ws.ts` | 首帧鉴权、消息广播、presence |
 | 共享协议 | `packages/shared/src/index.ts` | 全部 schema/DTO 的公开 barrel |
-| 桌面主进程 | `packages/desktop/main.js` | 窗口、托盘、协议、本地能力、更新、magpie |
+| 桌面主进程 | `packages/desktop/main.js` | 窗口、托盘、协议、本地能力、更新 |
 | 桌面 preload | `packages/desktop/preload.js` | 渲染层可见的受控 API |
 | CLI | `packages/cli/src/index.ts` | argv/env/stdout/stderr/SIGINT 与命令分发 |
 | 智能体核心 | `packages/agent-core/src/index.ts` | web/CLI 共用的非 UI 核心 |
@@ -199,14 +199,14 @@
 
 | 模块 | 文件 | 责任 |
 | --- | --- | --- |
-| 主进程 | `main.js` | 生命周期、窗口、托盘、协议、IPC 注册、magpie |
+| 主进程 | `main.js` | 生命周期、窗口、托盘、协议、IPC 注册 |
 | preload | `preload.js` | 暴露 `window.__heming_*` 受控 API |
 | 协议/安全 | `app-protocol.js`, `secure-origins.js`, `csp-report.js` | `app://`/`widget://`、CSP、来源校验 |
 | 数据根 | `data-root.js`, `app-config.js`, `app-defaults.json` | 安装目录数据根、迁移、默认 API/更新地址 |
 | 本地文件 | `file-fs.js`, `path-guard.js`, `vault-fs.js`, `wiki-fs.js`, `chart-fs.js`, `export-fs.js` | 工作区文件、Vault、Wiki、图表、导出 |
 | 命令/进程 | `shell-run.js`, `child-kill.js`, `mcp-stdio.js` | 命令执行、子进程回收、stdio MCP |
 | 秘密/日志 | `secret-store.js`, `sessionlog-store.js`, `crash-log.js` | safeStorage、加密会话日志、崩溃日志 |
-| magpie | `magpie-host.js`, `magpie-proxy.js`, `magpie-cli.js`, `magpie-domestic.js`, `bundled-runtime.js`, `local-runtime.js` | 本机模型网关与运行时 |
+| 运行时 | `bundled-runtime.js`, `local-runtime.js` | Python / MCP 本机运行时；不包含模型网关 |
 | 窗口/岛 | `island-window.js`, `island-bridge.js`, `island-preload.js`, `island.html`, `splash-*`, `quickAsk.js` | 灵动岛、开屏、快速提问 |
 | 更新 | `auto-update.js`, `update-helper.js` | 更新检查、安装助手 |
 | 模块/插件 | `module-*.js`, `plugin-*.js` | 模块下载/存储与历史插件包/窗口能力 |
@@ -277,7 +277,7 @@
 | 新增画布手势/卡片 | `web/src/components/blueprint/` → `web/src/store/blueprint.ts` → `v2-blueprint.css` |
 | 新增桌面能力 | `desktop/main.js` 注册 IPC → `desktop/preload.js` 白名单 → `web/src/types/heming.d.ts` → 实际使用方 |
 | 新增智能体工具 | `web/src/lib/agentRuntime` / `agent-core` → HITL 分类/策略 → 工具面板与测试 |
-| 新增模型能力 | `web/src/lib/agentRuntime` 或 `store/llm.ts` → `desktop/magpie-*` → 模型页/测试 |
+| 新增模型能力 | `web/src/lib/agentRuntime` 或 `store/llm.ts` → `lib/apiModelClient.ts` → API 设置浮窗/测试 |
 | 新增团队能力 | `shared/src/v2.ts` → `server/src/v2/` → `web/src/lib/team` / `v2Api.ts` |
 | 新增 InfoHub 能力 | `packages/infohub/infohub/` → README/配置 → Python 测试 |
 | 新增发布步骤 | `scripts/release.mjs` / `deploy/` → `docs/OPERATIONS.md` |

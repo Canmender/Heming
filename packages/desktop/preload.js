@@ -495,37 +495,6 @@ contextBridge.exposeInMainWorld("__heming_shell", {
 
 // —— 信息中枢 · InfoHub 本机桥（d.45）——
 // 归档数据留在本机：主进程用 stdio 拉起 Python 桥，这里只转发白名单方法。
-// ── 内置 magpie 网关（d.91）───────────────────────────────────────────────
-// 模型统一由 magpie 提供：主进程托管 `magpie serve` 与带 CORS 的本机反代，
-// 渲染层只拿 status / 启动停止 / 反代 baseUrl（不直接碰 3425 端口，避开 Origin 策略）。
-contextBridge.exposeInMainWorld("__heming_magpie", {
-  status: () => ipcRenderer.invoke("magpie:status"),
-  start: () => ipcRenderer.invoke("magpie:start"),
-  stop: () => ipcRenderer.invoke("magpie:stop"),
-  gateway: () => ipcRenderer.invoke("magpie:gateway"),
-  /** 模型页的管理命令（白名单由主进程校验）：返回 {ok, code, stdout, stderr, error}。 */
-  cli: (args) => ipcRenderer.invoke("magpie:cli", Array.isArray(args) ? args : []),
-  /** 交互式命令：输出按 magpie:cli:event 回流，输入经 cliInput 写入。 */
-  cliStart: (args) => ipcRenderer.invoke("magpie:cli:start", Array.isArray(args) ? args : []),
-  /** 交互式命令（立刻返回 runId，事件里带同一个 id）。 */
-  cliBegin: (args) => ipcRenderer.invoke("magpie:cli:begin", Array.isArray(args) ? args : []),
-  /** 备份目录与已有备份文件（应用自己的目录）。 */
-  backupInfo: () => ipcRenderer.invoke("magpie:backup:info"),
-  /** 选一个备份文件（系统文件选择器）。 */
-  backupPick: () => ipcRenderer.invoke("magpie:backup:pick"),
-  cliInput: (runId, text) => ipcRenderer.invoke("magpie:cli:input", String(runId), String(text ?? "")),
-  cliKill: (runId) => ipcRenderer.invoke("magpie:cli:kill", String(runId)),
-  /** 在真终端里跑（OAuth 登录/备份口令）。 */
-  openTerminal: (args) => ipcRenderer.invoke("magpie:terminal", Array.isArray(args) ? args : []),
-  /** 订阅内核命令输出；返回取消订阅函数。 */
-  onCli: (callback) => {
-    if (typeof callback !== "function") return () => {};
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on("magpie:cli:event", listener);
-    return () => ipcRenderer.removeListener("magpie:cli:event", listener);
-  },
-});
-
 // 浏览器端没有这个桥，页面据此显示「仅桌面端可用」，绝不回退到云端读归档。
 contextBridge.exposeInMainWorld("__heming_infohub", {
   /** 静态信息：包目录、默认数据目录、内置解释器、当前进程状态。 */

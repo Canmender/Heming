@@ -1,5 +1,5 @@
 /**
- * 精装双页卷宗：左页工程记录（时间选择器 + 多负责人 + 无路径代码）、右页便签墙。
+ * 精装双页卷宗：左页工程记录（时间选择器 + 无路径代码）、右页便签墙。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe("卷宗 · 左页工程记录", () => {
-  it("编号、标题、状态、多负责人、时间选择器与上下游连线都齐全，且无路径字段", () => {
+  it("通用卡卷宗保留编号、标题与连线，但不再显示负责人、状态和截止时间", () => {
     const node = reviewNode();
     const wires = [makeWire("w1", "work-a", "flow_out", "review-1", "flow_in", "flow")];
     seedDesk([node, upstream()], wires, {
@@ -51,21 +51,61 @@ describe("卷宗 · 左页工程记录", () => {
     expect(dossier.getAttribute("aria-modal")).toBe("true");
     expect(within(dossier).getByDisplayValue("验收续期链路")).toBeTruthy();
     expect(within(dossier).getByText("#R-01 · 编审")).toBeTruthy();
-    expect((within(dossier).getByRole("combobox", { name: "状态" }) as HTMLSelectElement).value).toBe("in_review");
-    expect((within(dossier).getByLabelText("截止时间") as HTMLInputElement).value).toBe("2026-11-28T18:00");
+    expect(within(dossier).queryByRole("combobox", { name: "状态" })).toBeNull();
+    expect(within(dossier).queryByLabelText("截止时间")).toBeNull();
     expect(within(dossier).queryByText("路径 / 代码位置")).toBeNull();
     expect(within(dossier).getByText(/已催 2 次/)).toBeTruthy();
     expect(within(dossier).getByText("来自 会话续期弱网 · 执行流")).toBeTruthy();
 
-    // 多选负责人并保存
-    fireEvent.click(within(dossier).getByRole("button", { name: "林晚" }));
+    expect(within(dossier).queryByText("负责人（可多选）")).toBeNull();
     fireEvent.click(within(dossier).getByRole("button", { name: "保存" }));
     return waitFor(() => {
       const updated = useBlueprintStore.getState().nodes.find((n) => n.id === "review-1");
-      expect(updated?.ownerName).toBe("我、林晚");
+      expect(updated?.ownerName).toBe("我");
     });
   });
 
+  it("待办卡卷宗可设置截止时间与颜色，不显示状态选择", async () => {
+    const node = makeNode({
+      id: "todo-1",
+      kind: "work",
+      title: "发布包验收",
+      dueLabel: "2026-11-28 20:30",
+      meta: { cardType: "todo" },
+      x: 0,
+      y: 0,
+    });
+    seedDesk([node], [], { dossierNodeId: node.id });
+    render(<DiveInDossier node={node} />);
+
+    expect(screen.queryByRole("combobox", { name: "状态" })).toBeNull();
+    expect((screen.getByLabelText("截止时间") as HTMLInputElement).value).toBe("2026-11-28T20:30");
+  });
+
+  it("资料卡卷宗不显示通用卡配色，保存标题时保留资料引用", async () => {
+    const resourcesJson = JSON.stringify([
+      { fileId: "file-a", name: "方案.pdf", mime: "application/pdf", size: 2_048, uploadedAt: 1 },
+    ]);
+    const node = makeNode({
+      id: "resource-1",
+      kind: "work",
+      title: "项目资料",
+      meta: { cardType: "resource", resourcesJson },
+      x: 0,
+      y: 0,
+    });
+    seedDesk([node], [], { dossierNodeId: node.id });
+    render(<DiveInDossier node={node} />);
+
+    expect(screen.queryByRole("radiogroup", { name: "卡片颜色" })).toBeNull();
+    fireEvent.change(screen.getByDisplayValue("项目资料"), { target: { value: "交付资料" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => {
+      const updated = useBlueprintStore.getState().nodes.find((item) => item.id === "resource-1");
+      expect(updated?.title).toBe("交付资料");
+      expect(updated?.meta?.resourcesJson).toBe(resourcesJson);
+    });
+  });
   it("没有连线时给中文空态", () => {
     const node = makeNode({ id: "work-a", kind: "work", title: "会话续期弱网", x: 0, y: 0 });
     seedDesk([node], [], { dossierNodeId: node.id });
@@ -102,49 +142,22 @@ describe("卷宗 · 右页便签墙", () => {
   });
 });
 
-describe("卷宗 · 落印与打回", () => {
-  it("落印调用 reviewNode(id, accept)，成功后写出下游解锁的编号", async () => {
-    const node = reviewNode();
-    const downstream = makeNode({ id: "work-b", kind: "work", code: "#W-03", x: 360, y: 420 });
-    seedDesk([node, downstream], [], { dossierNodeId: node.id });
-    const reviewSpy = vi.fn(async () => ({
-      ok: true as const,
-      status: "accepted",
-      unlockedNodeIds: ["work-b"],
-    }));
-    useBlueprintStore.setState({ reviewNode: reviewSpy });
-
-    render(<DiveInDossier node={node} />);
-    fireEvent.click(screen.getByTestId("dossier-seal"));
-    expect(reviewSpy).toHaveBeenCalledWith("review-1", "accept");
-    expect(await screen.findByText("已落印，下游解锁")).toBeTruthy();
-    expect(screen.getByText("下游解锁：#W-03")).toBeTruthy();
-  });
-
-  it("打回修订把结果写在卷宗底部，失败时原样显示中文原因", async () => {
+describe("卷宗 · 卡片颜色", () => {
+  it("通用卡可选颜色并持久化，底部不再出现验收/打回", async () => {
     const node = reviewNode();
     seedDesk([node], [], { dossierNodeId: node.id });
-    useBlueprintStore.setState({
-      reviewNode: vi.fn(async () => ({ ok: true as const, status: "changes_needed", unlockedNodeIds: [] })),
-    });
     render(<DiveInDossier node={node} />);
-    fireEvent.click(screen.getByTestId("dossier-reject"));
-    expect(await screen.findByText("已打回修订，等它改完再来")).toBeTruthy();
 
-    useBlueprintStore.setState({
-      reviewNode: vi.fn(async () => ({ ok: false as const, message: "这张卡已经不在桌上了，刷新一下。" })),
+    expect(screen.queryByTestId("dossier-seal")).toBeNull();
+    expect(screen.queryByTestId("dossier-reject")).toBeNull();
+    expect(screen.queryByText("落印验收")).toBeNull();
+    expect(screen.queryByText("打回修订")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: "竹青" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => {
+      expect(useBlueprintStore.getState().nodes.find((item) => item.id === node.id)?.meta?.cardColor).toBe("sage");
     });
-    fireEvent.click(screen.getByTestId("dossier-seal"));
-    expect(await screen.findByText("这张卡已经不在桌上了，刷新一下。")).toBeTruthy();
-  });
-
-  it("还没到验收的卡：方印禁用并写明原因", () => {
-    const node = makeNode({ id: "work-a", kind: "work", status: "active", x: 0, y: 0 });
-    seedDesk([node], [], { dossierNodeId: node.id });
-    render(<DiveInDossier node={node} />);
-    const seal = screen.getByTestId("dossier-seal");
-    expect((seal as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText("这张卡还没到验收")).toBeTruthy();
   });
 });
 

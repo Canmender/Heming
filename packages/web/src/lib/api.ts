@@ -652,6 +652,19 @@ export const removeWorkspaceMember = (id: string, userId: string, request?: ApiR
     request,
   );
 
+/** 团队所有者设置成员角色：manager 可管理任务与画板待办，member 只能做自己被指派的事。 */
+export const updateWorkspaceMemberRole = (
+  id: string,
+  userId: string,
+  role: "manager" | "member",
+  request?: ApiRequestOptions,
+) =>
+  api<TeamWorkspaceSnapshot>(
+    `/api/teams/${id}/members/${userId}/role`,
+    { method: "PATCH", body: JSON.stringify({ role }) },
+    request,
+  );
+
 /**
  * 自己退出团队（成员自救；owner 不能直接退，服务端 409 要求先转让或解散）。
  * 成功无响应体：退出后这个团队对本人就不可见了，要重新加入得队长再拉一次。
@@ -1032,7 +1045,7 @@ function toArrayBuffer(u8: Uint8Array): ArrayBuffer {
  * 401 与 api() 同口径触发全局 onUnauthorized 并抛 ApiError；不设 Content-Type（GET 取二进制）。
  * 调用方负责在组件卸载/换附件时 URL.revokeObjectURL（见 ChatPage 的 AttachmentPreview）。
  */
-export async function fetchFileBlobUrl(id: string): Promise<string> {
+export async function fetchFileBlob(id: string): Promise<Blob> {
   const headers = new Headers();
   const t = token ?? localStorage.getItem("heming.token");
   if (t) headers.set("Authorization", `Bearer ${t}`);
@@ -1042,7 +1055,11 @@ export async function fetchFileBlobUrl(id: string): Promise<string> {
     if (res.status === 401 && onUnauthorized) onUnauthorized();
     throw new ApiError(res.status, body.error ?? `http ${res.status}`);
   }
-  return URL.createObjectURL(await res.blob());
+  return res.blob();
+}
+
+export async function fetchFileBlobUrl(id: string): Promise<string> {
+  return URL.createObjectURL(await fetchFileBlob(id));
 }
 
 /**

@@ -2,46 +2,26 @@ import { create } from "zustand";
 import { createDefaultStorage, readJson, writeJson } from "../lib/memory/storage.js";
 import { setOverride, type ModelCapabilityOverride } from "../lib/modelCaps.js";
 import {
-  DEFAULT_GATEWAY,
-  fetchGatewayCatalog,
-  normalizeGatewayBaseUrl,
-  type GatewayModel,
-} from "../lib/magpieClient.js";
+  DEFAULT_API_CONFIG,
+  fetchApiCatalog,
+  normalizeApiBaseUrl,
+  type ApiConfig,
+  type ApiModel,
+} from "../lib/apiModelClient.js";
 
-export { DEFAULT_GATEWAY } from "../lib/magpieClient.js";
-export type { GatewayModel } from "../lib/magpieClient.js";
-import type { GatewayConfig as BaseGatewayConfig } from "../lib/magpieClient.js";
-
-/**
- * 网关配置来源（d.91）：
- * - `desktop`：桌面端内置 magpie 托管（地址是主进程反代，端口每次启动可能变，允许自动覆盖）；
- * - `manual`：用户手填（本机另一端口 / 远端已共享的 magpie），**永不被自动覆盖**。
- */
-export interface GatewayConfig extends BaseGatewayConfig {
-  source?: "desktop" | "manual";
-}
+export const DEFAULT_GATEWAY = DEFAULT_API_CONFIG;
+export type GatewayModel = ApiModel;
+export type GatewayConfig = ApiConfig & { source?: "desktop" | "manual" };
 
 /**
- * 模型层（d.89 起）：**和鸣不再直连各家模型供应商**。
- *
- * 一切模型能力都来自本机 magpie 网关（原生组件）：
- * - 用户只配一条「网关地址 + 网关 Key」（本机默认即 magpie 的默认值）；
- * - 模型目录由网关的 `GET /v1/models` 决定（magpie 负责订阅账号、多 Key、额度选路，
- *   所以这里列出的模型就是「用户已经能用的模型」）；
- * - 智能体绑定、候选链都绑定**模型**，不再绑定「连接/服务商」。
- *
- * 旧版本（d.88 及以前）在本机保存的模型连接（`heming.llmConfigs`，含安全存储里的 Key）、
- * 指向这些连接的绑定与候选链，按本轮决定**直接清除**（迁移只做一次，见 `migrateLegacy`）。
+ * 模型层只接受 OpenAI 兼容 API：一组 `baseUrl + key`，模型目录由
+ * `GET /models` 读取。和鸣不再内置或托管任何模型网关进程。
  */
-
-/** 协议只剩 OpenAI 兼容（d.94）：magpie 网关对上游做翻译，和鸣不再有第二种协议。 */
 export type LlmProvider = "openai";
 
 /**
- * 供既有代码消费的「模型档案」：由网关目录**派生**，不落盘、不带用户 Key。
- *
- * 保留这个形状是为了不改动聊天/路由/用量那一层（它们按 profile 取模型与能力）；
- * `baseUrl` 固定为网关地址、`apiKey` 固定为网关 Key——真正的供应商 Key 不在和鸣这里。
+ * 供既有代码消费的「模型档案」：由 API 模型目录派生，不单独落盘。
+ * `baseUrl` / `apiKey` 始终来自当前 API 配置。
  */
 export interface LlmProfile {
   id: string;
@@ -53,11 +33,11 @@ export interface LlmProfile {
   temperature?: number;
   /** 单次回复的最大输出 token；缺省按模型能力表的 maxOutput（未知模型用默认值）。 */
   maxTokens?: number;
-  /** 出站脱敏：对发往网关的请求生效（magpie 的 Privacy masking 语义）。 */
+  /** 出站脱敏：对发往 API 的请求生效。 */
   mask?: boolean;
 }
 
-/** 路由组的一个成员：一个模型（同一网关下的不同模型之间也可以 failover）。 */
+/** 路由组的一个成员：一个模型（同一 API 下的不同模型之间也可以 failover）。 */
 export interface RouteMember {
   /** 模型档案 id（`mp:<模型 id>`）。 */
   profileId: string;
@@ -67,7 +47,7 @@ export interface RouteMember {
   weight?: number;
 }
 
-/** 选路档（语义来自 magpie；数据全部来自本机网关目录与本地记账）。 */
+/** 选路档（数据来自 API 模型目录与本地记账）。 */
 export type RouteStrategy =
   | "order"
   | "smart"
@@ -98,8 +78,8 @@ export function modelIdOfProfile(profileId: string | undefined): string | null {
   return modelId || null;
 }
 
-const KEY_GATEWAY = "heming.magpie.v1";
-const KEY_MODELS = "heming.magpie.models.v1";
+const KEY_GATEWAY = "heming.apiConfig.v1";
+const KEY_MODELS = "heming.apiModels.v1";
 const KEY_BINDINGS = "heming.agentLlm";
 const KEY_PROMPTS = "heming.agentPrompts";
 /** 候选链只存模型档案引用，与绑定/提示词同策略落普通 localStorage。 */
@@ -108,7 +88,7 @@ const KEY_ROUTES = "heming.llmRoutes.v1";
 const KEY_LEGACY_CONFIGS = "heming.llmConfigs";
 const KEY_LEGACY_HEALTH = "heming.llmHealth.v1";
 /** 迁移只做一次：标记落盘后即使有旧键残留也不再清空用户的新绑定。 */
-const KEY_MIGRATED = "heming.magpie.migrated.v1";
+const KEY_MIGRATED = "heming.api.migrated.v1";
 /** d.125：后台任务模型（归档/摘要等不抢主对话的任务用）。空串 = 未设置。 */
 const KEY_BACKGROUND_MODEL = "heming.backgroundModel.v1";
 
@@ -141,18 +121,9 @@ function loadGateway(): GatewayConfig {
   return loadJson<GatewayConfig>(KEY_GATEWAY, { ...DEFAULT_GATEWAY }, (raw) => {
     if (!raw || typeof raw !== "object") return { ...DEFAULT_GATEWAY };
     const obj = raw as Record<string, unknown>;
-    const baseUrl =
-      typeof obj.baseUrl === "string" && obj.baseUrl.trim()
-        ? normalizeGatewayBaseUrl(obj.baseUrl)
-        : DEFAULT_GATEWAY.baseUrl;
-    const key = typeof obj.key === "string" && obj.key.trim() ? obj.key.trim() : DEFAULT_GATEWAY.key;
-    const source =
-      obj.source === "desktop" || obj.source === "manual"
-        ? obj.source
-        : baseUrl === DEFAULT_GATEWAY.baseUrl
-          ? "desktop"
-          : "manual";
-    return { baseUrl, key, source } as GatewayConfig;
+    const baseUrl = typeof obj.baseUrl === "string" ? normalizeApiBaseUrl(obj.baseUrl) : "";
+    const key = typeof obj.key === "string" ? obj.key.trim() : "";
+    return { baseUrl, key, source: "manual" };
   });
 }
 
@@ -186,10 +157,7 @@ function loadRoutes(): RouteGroup[] {
 }
 
 /**
- * 把网关目录映射成聊天/路由层用的模型档案。
- *
- * 同时把目录里的窗口/输出上限/视觉能力写进 `modelCaps` 的本机覆盖表——
- * 这样「能力判定」与网关实际提供的模型一致，而不是继续沿用旧的内置厂商价目/能力表。
+ * 把 API 模型目录映射成聊天/路由层用的模型档案，并同步能力覆盖。
  */
 function profilesOf(gateway: GatewayConfig, models: GatewayModel[]): LlmProfile[] {
   return models.map((model) => ({
@@ -278,9 +246,9 @@ export interface GatewayCatalogResult {
 
 interface LlmState {
   gateway: GatewayConfig;
-  /** 网关目录缓存（离线也能展示上次的模型列表）。 */
+  /** API 模型目录缓存（离线也能展示上次的模型列表）。 */
   models: GatewayModel[];
-  /** 最近一次成功读到的 magpie 版本（展示用）。 */
+  /** 兼容旧 UI 的目录版本字段；API 模式通常为空。 */
   gatewayVersion?: string;
   /**
    * 后台任务模型（d.125）：归档、摘要、议程提取这类后台任务用的模型 id。
@@ -293,9 +261,9 @@ interface LlmState {
   prompts: Record<string, string>;
   routes: RouteGroup[];
   setGateway: (next: GatewayConfig) => void;
-  /** 桌面端反代地址（d.91）：仅在用户没手动指定网关时自动采用，并持久化。 */
+  /** 兼容旧页面的空实现；API 模式不再自动采用桌面网关。 */
   adoptDesktopGateway: (baseUrl: string) => boolean;
-  /** 从网关重新读目录；成功后同步模型档案与能力覆盖。 */
+  /** 从 API 重新读目录；成功后同步模型档案与能力覆盖。 */
   refreshCatalog: () => Promise<GatewayCatalogResult>;
   /** 直接写入目录（测试与离线恢复用）。 */
   setModels: (models: GatewayModel[], version?: string) => void;
@@ -335,29 +303,18 @@ export const useLlmStore = create<LlmState>((set, get) => ({
   routes: loadRoutes(),
   setGateway(next) {
     const gateway: GatewayConfig = {
-      baseUrl: normalizeGatewayBaseUrl(next.baseUrl) || DEFAULT_GATEWAY.baseUrl,
-      key: next.key.trim() || DEFAULT_GATEWAY.key,
-      // 用户在表单里保存 = 手动指定；桌面端自动采用另走 adoptDesktopGateway。
-      source: next.source ?? "manual",
+      baseUrl: normalizeApiBaseUrl(next.baseUrl),
+      key: next.key.trim(),
+      source: "manual",
     };
     writeJson(createDefaultStorage(), KEY_GATEWAY, gateway, 4 * 1024);
-    // 网关变了：已有档案的地址/Key 立刻跟着换（模型列表下一次刷新再更新）
     set({ gateway, profiles: profilesOf(gateway, get().models) });
   },
-  adoptDesktopGateway(baseUrl) {
-    const current = get().gateway;
-    const normalized = normalizeGatewayBaseUrl(baseUrl);
-    if (!normalized) return false;
-    // 手动指定过网关（例如远端 magpie）就不覆盖用户的决定。
-    if (current.source === "manual") return false;
-    if (current.baseUrl === normalized) return true;
-    const gateway: GatewayConfig = { baseUrl: normalized, key: current.key, source: "desktop" };
-    writeJson(createDefaultStorage(), KEY_GATEWAY, gateway, 4 * 1024);
-    set({ gateway, profiles: profilesOf(gateway, get().models) });
-    return true;
+  adoptDesktopGateway() {
+    return false;
   },
   async refreshCatalog() {
-    const catalog = await fetchGatewayCatalog(get().gateway);
+    const catalog = await fetchApiCatalog(get().gateway);
     const models = catalog.models;
     writeJson(createDefaultStorage(), KEY_MODELS, models, 512 * 1024);
     applyCapabilityOverrides(models);

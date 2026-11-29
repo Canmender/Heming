@@ -18,25 +18,54 @@ export function isTeamLeader(
   return team.ownerId === userId;
 }
 
-/** 角色文案：给成员列表与任务行用。 */
+/** 团队成员角色；旧数据可能仍把管理者写成 maintainer，这里一并兼容。 */
+export type TeamRoleLike = "owner" | "manager" | "maintainer" | "member";
+
+/** 管理者判定：owner 天然是管理者，manager（或旧名 maintainer）也可管理任务与团队画板待办。 */
+export function isTeamManager(role: TeamRoleLike | null | undefined): boolean {
+  return role === "owner" || role === "manager" || role === "maintainer";
+}
+
+/** 从成员列表里找当前用户的角色并判断管理权限；找不到时从严。 */
+export function canManageTeamTasks(
+  members: readonly {
+    userId?: string;
+    id?: string;
+    user?: { id?: string };
+    role?: TeamRoleLike;
+  }[],
+  userId: string | null | undefined,
+): boolean {
+  if (!userId) return false;
+  const member = members.find(
+    (item) => item.userId === userId || item.id === userId || item.user?.id === userId,
+  );
+  return isTeamManager(member?.role);
+}
+
+/** 角色文案：给成员列表与任务行用。role 缺失时退回「创建者即组长」的旧口径。 */
 export function teamRoleText(
   team: { ownerId?: string | null } | null | undefined,
   userId: string | null | undefined,
-): "组长" | "成员" {
-  return isTeamLeader(team, userId) ? "组长" : "成员";
+  role?: TeamRoleLike | null,
+): "组长" | "管理者" | "成员" {
+  if (isTeamLeader(team, userId)) return "组长";
+  return isTeamManager(role) ? "管理者" : "成员";
 }
 
-/** 成员下拉里的后缀：组长要看得出来，否则「为什么他能派活我不能」没有解释。 */
+/** 成员下拉里的后缀：管理角色要看得出来，否则「为什么他能派活我不能」没有解释。 */
 export function memberLabel(
   member: { id: string; displayName: string },
   team: { ownerId?: string | null } | null | undefined,
+  role?: TeamRoleLike | null,
 ): string {
-  return isTeamLeader(team, member.id) ? `${member.displayName}（组长）` : member.displayName;
+  const text = teamRoleText(team, member.id, role);
+  return text === "成员" ? member.displayName : `${member.displayName}（${text}）`;
 }
 
 /** 非组长看到的说明：为什么不让他选别人。 */
 export const LEADER_ASSIGN_HINT =
-  "只有组长能把任务派给别人：你可以给自己派活，或者留空等认领。";
+  "只有组长或管理者能把任务派给别人：普通成员可以认领，或做已经指派给自己的事。";
 
 /** 指派之后的一句交代：让对方知道这不是一行死数据。 */
 export function assigneeAgentHint(name: string): string {

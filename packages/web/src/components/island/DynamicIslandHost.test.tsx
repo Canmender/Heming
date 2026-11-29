@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useIslandStore } from "../../store/island.js";
@@ -8,6 +8,7 @@ import type {
   IslandTurnProgressActivity,
 } from "../../lib/island/types.js";
 import { DynamicIslandHost } from "./DynamicIslandHost.js";
+import { CANVAS_FILE_DRAG_MIME, encodeCanvasFileDrag } from "../../lib/blueprint/fileDrag.js";
 
 const AT = 1_700_000_000_000;
 
@@ -78,17 +79,17 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.getByTestId("island-expanded")).toBeInTheDocument();
   });
 
-  it("Esc 收起活动卡并把形态还给 Compact", () => {
+  it("Esc 收起活动卡并把形态还给 Compact", async () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
     fireEvent.keyDown(window, { key: "i", ctrlKey: true, shiftKey: true });
 
     fireEvent.keyDown(screen.getByTestId("island-expanded"), { key: "Escape" });
-    expect(screen.queryByTestId("island-expanded")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("island-expanded")).toBeNull());
     expect(screen.getByTestId("island-compact")).toBeInTheDocument();
   });
 
-  it("Ctrl+Shift+I 切换展开，不打断输入框里的打字", () => {
+  it("Ctrl+Shift+I 切换展开，不打断输入框里的打字", async () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
 
@@ -96,16 +97,16 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.getByTestId("island-expanded")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "i", ctrlKey: true, shiftKey: true });
-    expect(screen.queryByTestId("island-expanded")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("island-expanded")).toBeNull());
   });
 
-  it("点岛外收起，但活动本身不消失", () => {
+  it("点岛外收起，但活动本身不消失", async () => {
     render(<DynamicIslandHost />);
     act(() => { useIslandStore.getState().upsertActivity(turnProgress(), AT); });
     fireEvent.keyDown(window, { key: "i", ctrlKey: true, shiftKey: true });
 
     fireEvent.pointerDown(document.body);
-    expect(screen.queryByTestId("island-expanded")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("island-expanded")).toBeNull());
     expect(useIslandStore.getState().activities).toHaveLength(1);
   });
 
@@ -143,6 +144,57 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
         delete document.documentElement.dataset.theme;
       });
     }
+  });
+
+  it("资料袋文件拖到顶部时显示跨看板文件投放面板", () => {
+    render(<DynamicIslandHost />);
+    const payload = encodeCanvasFileDrag({
+      fileId: "bag-file",
+      name: "方案.pdf",
+      mime: "application/pdf",
+      size: 12,
+      uploadedAt: 1,
+      kind: "resource",
+      originScope: "personal",
+      originBoardId: "board-a",
+      cloudSynced: true,
+    });
+    fireEvent.dragOver(window, {
+      clientY: 24,
+      dataTransfer: { types: [CANVAS_FILE_DRAG_MIME], getData: () => payload },
+    });
+    const panel = screen.getByRole("region", { name: "文件跨看板传递" });
+    expect(panel).toHaveTextContent("方案.pdf");
+    expect(panel).toHaveTextContent("文件保存在云端");
+  });
+
+  it("看板胶囊按名称长度伸缩，集成面板不再提供协同舱", () => {
+    useBlueprintStore.setState({
+      localOnly: false,
+      teamName: "产品设计与交付协作组",
+      members: [],
+      nodes: [],
+    });
+    render(<DynamicIslandHost />);
+    const board = screen.getByTestId("island-dormant");
+    expect(Number.parseFloat(board.style.width)).toBeGreaterThan(170);
+    fireEvent.click(screen.getByTestId("island-seg-integrations"));
+    expect(screen.queryByTestId("island-cabin-entry")).toBeNull();
+    expect(screen.queryByText("协同舱")).toBeNull();
+  });
+
+  it("拖动卡片分组靠近灵动岛时显示跨看板投放面板", () => {
+    render(<DynamicIslandHost />);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("heming:card-drag-near-island", {
+        detail: { frameId: "frame-a", title: "发布分组", cardCount: 3 },
+      }));
+    });
+    const panel = screen.getByRole("region", { name: "跨看板传递" });
+    expect(panel).toHaveTextContent("松手复制到");
+    expect(panel).toHaveTextContent("发布分组（3 卡）");
+    expect(panel).toHaveTextContent("默认保留本面板");
+    act(() => window.dispatchEvent(new CustomEvent("heming:card-drag-leave-island")));
   });
 
   it("三颗独立胶囊区分团队态与个人态，集成面板不含和鸣会话", () => {

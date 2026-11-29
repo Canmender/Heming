@@ -24,6 +24,7 @@ import {
   CreateWorkspaceTeamBodySchema,
   UpdateWorkspaceTeamBodySchema,
   AddTeamMemberBodySchema,
+  UpdateTeamMemberRoleBodySchema,
   TransferTeamOwnerBodySchema,
   CreateTeamPlanBodySchema,
   UpdateTeamPlanBodySchema,
@@ -1088,6 +1089,43 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     res.json(result);
   });
 
+  app.patch("/api/teams/:id/members/:userId/role", authOnly, (req, res) => {
+    const parsed = UpdateTeamMemberRoleBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "invalid body" });
+      return;
+    }
+    const beforeRole = store.getWorkspaceTeam(req.params.id, userId(req));
+    const result = store.updateWorkspaceMemberRole(
+      req.params.id,
+      userId(req),
+      req.params.userId,
+      parsed.data.role,
+    );
+    if (result === null) {
+      res.status(404).json({ error: "成员不存在" });
+      return;
+    }
+    if (result === "forbidden") {
+      res.status(403).json({ error: "只有团队所有者可以设置管理者" });
+      return;
+    }
+    if (result === "owner") {
+      res.status(409).json({ error: "团队所有者不能直接降级，请先转让团队" });
+      return;
+    }
+    const memberName = memberNameIn(beforeRole, req.params.userId);
+    pushTeamEvent(
+      req.params.id,
+      userId(req),
+      "member_role_changed",
+      parsed.data.role === "manager"
+        ? `把 ${memberName} 设为管理者`
+        : `把 ${memberName} 调整为成员`,
+    );
+    res.json(result);
+  });
+
   // 自己退出团队（P1-4）。刻意不用 DELETE /members/:userId —— 会被「移除别人」那条路由吃掉，
   // 而且语义是「我走」不是「owner 踢人」，单独一个动词更清楚。
   app.post("/api/teams/:id/leave", authOnly, (req, res) => {
@@ -1247,6 +1285,9 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
   const attachmentMissing = (fileId: string | null | undefined): boolean =>
     typeof fileId === "string" && store.getFile(fileId) === null;
 
+  const bagFilesMissing = (files: Array<{ fileId: string }> | undefined): boolean =>
+    (files ?? []).some((file) => store.getFile(file.fileId) === null);
+
   app.post("/api/teams/:id/tasks", authOnly, (req, res) => {
     const parsed = CreateTeamTaskBodySchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1255,6 +1296,10 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     if (attachmentMissing(parsed.data.attachmentFileId)) {
       res.status(400).json({ error: "交付物文件不存在，请先在共享文件库上传" });
+      return;
+    }
+    if (bagFilesMissing(parsed.data.bagFiles)) {
+      res.status(400).json({ error: "资料袋文件不存在，请先在共享文件库上传" });
       return;
     }
     const result = store.createTeamTask(req.params.id, userId(req), parsed.data);
@@ -1267,7 +1312,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       return;
     }
     if (result === "not_leader") {
-      res.status(403).json({ error: "只有组长可以把任务派给别人（成员只能认领或做自己的）" });
+      res.status(403).json({ error: "只有组长或管理者可以把任务派给别人（普通成员只能认领或做自己的）" });
       return;
     }
     if (result === "assignee_not_member") {
@@ -1330,6 +1375,10 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       res.status(400).json({ error: "交付物文件不存在，请先在共享文件库上传" });
       return;
     }
+    if (parsed.data.items.some((item) => bagFilesMissing(item.bagFiles))) {
+      res.status(400).json({ error: "资料袋文件不存在，请先在共享文件库上传" });
+      return;
+    }
     const result = store.createTeamTasksBatch(req.params.id, userId(req), parsed.data.items);
     if (result === null) {
       res.status(404).json({ error: "团队不存在" });
@@ -1337,7 +1386,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
     }
     const errors: Record<string, string> = {
       forbidden: "只有团队成员可以派任务",
-      not_leader: "只有组长可以把任务派给别人（成员只能认领或做自己的）",
+      not_leader: "只有组长或管理者可以把任务派给别人（普通成员只能认领或做自己的）",
       assignee_not_member: "只能把任务指派给团队成员",
       plan_not_found: "方案不属于该团队",
       blocker_not_found: "前置任务不存在或不属于这个团队",
@@ -1443,6 +1492,10 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       res.status(400).json({ error: "交付物文件不存在，请先在共享文件库上传" });
       return;
     }
+    if (bagFilesMissing(parsed.data.bagFiles)) {
+      res.status(400).json({ error: "资料袋文件不存在，请先在共享文件库上传" });
+      return;
+    }
     const patchBeforeSnap = store.getWorkspaceTeam(req.params.id, userId(req));
     const patchBeforeTask = patchBeforeSnap?.tasks.find((x) => x.id === req.params.taskId) ?? null;
     // 交付门禁（文档02 §5.2）：看板直接拖到 done 也必须写一句 result，与工具侧同口径。
@@ -1471,7 +1524,7 @@ export function createApp(store: Store, opts?: CreateAppOptions): express.Expres
       return;
     }
     if (result === "not_leader") {
-      res.status(403).json({ error: "只有组长可以把任务派给别人（成员只能认领或做自己的）" });
+      res.status(403).json({ error: "只有组长或管理者可以把任务派给别人（普通成员只能认领或做自己的）" });
       return;
     }
     if (result === "blocker_not_found") {

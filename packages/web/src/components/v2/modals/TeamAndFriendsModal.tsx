@@ -8,12 +8,19 @@
  * 所有请求都走 `useEffect` + 取消标志或序号守卫；失败只落一行内联提示，不抛白屏。
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import type { WorkspaceTeam } from "@heming/shared";
+import type { TeamMemberRole, TeamWorkspaceSnapshot, WorkspaceTeam } from "@heming/shared";
 
-import { createWorkspaceTeam, fetchWorkspaceTeam, fetchWorkspaceTeams } from "../../../lib/api.js";
+import {
+  createWorkspaceTeam,
+  fetchWorkspaceTeam,
+  fetchWorkspaceTeams,
+  updateWorkspaceMemberRole,
+} from "../../../lib/api.js";
 import { friendsApi } from "../../../lib/v2Api.js";
 import type { FriendDTO, FriendRequestDTO, UserBriefDTO } from "../../../lib/v2Contract.js";
 import { useBlueprintStore } from "../../../store/blueprint.js";
+import { useAuthStore } from "../../../store/auth.js";
+import { teamRoleText } from "../../../lib/team/roles.js";
 import { ModalFrame } from "./ModalFrame.js";
 import { shortError } from "./errors.js";
 
@@ -30,7 +37,7 @@ type Notice = { tone: "ok" | "error"; text: string } | null;
 
 export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFriendsModalProps) {
   const storeTeamId = useBlueprintStore((state) => state.teamId);
-  const storeTeamName = useBlueprintStore((state) => state.teamName);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const activeTeamId = teamId ?? storeTeamId;
 
   const mountedRef = useRef(true);
@@ -46,6 +53,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
   /* ── A. 我的团队 ───────────────────────────────────────────────── */
 
   const [teams, setTeams] = useState<WorkspaceTeam[]>([]);
+  const [teamSnapshots, setTeamSnapshots] = useState<Record<string, TeamWorkspaceSnapshot>>({});
   const [memberCounts, setMemberCounts] = useState<Record<string, number | null>>({});
   const [teamsState, setTeamsState] = useState<LoadState>("loading");
   const [teamsError, setTeamsError] = useState("");
@@ -65,18 +73,24 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
         if (cancelled) return;
         setTeams(list.teams);
         setTeamsState("ready");
-        const counts = await Promise.all(
+        const loaded = await Promise.all(
           list.teams.map(async (team) => {
             try {
-              const snapshot = await fetchWorkspaceTeam(team.id);
-              return [team.id, snapshot.members.length] as [string, number];
+              return [team.id, await fetchWorkspaceTeam(team.id)] as const;
             } catch {
-              return [team.id, null] as [string, number | null];
+              return [team.id, null] as const;
             }
           }),
         );
         if (cancelled) return;
-        setMemberCounts(Object.fromEntries(counts));
+        const snapshots: Record<string, TeamWorkspaceSnapshot> = {};
+        const counts: Record<string, number | null> = {};
+        for (const [id, snapshot] of loaded) {
+          if (snapshot) snapshots[id] = snapshot;
+          counts[id] = snapshot?.members.length ?? null;
+        }
+        setTeamSnapshots(snapshots);
+        setMemberCounts(counts);
       } catch (error) {
         if (cancelled) return;
         setTeamsState("error");
@@ -239,7 +253,36 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
   /* 邀请入队：优先邀请进当前团队；没有团队身份时按钮禁用并说明原因。 */
   const currentTeam = teams.find((team) => team.id === activeTeamId) ?? null;
   const inviteTarget = currentTeam ?? teams[0] ?? null;
+  const currentSnapshot = currentTeam ? teamSnapshots[currentTeam.id] : undefined;
+  const currentMembership = currentSnapshot?.members.find((member) => member.user.id === currentUserId);
+  const canManageMembers = Boolean(currentTeam && currentUserId && currentTeam.ownerId === currentUserId);
+  const inviteTargetSnapshot = inviteTarget ? teamSnapshots[inviteTarget.id] : undefined;
+  const canManageInviteTarget = Boolean(
+    inviteTarget && currentUserId && inviteTargetSnapshot?.team.ownerId === currentUserId,
+  );
   const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [roleUpdatingId, setRoleUpdatingId] = useState<string | null>(null);
+
+  const changeMemberRole = async (userId: string, role: Exclude<TeamMemberRole, "owner">) => {
+    if (!currentTeam) return;
+    setRoleUpdatingId(userId);
+    try {
+      const snapshot = await updateWorkspaceMemberRole(currentTeam.id, userId, role);
+      if (!mountedRef.current) return;
+      setTeamSnapshots((prev) => ({ ...prev, [currentTeam.id]: snapshot }));
+      setMemberCounts((prev) => ({ ...prev, [currentTeam.id]: snapshot.members.length }));
+      const member = snapshot.members.find((item) => item.user.id === userId);
+      setNotice({
+        tone: "ok",
+        text: `${member?.user.displayName ?? "该成员"}已设为${role === "manager" ? "管理者" : "成员"}。`,
+      });
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setNotice({ tone: "error", text: shortError(error, "成员角色没改成功，稍后再试。") });
+    } finally {
+      if (mountedRef.current) setRoleUpdatingId(null);
+    }
+  };
 
   const inviteFriend = async (friend: FriendDTO) => {
     if (!inviteTarget) return;
@@ -297,7 +340,12 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
     }
   };
 
-  const canInvite = inviteTarget !== null;
+  const canInvite = inviteTarget !== null && canManageInviteTarget;
+  const onlineFriendCount = friends.filter((friend) => friend.online).length;
+  const sortedFriends = [...friends].sort((a, b) =>
+    Number(Boolean(b.online)) - Number(Boolean(a.online)) ||
+    (a.displayName || a.username).localeCompare(b.displayName || b.username, "zh-Hans-CN"),
+  );
 
   return (
     <ModalFrame
@@ -334,6 +382,9 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           {teams.map((team) => {
             const isCurrent = team.id === activeTeamId;
             const count = memberCounts[team.id];
+            const role = teamSnapshots[team.id]?.members.find(
+              (member) => member.user.id === currentUserId,
+            )?.role;
             return (
               <li key={team.id}>
                 <button
@@ -355,6 +406,9 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
                           当前
                         </span>
                       ) : null}
+                      <span className={`vm-badge${role === "member" || !role ? " vm-badge--quiet" : ""}`}>
+                        {teamRoleText(team, currentUserId, role)}
+                      </span>
                     </span>
                     <span className="vm-meta">{team.goal?.trim() || "还没有写目标"}</span>
                   </span>
@@ -366,6 +420,69 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
             );
           })}
         </ul>
+
+        {currentTeam ? (
+          <div className="vm-card vm-card--flat vm-team-members" aria-label={`${currentTeam.name} 团队成员`}>
+            <div className="vm-section__head">
+              <h4 className="vm-section__title">团队成员与管理者</h4>
+              <span className="vm-section__hint">
+                {currentMembership
+                  ? `我的身份：${teamRoleText(currentTeam, currentUserId, currentMembership.role)}`
+                  : "正在确认身份"}
+              </span>
+            </div>
+            <p className="vm-meta">
+              {canManageMembers
+                ? "所有者可把成员设为管理者；管理者可以创建和管理任务、在团队画板创建待办。"
+                : "只有团队所有者可以调整成员角色。"}
+            </p>
+            {currentSnapshot ? (
+              <ul className="vm-list" aria-label="团队成员与角色">
+                {currentSnapshot.members.map((member) => {
+                  const roleText = teamRoleText(currentTeam, member.user.id, member.role);
+                  return (
+                    <li key={member.user.id} className="vm-row">
+                      <span className="vm-row__main">
+                        <span className="vm-name">
+                          <span
+                            className={`vm-dot${member.online ? " vm-dot--online" : ""}`}
+                            aria-label={member.online ? "在线" : "离线"}
+                            role="img"
+                          />
+                          {member.user.displayName}
+                          <span className={`vm-badge${member.role === "member" ? " vm-badge--quiet" : ""}`}>
+                            {roleText}
+                          </span>
+                        </span>
+                        <span className="vm-meta">@{member.user.username} · {member.online ? "在线" : "离线"}</span>
+                      </span>
+                      {canManageMembers && member.role !== "owner" ? (
+                        <label className="vm-role-field">
+                          <span className="vm-visually-hidden">设置 {member.user.displayName} 的角色</span>
+                          <select
+                            className="vm-input vm-role-select"
+                            aria-label={`设置 ${member.user.displayName} 的角色`}
+                            value={member.role}
+                            disabled={roleUpdatingId === member.user.id}
+                            onChange={(event) => void changeMemberRole(
+                              member.user.id,
+                              event.target.value as "manager" | "member",
+                            )}
+                          >
+                            <option value="member">成员</option>
+                            <option value="manager">管理者</option>
+                          </select>
+                        </label>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="vm-empty">成员名单暂时没读到。</p>
+            )}
+          </div>
+        ) : null}
 
         <form className="vm-card vm-card--flat" onSubmit={submitTeam} aria-label="新建团队">
           <div className="vm-form-grid">
@@ -404,6 +521,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
           <h3 id="vm-friends-heading" className="vm-section__title">
             好友
           </h3>
+          <span className="vm-section__hint">{friends.length} 位好友 · {onlineFriendCount} 位在线</span>
         </div>
 
         <div className="vm-inline">
@@ -506,7 +624,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
         ) : null}
 
         <ul className="vm-list" aria-label="好友列表">
-          {friends.map((friend) => (
+          {sortedFriends.map((friend) => (
             <li key={friend.userId} className="vm-row">
               <span className="vm-row__main">
                 <span className="vm-name">
@@ -550,7 +668,7 @@ export function TeamAndFriendsModal({ onClose, teamId, onSelectTeam }: TeamAndFr
                     onClick={() => void inviteFriend(friend)}
                     disabled={!canInvite || invitingId === friend.userId}
                     aria-label={`邀请 ${friend.displayName || friend.username} 加入团队`}
-                    title={canInvite ? undefined : "本机模式无法邀请"}
+                    title={canInvite ? undefined : "只有团队所有者可以把好友邀请进团队"}
                   >
                     {invitingId === friend.userId ? "正在邀请…" : "邀请入队"}
                   </button>

@@ -248,7 +248,10 @@ export function initSchema(db: DatabaseSyncType): void {
       constraints_text TEXT NOT NULL DEFAULT '',
       knowledge_doc_ids TEXT NOT NULL DEFAULT '[]',
       verification_summary TEXT NOT NULL DEFAULT '',
-      rework_count INTEGER NOT NULL DEFAULT 0
+      rework_count INTEGER NOT NULL DEFAULT 0,
+      todo_group_id TEXT,
+      todo_group_title TEXT NOT NULL DEFAULT '',
+      bag_files_json TEXT NOT NULL DEFAULT '[]'
     );
   CREATE TABLE IF NOT EXISTS team_task_comments (
     id TEXT PRIMARY KEY,
@@ -452,6 +455,15 @@ export function initSchema(db: DatabaseSyncType): void {
   }
   if (!taskCols.some((c) => c.name === "rework_count")) {
     db.exec("ALTER TABLE team_tasks ADD COLUMN rework_count INTEGER NOT NULL DEFAULT 0");
+  }
+  if (!taskCols.some((c) => c.name === "todo_group_id")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN todo_group_id TEXT");
+  }
+  if (!taskCols.some((c) => c.name === "todo_group_title")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN todo_group_title TEXT NOT NULL DEFAULT ''");
+  }
+  if (!taskCols.some((c) => c.name === "bag_files_json")) {
+    db.exec("ALTER TABLE team_tasks ADD COLUMN bag_files_json TEXT NOT NULL DEFAULT '[]'");
   }
 
   // 文档02 P2：团队知识文档类型（doc / rule / skill）与版本号。

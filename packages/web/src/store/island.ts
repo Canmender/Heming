@@ -387,20 +387,17 @@ export const useIslandStore = create<IslandState>((set, get) => {
           const blueprint = useBlueprintStore.getState();
           blueprint.closeOverlay();
           blueprint.closeModal();
-          blueprint.setCabinOpen(false);
           if (action.nodeId) blueprint.openDossier(action.nodeId);
           else blueprint.select(null);
           return;
         }
         case "nav:open-board": {
           const blueprint = useBlueprintStore.getState();
-          blueprint.setCabinOpen(false);
           blueprint.setBoardExpanded(true);
           return;
         }
         case "nav:open-dialogue": {
           const blueprint = useBlueprintStore.getState();
-          blueprint.setCabinOpen(false);
           blueprint.openOverlay("conversation");
           return;
         }

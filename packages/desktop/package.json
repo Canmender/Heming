@@ -1,6 +1,6 @@
 {
   "name": "@heming/desktop",
-  "version": "418.4.202",
+  "version": "419.4.214",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -8,11 +8,10 @@
     "start": "electron .",
     "dist": "node ../../scripts/build-desktop-web.mjs && node ../../scripts/build-desktop.mjs --win nsis",
     "build:web": "node ../../scripts/build-desktop-web.mjs",
-    "typecheck": "node --check resources/magpie/bun-shim.cjs && node --check data-root.js && node --check main.js && node --check window-state.js && node --check secure-origins.js && node --check app-config.js && node --check splash-config.js && node --check splash-lifecycle.js && node --check splash-preload.js && node --check app-protocol.js && node --check title-bar.js && node --check mcp-stdio.js && node --check child-kill.js && node --check app-version.js && node --check auto-update.js && node --check update-helper.js && node --check bundled-runtime.js && node --check local-runtime.js && node --check wiki-fs.js && node --check vault-fs.js && node --check vault-watch.js && node --check chart-fs.js && node --check export-fs.js && node --check notify-bridge.js && node --check infohub-bridge.js && node --check http-bridge.js && node --check infohub-engine.js && node --check module-package.js && node --check module-store.js && node --check module-download.js && node --check infohub-engine.js && node --check crash-log.js && node --check csp-report.js && node --check secret-store.js && node --check sessionlog-store.js && node --check magpie-host.js && node --check magpie-proxy.js && node --check magpie-cli.js && node --check magpie-domestic.js && node --check shell-run.js && node --check smoke.js && node --check smoke/main.js && node --check island-window.js && node --check island-bridge.js && node --check island-preload.js && node --check preload.js",
-    "test": "node --check resources/magpie/bun-shim.cjs && node --check data-root.js && node --check main.js && node --check window-state.js && node --check secure-origins.js && node --check app-config.js && node --check splash-config.js && node --check splash-lifecycle.js && node --check splash-preload.js && node --check app-protocol.js && node --check title-bar.js && node --check mcp-stdio.js && node --check child-kill.js && node --check app-version.js && node --check auto-update.js && node --check update-helper.js && node --check bundled-runtime.js && node --check local-runtime.js && node --check wiki-fs.js && node --check vault-fs.js && node --check vault-watch.js && node --check chart-fs.js && node --check export-fs.js && node --check notify-bridge.js && node --check infohub-bridge.js && node --check http-bridge.js && node --check infohub-engine.js && node --check crash-log.js && node --check csp-report.js && node --check secret-store.js && node --check sessionlog-store.js && node --check magpie-host.js && node --check magpie-proxy.js && node --check magpie-cli.js && node --check magpie-domestic.js && node --check shell-run.js && node --check smoke.js && node --check smoke/main.js && node --check island-window.js && node --check island-bridge.js && node --check island-preload.js && node --check preload.js && node --test data-root.test.js && node --test app-protocol.test.js && node --test app-version.test.js && node --test auto-update.test.js && node --test update-helper.test.js && node --test bundled-runtime.test.js && node --test changelog-sync.test.js && node --test chart-fs.test.js && node --test child-kill.test.js && node --test crash-log.test.js && node --test csp-report.test.js && node --test secret-store.test.js && node --test export-fs.test.js && node --test path-guard.test.js && node --test file-fs.test.js && node --test shell-run.test.js && node --test wiki-fs.test.js && node --test vault-fs.test.js && node --test infohub-bridge.test.js && node --test http-bridge.test.js && node --test infohub-engine.test.js && node --check module-package.js && node --check module-store.js && node --check module-download.js && node --check infohub-engine.js && node --test module-package.test.js && node --test module-store.test.js && node --test module-download.test.js && node --test sessionlog-store.test.js && node --test main.test.js && node --test local-runtime.test.js && node --test mcp-stdio.test.js && node --test notify-bridge.test.js && node --test notify-bridge.stress.test.js && node --test island-window.test.js && node --test island-bridge.test.js && node --test preload.test.js && node --test secure-origins.test.js && node --test splash-lifecycle.test.js && node --test splash.test.js && node --test title-bar.test.js && node --test version-sync.test.js && node --test window-state.test.js && node --test magpie-host.test.js && node --test magpie-proxy.test.js && node --test magpie-cli.test.js && node --test magpie-domestic.test.js && node --test bun-shim.test.js && node --test magpie-wiring.test.js && node --test package-files.test.js && node --test wordmark-drift.test.js && node --test smoke-script.test.js && node --test vendored-core.test.js && node --test menu-shell.test.js && node --test quickask-scope.test.js",
-    "magpie:fetch": "node ../../scripts/fetch-magpie.mjs",
-    "magpie:domestic": "node ../../scripts/build-magpie-domestic.mjs",
-    "smoke": "node smoke.js"
+    "typecheck": "node --check data-root.js && node --check main.js && node --check window-state.js && node --check secure-origins.js && node --check app-config.js && node --check splash-config.js && node --check splash-lifecycle.js && node --check splash-preload.js && node --check app-protocol.js && node --check title-bar.js && node --check mcp-stdio.js && node --check child-kill.js && node --check app-version.js && node --check auto-update.js && node --check update-helper.js && node --check bundled-runtime.js && node --check local-runtime.js && node --check wiki-fs.js && node --check vault-fs.js && node --check vault-watch.js && node --check chart-fs.js && node --check export-fs.js && node --check notify-bridge.js && node --check infohub-bridge.js && node --check http-bridge.js && node --check infohub-engine.js && node --check module-package.js && node --check module-store.js && node --check module-download.js && node --check infohub-engine.js && node --check crash-log.js && node --check csp-report.js && node --check secret-store.js && node --check sessionlog-store.js && node --check shell-run.js && node --check smoke.js && node --check smoke/main.js && node --check island-window.js && node --check island-bridge.js && node --check island-preload.js && node --check preload.js",
+    "test": "node --check data-root.js && node --check main.js && node --check window-state.js && node --check secure-origins.js && node --check app-config.js && node --check splash-config.js && node --check splash-lifecycle.js && node --check splash-preload.js && node --check app-protocol.js && node --check title-bar.js && node --check mcp-stdio.js && node --check child-kill.js && node --check app-version.js && node --check auto-update.js && node --check update-helper.js && node --check bundled-runtime.js && node --check local-runtime.js && node --check wiki-fs.js && node --check vault-fs.js && node --check vault-watch.js && node --check chart-fs.js && node --check export-fs.js && node --check notify-bridge.js && node --check infohub-bridge.js && node --check http-bridge.js && node --check infohub-engine.js && node --check crash-log.js && node --check csp-report.js && node --check secret-store.js && node --check sessionlog-store.js && node --check shell-run.js && node --check smoke.js && node --check smoke/main.js && node --check island-window.js && node --check island-bridge.js && node --check island-preload.js && node --check preload.js && node --test data-root.test.js && node --test app-protocol.test.js && node --test app-version.test.js && node --test auto-update.test.js && node --test update-helper.test.js && node --test bundled-runtime.test.js && node --test changelog-sync.test.js && node --test chart-fs.test.js && node --test child-kill.test.js && node --test crash-log.test.js && node --test csp-report.test.js && node --test secret-store.test.js && node --test export-fs.test.js && node --test path-guard.test.js && node --test file-fs.test.js && node --test shell-run.test.js && node --test wiki-fs.test.js && node --test vault-fs.test.js && node --test infohub-bridge.test.js && node --test http-bridge.test.js && node --test infohub-engine.test.js && node --check module-package.js && node --check module-store.js && node --check module-download.js && node --check infohub-engine.js && node --test module-package.test.js && node --test module-store.test.js && node --test module-download.test.js && node --test sessionlog-store.test.js && node --test main.test.js && node --test local-runtime.test.js && node --test mcp-stdio.test.js && node --test notify-bridge.test.js && node --test notify-bridge.stress.test.js && node --test island-window.test.js && node --test island-bridge.test.js && node --test preload.test.js && node --test secure-origins.test.js && node --test splash-lifecycle.test.js && node --test splash.test.js && node --test title-bar.test.js && node --test version-sync.test.js && node --test window-state.test.js && node --test package-files.test.js && node --test wordmark-drift.test.js && node --test smoke-script.test.js && node --test menu-shell.test.js && node --test quickask-scope.test.js",
+    "smoke": "node smoke.js",
+    "dist:mac": "node ../../scripts/build-desktop.mjs --mac dmg zip --x64 --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "^45.2.1",
@@ -82,10 +81,6 @@
       "resources/official-keys.json",
       "resources/llm-wiki.md",
       "assets/**/*",
-      "magpie-host.js",
-      "magpie-proxy.js",
-      "magpie-cli.js",
-      "magpie-domestic.js",
       "on-demand.js",
       "ondemand-specs.json",
       "plugin-package.js",
@@ -97,23 +92,6 @@
       {
         "from": "web-dist",
         "to": "web"
-      },
-      {
-        "from": "resources/magpie",
-        "to": "magpie",
-        "filter": [
-          "**/*",
-          "!**/*~",
-          "bun-shim.cjs"
-        ]
-      },
-      {
-        "from": "resources/magpie-domestic",
-        "to": "magpie-domestic",
-        "filter": [
-          "**/*",
-          "!**/*~"
-        ]
       }
     ],
     "directories": {
@@ -149,9 +127,51 @@
       "installerHeader": "installerHeader.bmp",
       "installerSidebar": "installerSidebar.bmp",
       "uninstallerSidebar": "uninstallerSidebar.bmp"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "和鸣-${env.HEMING_APP_VERSION}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "和鸣 ${env.HEMING_APP_VERSION}",
+      "backgroundColor": "#f2ede3",
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        {
+          "x": 140,
+          "y": 190,
+          "type": "file"
+        },
+        {
+          "x": 400,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   },
-  "hemingVersion": "d.418.4.202.15",
-  "shortVersion": "418.4.202.15",
-  "shortVersionWindows": "418.4.202.15"
+  "hemingVersion": "d.419.4.214.15",
+  "shortVersion": "419.4.214.15",
+  "shortVersionWindows": "419.4.214.15"
 }

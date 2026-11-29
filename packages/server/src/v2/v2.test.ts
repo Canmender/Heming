@@ -220,6 +220,37 @@ describe("2.0 HTTP 契约", () => {
     expect(review.body.unlockedNodeIds).toEqual([b.id]);
   });
 
+  it("团队画板待办卡只有组长或管理者能创建", async () => {
+    const { app, teamId, owner, member } = await setup();
+    const body = {
+      kind: "work",
+      title: "团队待办",
+      summary: "只能由管理者创建",
+      x: 10,
+      y: 20,
+      meta: { cardType: "todo" },
+    };
+    const denied = await request(app)
+      .post(`/api/teams/${teamId}/blueprint/nodes`)
+      .set(auth(member.token))
+      .send(body);
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toContain("管理者");
+
+    const promoted = await request(app)
+      .patch(`/api/teams/${teamId}/members/${member.userId}/role`)
+      .set(auth(owner.token))
+      .send({ role: "manager" });
+    expect(promoted.status).toBe(200);
+
+    const allowed = await request(app)
+      .post(`/api/teams/${teamId}/blueprint/nodes`)
+      .set(auth(member.token))
+      .send(body);
+    expect(allowed.status).toBe(201);
+    expect(allowed.body.node.meta.cardType).toBe("todo");
+  });
+
   it("催办 30 分钟冷却", async () => {
     const { app, teamId, owner } = await setup();
     const a = await node(app, teamId, owner.token, "催办测试", owner.userId);

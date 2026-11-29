@@ -18,6 +18,7 @@ vi.mock("../../../lib/api.js", () => ({
   fetchWorkspaceTeams: vi.fn(),
   fetchWorkspaceTeam: vi.fn(),
   createWorkspaceTeam: vi.fn(),
+  updateWorkspaceMemberRole: vi.fn(),
   login: vi.fn(),
   fetchMe: vi.fn(),
   updateProfile: vi.fn(),
@@ -43,8 +44,11 @@ import {
   createWorkspaceTeam,
   fetchWorkspaceTeam,
   fetchWorkspaceTeams,
+  updateWorkspaceMemberRole,
 } from "../../../lib/api.js";
 import { friendsApi } from "../../../lib/v2Api.js";
+import { useAuthStore } from "../../../store/auth.js";
+import { useBlueprintStore } from "../../../store/blueprint.js";
 import { TeamAndFriendsModal } from "./TeamAndFriendsModal.js";
 
 const team: WorkspaceTeam = {
@@ -91,9 +95,12 @@ function snapshot(teamValue: WorkspaceTeam, members: number): TeamWorkspaceSnaps
   return {
     team: teamValue,
     members: Array.from({ length: members }, (_, index) => ({
-      user: { id: `u-${index}`, username: `user${index}`, displayName: `成员${index}` },
-      role: "member" as const,
+      user: index === 0
+        ? { id: teamValue.ownerId, username: "owner", displayName: "所有者" }
+        : { id: `u-${index}`, username: `user${index}`, displayName: `成员${index}` },
+      role: index === 0 ? "owner" as const : "member" as const,
       joinedAt: "2026-01-02T00:00:00.000Z",
+      online: index < 2,
     })),
     plans: [],
     tasks: [],
@@ -102,6 +109,12 @@ function snapshot(teamValue: WorkspaceTeam, members: number): TeamWorkspaceSnaps
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAuthStore.setState({
+    user: { id: team.ownerId, username: "owner", displayName: "所有者" },
+    token: "test-token",
+    status: "authed",
+  });
+  useBlueprintStore.setState({ teamId: team.id });
   (fetchWorkspaceTeams as Mock).mockResolvedValue({ teams: [team] });
   (fetchWorkspaceTeam as Mock).mockResolvedValue(snapshot(team, 3));
   (friendsApi.list as Mock).mockResolvedValue({ friends: [friend] });
@@ -112,6 +125,12 @@ beforeEach(() => {
   (friendsApi.remove as Mock).mockResolvedValue({ ok: true });
   (friendsApi.inviteToTeam as Mock).mockResolvedValue({ ok: true, member: {} });
   (createWorkspaceTeam as Mock).mockResolvedValue(snapshot(team, 1));
+  (updateWorkspaceMemberRole as Mock).mockResolvedValue({
+    ...snapshot(team, 3),
+    members: snapshot(team, 3).members.map((member) => member.user.id === "u-1"
+      ? { ...member, role: "manager" as const }
+      : member),
+  });
 });
 
 afterEach(() => {
@@ -195,6 +214,14 @@ describe("TeamAndFriendsModal", () => {
   it("没有申请时给一句中文空态", async () => {
     render(<TeamAndFriendsModal onClose={() => {}} />);
     expect(await screen.findByText("还没有人向你递来好友申请")).toBeInTheDocument();
+  });
+
+  it("团队所有者可以把成员设为管理者", async () => {
+    render(<TeamAndFriendsModal onClose={() => {}} />);
+    const select = await screen.findByRole("combobox", { name: "设置 成员1 的角色" });
+    fireEvent.change(select, { target: { value: "manager" } });
+    await waitFor(() => expect(updateWorkspaceMemberRole).toHaveBeenCalledWith("team-1", "u-1", "manager"));
+    expect(await screen.findByText("成员1已设为管理者。")).toBeInTheDocument();
   });
 
   it("邀请好友入队后，行内提示邀请进了哪个队", async () => {

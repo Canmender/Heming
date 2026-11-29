@@ -15,7 +15,7 @@ import {
   updateTeamTask,
 } from "../../lib/api.js";
 import type { TeamTaskComment } from "@heming/shared";
-import { isTeamLeader } from "../../lib/team/roles.js";
+import { canManageTeamTasks } from "../../lib/team/roles.js";
 import { precheckReview } from "../../lib/team/reviewPrecheck.js";
 import { AsyncBoundary } from "../ui/AsyncBoundary.js";
 import { EmptyState } from "../ui/EmptyState.js";
@@ -203,7 +203,7 @@ export function TeamTaskBoard({
   /** 当前打开的详情任务（随列表刷新自动跟随最新数据；任务被删则自然消失）。 */
   const detailTask = tasks.find((t) => t.id === detailId) ?? null;
 
-  const leader = isTeamLeader({ ownerId }, currentUserId);
+  const leader = canManageTeamTasks(members, currentUserId);
   const nameOf = useCallback(
     (userId: string | null) =>
       userId ? (members.find((m) => m.user.id === userId)?.user.displayName ?? "成员") : "待认领",

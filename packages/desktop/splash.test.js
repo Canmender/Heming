@@ -178,15 +178,19 @@ test("两段音效共用一个 AudioContext，并在 pagehide 关闭", () => {
   assert.ok(html.includes("pluckSilkString(c, 587.33"));
 });
 
-// ── UPG-SPLASH-VIDEO-001：手写视觉由 1080p 视频承载（与工作台 preview 同一份素材）──
-test("splash.html 用手写视频舞台承载「Heming」，素材真实存在", () => {
+// ── UPG-SPLASH-VIDEO-002：手写视觉由 2160p 视频承载，1080p 只作低分辨率保底 ──
+test("splash.html 用高分屏视频舞台承载「Heming」，2160p 与 1080p 素材真实存在", () => {
   assert.ok(html.includes('class="video-stage"'), "缺少视频舞台容器");
   assert.ok(html.includes('<video class="splash-video" id="splashVideo"'), "缺少视频节点");
+  assert.ok(html.includes('src="./assets/splash-heming-2160p.mp4"'));
   assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'));
   // 素材必须随桌面包分发，否则打包后是黑屏而不是「稍后再播」
-  const file = path.join(__dirname, "assets", "splash-heming-1080p.mp4");
-  assert.ok(fs.existsSync(file), "视频素材缺失：" + file);
-  assert.ok(fs.statSync(file).size > 1024 * 1024, "视频素材过小，可能被占位文件顶替：splash-heming-1080p.mp4");
+  const uhd = path.join(__dirname, "assets", "splash-heming-2160p.mp4");
+  const hd = path.join(__dirname, "assets", "splash-heming-1080p.mp4");
+  assert.ok(fs.existsSync(uhd), "2160p 视频素材缺失：" + uhd);
+  assert.ok(fs.existsSync(hd), "1080p 保底素材缺失：" + hd);
+  assert.ok(fs.statSync(uhd).size > 5 * 1024 * 1024, "2160p 素材过小，可能被占位文件顶替");
+  assert.ok(fs.statSync(hd).size > 1024 * 1024, "1080p 素材过小，可能被占位文件顶替");
 });
 
 test("视频必须解包在 asar 外（Chromium 的 media 栈无法在 asar 里 seek）", () => {

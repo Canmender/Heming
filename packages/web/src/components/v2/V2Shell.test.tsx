@@ -13,6 +13,10 @@ vi.mock("../knowledge/KnowledgePage.js", () => ({
 vi.mock("../PluginsPage.js", () => ({
   PluginsPage: () => <div data-testid="plugins-page-stub">插件页</div>,
 }));
+vi.mock("./TaskDrawer.js", () => ({
+  TaskDrawer: () => <div data-testid="task-drawer-stub">任务抽屉</div>,
+}));
+
 vi.mock("../chat/ConversationSurface.js", () => ({
   ConversationSurface: () => <div data-testid="conversation-surface-stub">会话</div>,
 }));
@@ -50,7 +54,6 @@ function resetDesk() {
     boardExpanded: true,
     dialogueOffset: { x: 0, y: 0 },
     boardOffset: { x: 0, y: 0 },
-    cabinOpen: false,
     modal: null,
     overlay: null,
   });
@@ -147,7 +150,7 @@ describe("V2Shell（v2 根壳）", () => {
     fireEvent.click(screen.getByTestId("island-seg-integrations"));
     expect(screen.getByRole("dialog", { name: "集成与功能" })).toBeInTheDocument();
     expect(screen.getByText("脉络知识库")).toBeInTheDocument();
-    expect(screen.getByText("模型网关")).toBeInTheDocument();
+    expect(screen.getByText("API 设置")).toBeInTheDocument();
     expect(screen.getByText("开放平台")).toBeInTheDocument();
     expect(screen.getByText("设置")).toBeInTheDocument();
   });

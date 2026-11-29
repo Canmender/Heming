@@ -21,7 +21,6 @@ import {
 } from "../../lib/vault/standard.js";
 import { useUiStore } from "../../store/ui.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
-import { Dialog } from "../ui/Dialog.js";
 import { IconButton } from "../ui/IconButton.js";
 import { Kbd } from "../ui/Kbd.js";
 import { PageShell } from "../layout/PageShell.js";
@@ -38,14 +37,12 @@ import { QuickOpen } from "./QuickOpen.js";
 import { SearchPanel } from "./SearchPanel.js";
 import { StandardCheckDialog } from "./StandardCheckDialog.js";
 import { TagPanel } from "./TagPanel.js";
-import { VaultSettingsDialog } from "./VaultSettingsDialog.js";
 import {
   BookIcon,
   CalendarIcon,
   CheckIcon,
   ChevronIcon,
   FolderIcon,
-  GearIcon,
   ListChecksIcon,
   MoreIcon,
   PlusIcon,
@@ -59,7 +56,6 @@ import {
   DEFAULT_DAILY_TEMPLATE,
   dailyRelOf,
   readDailyConfig,
-  saveDailyConfig,
   templatesOfTree,
   type DailyConfig,
 } from "./daily.js";
@@ -167,6 +163,11 @@ function KnowledgePageShell({
   useEffect(() => {
     void loadKnowledgeTeams();
   }, [loadKnowledgeTeams]);
+  useEffect(() => {
+    if (sourceKind !== "personal" || store.vaults.length > 0 || knowledgeTeams.length === 0) return;
+    setSourceKind("team");
+    setSourceTeamId(knowledgeTeams[0]!.id);
+  }, [knowledgeTeams, sourceKind, store.vaults.length]);
   /** 选源：个人库走 store 既有语义，团队库走团队 store；切回个人库时清团队内存。 */
   const selectSource = useCallback(
     (value: string) => {
@@ -190,8 +191,6 @@ function KnowledgePageShell({
   const [backlinkDrawerOpen, setBacklinkDrawerOpen] = useState(false);
   /** REQ-019：低频页头动作收进溢出菜单，保证 1024px 下页头只占一行。 */
   const [moreOpen, setMoreOpen] = useState(false);
-  /** P2-3：右上角「能力与系统」抽屉，三个入口复用现有页面路由，不需要 App.tsx 配合。 */
-  const [systemOpen, setSystemOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [removeConfirm, setRemoveConfirm] = useState(false);
@@ -204,7 +203,6 @@ function KnowledgePageShell({
   // 第二轮：快速切换 / 新建笔记（带模板） / 知识库设置（日记与模板）
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
   const [newNoteDir, setNewNoteDir] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   // 卡帕西标准：检查结果、动作进度、失败项（弹窗里的展示状态）
   const [standardOpen, setStandardOpen] = useState(false);
   const [standardReport, setStandardReport] = useState<StandardReport | null>(null);
@@ -628,15 +626,6 @@ function KnowledgePageShell({
     [store, showNotice],
   );
 
-  /** 保存日记设置（按库 id 落 localStorage，并立即生效）。 */
-  const saveSettings = useCallback(
-    (config: DailyConfig) => {
-      setDailyConfig(saveDailyConfig(store.activeVaultId, config));
-      setSettingsOpen(false);
-    },
-    [store.activeVaultId],
-  );
-
   /** 溢出菜单：点外部或 Esc 关闭（与账户菜单同一套交互纪律）。 */
   useEffect(() => {
     if (!moreOpen) return;
@@ -713,9 +702,6 @@ function KnowledgePageShell({
       case "canvas":
         void createCanvas();
         break;
-      case "settings":
-        setSettingsOpen(true);
-        break;
       default:
         break;
     }
@@ -745,13 +731,13 @@ function KnowledgePageShell({
   const sourceGroups = useMemo(
     () => [
       {
-        label: "个人知识库",
+        label: "Obsidian 本地库",
         options: store.vaults.map((vault) => ({ value: vault.id, label: vault.name })),
       },
       ...(knowledgeTeams.length > 0
         ? [
             {
-              label: "团队知识库",
+              label: "云端知识库",
               options: knowledgeTeams.map((team) => ({
                 value: `team:${team.id}`,
                 label: team.name,
@@ -801,11 +787,11 @@ function KnowledgePageShell({
         {/* 简约 · 大气：空库态左对齐，留白建立层次；文案原样保留（用例按「不会上传」查找）。 */}
         <div className="w-full max-w-[480px] py-10">
           <p className="text-ui-lg font-semibold leading-8 text-ink">
-            从你的本地文件开始
+            云端知识库
           </p>
           <p className="ui-body mt-4 max-w-[440px] text-muted">
-            笔记就是普通的 .md 文件。
-            <span className="mt-1 block font-medium text-ink">文件留在你的设备上，不会上传。</span>
+            加入团队后直接在云端查看共享知识。
+            <span className="mt-1 block font-medium text-ink">需要本地笔记时，可以接入已有的 Obsidian 库。</span>
           </p>
           <div className="mt-6 flex items-center gap-2">
             <Button
@@ -813,14 +799,14 @@ function KnowledgePageShell({
               size="md" variant="primary"
               onClick={() => void store.pickVault()}
             >
-              打开本地库
+              接入 Obsidian 库
             </Button>
             <Button
               type="button"
               size="md" variant="ghost"
               onClick={() => void store.loadVaults()}
             >
-              重新读取库列表
+              读取已接入的库
             </Button>
           </div>
           {store.ephemeral ? (
@@ -860,7 +846,7 @@ function KnowledgePageShell({
   return (
     <PageShell
       title="知识库"
-      subtitle="本地 Markdown 库，文件不会上传。"
+      subtitle="云端知识库；本地可接入 Obsidian 库。"
       /* 三栏工作台（目录 / 编辑器 / 反链）保留通栏：960 会把编辑区压成一条缝，
          而空库态仍用 readable（一句话居中时太宽反而难读）。 */
       width="full"
@@ -906,12 +892,6 @@ function KnowledgePageShell({
               onClick={() => setRightOpen((prev) => !prev)}
             />
           </span>
-          <IconButton
-            label="能力与系统"
-            icon={<GearIcon width={16} height={16} />}
-            aria-expanded={systemOpen}
-            onClick={() => setSystemOpen(true)}
-          />
           <div ref={moreRef} className="relative shrink-0">
             <IconButton
               label="更多操作"
@@ -957,23 +937,11 @@ function KnowledgePageShell({
                   className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
                   onClick={() => {
                     setMoreOpen(false);
-                    setSettingsOpen(true);
-                  }}
-                >
-                  <GearIcon width={14} height={14} className="shrink-0" />
-                  知识库设置
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui-sm text-body transition-colors hover:bg-subtle-3 hover:text-ink focus-visible:bg-subtle-3 focus-visible:text-ink"
-                  onClick={() => {
-                    setMoreOpen(false);
                     void store.pickVault();
                   }}
                 >
                     <FolderIcon width={14} height={14} className="shrink-0" />
-                  打开其它库
+                  接入 Obsidian 库
                 </button>
                 {sourceKind === "personal" && activeRel && knowledgeTeams.length > 0 ? (
                   <button
@@ -1015,9 +983,7 @@ function KnowledgePageShell({
               索引中 {Math.round(store.indexProgress * 100)}%
             </span>
           ) : store.indexStatus === "ready" ? (
-            <span className="ui-chip ui-chip--ok">
-              {store.index ? store.index.pages.size : 0} 篇笔记
-            </span>
+            <span className="ui-chip ui-chip--ok">{store.index ? store.index.pages.size : 0} 篇笔记</span>
           ) : null}
         </>
       }
@@ -1624,16 +1590,6 @@ function KnowledgePageShell({
         />
       ) : null}
 
-      {/* 知识库设置：日记文件夹 / 日期格式 / 日记模板 */}
-      {settingsOpen ? (
-        <VaultSettingsDialog
-          config={dailyConfig}
-          templates={templates}
-          onCancel={() => setSettingsOpen(false)}
-          onSave={saveSettings}
-        />
-      ) : null}
-
       {/* 卡帕西标准检查：只报告 + 补齐缺失结构，绝不改写已有内容 */}
       {standardOpen ? (
         <StandardCheckDialog
@@ -1649,64 +1605,6 @@ function KnowledgePageShell({
         />
       ) : null}
 
-      {/* P2-3：右上角「能力与系统」——三组入口复用现有页面路由，读知识库时不必先去别处找设置。 */}
-      {systemOpen ? (
-        <Dialog
-          ariaLabel="能力与系统"
-          title="能力与系统"
-          description="知识库保持极净阅读态；要调能力或偏好时从这里一键过去。"
-          onClose={() => setSystemOpen(false)}
-          size="sm"
-        >
-          <div className="flex flex-col gap-4">
-            <section>
-              <h3 className="ui-section-title">我的能力</h3>
-              <p className="ui-caption mt-1">插件 / 技能 / MCP 已合并为一张开关清单。</p>
-              <Button
-                type="button"
-                size="sm" variant="ghost"
-                className="mt-2"
-                onClick={() => {
-                  setSystemOpen(false);
-                  useUiStore.getState().setPage("plugins");
-                }}
-              >
-                打开我的能力
-              </Button>
-            </section>
-            <section className="border-t border-line-soft pt-3">
-              <h3 className="ui-section-title">模型驾舱</h3>
-              <p className="ui-caption mt-1">路由模板、来源与排障高级抽屉。</p>
-              <Button
-                type="button"
-                size="sm" variant="ghost"
-                className="mt-2"
-                onClick={() => {
-                  setSystemOpen(false);
-                  useUiStore.getState().setPage("model");
-                }}
-              >
-                打开模型驾舱
-              </Button>
-            </section>
-            <section className="border-t border-line-soft pt-3">
-              <h3 className="ui-section-title">本机偏好</h3>
-              <p className="ui-caption mt-1">个人偏好、安全档位与高级诊断。</p>
-              <Button
-                type="button"
-                size="sm" variant="ghost"
-                className="mt-2"
-                onClick={() => {
-                  setSystemOpen(false);
-                  useUiStore.getState().setPage("settings");
-                }}
-              >
-                打开本机偏好
-              </Button>
-            </section>
-          </div>
-        </Dialog>
-      ) : null}
     </PageShell>
   );
 }

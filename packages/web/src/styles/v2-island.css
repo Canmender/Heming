@@ -1,6 +1,6 @@
 @import "./v2-tokens.css";
 
-/* Editorial Ink 3.5 · 灵动岛与协同舱唯一视觉源。 */
+/* Editorial Ink 3.5 · 灵动岛唯一视觉源。 */
 
 /* ============================================================================
  * 灵动岛（Dynamic Island）——UPG-ISLAND-001
@@ -229,15 +229,27 @@ button.island {
   /* 3.0：展开用 @starting-style 的「从上方 4px 落下」替代 keyframes，
      曲线走 ζ=0.96 弹簧（--ease-spring-smooth），不是原来的 ease-enter。 */
   transition:
-    opacity var(--dur-popover-in) var(--ease-spring-smooth),
-    transform var(--dur-popover-in) var(--ease-spring-smooth);
+    opacity 180ms var(--island-ease-exit),
+    transform 280ms var(--ease-spring-smooth),
+    width 220ms var(--ease-spring-smooth),
+    max-height 240ms var(--ease-spring-smooth);
 }
 
 @starting-style {
   .island-expanded {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-7px) scale(0.965);
   }
+}
+
+.island-slot[data-closing="true"] .island-expanded {
+  pointer-events: none;
+  animation: island-collapse 180ms var(--island-ease-exit) both;
+}
+
+@keyframes island-collapse {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-5px) scale(0.972); }
 }
 
 .island-dot--accent,
@@ -956,6 +968,12 @@ button.island {
 .island-tri-pill--board {
   min-width: 170px;
   max-width: 280px;
+  transition:
+    width 320ms var(--ease-spring-smooth),
+    transform 160ms var(--island-ease-enter),
+    border-color 160ms var(--island-ease-enter),
+    box-shadow 160ms var(--island-ease-enter),
+    background-color 160ms var(--island-ease-enter);
 }
 
 .island-tri-board-name {
@@ -1186,3 +1204,26 @@ button.island {
   border-color: var(--island-accent);
   transform: translateY(-1px);
 }
+
+
+/* ── 灵动岛全量动效收口（2026-11-29） ─────────────────────────────── */
+.island { transform: translateZ(0); transform-origin: 50% 0; transition: border-color 160ms var(--island-ease-exit), background-color 160ms var(--island-ease-exit), box-shadow 180ms var(--island-ease-exit), transform 180ms var(--ease-spring-smooth); }
+.island-compact:hover,
+.island-minimal:hover,
+.island-secondary:hover,
+.island-tri-pill:hover { transform: translateY(-1px); }
+.island-expanded { transform-origin: 50% 0; will-change: transform, opacity; }
+.island-panel,
+.island-panel--rich { transform-origin: 50% 0; animation: island-panel-enter 220ms var(--ease-spring-smooth) both; }
+.island-panel button,
+.island-panel--rich button,
+.island-member-card,
+.island-int-btn { transition: transform 150ms var(--ease-spring-smooth), border-color 150ms var(--island-ease-exit), background-color 150ms var(--island-ease-exit), color 150ms var(--island-ease-exit); }
+.island-panel button:active,
+.island-panel--rich button:active,
+.island-member-card:active,
+.island-int-btn:active { transform: scale(.985); }
+.island-body > *,
+.island-panel-section { animation: island-content-settle 220ms var(--ease-spring-smooth) both; }
+@keyframes island-content-settle { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .island, .island-panel, .island-panel--rich, .island-body > *, .island-panel-section, .island-expanded { animation: none !important; transition: none !important; transform: none !important; } }

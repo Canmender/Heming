@@ -9,6 +9,7 @@ import { PIN_SLOTS, type BlueprintNodeDTO, type BlueprintWireDTO, type WorkItemS
 import { statusLabel } from "./derive.js";
 import { framesFromNodes } from "./frames.js";
 import { createStickyNoteItem, isStickyCard, isStickyColor, parseStickyNotes, serializeStickyNotes } from "./stickyNotes.js";
+import { CARD_COLORS, isCardColor } from "./cardColors.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { useLlmStore, type LlmProfile } from "../../store/llm.js";
 import type { CapsuleMessage, CapsuleReceiptItem } from "../../store/agentCapsule.js";
@@ -98,7 +99,7 @@ const BLUEPRINT_TOOLS = [
     type: "function",
     function: {
       name: "create_cards",
-      description: "在画桌上创建一张或多张万能卡或便签卡，并可选连线到已有卡片。",
+      description: "在画桌上创建一张或多张万能卡、便签卡、待办卡或资料卡，并可选连线到已有卡片。",
       parameters: {
         type: "object",
         properties: {
@@ -107,10 +108,11 @@ const BLUEPRINT_TOOLS = [
             items: {
               type: "object",
               properties: {
-                cardType: { type: "string", enum: ["universal", "sticky"], description: "卡片类型：universal 为万能卡，sticky 为便签" },
-                title: { type: "string", description: "卡片标题或便签内容" },
+                cardType: { type: "string", enum: ["universal", "sticky", "todo", "resource"], description: "卡片类型：universal 万能卡、sticky 便签、todo 待办、resource 资料" },
+                title: { type: "string", description: "卡片标题、便签内容或待办内容" },
                 summary: { type: "string", description: "可选摘要" },
                 stickyColor: { type: "string", enum: ["butter", "peach", "mint", "sky", "lilac"] },
+                cardColor: { type: "string", enum: CARD_COLORS.map((color) => color.id), description: "万能卡或待办卡颜色" },
                 status: { type: "string", enum: ["todo", "in_progress", "in_review", "accepted", "blocked", "changes_needed"] },
                 ownerName: { type: "string" },
                 dueLabel: { type: "string" },
@@ -146,6 +148,7 @@ const BLUEPRINT_TOOLS = [
                 x: { type: "number", description: "画桌世界坐标 X" },
                 y: { type: "number", description: "画桌世界坐标 Y" },
                 stickyColor: { type: "string", enum: ["butter", "peach", "mint", "sky", "lilac"], description: "便签卡颜色" },
+                cardColor: { type: "string", enum: CARD_COLORS.map((color) => color.id), description: "万能卡或待办卡颜色" },
               },
               required: ["code"],
             },
@@ -322,6 +325,8 @@ async function executeToolCall(
       const item = cards[i] as Record<string, unknown>;
       const title = typeof item.title === "string" && item.title.trim() ? item.title.trim() : "新工作卡";
       const isSticky = item.cardType === "sticky";
+      const isTodo = item.cardType === "todo";
+      const isResource = item.cardType === "resource";
       onStep?.(`正在创建「${title}」…`);
       const currentNodes = useBlueprintStore.getState().nodes;
       const upstream = typeof item.connectFromCode === "string"
@@ -335,7 +340,11 @@ async function executeToolCall(
         : undefined;
       const meta: Record<string, string | number | boolean> | undefined = isSticky
         ? { cardType: "sticky", stickyColor: isStickyColor(item.stickyColor) ? item.stickyColor : "butter" }
-        : undefined;
+        : isTodo
+          ? { cardType: "todo", ...(isCardColor(item.cardColor) ? { cardColor: item.cardColor } : {}) }
+          : isResource
+            ? { cardType: "resource" }
+            : (isCardColor(item.cardColor) ? { cardColor: item.cardColor } : undefined);
       const node = await store.createNode({
         kind: "work",
         title: isSticky ? "便签" : title,
@@ -365,7 +374,7 @@ async function executeToolCall(
       created.push({ id: node.id, code: node.code, title: isSticky ? title : node.title });
       receipts.push({
         id: nextReceiptId(),
-        label: isSticky ? `新建便签 ${node.code}` : `新建卡 ${node.code}`,
+        label: isSticky ? `新建便签 ${node.code}` : isTodo ? `新建待办 ${node.code}` : isResource ? `新建资料卡 ${node.code}` : `新建卡 ${node.code}`,
         detail: isSticky ? title : node.title,
         nodeId: node.id,
         undoToken: node.id,
@@ -392,6 +401,9 @@ async function executeToolCall(
       if (typeof item.y === "number" && Number.isFinite(item.y)) patch.y = item.y;
       if (isStickyCard(node) && isStickyColor(item.stickyColor)) {
         patch.meta = { ...(node.meta ?? {}), cardType: "sticky", stickyColor: item.stickyColor };
+      }
+      else if (isCardColor(item.cardColor) && node.meta?.cardType !== "resource") {
+        patch.meta = { ...(node.meta ?? {}), cardColor: item.cardColor };
       }
       if (typeof item.ownerName === "string") {
         const member = store.members.find((m) => m.displayName.includes(item.ownerName as string) || m.userId === item.ownerName);
@@ -673,7 +685,7 @@ export async function runBlueprintAgent(
     : "无";
 
   const systemPrompt = [
-    "你是「和鸣」画桌智能体，拥有直接创建、编辑、删除、连线、贴便签、分组、整理和体检卡片的工具能力。",
+    "你是「和鸣」画桌智能体，拥有直接创建、编辑、删除、连线、贴便签、建待办、建资料卡、分组、整理和体检卡片的工具能力。",
     "当用户要求对画桌或卡片进行任何操作时，请直接调用对应工具完成操作，然后再用简洁中文总结实际完成的结果。",
     "用户会用自然语言描述目标；不要要求用户记忆命令，直接调用工具完成，再用一句话回报实际结果。",
     "",
@@ -725,7 +737,7 @@ export async function runBlueprintAgent(
       });
     } catch {
       return {
-        text: "模型网关连接失败，请检查模型配置或网络后重试。",
+        text: "API 设置连接失败，请检查模型配置或网络后重试。",
         receipts,
         hasModel: true,
       };

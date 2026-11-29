@@ -27,7 +27,7 @@ export type WorkItemStatus =
   | "accepted"
   | "blocked";
 
-export type TeamRole = "owner" | "maintainer" | "member";
+export type TeamRole = "owner" | "manager" | "member";
 
 export type ClientKind = "desktop" | "cli" | "mcp_claude_code" | "mcp_cursor" | "mcp_other";
 

@@ -20,17 +20,12 @@ const ConversationSurface = lazy(() =>
     default: module.ConversationSurface,
   })),
 );
-const ModelPage = lazy(() =>
-  import("../ModelPage.js").then((module) => ({ default: module.ModelPage })),
-);
-
 const FOCUSABLE =
   "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
 const OVERLAY_COPY = {
   knowledge: { eyebrow: "脉络", title: "团队活记忆与工艺库" },
   conversation: { eyebrow: "会话", title: "和鸣会话" },
-  model: { eyebrow: "模型", title: "模型网关" },
 } as const;
 
 export function OverlayHost() {
@@ -108,14 +103,14 @@ export function OverlayHost() {
 
   if (overlay === null) return null;
   const copy = OVERLAY_COPY[overlay];
-  const wide = overlay === "conversation" || overlay === "model";
+  const wide = overlay === "conversation";
 
   return (
     <div className="v2-overlay-layer" data-testid={`${overlay}-overlay`}>
       <div className="v2-overlay-veil" aria-hidden="true" onClick={closeOverlay} />
       <div
         ref={panelRef}
-        className={wide ? "v2-overlay-panel v2-overlay-panel--wide" : "v2-overlay-panel"}
+        className={`${wide ? "v2-overlay-panel v2-overlay-panel--wide" : "v2-overlay-panel"}${overlay === "knowledge" ? " v2-overlay-panel--knowledge" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={copy.title}
@@ -139,8 +134,6 @@ export function OverlayHost() {
           <Suspense fallback={<p className="v2-overlay-loading">正在翻开这一页…</p>}>
             {overlay === "knowledge" ? (
               <KnowledgePage />
-            ) : overlay === "model" ? (
-              <ModelPage />
             ) : (
               <ConversationSurface />
             )}

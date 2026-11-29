@@ -21,6 +21,7 @@ import type {
   TeamMemberRole,
   TeamPlanItem,
   TeamTask,
+  TeamTaskBagFile,
   TeamTaskComment,
   TeamEvent,
   TeamTaskReviewState,
@@ -122,6 +123,9 @@ export interface TeamTaskCreateInput {
   assigneeId?: string | null;
   dueAt?: string | null;
   attachmentFileId?: string | null;
+  todoGroupId?: string | null;
+  todoGroupTitle?: string;
+  bagFiles?: TeamTaskBagFile[];
   /** 优先级（d.268）：不填 = 普通。 */
   priority?: TeamTaskPriority;
   /** 前置任务 id（d.255）：同团队任务，最多 5 个，不能成环。 */
@@ -148,6 +152,9 @@ export interface TeamTaskUpdateInput {
   priority?: TeamTaskPriority;
   dueAt?: string | null;
   attachmentFileId?: string | null;
+  todoGroupId?: string | null;
+  todoGroupTitle?: string;
+  bagFiles?: TeamTaskBagFile[];
   /** 交付结论（d.252）：完成时写「做成什么样、怎么验证的」；不要拿它覆盖 detail。 */
   result?: string;
   /** 前置任务 id（d.255）：整体替换；空数组 = 清空依赖。 */
@@ -460,6 +467,13 @@ export interface Store {
     teamId: string,
     actorId: string,
     targetUserId: string,
+  ): TeamWorkspaceSnapshot | "forbidden" | "owner" | null;
+  /** 仅 owner 可把成员提升/降级为 manager 或 member；owner 只能通过转让变更。 */
+  updateWorkspaceMemberRole(
+    teamId: string,
+    actorId: string,
+    targetUserId: string,
+    role: "manager" | "member",
   ): TeamWorkspaceSnapshot | "forbidden" | "owner" | null;
   /**
    * 成员自己退出团队（本人操作，不经 owner 同意）。
@@ -1246,6 +1260,9 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
   knowledge_doc_ids?: string | null;
   verification_summary?: string | null;
   rework_count?: number | null;
+  todo_group_id?: string | null;
+  todo_group_title?: string | null;
+  bag_files_json?: string | null;
     returned_at?: string | null;
     returned_by?: string | null;
   };
@@ -1263,6 +1280,27 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       return [];
     }
   };
+  const parseBagFiles = (raw: string | null | undefined): TeamTaskBagFile[] => {
+    if (!raw) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+        .map((item) => ({
+          fileId: typeof item.fileId === "string" ? item.fileId : "",
+          name: typeof item.name === "string" ? item.name : "未命名文件",
+          mime: typeof item.mime === "string" ? item.mime : "application/octet-stream",
+          size: typeof item.size === "number" ? item.size : 0,
+          uploadedAt: typeof item.uploadedAt === "number" ? item.uploadedAt : Date.now(),
+        }))
+        .filter((item) => item.fileId.length > 0)
+        .slice(0, 20);
+    } catch {
+      return [];
+    }
+  };
+
   const rowToTask = (r: TaskRow): TeamTask => ({
     id: r.id,
     teamId: r.team_id,
@@ -1301,6 +1339,9 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     reworkCount: r.rework_count ?? 0,
     returnedAt: r.returned_at ?? null,
     returnedBy: r.returned_by ?? null,
+    todoGroupId: r.todo_group_id ?? null,
+    todoGroupTitle: r.todo_group_title ?? "",
+    bagFiles: parseBagFiles(r.bag_files_json),
   });
 
   /**
@@ -1351,6 +1392,12 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     return row?.owner_id === userId;
   };
 
+  /** 团队管理者：owner 或 manager。可建卡、派活、催办与验收，但不能改团队所有者/成员角色。 */
+  const isTeamManager = (teamId: string, userId: string): boolean => {
+    const role = teamMemberRole(teamId, userId);
+    return role === "owner" || role === "manager";
+  };
+
   const visibleTeam = (teamId: string, actorId: string): WorkspaceTeam | null => {
     const row = db.prepare("SELECT * FROM teams WHERE id = ?").get(teamId) as TeamRow | undefined;
     if (!row) return null;
@@ -1389,7 +1436,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       }))
       .sort(
         (a, b) =>
-          (a.role === b.role ? 0 : a.role === "owner" ? -1 : 1) ||
+          (a.role === b.role ? 0 : a.role === "owner" ? -1 : b.role === "owner" ? 1 : a.role === "manager" ? -1 : 1) ||
           (a.joinedAt < b.joinedAt ? -1 : a.joinedAt > b.joinedAt ? 1 : 0) ||
           a.user.displayName.localeCompare(b.user.displayName, "zh-Hans-CN") ||
           // 显示名可以重名（用户自己填的）：再用 id 兜底，保证名册顺序稳定、两实现一致。
@@ -1463,8 +1510,8 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     const { id, teamId, at, actorId, body, blockedBy } = args;
     db.prepare(
       `INSERT INTO team_tasks
-       (id, team_id, plan_id, title, detail, assignee_id, status, priority, created_by, created_at, updated_at, due_at, attachment_file_id, result, completed_at, completed_by, blocked_by, return_note, returned_at, returned_by, progress, progress_at, progress_by, nudged_at, nudged_by, nudge_count, review_state, review_note, reviewed_at, reviewed_by, acceptance_criteria, constraints_text, knowledge_doc_ids, verification_summary, rework_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, team_id, plan_id, title, detail, assignee_id, status, priority, created_by, created_at, updated_at, due_at, attachment_file_id, result, completed_at, completed_by, blocked_by, return_note, returned_at, returned_by, progress, progress_at, progress_by, nudged_at, nudged_by, nudge_count, review_state, review_note, reviewed_at, reviewed_by, acceptance_criteria, constraints_text, knowledge_doc_ids, verification_summary, rework_count, todo_group_id, todo_group_title, bag_files_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       teamId,
@@ -1501,6 +1548,9 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       JSON.stringify((body.knowledgeDocIds ?? []).slice(0, 3)),
       "",
       0,
+      body.todoGroupId ?? null,
+      body.todoGroupTitle ?? "",
+      JSON.stringify((body.bagFiles ?? []).slice(0, 20)),
     );
   };
 
@@ -1510,6 +1560,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
     actorId: string,
     body: TeamTaskCreateInput,
   ): "plan_not_found" | "assignee_not_member" | "not_leader" | null => {
+    if (!isTeamManager(teamId, actorId)) return "not_leader";
     if (body.planId) {
       const plan = db.prepare("SELECT team_id FROM team_plans WHERE id = ?").get(body.planId) as
         | { team_id: string }
@@ -1517,7 +1568,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       if (!plan || plan.team_id !== teamId) return "plan_not_found";
     }
     if (body.assigneeId && !teamMemberRole(teamId, body.assigneeId)) return "assignee_not_member";
-    if (body.assigneeId && body.assigneeId !== actorId && !isTeamOwner(teamId, actorId)) {
+    if (body.assigneeId && body.assigneeId !== actorId && !isTeamManager(teamId, actorId)) {
       return "not_leader";
     }
     return null;
@@ -2460,7 +2511,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
             name: row.team_name,
             goal: row.team_goal,
             ownerId: row.owner_id,
-            role: row.owner_id === userId ? "owner" : "member",
+            role: row.member_role,
             members: [],
             counts: {
               open: 0,
@@ -2503,6 +2554,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         // 不能靠 SQL 的 `ORDER BY role ASC`——BINARY 下 'member' < 'owner' 会让组长垫底，
         // 组长被 web/teamBrief.ts 的 slice(0,10) 截掉后模型就看不到「谁是组长」。
         brief.members = sortTeamBriefMembers(brief.members);
+        brief.role = brief.members.find((member) => member.id === userId)?.role ?? "member";
         for (const member of brief.members) {
           member.open = summary.perMember.get(member.id) ?? 0;
         }
@@ -2631,6 +2683,21 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         return snapshotOf(teamId);
       });
     },
+    updateWorkspaceMemberRole(teamId, actorId, targetUserId, role) {
+      const team = visibleTeam(teamId, actorId);
+      if (!team) return null;
+      if (team.ownerId !== actorId) return "forbidden";
+      if (targetUserId === team.ownerId) return "owner";
+      if (!teamMemberRole(teamId, targetUserId)) return null;
+      db.prepare("UPDATE team_members SET role = ? WHERE team_id = ? AND user_id = ?").run(
+        role,
+        teamId,
+        targetUserId,
+      );
+      touchTeam(teamId);
+      return snapshotOf(teamId);
+    },
+
     leaveWorkspaceTeam(teamId, userId) {
       const team = visibleTeam(teamId, userId);
       if (!team) return null;
@@ -3240,13 +3307,13 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         body.assigneeId !== null &&
         body.assigneeId !== actorId &&
         body.assigneeId !== row.assignee_id &&
-        !isTeamOwner(teamId, actorId)
+        !isTeamManager(teamId, actorId)
       ) {
         return "not_leader";
       }
       // 任务级权限（d.254）：成员只能动「自己名下」和「还没人认领」的任务；组长不受限。
       if (
-        !isTeamOwner(teamId, actorId) &&
+        !isTeamManager(teamId, actorId) &&
         row.assignee_id !== null &&
         row.assignee_id !== actorId
       ) {
@@ -3269,7 +3336,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       // 催办（d.265，与内存实现同口径）。
       const nudged = body.nudge === true;
       if (nudged) {
-        if (!isTeamOwner(teamId, actorId)) return "forbidden";
+        if (!isTeamManager(teamId, actorId)) return "forbidden";
         if (row.assignee_id === null || row.assignee_id === actorId || row.status === "done") {
           return "not_nudgeable";
         }
@@ -3277,7 +3344,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       // 验收（d.272，与内存实现同口径）：只有组长能验收已完成的活。
       const reviewed = body.review !== undefined;
       if (reviewed) {
-        if (!isTeamOwner(teamId, actorId)) return "forbidden";
+        if (!isTeamManager(teamId, actorId)) return "forbidden";
         if (row.status !== "done") return "not_reviewable";
       }
       // 状态机收紧（1.3）：已完成任务的胶囊循环是 done→todo（直接回到待认领），
@@ -3301,6 +3368,9 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         ...(body.attachmentFileId !== undefined
           ? { attachmentFileId: body.attachmentFileId }
           : {}),
+        ...(body.todoGroupId !== undefined ? { todoGroupId: body.todoGroupId } : {}),
+        ...(body.todoGroupTitle !== undefined ? { todoGroupTitle: body.todoGroupTitle } : {}),
+        ...(body.bagFiles !== undefined ? { bagFiles: body.bagFiles.slice(0, 20) } : {}),
         ...(body.result !== undefined ? { result: body.result } : {}),
         ...(body.progress !== undefined
           ? body.progress === ""
@@ -3366,6 +3436,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
            review_state = ?, review_note = ?, reviewed_at = ?, reviewed_by = ?,
            acceptance_criteria = ?, constraints_text = ?, knowledge_doc_ids = ?,
            verification_summary = ?, rework_count = ?,
+           todo_group_id = ?, todo_group_title = ?, bag_files_json = ?,
            updated_at = ? WHERE id = ?`,
       ).run(
         next.planId,
@@ -3398,6 +3469,9 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
         JSON.stringify((next.knowledgeDocIds ?? []).slice(0, 3)),
         next.verificationSummary ?? "",
         next.reworkCount ?? 0,
+        next.todoGroupId ?? null,
+        next.todoGroupTitle ?? "",
+        JSON.stringify((next.bagFiles ?? []).slice(0, 20)),
         next.updatedAt,
         taskId,
       );
@@ -3414,7 +3488,7 @@ export function createSqliteStore(dbPath: string, options: SqliteStoreOptions = 
       const ownsTask =
         row.assignee_id === actorId ||
         (row.assignee_id === null && row.created_by === actorId);
-      if (!isTeamOwner(teamId, actorId) && !ownsTask) return "forbidden";
+      if (!isTeamManager(teamId, actorId) && !ownsTask) return "forbidden";
       db.prepare("DELETE FROM team_tasks WHERE id = ?").run(taskId);
       // 任务讨论（d.271）：删任务时清掉留言，不留孤儿（与内存实现同口径）。
       db.prepare("DELETE FROM team_task_comments WHERE task_id = ?").run(taskId);

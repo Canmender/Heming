@@ -80,6 +80,19 @@
   animation: v2-panel-in 220ms var(--v2-ease);
 }
 
+.v2-overlay-panel--knowledge {
+  align-self: flex-start;
+  width: min(980px, calc(100vw - 24px));
+  height: calc(100vh - 24px);
+  margin: 12px 0 12px 12px;
+  animation: v2-panel-in-left 240ms var(--v2-ease);
+}
+
+@keyframes v2-panel-in-left {
+  from { opacity: 0; transform: translateX(-18px) scale(0.992); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
 .v2-overlay-head {
   display: flex;
   align-items: flex-start;

@@ -13,7 +13,6 @@ import { BootWave } from "./components/BootWave.js";
 import { autoConnectAll } from "./lib/mcp/runtime.js";
 import { useInfohubStore } from "./lib/infohub/store.js";
 import { bindTeamShareUser } from "./lib/team/share.js";
-import { ensureDesktopGateway } from "./lib/magpieHost.js";
 import { useAppPresence } from "./lib/appPresence.js";
 import { useLlmStore } from "./store/llm.js";
 import { hasOpenModal } from "./components/useModalA11y.js";
@@ -133,12 +132,6 @@ export function App() {
   // 本机归档：只探测桥与运行态，不自动拉起 Python（拉起必须由用户点「连接」）。
   useEffect(() => {
     void useInfohubStore.getState().boot();
-  }, []);
-
-  // 内置 magpie（d.91）：桌面端由主进程托管，这里只取它给的反代地址并刷新模型目录。
-  // 浏览器没有这个桥，ensureDesktopGateway 直接返回 supported:false，不影响手动网关。
-  useEffect(() => {
-    void ensureDesktopGateway();
   }, []);
 
   // 原生知识库（d.114）：启动时懒加载启动粘合层（`bootVault()` 幂等、失败不抛）。

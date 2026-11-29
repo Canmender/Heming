@@ -117,13 +117,18 @@ function bundledUv() {
   return null;
 }
 
-/** 按需组件的用户数据根目录（与 magpie-domestic 的数据根口径一致）。 */
+/** 按需组件的用户数据根目录，与应用数据根保持同一口径。 */
 function onDemandRoot() {
-  const { resolveUserDataDir } = require("./magpie-domestic");
-  return path.join(
-    resolveUserDataDir({ env: process.env, home: os.homedir(), platform: process.platform }),
-    "runtime",
-  );
+  const env = process.env;
+  const override = env.HEMING_DATA_ROOT && String(env.HEMING_DATA_ROOT).trim();
+  const root = override
+    ? path.resolve(override)
+    : process.platform === "win32"
+      ? path.join(env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "和鸣")
+      : process.platform === "darwin"
+        ? path.join(os.homedir(), "Library", "Application Support", "和鸣")
+        : path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "和鸣");
+  return path.join(root, "runtime");
 }
 
 function onDemandSpecs() {
@@ -356,7 +361,7 @@ async function ensureUv(options = {}) {
   return true;
 }
 
-/** 在启动阶段由 magpie-domestic.install() 以 fire-and-forget 方式调用。 */
+/** 由主进程在启动阶段以 fire-and-forget 方式调用。 */
 function ensureOnDemandExtras({ env = process.env, log = () => {} } = {}) {
   if (env.HEMING_SKIP_ONDEMAND === "1") return onDemandStarted;
   if (onDemandStarted) return onDemandStarted;

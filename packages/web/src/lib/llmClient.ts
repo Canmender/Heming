@@ -7,10 +7,10 @@ import { resolveCapability } from "./modelCaps.js";
 /**
  * 模型请求客户端（d.93：只剩 OpenAI 兼容协议）。
  *
- * 和鸣的模型能力统一由本机 magpie 网关提供（d.90），网关对上游做协议翻译，
+ * 和鸣的模型能力统一来自用户配置的 OpenAI 兼容 API。
  * 所以客户端只需要一种形状：OpenAI Chat Completions。已被删除的 Anthropic 协议
  * 实现（`llmAnthropic.ts`、前缀缓存标记、cache_* token 口径）不再保留——
- * 那些几何全部下沉到了 magpie 里，和鸣这边多留一份只会制造两套口径。
+ * 请求几何只在 API 客户端与路由层维护一份。
  */
 
 /** 模型发起的一次工具调用（OpenAI 兼容格式）。 */
@@ -181,8 +181,8 @@ export function retryAfterMs(header: string | null, now = Date.now()): number {
 }
 
 /**
- * 由 profile 构造网关请求——URL/头/body 的单一出处。
- * 红线：目标地址只来自 profile.baseUrl（现在恒为 magpie 网关/反代），Key 只进此请求头。
+ * 由 profile 构造 API 请求——URL/头/body 的单一出处。
+ * 红线：目标地址只来自 profile.baseUrl，Key 只进此请求头。
  */
 export function buildRequest(
   profile: LlmProfile,

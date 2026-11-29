@@ -184,7 +184,7 @@ test("buildCsp：connect-src 含 API 源及 ws、TLS 通配与本机回环（用
   assert.ok(connect.includes("ws://47.92.39.184"));
   assert.ok(connect.includes("https:")); // 用户自建 https 供应商 / MCP / Registry
   assert.ok(connect.includes("wss:"));
-  assert.ok(connect.includes("http://127.0.0.1:*")); // Ollama / magpie
+  assert.ok(connect.includes("http://127.0.0.1:*")); // Ollama / 本机模型服务
   assert.ok(connect.includes("http://localhost:*"));
   assert.ok(connect.includes("ws://127.0.0.1:*")); // 自建服务节点的实时协作
   assert.ok(connect.includes("ws://localhost:*"));

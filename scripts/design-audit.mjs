@@ -169,18 +169,11 @@ const SURFACES = [
     open: (cdp, sid) => openDeskSurface(cdp, sid),
   },
   {
-    id: "cabin",
-    name: "指挥舱",
-    label: "指挥舱（岛上下拉）",
-    ready: SELECTORS.cabin,
-    open: (cdp, sid) => openCabinSurface(cdp, sid),
-  },
-  {
     id: "knowledge-overlay",
     name: "脉络浮层",
     label: "脉络浮层（指挥舱 → 脉络）",
     ready: SELECTORS.knowledgeOverlay,
-    open: (cdp, sid) => openOverlaySurface(cdp, sid, "knowledge", "脉络"),
+    open: (cdp, sid) => openOverlaySurface(cdp, sid, "knowledge", "脉络知识库"),
   },
   {
     id: "modal-team",
@@ -191,10 +184,10 @@ const SURFACES = [
   },
   {
     id: "modal-model",
-    name: "模型网关浮窗",
-    label: "模型网关浮窗（指挥舱 → 模型网关）",
+    name: "API 设置浮窗",
+    label: "API 设置浮窗（指挥舱 → API 设置）",
     ready: SELECTORS.modalDialog,
-    open: (cdp, sid) => openModalSurface(cdp, sid, "model", "模型网关"),
+    open: (cdp, sid) => openModalSurface(cdp, sid, "model", "API 设置"),
   },
   {
     id: "modal-settings",
@@ -1223,13 +1216,39 @@ async function openCabinSurface(cdp, sid) {
   await openCabinForEntry(cdp, sid);
 }
 
+async function clickIslandEntry(cdp, sid, triggerTestId, label) {
+  const trigger = `(() => {
+    const el = document.querySelector('[data-testid=${JSON.stringify(triggerTestId)}]');
+    if (!el) return false;
+    el.click();
+    return true;
+  })()`;
+  if (!(await evalJs(cdp, sid, trigger))) throw new Error(`找不到灵动岛入口：${triggerTestId}`);
+  await sleep(260);
+  const clicked = await evalJs(
+    cdp,
+    sid,
+    `(() => {
+      const hit = document.querySelector('[data-island-entry=${JSON.stringify(label)}]');
+      if (!hit) return false;
+      hit.click();
+      return true;
+    })()`,
+  );
+  if (!clicked) throw new Error(`灵动岛面板里找不到入口：${label}`);
+  await sleep(160);
+}
+
+async function clickIntegrationEntry(cdp, sid, label) {
+  await clickIslandEntry(cdp, sid, "island-seg-integrations", label);
+}
+
 async function openOverlaySurface(cdp, sid, kind, label) {
   const ready = kind === "knowledge" ? SELECTORS.knowledgeOverlay : SELECTORS.pluginsOverlay;
   const reset = await resetLayers(cdp, sid);
   if (!reset.ok) throw new Error(`清场失败，仍有浮层未关闭：${reset.layers.join(", ")}`);
   await requireShell(cdp, sid);
-  await openCabinForEntry(cdp, sid);
-  await clickCabinEntry(cdp, sid, label);
+  await clickIntegrationEntry(cdp, sid, label);
   try {
     await waitForSelector(cdp, sid, ready, 8000, `${label}浮层`);
   } catch {
@@ -1241,8 +1260,8 @@ async function openModalSurface(cdp, sid, kind, title) {
   const reset = await resetLayers(cdp, sid);
   if (!reset.ok) throw new Error(`清场失败，仍有浮层未关闭：${reset.layers.join(", ")}`);
   await requireShell(cdp, sid);
-  await openCabinForEntry(cdp, sid);
-  await clickCabinEntry(cdp, sid, title);
+  if (kind === "team") await clickIslandEntry(cdp, sid, "island-seg-team", "团队与好友");
+  else await clickIntegrationEntry(cdp, sid, title);
   try {
     await waitForSelector(cdp, sid, SELECTORS.modalDialog, 6000, `${title}浮窗`);
   } catch {
@@ -1292,7 +1311,7 @@ async function openDossierSurface(cdp, sid) {
     `document.querySelectorAll('[data-testid^="node-"], [data-testid^="blueprint-node-"]').length`,
   );
   if (cardCount === 0) {
-    // 新开箱是空桌：双击画桌中心落一张万能卡，后续仍用真实双击验证卷宗路径。
+    // 新开箱是空桌：右键空白处选“新建万能卡”，再双击卡片验证卷宗路径。
     await evalJs(
       cdp,
       sid,
@@ -1300,12 +1319,23 @@ async function openDossierSurface(cdp, sid) {
         const desk = document.querySelector('[data-testid="blueprint-desk"]');
         if (!desk) return false;
         const r = desk.getBoundingClientRect();
-        desk.dispatchEvent(new MouseEvent('dblclick', {
+        desk.dispatchEvent(new MouseEvent('contextmenu', {
           bubbles: true,
+          cancelable: true,
           clientX: Math.round(r.left + r.width / 2),
           clientY: Math.round(r.top + r.height / 2),
         }));
         return true;
+      })()`,
+    );
+    await sleep(150);
+    await evalJs(
+      cdp,
+      sid,
+      `(() => {
+        const hit = [...document.querySelectorAll('[role="menuitem"]')].find((el) => (el.textContent || '').includes('新建万能卡'));
+        hit?.click();
+        return !!hit;
       })()`,
     );
     await waitForSelector(cdp, sid, SELECTORS.nodeCard, 5000, "新建后的节点卡");

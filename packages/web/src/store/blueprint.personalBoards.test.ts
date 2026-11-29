@@ -57,7 +57,6 @@ function resetStore() {
     boardExpanded: false,
     dialogueOffset: { x: 0, y: 0 },
     boardOffset: { x: 0, y: 0 },
-    cabinOpen: false,
     modal: null,
     overlay: null,
   });

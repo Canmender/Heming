@@ -18,12 +18,12 @@ vi.mock("./TeamAndFriendsModal.js", () => ({
   ),
 }));
 
-vi.mock("./ModelGatewayModal.js", () => ({
-  ModelGatewayModal: ({ onClose }: { onClose: () => void }) => (
+vi.mock("./ApiSettingsModal.js", () => ({
+  ApiSettingsModal: ({ onClose }: { onClose: () => void }) => (
     <div>
-      模型浮窗内容
+      API 浮窗内容
       <button type="button" onClick={onClose}>
-        关闭模型浮窗
+        关闭 API 浮窗
       </button>
     </div>
   ),
@@ -72,12 +72,12 @@ describe("V2Modals", () => {
     expect(screen.getByText(/team-42/)).toBeInTheDocument();
   });
 
-  it("store 切到模型时渲染模型浮窗", () => {
+  it("store 切到模型时渲染 API 浮窗", () => {
     render(<V2Modals />);
     act(() => {
       useBlueprintStore.getState().openModal("model");
     });
-    expect(screen.getByText("模型浮窗内容")).toBeInTheDocument();
+    expect(screen.getByText("API 浮窗内容")).toBeInTheDocument();
   });
 
   it("store 切到设置时渲染设置浮窗", () => {
@@ -102,10 +102,10 @@ describe("V2Modals", () => {
       useBlueprintStore.getState().openModal("model");
     });
     act(() => {
-      screen.getByRole("button", { name: "关闭模型浮窗" }).click();
+      screen.getByRole("button", { name: "关闭 API 浮窗" }).click();
     });
     expect(useBlueprintStore.getState().modal).toBeNull();
-    expect(screen.queryByText("模型浮窗内容")).not.toBeInTheDocument();
+    expect(screen.queryByText("API 浮窗内容")).not.toBeInTheDocument();
   });
 
   it("切换浮窗时只留下当前那一个", () => {
@@ -125,7 +125,7 @@ describe("modalTitle", () => {
   it("四种浮窗各有一句中文标题", () => {
     const expected: Record<V2Modal, string> = {
       team: "团队与好友",
-      model: "模型网关",
+      model: "API 设置",
       settings: "设置",
       openPlatform: "开放平台",
     };

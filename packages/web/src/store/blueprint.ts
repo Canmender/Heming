@@ -50,6 +50,9 @@ import {
 import { getWorktreeBridge, hasWorktreeBridge } from "../lib/worktree/bridge.js";
 import { useAuthStore } from "./auth.js";
 import { playHemingSound } from "../lib/audio/hemingSound.js";
+import { serializeMedia, mediaKindFor, MEDIA_DEFAULT_ASPECT_RATIO, MEDIA_DEFAULT_WIDTH } from "../lib/blueprint/media.js";
+import { serializeResourceFiles } from "../lib/blueprint/resources.js";
+import type { CanvasFileDragPayload } from "../lib/blueprint/fileDrag.js";
 import {
   clearFrameMeta,
   frameBoundsForNodes,
@@ -74,7 +77,7 @@ import {
 /** 从灵动岛展开舱挂载的四个轻量浮窗。 */
 export type V2Modal = "team" | "model" | "settings" | "openPlatform";
 /** 从指挥舱挂载的两块大浮层：脉络（团队活记忆 + 工艺库）与插件。 */
-export type V2Overlay = "knowledge" | "conversation" | "model";
+export type V2Overlay = "knowledge" | "conversation";
 
 export type WireEdgeSide = "top" | "right" | "bottom" | "left";
 
@@ -138,6 +141,12 @@ export interface BoardTransferTarget {
 export type BoardTransferResult =
   | { ok: true; node: BlueprintNodeDTO; target: BoardTransferTarget }
   | { ok: false; message: string };
+export type BoardFrameTransferResult =
+  | { ok: true; nodes: BlueprintNodeDTO[]; target: BoardTransferTarget }
+  | { ok: false; message: string };
+export type BoardFileTransferResult =
+  | { ok: true; node: BlueprintNodeDTO; target: BoardTransferTarget }
+  | { ok: false; message: string };
 
 export interface CollaboratorCursor {
   userId: string;
@@ -193,7 +202,6 @@ interface BlueprintState {
   boardExpanded: boolean;
   dialogueOffset: { x: number; y: number };
   boardOffset: { x: number; y: number };
-  cabinOpen: boolean;
   modal: V2Modal | null;
   overlay: V2Overlay | null;
 
@@ -204,6 +212,8 @@ interface BlueprintState {
   renamePersonalBoard: (boardId: string, name: string) => boolean;
   deletePersonalBoard: (boardId: string) => Promise<boolean>;
   transferNodeToBoard: (nodeId: string, target: BoardTransferTarget, mode?: BoardTransferMode) => Promise<BoardTransferResult>;
+  transferFrameToBoard: (frameId: string, target: BoardTransferTarget, mode?: BoardTransferMode) => Promise<BoardFrameTransferResult>;
+  createFileCardOnBoard: (payload: CanvasFileDragPayload, target: BoardTransferTarget) => Promise<BoardFileTransferResult>;
   groupSelectedNodes: (title?: string, nodeHeights?: ReadonlyMap<string, number>) => Promise<boolean>;
   renameFrame: (frameId: string, title: string) => Promise<boolean>;
   dissolveFrame: (frameId: string) => Promise<boolean>;
@@ -211,6 +221,8 @@ interface BlueprintState {
   commitFramePosition: (frameId: string) => Promise<void>;
   alignSelectedNodes: () => Promise<void>;
   deleteSelectedNodes: () => Promise<void>;
+  undo: () => Promise<boolean>;
+  recordNodeMoveUndo: (origins: Array<{ id: string; x: number; y: number }>) => void;
   refresh: () => Promise<void>;
   select: (nodeId: string | null, options?: { additive?: boolean }) => void;
   selectMany: (nodeIds: string[]) => void;
@@ -226,7 +238,9 @@ interface BlueprintState {
   connect: (endpoints: WireEndpoints) => Promise<ConnectResult>;
   setWireLabel: (wireId: string, label: string) => Promise<boolean>;
   toggleWireBold: (wireId: string) => Promise<boolean>;
+  setWireStyle: (wireId: string, patch: { color?: string | null; width?: number | null }) => Promise<boolean>;
   disconnect: (wireId: string) => Promise<void>;
+  disconnectMany: (wireIds: string[]) => Promise<void>;
   disconnectAll: (nodeId: string) => Promise<void>;
 
   createNode: (input: CreateNodeInput) => Promise<BlueprintNodeDTO | null>;
@@ -252,7 +266,6 @@ interface BlueprintState {
   setDialogueExpanded: (expanded: boolean) => void;
   setBoardExpanded: (expanded: boolean) => void;
   moveFloat: (which: "dialogue" | "board", x: number, y: number) => void;
-  setCabinOpen: (open: boolean) => void;
   openModal: (modal: V2Modal) => void;
   closeModal: () => void;
   openOverlay: (overlay: V2Overlay) => void;
@@ -268,11 +281,130 @@ let backend: BlueprintBackend | null = null;
 let initPromise: Promise<void> | null = null;
 let idleNodes: BlueprintNodeDTO[] = [];
 
+type UndoAction = () => Promise<void>;
+const undoStack: UndoAction[] = [];
+let undoBatchDepth = 0;
+let undoBatch: UndoAction[] = [];
+let undoApplying = false;
+let undoCapturePaused = 0;
+
+function resetUndoHistory(): void {
+  undoStack.length = 0;
+  undoBatch = [];
+  undoBatchDepth = 0;
+  undoCapturePaused = 0;
+}
+
+function registerUndo(action: UndoAction): void {
+  if (undoApplying || undoCapturePaused > 0) return;
+  if (undoBatchDepth > 0) {
+    undoBatch.push(action);
+    return;
+  }
+  undoStack.push(action);
+  if (undoStack.length > 80) undoStack.shift();
+}
+
+async function withUndoBatch<T>(run: () => Promise<T>): Promise<T> {
+  if (undoBatchDepth > 0) return run();
+  undoBatchDepth = 1;
+  undoBatch = [];
+  try {
+    return await run();
+  } finally {
+    const actions = undoBatch;
+    undoBatch = [];
+    undoBatchDepth = 0;
+    if (actions.length > 0) {
+      registerUndo(async () => {
+        for (let i = actions.length - 1; i >= 0; i -= 1) await actions[i]!();
+      });
+    }
+  }
+}
+
+function inverseNodePatch(node: BlueprintNodeDTO, patch: PatchNodeInput): PatchNodeInput {
+  const inverse: Record<string, unknown> = {};
+  for (const key of Object.keys(patch)) {
+    if (key === "meta") inverse.meta = { ...(node.meta ?? {}) };
+    else if (key === "ownerId") {
+      inverse.ownerId = node.ownerId;
+      inverse.ownerName = node.ownerName;
+    } else if (key === "ownerName") inverse.ownerName = node.ownerName;
+    else if (key === "dueLabel") inverse.dueLabel = node.dueLabel ?? "";
+    else if (key === "status") inverse.status = node.status;
+    else if (key === "title") inverse.title = node.title;
+    else if (key === "summary") inverse.summary = node.summary;
+    else if (key === "x") inverse.x = node.x;
+    else if (key === "y") inverse.y = node.y;
+  }
+  return inverse as PatchNodeInput;
+}
+
+function toCreateNodeInput(node: BlueprintNodeDTO): CreateNodeInput {
+  return {
+    kind: node.kind,
+    title: node.title,
+    summary: node.summary,
+    ownerId: node.ownerId,
+    ownerName: node.ownerName,
+    dueLabel: node.dueLabel,
+    x: node.x,
+    y: node.y,
+    ...(node.meta ? { meta: { ...node.meta } } : {}),
+  };
+}
+
+async function restoreDeletedSnapshot(nodes: BlueprintNodeDTO[], wires: BlueprintWireDTO[]): Promise<void> {
+  if (!backend) return;
+  const state = useBlueprintStore.getState();
+  const idMap = new Map<string, string>();
+  for (const node of nodes) {
+    const result = await backend.createNode(state.teamId, toCreateNodeInput(node));
+    idMap.set(node.id, result.node.id);
+    if (node.status) {
+      await backend.patchNode(state.teamId, result.node.id, { status: node.status });
+    }
+  }
+  for (const [oldId, newId] of idMap) {
+    const original = nodes.find((node) => node.id === oldId);
+    if (!original?.meta?.frameMembersJson || typeof original.meta.frameMembersJson !== "string") continue;
+    try {
+      const members = JSON.parse(original.meta.frameMembersJson) as unknown;
+      if (!Array.isArray(members)) continue;
+      const remapped = members.map((id) => (typeof id === "string" ? idMap.get(id) ?? id : id));
+      await backend.patchNode(state.teamId, newId, {
+        meta: { ...(original.meta ?? {}), frameMembersJson: JSON.stringify(remapped) },
+      });
+    } catch {
+      // 坏的分组元数据不阻断整次撤回。
+    }
+  }
+  for (const wire of wires) {
+    const fromNode = idMap.get(wire.fromNode) ?? wire.fromNode;
+    const toNode = idMap.get(wire.toNode) ?? wire.toNode;
+    try {
+      await backend.createWire(state.teamId, {
+        fromNode,
+        fromPin: wire.fromPin,
+        toNode,
+        toPin: wire.toPin,
+        type: wire.type,
+        ...(wire.meta ? { meta: { ...wire.meta } } : {}),
+      });
+    } catch {
+      // 端点已经被另一条撤回操作恢复时，最终 refresh 会校正。
+    }
+  }
+  await useBlueprintStore.getState().refresh();
+}
+
 /** 单测钩子：注入确定性的后备后端/种子，不让用例依赖网络与时钟。 */
 export function __setBlueprintBackendForTests(next: BlueprintBackend | null, seedNodes: BlueprintNodeDTO[] = []): void {
   backend = next;
   idleNodes = [...seedNodes];
   initPromise = null;
+  resetUndoHistory();
 }
 
 const collaboratorPruneTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -392,7 +524,6 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
   boardExpanded: initialExpanded().board,
   dialogueOffset: { x: 0, y: 0 },
   boardOffset: { x: 0, y: 0 },
-  cabinOpen: false,
   modal: null,
   overlay: null,
 
@@ -401,6 +532,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     if (initPromise && !options?.force) return initPromise;
 
     const run = async () => {
+      resetUndoHistory();
       set({ phase: "loading" });
       const boards = personalBoardsForCurrentUser();
       const context = await resolveTeamContext();
@@ -493,7 +625,8 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
 
   async switchTeam(teamId) {
     if (!teamId || teamId === get().teamId) return;
-    set({ phase: "loading", cabinOpen: false, modal: null, overlay: null });
+    resetUndoHistory();
+    set({ phase: "loading", modal: null, overlay: null });
     const context = await resolveTeamContext(teamId);
     if (!context) {
       set({ phase: "ready" });
@@ -569,7 +702,8 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
       get().pushNotice("没找到这个个人看板。", "quiet");
       return;
     }
-    set({ phase: "loading", cabinOpen: false, modal: null, overlay: null });
+    resetUndoHistory();
+    set({ phase: "loading", modal: null, overlay: null });
     const local = createLocalBlueprintBackend({
       persistKey: personalBoardSnapshotStorageKey(currentUserId(), board.id),
     });
@@ -664,56 +798,207 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     }
   },
 
-  async groupSelectedNodes(title, nodeHeights) {
+  async transferFrameToBoard(frameId, target, mode = "copy") {
     const state = get();
-    const nodeIds = [...new Set(state.selectedNodeIds)];
-    const nodes = state.nodes.filter((node) => nodeIds.includes(node.id));
-    if (nodes.length === 0) return false;
-    const bounds = frameBoundsForNodes(nodes, nodeHeights);
-    if (!bounds) return false;
-    const frame: BlueprintFrame = {
-      id: `frame-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      title: title?.trim() || `分组 ${framesFromNodes(state.nodes).length + 1}`,
-      ...bounds,
-      nodeIds,
-      accent: "cinnabar",
-    };
-    const meta = frameMetaFor(frame, nodeIds);
-    let ok = true;
-    for (const node of nodes) {
-      const updated = await get().updateNode(node.id, { meta: { ...node.meta, ...meta } });
-      if (!updated) ok = false;
+    const frame = framesFromNodes(state.nodes).find((item) => item.id === frameId);
+    const members = frame
+      ? state.nodes.filter((node) => frame.nodeIds.includes(node.id))
+      : [];
+    if (!frame || members.length === 0) {
+      return { ok: false, message: "这个分组已经不在当前看板上。" };
     }
-    if (ok) get().selectMany(nodeIds);
-    return ok;
+    if (state.activeBoardScope === target.scope && state.activeBoardId === target.id) {
+      return { ok: false, message: "源看板与目标看板相同。" };
+    }
+    const targetName = target.name
+      ?? (target.scope === "personal"
+        ? state.personalBoards.find((board) => board.id === target.id)?.name
+        : undefined)
+      ?? (target.scope === "personal" ? "个人看板" : "团队看板");
+    const backend = target.scope === "personal"
+      ? createLocalBlueprintBackend({ persistKey: personalBoardSnapshotStorageKey(currentUserId(), target.id) })
+      : remoteBlueprintBackend;
+    const memberIds = new Set(members.map((node) => node.id));
+    const internalWires = state.wires.filter((wire) => memberIds.has(wire.fromNode) && memberIds.has(wire.toNode));
+    const idMap = new Map<string, string>();
+    const created: BlueprintNodeDTO[] = [];
+    try {
+      for (const node of members) {
+        const result = await backend.createNode(target.id, {
+          ...transferInput(node),
+          meta: clearFrameMeta(node.meta),
+        });
+        idMap.set(node.id, result.node.id);
+        created.push(result.node);
+      }
+
+      const nextFrameId = `frame-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const nextFrame: BlueprintFrame = {
+        ...frame,
+        id: nextFrameId,
+        x: frame.x + 24,
+        y: frame.y + 24,
+        nodeIds: created.map((node) => node.id),
+      };
+      const nextFrameMeta = frameMetaFor(nextFrame, nextFrame.nodeIds);
+      for (let index = 0; index < created.length; index += 1) {
+        const createdNode = created[index]!;
+        const sourceNode = members[index]!;
+        const updated = await backend.patchNode(target.id, createdNode.id, {
+          meta: { ...clearFrameMeta(sourceNode.meta), ...nextFrameMeta },
+        });
+        created[index] = updated.node;
+      }
+
+      for (const wire of internalWires) {
+        const fromNode = idMap.get(wire.fromNode);
+        const toNode = idMap.get(wire.toNode);
+        if (!fromNode || !toNode) continue;
+        await backend.createWire(target.id, {
+          fromNode,
+          fromPin: wire.fromPin,
+          toNode,
+          toPin: wire.toPin,
+          type: wire.type,
+          ...(wire.meta ? { meta: wire.meta } : {}),
+        }).catch(() => undefined);
+      }
+
+      if (mode === "move") {
+        for (const node of members) await get().deleteNode(node.id);
+        const remaining = new Set(get().nodes.map((node) => node.id));
+        if (members.some((node) => remaining.has(node.id))) {
+          get().pushNotice(`分组已复制到「${targetName}」，但源分组未能完全删除。`, "quiet");
+          return { ok: false, message: "目标已写入，源分组未完全删除。" };
+        }
+      }
+
+      get().pushNotice(`分组已${mode === "move" ? "移动" : "复制"}到「${targetName}」`, "quiet");
+      return { ok: true, nodes: created, target };
+    } catch (error) {
+      for (const node of created) {
+        await backend.deleteNode(target.id, node.id).catch(() => undefined);
+      }
+      const message = errorMessage(error);
+      get().pushNotice(message, "quiet");
+      return { ok: false, message };
+    }
+  },
+
+  async createFileCardOnBoard(payload, target) {
+    const state = get();
+    if (state.activeBoardScope === target.scope && state.activeBoardId === target.id) {
+      return { ok: false, message: "文件已经在当前看板中。" };
+    }
+    if (payload.originScope === "personal" && target.scope === "team" && payload.cloudSynced === false) {
+      const message = "这个文件还只在个人看板本地，请先保存到云端再拖入团队看板。";
+      get().pushNotice(message, "conflict");
+      return { ok: false, message };
+    }
+    const backend = target.scope === "personal"
+      ? createLocalBlueprintBackend({ persistKey: personalBoardSnapshotStorageKey(currentUserId(), target.id) })
+      : remoteBlueprintBackend;
+    const mediaKind = payload.kind === "media" ? mediaKindFor(payload.name, payload.mime) : null;
+    const meta: Record<string, string | number | boolean> = mediaKind
+      ? {
+          cardType: "media",
+          mediaJson: serializeMedia({
+            fileId: payload.fileId,
+            name: payload.name,
+            mime: payload.mime,
+            size: payload.size,
+            kind: mediaKind,
+            width: MEDIA_DEFAULT_WIDTH,
+            aspectRatio: MEDIA_DEFAULT_ASPECT_RATIO,
+            tilt: 0,
+            uploadedAt: payload.uploadedAt,
+          }),
+        }
+      : {
+          cardType: "resource",
+          resourcesJson: serializeResourceFiles([{
+            fileId: payload.fileId,
+            name: payload.name,
+            mime: payload.mime,
+            size: payload.size,
+            uploadedAt: payload.uploadedAt,
+          }]),
+        };
+    try {
+      const result = await backend.createNode(target.id, {
+        kind: "work",
+        title: payload.name.replace(/\.[^.]+$/, "") || payload.name,
+        summary: "",
+        x: 160 + Math.round(Math.random() * 120),
+        y: 160 + Math.round(Math.random() * 90),
+        meta,
+      });
+      const targetName = target.name ?? (target.scope === "personal" ? "个人看板" : "团队看板");
+      get().pushNotice(`已把「${payload.name}」放到「${targetName}」`, "quiet");
+      return { ok: true, node: result.node, target };
+    } catch (error) {
+      const message = errorMessage(error);
+      get().pushNotice(message, "quiet");
+      return { ok: false, message };
+    }
+  },
+
+  async groupSelectedNodes(title, nodeHeights) {
+    return withUndoBatch(async () => {
+      const state = get();
+      const nodeIds = [...new Set(state.selectedNodeIds)];
+      const nodes = state.nodes.filter((node) => nodeIds.includes(node.id));
+      if (nodes.length === 0) return false;
+      const bounds = frameBoundsForNodes(nodes, nodeHeights);
+      if (!bounds) return false;
+      const frame: BlueprintFrame = {
+        id: `frame-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        title: title?.trim() || `分组 ${framesFromNodes(state.nodes).length + 1}`,
+        ...bounds,
+        nodeIds,
+        accent: "cinnabar",
+      };
+      const meta = frameMetaFor(frame, nodeIds);
+      let ok = true;
+      for (const node of nodes) {
+        const updated = await get().updateNode(node.id, { meta: { ...node.meta, ...meta } });
+        if (!updated) ok = false;
+      }
+      if (ok) get().selectMany(nodeIds);
+      return ok;
+    });
   },
 
   async renameFrame(frameId, title) {
-    const nextTitle = title.trim().slice(0, 40);
-    if (!nextTitle) return false;
-    const state = get();
-    const ids = frameNodeIds(state.nodes, frameId);
-    if (ids.length === 0) return false;
-    let ok = true;
-    for (const node of state.nodes.filter((item) => ids.includes(item.id))) {
-      const updated = await get().updateNode(node.id, {
-        meta: { ...node.meta, frameTitle: nextTitle },
-      });
-      if (!updated) ok = false;
-    }
-    return ok;
+    return withUndoBatch(async () => {
+      const nextTitle = title.trim().slice(0, 40);
+      if (!nextTitle) return false;
+      const state = get();
+      const ids = frameNodeIds(state.nodes, frameId);
+      if (ids.length === 0) return false;
+      let ok = true;
+      for (const node of state.nodes.filter((item) => ids.includes(item.id))) {
+        const updated = await get().updateNode(node.id, {
+          meta: { ...node.meta, frameTitle: nextTitle },
+        });
+        if (!updated) ok = false;
+      }
+      return ok;
+    });
   },
 
   async dissolveFrame(frameId) {
-    const state = get();
-    const nodes = state.nodes.filter((node) => node.meta?.frameId === frameId);
-    if (nodes.length === 0) return false;
-    let ok = true;
-    for (const node of nodes) {
-      const updated = await get().updateNode(node.id, { meta: clearFrameMeta(node.meta) });
-      if (!updated) ok = false;
-    }
-    return ok;
+    return withUndoBatch(async () => {
+      const state = get();
+      const nodes = state.nodes.filter((node) => node.meta?.frameId === frameId);
+      if (nodes.length === 0) return false;
+      let ok = true;
+      for (const node of nodes) {
+        const updated = await get().updateNode(node.id, { meta: clearFrameMeta(node.meta) });
+        if (!updated) ok = false;
+      }
+      return ok;
+    });
   },
 
   moveFrameTo(frameId, x, y) {
@@ -741,12 +1026,17 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     const frame = framesFromNodes(state.nodes).find((item) => item.id === frameId);
     if (!frame) return;
     const members = state.nodes.filter((node) => frame.nodeIds.includes(node.id));
-    for (const node of members) {
-      await get().updateNode(node.id, {
-        x: Math.round(node.x),
-        y: Math.round(node.y),
-        meta: { ...node.meta, ...frameMetaFor(frame, frame.nodeIds) },
-      });
+    undoCapturePaused += 1;
+    try {
+      for (const node of members) {
+        await get().updateNode(node.id, {
+          x: Math.round(node.x),
+          y: Math.round(node.y),
+          meta: { ...node.meta, ...frameMetaFor(frame, frame.nodeIds) },
+        });
+      }
+    } finally {
+      undoCapturePaused = Math.max(0, undoCapturePaused - 1);
     }
   },
 
@@ -754,16 +1044,56 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     const state = get();
     const nodes = state.nodes.filter((node) => state.selectedNodeIds.includes(node.id));
     if (nodes.length < 2) return;
+    const origins = nodes.map((node) => ({ id: node.id, x: node.x, y: node.y }));
     const targetY = Math.round(nodes.reduce((sum, node) => sum + node.y, 0) / nodes.length);
     for (const node of nodes) {
       get().moveNodeTo(node.id, node.x, targetY);
       await get().commitNodePosition(node.id);
     }
+    get().recordNodeMoveUndo(origins);
   },
 
   async deleteSelectedNodes() {
-    const ids = [...get().selectedNodeIds];
-    for (const id of ids) await get().deleteNode(id);
+    const state = get();
+    const ids = [...state.selectedNodeIds];
+    if (ids.length === 0) return;
+    const nodes = state.nodes.filter((node) => ids.includes(node.id));
+    const wires = state.wires.filter((wire) => ids.includes(wire.fromNode) || ids.includes(wire.toNode));
+    undoCapturePaused += 1;
+    try {
+      for (const id of ids) await get().deleteNode(id);
+    } finally {
+      undoCapturePaused = Math.max(0, undoCapturePaused - 1);
+    }
+    if (nodes.length > 0) {
+      registerUndo(() => restoreDeletedSnapshot(nodes, wires));
+    }
+  },
+
+  async undo() {
+    if (undoApplying) return false;
+    const action = undoStack.pop();
+    if (!action) return false;
+    undoApplying = true;
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      undoStack.push(action);
+      get().pushNotice(errorMessage(error), "quiet");
+      return false;
+    } finally {
+      undoApplying = false;
+    }
+  },
+
+  recordNodeMoveUndo(origins) {
+    if (origins.length === 0) return;
+    registerUndo(async () => {
+      for (const origin of origins) {
+        await get().updateNode(origin.id, { x: origin.x, y: origin.y });
+      }
+    });
   },
 
   async refresh() {
@@ -808,7 +1138,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
   },
 
   openDossier(nodeId) {
-    set({ dossierNodeId: nodeId, selectedNodeId: nodeId, selectedNodeIds: [nodeId], cabinOpen: false });
+    set({ dossierNodeId: nodeId, selectedNodeId: nodeId, selectedNodeIds: [nodeId] });
   },
 
   closeDossier() {
@@ -863,6 +1193,9 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
       for (const conflict of result.conflicts) {
         get().pushNotice(`两条手同时改 ${conflict.filePath}`, "conflict");
       }
+      registerUndo(async () => {
+        await get().disconnect(result.wire.id);
+      });
       return { ok: true, wire: result.wire };
     } catch (error) {
       const code = error instanceof ApiError && error.message === "dependency_cycle"
@@ -882,6 +1215,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     if (!backend) return false;
     const wire = state.wires.find((item) => item.id === wireId);
     if (!wire) return false;
+    const previousMeta = { ...(wire.meta ?? {}) };
     const meta = { ...(wire.meta ?? {}) };
     const nextLabel = label.trim().slice(0, 40);
     if (nextLabel) meta.wireLabel = nextLabel;
@@ -889,6 +1223,10 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     try {
       const result = await backend.patchWire(state.teamId, wireId, meta);
       set((current) => ({ wires: current.wires.map((item) => item.id === wireId ? result.wire : item) }));
+      registerUndo(async () => {
+        await backend!.patchWire(state.teamId, wireId, previousMeta);
+        await get().refresh();
+      });
       return true;
     } catch (error) {
       get().pushNotice(errorMessage(error), "quiet");
@@ -901,12 +1239,46 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     if (!backend) return false;
     const wire = state.wires.find((item) => item.id === wireId);
     if (!wire) return false;
+    const previousMeta = { ...(wire.meta ?? {}) };
     const nextMeta: Record<string, string | number | boolean> = { ...(wire.meta ?? {}) };
     if (nextMeta.bold) delete nextMeta.bold;
     else nextMeta.bold = true;
     try {
       const result = await backend.patchWire(state.teamId, wireId, nextMeta);
       set((current) => ({ wires: current.wires.map((item) => item.id === wireId ? result.wire : item) }));
+      registerUndo(async () => {
+        await backend!.patchWire(state.teamId, wireId, previousMeta);
+        await get().refresh();
+      });
+      return true;
+    } catch (error) {
+      get().pushNotice(errorMessage(error), "quiet");
+      return false;
+    }
+  },
+
+  async setWireStyle(wireId, patch) {
+    const state = get();
+    if (!backend) return false;
+    const wire = state.wires.find((item) => item.id === wireId);
+    if (!wire) return false;
+    const previousMeta = { ...(wire.meta ?? {}) };
+    const nextMeta: Record<string, string | number | boolean> = { ...(wire.meta ?? {}) };
+    if (patch.color !== undefined) {
+      if (patch.color) nextMeta.wireColor = patch.color;
+      else delete nextMeta.wireColor;
+    }
+    if (patch.width !== undefined) {
+      if (patch.width && patch.width > 0) nextMeta.wireWidth = Math.max(1, Math.min(8, patch.width));
+      else delete nextMeta.wireWidth;
+    }
+    try {
+      const result = await backend.patchWire(state.teamId, wireId, nextMeta);
+      set((current) => ({ wires: current.wires.map((item) => item.id === wireId ? result.wire : item) }));
+      registerUndo(async () => {
+        await backend!.patchWire(state.teamId, wireId, previousMeta);
+        await get().refresh();
+      });
       return true;
     } catch (error) {
       get().pushNotice(errorMessage(error), "quiet");
@@ -917,15 +1289,36 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
   async disconnect(wireId) {
     const state = get();
     if (!backend) return;
+    const wire = state.wires.find((item) => item.id === wireId);
     const snapshotBefore = state.wires;
-    set({ wires: state.wires.filter((wire) => wire.id !== wireId) });
+    set({ wires: state.wires.filter((item) => item.id !== wireId) });
     try {
       const result = await backend.deleteWire(state.teamId, wireId);
       set((current) => ({ conflicts: result.conflicts.length > 0 ? result.conflicts : current.conflicts }));
+      if (wire) {
+        registerUndo(async () => {
+          await get().connect({
+            fromNode: wire.fromNode,
+            fromPin: wire.fromPin,
+            toNode: wire.toNode,
+            toPin: wire.toPin,
+            type: wire.type,
+            ...(wire.meta ? { meta: { ...wire.meta } } : {}),
+          });
+        });
+      }
     } catch (error) {
       set({ wires: snapshotBefore });
       get().pushNotice(errorMessage(error), "quiet");
     }
+  },
+
+  async disconnectMany(wireIds) {
+    const ids = [...new Set(wireIds)].filter(Boolean);
+    if (ids.length === 0) return;
+    await withUndoBatch(async () => {
+      for (const wireId of ids) await get().disconnect(wireId);
+    });
   },
 
   async disconnectAll(nodeId) {
@@ -951,6 +1344,9 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
         selectedNodeIds: [result.node.id],
         memberLoads: deriveMemberLoadsFromNodes([...current.nodes, result.node]),
       }));
+      registerUndo(async () => {
+        await get().deleteNode(result.node.id);
+      });
       if (result.overloadWarning) {
         get().pushNotice(`${result.overloadWarning.displayName} 手上已经 ${result.overloadWarning.activeCount} 件在动，这张卡要压给别人吗？`, "quiet");
       }
@@ -963,11 +1359,20 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
 
   async updateNode(nodeId, patch) {
     if (!backend) return false;
+    const previousNode = nodeById(get().nodes, nodeId);
     try {
       const result = await backend.patchNode(get().teamId, nodeId, patch);
       set((current) => ({
         nodes: current.nodes.map((node) => (node.id === nodeId ? result.node : node)),
       }));
+      if (previousNode) {
+        const inverse = inverseNodePatch(previousNode, patch);
+        if (Object.keys(inverse).length > 0) {
+          registerUndo(async () => {
+            await get().updateNode(nodeId, inverse);
+          });
+        }
+      }
       return true;
     } catch (error) {
       get().pushNotice(errorMessage(error), "quiet");
@@ -977,6 +1382,9 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
 
   async deleteNode(nodeId) {
     if (!backend) return;
+    const state = get();
+    const node = nodeById(state.nodes, nodeId);
+    const wires = state.wires.filter((wire) => wire.fromNode === nodeId || wire.toNode === nodeId);
     try {
       const result = await backend.deleteNode(get().teamId, nodeId);
       const removed = new Set(result.removedWireIds);
@@ -988,6 +1396,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
         dossierNodeId: current.dossierNodeId === nodeId ? null : current.dossierNodeId,
         pending: current.pending && current.pending.fromNode === nodeId ? null : current.pending,
       }));
+      if (node) registerUndo(() => restoreDeletedSnapshot([node], wires));
     } catch (error) {
       get().pushNotice(errorMessage(error), "quiet");
     }
@@ -1165,13 +1574,9 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
     set(which === "dialogue" ? { dialogueOffset: { x, y } } : { boardOffset: { x, y } });
   },
 
-  setCabinOpen(open) {
-    set({ cabinOpen: open });
-  },
-
   openModal(modal) {
     // 模态浮窗与大浮层互斥：一次只让一块盖在画桌上，关掉的路径也统一。
-    set({ modal, cabinOpen: false, overlay: null });
+    set({ modal, overlay: null });
   },
 
   closeModal() {
@@ -1180,7 +1585,7 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
 
   openOverlay(overlay) {
     // 大浮层与四浮窗、指挥舱互斥，同一时刻只留一层。
-    set({ overlay, modal: null, cabinOpen: false });
+    set({ overlay, modal: null });
   },
 
   closeOverlay() {

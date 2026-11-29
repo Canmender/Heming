@@ -32,7 +32,7 @@ import { MenuItem, MenuPopover } from "../ui/MenuPopover.js";
 import { EmptyState } from "../ui/EmptyState.js";
 import {
   assigneeAgentHint,
-  isTeamLeader,
+  canManageTeamTasks,
   LEADER_ASSIGN_HINT,
   memberLabel,
 } from "../../lib/team/roles.js";
@@ -60,6 +60,7 @@ function assigneeLoadLabel(
   const base = memberLabel(
     { id: member.user.id, displayName: member.user.displayName },
     ownerId ? { ownerId } : null,
+    member.role,
   );
   const load = loadOf(loads, member.user.id);
   const actionable = load.actionable ?? load.open;
@@ -200,7 +201,7 @@ export function TeamTaskPanel({
   const leader =
     viewerId === undefined || ownerId === undefined
       ? true
-      : isTeamLeader({ ownerId }, viewerId);
+      : canManageTeamTasks(members, viewerId);
   const canAssignTo = (userId: string) => leader || userId === viewerId;
   /**
    * 任务级权限（d.254）：成员只能动「自己名下」和「还没人认领」的任务。
@@ -685,13 +686,17 @@ export function TeamTaskPanel({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="ui-link"
-          onClick={() => setAdding((v) => !v)}
-        >
-          {adding ? "取消" : "派任务"}
-        </button>
+        {leader ? (
+          <button
+            type="button"
+            className="ui-link"
+            onClick={() => setAdding((v) => !v)}
+          >
+            {adding ? "取消" : "派任务"}
+          </button>
+        ) : (
+          <span className="text-ui-sm text-muted">只有组长或管理者能派任务</span>
+        )}
       </div>
 
       {groups.length > 0 && (
@@ -770,7 +775,7 @@ export function TeamTaskPanel({
         </div>
       )}
 
-      {adding && (
+      {adding && leader && (
         <form
           className="ui-panel-enter mt-3 flex flex-col gap-1.5 border-t border-line-soft pt-3"
           onSubmit={(e) => {

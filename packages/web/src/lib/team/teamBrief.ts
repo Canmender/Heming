@@ -29,9 +29,10 @@ function clip(text: string, max: number): string {
   return chars.length <= max ? chars.join("") : `${chars.slice(0, max - 1).join("")}…`;
 }
 
-function memberText(name: string, id: string, isOwner: boolean, open: number): string {
+function memberText(name: string, id: string, role: TeamBrief["members"][number]["role"], open: number): string {
   const load = open > 0 ? `，${open} 项未完成` : "";
-  return `${clip(name, TEAM_BRIEF_NAME_MAX)}（${id}${isOwner ? "，组长" : ""}${load}）`;
+  const roleLabel = role === "owner" ? "，组长" : role === "manager" ? "，管理者" : "";
+  return `${clip(name, TEAM_BRIEF_NAME_MAX)}（${id}${roleLabel}${load}）`;
 }
 
 /**
@@ -82,12 +83,12 @@ export function describeTeamBriefLines(teams: readonly TeamBrief[]): string[] {
 
   const lines: string[] = ["## 团队（你在的）"];
   for (const team of teams.slice(0, TEAM_BRIEF_TEAMS_MAX)) {
-    const role = team.role === "owner" ? "你是组长" : "你是成员";
+    const role = team.role === "owner" ? "你是组长" : team.role === "manager" ? "你是管理者" : "你是成员";
     const goal = team.goal.trim() === "" ? "" : `目标「${clip(team.goal, TEAM_BRIEF_GOAL_MAX)}」；`;
     const listed = team.members.slice(0, TEAM_BRIEF_MEMBERS_MAX);
     const members = listed
       .map((member) =>
-        memberText(member.displayName, member.id, member.role === "owner", member.open ?? 0),
+        memberText(member.displayName, member.id, member.role, member.open ?? 0),
       )
       .join("、");
     const rest =
@@ -101,7 +102,7 @@ export function describeTeamBriefLines(teams: readonly TeamBrief[]): string[] {
     lines.push(`- 还有 ${teams.length - TEAM_BRIEF_TEAMS_MAX} 个团队没列出来（用 team_list 看全部）。`);
   }
   lines.push(
-    "- 派活用 team_task_add，并把 assigneeId 写成上面括号里的 id（只能是同队成员）；你是成员时不要往别人名下派——留空让对方认领，或派给自己。",
+    "- 派活用 team_task_add，并把 assigneeId 写成上面括号里的 id（只能是同队成员）；普通成员不要往别人名下派——留空让对方认领，或做已经指派给自己的事。",
   );
   lines.push(
     "- 用户问「这周团队怎么样」「给我一份周报/复盘」时，先调 team_digest（d.267）：数字由它算（完成/新增/逾期/待认领/被前置挡住/催过没动），你只负责组织成话，不要自己对着任务清单手工统计（快照会截断，算不准）。",
@@ -123,7 +124,7 @@ export function describeTeamBriefLines(teams: readonly TeamBrief[]): string[] {
   );
   lines.push(
     // 验收（d.272）：交上来不等于做完，组长看过才算。
-    "- 验收（d.272）：任务交上来是「待验收」，只有组长能验收——用 team_task_review 选 approve 或 changes；打回必须写 note 说明要改什么，打回后任务会回到进行中、上一版结论还留着。别把「成员标了 done」直接当成交付完成。",
+    "- 验收（d.272）：任务交上来是「待验收」，只有组长或管理者能验收——用 team_task_review 选 approve 或 changes；打回必须写 note 说明要改什么，打回后任务会回到进行中、上一版结论还留着。别把「成员标了 done」直接当成交付完成。",
   );
   lines.push(
     "- 名单里没有合适的人、或者你不确定这个团队还在不在，就先 team_list / team_get 核对，不要凭印象编一个 id；派完要跟用户说清派给了谁、截止时间。",

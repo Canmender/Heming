@@ -836,7 +836,7 @@ export const TeamTaskReviewStateSchema = z.enum(["pending", "approved", "changes
 export type TeamTaskReviewState = z.infer<typeof TeamTaskReviewStateSchema>;
 export type TeamItemStatus = z.infer<typeof TeamItemStatusSchema>;
 
-export const TeamMemberRoleSchema = z.enum(["owner", "member"]);
+export const TeamMemberRoleSchema = z.enum(["owner", "manager", "member"]);
 export type TeamMemberRole = z.infer<typeof TeamMemberRoleSchema>;
 
 export const WorkspaceTeamSchema = z.object({
@@ -864,6 +864,16 @@ export const TeamPlanItemSchema = z.object({
 });
 export type TeamPlanItem = z.infer<typeof TeamPlanItemSchema>;
 
+/** 任务文件袋里的共享文件引用。只存元数据，不复制文件字节。 */
+export const TeamTaskBagFileSchema = z.object({
+  fileId: z.string().min(1),
+  name: z.string().min(1).max(240),
+  mime: z.string().max(160),
+  size: z.number().int().nonnegative(),
+  uploadedAt: z.number().int().nonnegative(),
+});
+export type TeamTaskBagFile = z.infer<typeof TeamTaskBagFileSchema>;
+
 export const TeamTaskSchema = z.object({
   id: z.string().min(1),
   teamId: z.string().min(1),
@@ -883,6 +893,11 @@ export const TeamTaskSchema = z.object({
   dueAt: z.string().nullable(),
   /** 任务交付物引用共享文件库里的文件 id；null = 还没有上传。 */
   attachmentFileId: z.string().nullable(),
+  /** 来自同一张万能卡的待办归入同一文件袋；独立待办为空。 */
+  todoGroupId: z.string().max(200).nullable().optional(),
+  todoGroupTitle: z.string().max(200).optional(),
+  /** 任务文件袋内的共享文件（最多 20 份）。 */
+  bagFiles: z.array(TeamTaskBagFileSchema).max(20).optional(),
   /** 交付结论：做成什么样、怎么验证的；空串/缺省 = 还没写（d.252）。 */
   result: z.string().max(2000).optional(),
   /** 完成的时刻（ISO）；null/缺省 = 还没完成（d.252）。 */
@@ -969,6 +984,7 @@ export const TeamEventKindSchema = z.enum([
   "plan_removed",
   "member_added",
   "member_removed",
+  "member_role_changed",
   "owner_transferred",
   "join_requested",
   "join_approved",
@@ -1130,6 +1146,12 @@ export const AddTeamMemberBodySchema = z.object({
 });
 export type AddTeamMemberBody = z.infer<typeof AddTeamMemberBodySchema>;
 
+/** 团队所有者把普通成员提升为管理者，或把管理者降回成员；owner 只能通过转让变更。 */
+export const UpdateTeamMemberRoleBodySchema = z.object({
+  role: z.enum(["manager", "member"]),
+});
+export type UpdateTeamMemberRoleBody = z.infer<typeof UpdateTeamMemberRoleBodySchema>;
+
 /**
  * 团队目录条目（发现用）：只暴露元数据，不含成员名单/方案/任务/动态/知识文档。
  * 非成员可搜到团队存在，但任何敏感数据仍按「同队成员」收口。
@@ -1222,6 +1244,9 @@ export const CreateTeamTaskBodySchema = z.object({
   priority: TeamTaskPrioritySchema.optional(),
   /** 交付物（共享文件库里的文件 id）；与 PATCH 的 `attachmentFileId` 同口径。 */
   attachmentFileId: z.string().trim().min(1).nullable().optional(),
+  todoGroupId: z.string().trim().min(1).max(200).nullable().optional(),
+  todoGroupTitle: z.string().trim().max(200).optional(),
+  bagFiles: z.array(TeamTaskBagFileSchema).max(20).optional(),
   /** 前置任务 id（d.255）：必须是同团队的任务；最多 5 个，不能成环。 */
   blockedBy: z.array(z.string().trim().min(1)).max(5, "最多 5 个前置任务").optional(),
   /** 验收标准（P1）：写清「做成什么样算过」，供预审与自证使用。 */
@@ -1244,6 +1269,9 @@ export const UpdateTeamTaskBodySchema = z
     priority: TeamTaskPrioritySchema.optional(),
     dueAt: IsoTimeInputSchema.nullable().optional(),
     attachmentFileId: z.string().trim().min(1).nullable().optional(),
+    todoGroupId: z.string().trim().min(1).max(200).nullable().optional(),
+    todoGroupTitle: z.string().trim().max(200).optional(),
+    bagFiles: z.array(TeamTaskBagFileSchema).max(20).optional(),
     /** 交付结论（d.252）：完成时写「做成什么样、怎么验证的」；不是说明字段的替代品。 */
     result: z.string().trim().max(2000, "结论最多 2000 字").optional(),
     /** 前置任务 id（d.255）：整体替换；传空数组 = 清空依赖。 */
@@ -1272,6 +1300,9 @@ export const UpdateTeamTaskBodySchema = z
       v.priority !== undefined ||
       v.dueAt !== undefined ||
       v.attachmentFileId !== undefined ||
+      v.todoGroupId !== undefined ||
+      v.todoGroupTitle !== undefined ||
+      v.bagFiles !== undefined ||
       v.result !== undefined ||
       v.blockedBy !== undefined ||
       v.returnNote !== undefined ||

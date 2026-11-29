@@ -21,6 +21,10 @@ export function isStickyCard(node: Pick<BlueprintNodeDTO, "meta"> | null | undef
   return node?.meta?.cardType === "sticky";
 }
 
+export function isTodoCard(node: Pick<BlueprintNodeDTO, "meta"> | null | undefined): boolean {
+  return node?.meta?.cardType === "todo";
+}
+
 export function getStickyCardColor(node: Pick<BlueprintNodeDTO, "meta"> | null | undefined): StickyColor {
   const raw = node?.meta?.stickyColor;
   return isStickyColor(raw) ? raw : "butter";

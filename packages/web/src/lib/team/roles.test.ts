@@ -43,8 +43,8 @@ describe("团队角色口径（d.249）", () => {
   });
 
   it("说明文案说清边界，也给出可行的做法", () => {
-    expect(LEADER_ASSIGN_HINT).toContain("只有组长能把任务派给别人");
-    expect(LEADER_ASSIGN_HINT).toContain("给自己派活");
+    expect(LEADER_ASSIGN_HINT).toContain("只有组长或管理者能把任务派给别人");
+    expect(LEADER_ASSIGN_HINT).toContain("普通成员可以认领");
     expect(assigneeAgentHint("韩梅梅")).toContain("韩梅梅 的智能体");
     expect(assigneeAgentHint("韩梅梅")).toContain("下一轮");
   });

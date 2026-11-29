@@ -127,7 +127,7 @@ const DEFAULT_CSP_MODE = "report";
 /** 内置 API 源：统一读取 app-config，避免 secure-origins / 构建脚本各自漂移。 */
 const DEFAULT_API_ORIGIN = require("./app-config").apiOrigin();
 
-/** 本机回环来源：Ollama（11434）、magpie（3425）等本地模型/网关，端口不限。
+/** 本机回环来源：Ollama 等本地模型服务，端口不限。
  *
  * ★ 不用 `http://[::1]:*`：Chromium 的 CSP 语法**不接受 IPv6 字面量的端口通配**，
  *   实测会报 "contains an invalid source: 'http://[::1]:*'… ignored"（冒烟证据见

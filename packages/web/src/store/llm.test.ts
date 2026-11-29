@@ -7,13 +7,10 @@ import {
   useLlmStore,
   type RouteGroup,
 } from "./llm.js";
-import type { GatewayModel } from "../lib/magpieClient.js";
+import type { ApiModel as GatewayModel } from "../lib/apiModelClient.js";
 
 /**
- * 模型 store（d.89：magpie 原生组件）。
- *
- * 关注点：网关配置落盘、目录 → 模型档案派生、绑定/候选链只存模型引用、
- * 旧版供应商连接按产品决定被清除。聊天调用本身在 llmClient 测试里覆盖。
+ * 模型 store：API 配置落盘、目录 → 模型档案派生、绑定/候选链只存模型引用。
  */
 
 const MODELS: GatewayModel[] = [
@@ -40,8 +37,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("llm store · magpie 网关与模型档案", () => {
-  it("默认就是本机 magpie 网关，且没有任何模型（还没读过目录）", () => {
+describe("llm store · API 配置与模型档案", () => {
+  it("默认没有任何 API 配置和模型", () => {
     expect(useLlmStore.getState().gateway).toEqual(DEFAULT_GATEWAY);
     expect(useLlmStore.getState().profiles).toEqual([]);
   });
@@ -60,7 +57,7 @@ describe("llm store · magpie 网关与模型档案", () => {
     });
     expect(modelIdOfProfile(state.profiles[1].id)).toBe("deepseek/deepseek-chat");
     expect(state.gatewayVersion).toBe("0.1.3246");
-    const saved = JSON.parse(localStorage.getItem("heming.magpie.models.v1")!);
+    const saved = JSON.parse(localStorage.getItem("heming.apiModels.v1")!);
     expect(saved.map((m: GatewayModel) => m.id)).toEqual([
       "anthropic/claude-sonnet-5",
       "deepseek/deepseek-chat",
@@ -69,33 +66,28 @@ describe("llm store · magpie 网关与模型档案", () => {
 
   it("setGateway 落盘并把地址/Key 同步进已有档案（模型列表不变）", () => {
     useLlmStore.getState().setModels(MODELS);
-    useLlmStore.getState().setGateway({ baseUrl: "http://127.0.0.1:3999/v1/", key: "magpie-acme" });
+    useLlmStore.getState().setGateway({ baseUrl: "http://127.0.0.1:3999/v1/", key: "sk-acme" });
     expect(useLlmStore.getState().gateway).toEqual({
       baseUrl: "http://127.0.0.1:3999/v1",
-      key: "magpie-acme",
+      key: "sk-acme",
       source: "manual",
     });
     expect(useLlmStore.getState().profiles[0].baseUrl).toBe("http://127.0.0.1:3999/v1");
-    expect(useLlmStore.getState().profiles[0].apiKey).toBe("magpie-acme");
-    expect(JSON.parse(localStorage.getItem("heming.magpie.v1")!)).toEqual({
+    expect(useLlmStore.getState().profiles[0].apiKey).toBe("sk-acme");
+    expect(JSON.parse(localStorage.getItem("heming.apiConfig.v1")!)).toEqual({
       baseUrl: "http://127.0.0.1:3999/v1",
-      key: "magpie-acme",
+      key: "sk-acme",
       source: "manual",
     });
   });
 
-  it("refreshCatalog 走网关 /v1/models（带网关 Key），成功写入目录与版本", async () => {
+  it("refreshCatalog 只请求 API /models，并写入目录", async () => {
     const calls: string[] = [];
+    useLlmStore.getState().setGateway({ baseUrl: "https://api.example.com/v1", key: "sk-test" });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string) => {
         calls.push(String(input));
-        if (String(input).endsWith("/api/hello")) {
-          return new Response(JSON.stringify({ name: "magpie", version: "0.1.3246" }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
-        }
         return new Response(
           JSON.stringify({
             object: "list",
@@ -118,9 +110,9 @@ describe("llm store · magpie 网关与模型档案", () => {
       "anthropic/claude-sonnet-5",
       "deepseek/deepseek-chat",
     ]);
-    expect(useLlmStore.getState().gatewayVersion).toBe("0.1.3246");
+    expect(useLlmStore.getState().gatewayVersion).toBeUndefined();
     expect(useLlmStore.getState().profiles).toHaveLength(2);
-    expect(calls.some((url) => url.endsWith("/v1/models"))).toBe(true);
+    expect(calls).toEqual(["https://api.example.com/v1/models"]);
   });
 
   it("绑定与提示词独立持久化；解绑落盘", () => {
@@ -146,23 +138,10 @@ describe("llm store · magpie 网关与模型档案", () => {
     expect(useLlmStore.getState().prompts).not.toHaveProperty("agent-404");
   });
 
-  it("桌面端反代地址：source=desktop 时自动采用并落盘；manual 永不覆盖", () => {
-    useLlmStore.getState().setModels(MODELS);
-    useLlmStore.setState({ gateway: { ...DEFAULT_GATEWAY, source: "desktop" } });
-    expect(useLlmStore.getState().adoptDesktopGateway("http://127.0.0.1:40123/v1")).toBe(true);
-    expect(useLlmStore.getState().gateway).toMatchObject({
-      baseUrl: "http://127.0.0.1:40123/v1",
-      source: "desktop",
-    });
-    expect(useLlmStore.getState().profiles[0].baseUrl).toBe("http://127.0.0.1:40123/v1");
-    expect(JSON.parse(localStorage.getItem("heming.magpie.v1")!)).toMatchObject({
-      baseUrl: "http://127.0.0.1:40123/v1",
-      source: "desktop",
-    });
-
-    useLlmStore.getState().setGateway({ baseUrl: "https://gw.example.com/v1", key: "k" });
-    expect(useLlmStore.getState().adoptDesktopGateway("http://127.0.0.1:40124/v1")).toBe(false);
-    expect(useLlmStore.getState().gateway.baseUrl).toBe("https://gw.example.com/v1");
+  it("API 模式不再自动采用桌面网关", () => {
+    useLlmStore.getState().setGateway({ baseUrl: "https://api.example.com/v1", key: "sk-test" });
+    expect(useLlmStore.getState().adoptDesktopGateway("http://127.0.0.1:40123/v1")).toBe(false);
+    expect(useLlmStore.getState().gateway.baseUrl).toBe("https://api.example.com/v1");
   });
 
   it("候选链只存模型档案引用；删链时解绑", () => {
@@ -197,7 +176,7 @@ describe("模型目录缓存的健壮性", () => {
     // loadModels 只校验 id/name；旧版/手工写入的条目可能没有 reasoningLevels。
     // 以前 applyCapabilityOverrides 无保护地读 .length，模块加载即抛错，整个应用起不来。
     localStorage.setItem(
-      "heming.magpie.models.v1",
+      "heming.apiModels.v1",
       JSON.stringify([{ id: "legacy/model", name: "旧模型", contextWindow: 8000 }]),
     );
     vi.resetModules();

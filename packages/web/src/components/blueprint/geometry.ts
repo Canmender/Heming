@@ -34,9 +34,17 @@ import {
   pinSpec,
   type BlueprintPoint,
 } from "../../lib/blueprint/derive.js";
+import { parseMedia } from "../../lib/blueprint/media.js";
+import { resourceCardWidth } from "../../lib/blueprint/resources.js";
 
-/** 卡片固定宽度。 */
+/** 通用卡宽度。 */
 export const CARD_W = 268;
+/** 待办卡缩窄后的视觉宽度。 */
+export const CARD_W_TODO = 242;
+/** 资料卡有独立文件列表区，略宽于通用卡。 */
+export const CARD_W_RESOURCE = 276;
+/** 画布媒体卡默认宽度。 */
+export const CARD_W_MEDIA = 252;
 /** 顶部 6px 类型色条。 */
 export const CARD_STRIPE_H = 6;
 /** 色条下的一行「类型标签 + 编号」。 */
@@ -94,13 +102,20 @@ export function pinAreaHeight(kind: BlueprintNodeKind): number {
   return PIN_AREA_PAD * 2 + Math.max(pinRowCount(kind, "in"), pinRowCount(kind, "out")) * PIN_ROW_H;
 }
 
-/** 卡片总高度：行数不同，卡高不同，但同一类卡永远一样高。 */
+/** 按卡片类型取实际视觉宽度，连线端口与命中区都跟随缩放。 */
+export function cardWidth(node: { meta?: BlueprintNodeDTO["meta"] }): number {
+  if (node.meta?.cardType === "todo") return CARD_W_TODO;
+  if (node.meta?.cardType === "resource") return resourceCardWidth(node.meta);
+  if (node.meta?.cardType === "media" || node.meta?.cardType === "photo") return parseMedia(node.meta)?.width ?? CARD_W_MEDIA;
+  return CARD_W;
+}
+
 export function cardHeight(kind: BlueprintNodeKind): number {
   return CARD_PIN_TOP + pinAreaHeight(kind) + CARD_FOOT_H;
 }
 
 /** 一类卡的全部引脚布局（按 PIN_SLOTS 顺序，行号按方向列独立）。 */
-export function pinLayouts(kind: BlueprintNodeKind): PinLocalLayout[] {
+export function pinLayouts(kind: BlueprintNodeKind, width = CARD_W): PinLocalLayout[] {
   const rows: Record<BlueprintPinDir, number> = { in: 0, out: 0 };
   return PIN_SLOTS[kind].map((spec) => {
     const row = rows[spec.dir];
@@ -108,33 +123,33 @@ export function pinLayouts(kind: BlueprintNodeKind): PinLocalLayout[] {
     return {
       spec,
       row,
-      x: spec.dir === "in" ? PIN_INSET_X : CARD_W - PIN_INSET_X,
+      x: spec.dir === "in" ? PIN_INSET_X : width - PIN_INSET_X,
       y: CARD_PIN_TOP + PIN_AREA_PAD + row * PIN_ROW_H + PIN_ROW_H / 2,
     };
   });
 }
 
 /** 单个引脚相对卡片的位置；槽位不存在时返回 null。 */
-export function pinLocalLayout(kind: BlueprintNodeKind, pinId: string): PinLocalLayout | null {
-  return pinLayouts(kind).find((layout) => layout.spec.id === pinId) ?? null;
+export function pinLocalLayout(kind: BlueprintNodeKind, pinId: string, width = CARD_W): PinLocalLayout | null {
+  return pinLayouts(kind, width).find((layout) => layout.spec.id === pinId) ?? null;
 }
 
 /** 卡片在世界里的矩形。 */
-export function cardRect(node: Pick<BlueprintNodeDTO, "kind" | "x" | "y">): {
+export function cardRect(node: Pick<BlueprintNodeDTO, "kind" | "x" | "y"> & { meta?: BlueprintNodeDTO["meta"] }): {
   x: number;
   y: number;
   w: number;
   h: number;
 } {
-  return { x: node.x, y: node.y, w: CARD_W, h: cardHeight(node.kind) };
+  return { x: node.x, y: node.y, w: cardWidth(node), h: cardHeight(node.kind) };
 }
 
 /** 引脚中心的世界坐标；槽位不存在时返回 null。 */
 export function pinWorldPoint(
-  node: Pick<BlueprintNodeDTO, "kind" | "x" | "y">,
+  node: Pick<BlueprintNodeDTO, "kind" | "x" | "y"> & { meta?: BlueprintNodeDTO["meta"] },
   pinId: string,
 ): BlueprintPoint | null {
-  const layout = pinLocalLayout(node.kind, pinId);
+  const layout = pinLocalLayout(node.kind, pinId, cardWidth(node));
   if (!layout) return null;
   return { x: node.x + layout.x, y: node.y + layout.y };
 }
@@ -162,7 +177,7 @@ export function pinHits(
   const tolerance = options.tolerance ?? PIN_HIT_R;
   const hits: PinHit[] = [];
   for (const node of nodes) {
-    for (const layout of pinLayouts(node.kind)) {
+    for (const layout of pinLayouts(node.kind, cardWidth(node))) {
       if (options.dir && layout.spec.dir !== options.dir) continue;
       const hitPoint = { x: node.x + layout.x, y: node.y + layout.y };
       const distance = Math.hypot(hitPoint.x - point.x, hitPoint.y - point.y);
@@ -278,7 +293,7 @@ export function compatibleInPins(
   const sourcePin = pinSpec(source.kind, fromPin);
   if (!sourcePin || sourcePin.dir !== "out") return result;
   for (const node of nodes) {
-    for (const layout of pinLayouts(node.kind)) {
+    for (const layout of pinLayouts(node.kind, cardWidth(node))) {
       if (layout.spec.dir !== "in") continue;
       const verdict = checkWire(nodes, wires, {
         fromNode,
@@ -310,7 +325,7 @@ export function compatibleOutPins(
   if (!targetPin || targetPin.dir !== "in") return result;
   for (const node of nodes) {
     if (node.id === toNode) continue;
-    for (const layout of pinLayouts(node.kind)) {
+    for (const layout of pinLayouts(node.kind, cardWidth(node))) {
       if (layout.spec.dir !== "out") continue;
       const verdict = checkWire(nodes, wires, {
         fromNode: node.id,
@@ -353,10 +368,14 @@ export function resetViewportToContent(
   if (!origins) return resetViewport();
 
   let tallest = 0;
-  for (const node of nodes) tallest = Math.max(tallest, cardHeight(node.kind));
+  let widest = 0;
+  for (const node of nodes) {
+    tallest = Math.max(tallest, cardHeight(node.kind));
+    widest = Math.max(widest, cardWidth(node));
+  }
   const minX = origins.minX;
   const minY = origins.minY;
-  const maxX = origins.maxX + CARD_W;
+  const maxX = origins.maxX + widest;
   const maxY = origins.maxY + tallest;
 
   const availableW = Math.max(1, size.w - padding * 2);
@@ -384,11 +403,14 @@ export function resetViewportToContent(
  * 直接塞进 CSS 的 `transform` 会因为缺少单位被浏览器丢掉。这里只补单位，
  * 坐标换算仍由 `viewportTransform` 一处产出，不另起一套公式。
  */
-export function viewportCssTransform(viewport: GraphViewport, size: ViewportSize): string {
-  return viewportTransform(viewport, size).replace(/translate\(([^)]+)\)/g, (_match, args: string) => {
-    const parts = args.trim().split(/[\s,]+/);
-    return `translate(${parts.map((part) => `${part}px`).join(", ")})`;
-  });
+export function viewportCssOrigin(
+  viewport: GraphViewport,
+  size: ViewportSize,
+): { x: number; y: number } {
+  return {
+    x: size.w / 2 + viewport.pan.x - viewport.zoom * (size.w / 2),
+    y: size.h / 2 + viewport.pan.y - viewport.zoom * (size.h / 2),
+  };
 }
 
 export function gridBackground(
@@ -593,4 +615,44 @@ export function draftEdgeBezierPath(
   const c1 = { x: from.x + n1.x * bend, y: from.y + n1.y * bend };
   const c2 = { x: to.x + n2.x * bend, y: to.y + n2.y * bend };
   return `M ${fmt(from.x)} ${fmt(from.y)} C ${fmt(c1.x)} ${fmt(c1.y)}, ${fmt(c2.x)} ${fmt(c2.y)}, ${fmt(to.x)} ${fmt(to.y)}`;
+}
+
+
+/** 判断一条按四边锚点弯曲的连线是否穿过矩形框选区域。 */
+export function curvedWireIntersectsRect(
+  start: BlueprintPoint,
+  fromSide: EdgeSide,
+  end: BlueprintPoint,
+  toSide: EdgeSide,
+  rect: { x: number; y: number; w: number; h: number },
+  steps = 48,
+): boolean {
+  const normals: Record<EdgeSide, BlueprintPoint> = {
+    top: { x: 0, y: -1 },
+    right: { x: 1, y: 0 },
+    bottom: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+  };
+  const dist = Math.hypot(end.x - start.x, end.y - start.y);
+  const bend = Math.max(42, Math.min(130, dist * 0.42));
+  const n1 = normals[fromSide];
+  const n2 = normals[toSide];
+  const c1 = { x: start.x + n1.x * bend, y: start.y + n1.y * bend };
+  const c2 = { x: end.x + n2.x * bend, y: end.y + n2.y * bend };
+  const inside = (point: BlueprintPoint) =>
+    point.x >= rect.x
+    && point.x <= rect.x + rect.w
+    && point.y >= rect.y
+    && point.y <= rect.y + rect.h;
+  if (inside(start) || inside(end)) return true;
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    const u = 1 - t;
+    const point = {
+      x: u * u * u * start.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * end.x,
+      y: u * u * u * start.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * end.y,
+    };
+    if (inside(point)) return true;
+  }
+  return false;
 }

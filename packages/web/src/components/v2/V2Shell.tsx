@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { AgentCapsuleBar } from "../capsule/AgentCapsuleBar.js";
+import { TaskDrawer } from "./TaskDrawer.js";
 import { DynamicIslandHost } from "../island/DynamicIslandHost.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { startCloudAutoSync } from "../../lib/cloudSync.js";
@@ -38,6 +39,8 @@ export function V2Shell({ desk }: { desk: ReactNode }) {
       </div>
 
       <AgentCapsuleBar />
+
+      <TaskDrawer />
 
       <OverlayHost />
 

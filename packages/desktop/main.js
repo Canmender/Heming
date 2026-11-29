@@ -31,10 +31,6 @@ const { appVersion } = require("./app-version");
 const { attachCspReporter, createCspReporter } = require("./csp-report.js");
 const { buildChildEnv, createStdioBridge } = require("./mcp-stdio");
 const { createChildReclaimer } = require("./child-kill");
-const { createMagpieHost, resolveBinaryPath } = require("./magpie-host");
-const { install: installMagpieDomestic } = require("./magpie-domestic");
-const { startMagpieProxy } = require("./magpie-proxy");
-const { createMagpieCli, validateCliArgs, terminalCommand } = require("./magpie-cli");
 const { bundledEnv, bundledPython, runtimeStatus } = require("./bundled-runtime");
 const { planStdioSpawn, probeLocalRuntime } = require("./local-runtime");
 const { helperPath, planPath, buildUpdatePlan, helperEnv } = require("./update-helper");
@@ -185,18 +181,6 @@ const TRUSTED_CHANNELS = [
   "infohub:pick-python",
   "infohub:engine-info",
   "infohub:engine-ensure",
-  "magpie:status",
-  "magpie:start",
-  "magpie:stop",
-  "magpie:gateway",
-  "magpie:cli",
-  "magpie:cli:begin",
-  "magpie:cli:start",
-  "magpie:cli:input",
-  "magpie:cli:kill",
-  "magpie:terminal",
-  "magpie:backup:info",
-  "magpie:backup:pick",
   // REQ-023 全局随手问：主窗口是检索执行方，只由主窗口回结果 / 配置快捷键。
   // （浮窗 -> 主进程的 query/transfer/close 走 quickAskIpc 独立门面，不进这份清单。）
   "quickask:results",
@@ -1341,182 +1325,6 @@ if (!gotLock) {
     planSpawn: planStdioSpawn,
   });
 
-  // —— 国产智能体随包预置（d.413 产品化改造，REQ-014 方案 A）——
-  // 在任何 magpie 子进程启动之前，把 MAGPIE_BUN 指向 Electron 自身（process.execPath）、
-  // MAGPIE_NODE_SHIM 指向 bun-shim.cjs：内核 bun.go 见它们即用内置 Node 跑垫片（零下载），
-  // 并把 6 个国产插件的离线状态补进用户配置。必须在 createMagpieHost / createMagpieCli
-  // 之前做：它们 spawn 时继承 process.env，这两个变量要在那时就位。
-  // 幂等、失败只记日志不阻断启动——没有预置包时退化为旧的联网装插件流程。
-  try {
-    installMagpieDomestic({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      appDir: __dirname,
-      env: process.env,
-      log: (line) => console.log(line),
-    });
-  } catch (err) {
-    console.error("[magpie-domestic] 预置失败（不影响启动）:", (err && err.message) || err);
-  }
-
-  // —— 内置 magpie 网关（d.91 原生模型组件）——
-  // 模型统一由内置网关提供（d.90）；桌面端随包带本仓库编译的 `resources/magpie/magpie-core.exe`，
-  // 主进程负责启动/探活/退出回收，并在本机回环上开一个带 CORS 的反代给渲染层用
-  // （magpie 默认拒绝网页跨源请求，渲染层也不能自己起 HTTP 服务）。
-  const magpieHost = createMagpieHost({
-    binaryPath: resolveBinaryPath({
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      appDir: __dirname,
-    }),
-    spawn: require("node:child_process").spawn,
-    log: (line) => console.log(line),
-  });
-  /** 反代按需创建：只有真的要用网关（且 magpie 已就绪）时才监听端口。 */
-  let magpieProxy = null;
-
-
-  const ensureMagpieProxy = async () => {
-    if (!magpieProxy) {
-      magpieProxy = await startMagpieProxy({
-        upstreamPort: magpieHost.port,
-        log: (line) => console.log(line),
-      });
-    }
-    const baseUrl = `http://127.0.0.1:${magpieProxy.port}/v1`;
-    return baseUrl;
-  };
-
-  /** 启动（若未运行）并确保反代存在；失败把原因带回去给设置页展示。 */
-  const startMagpieGateway = async () => {
-    const started = await magpieHost.start();
-    const baseUrl = await ensureMagpieProxy();
-    return { baseUrl, status: { ...magpieHost.status(), version: started.version } };
-  };
-
-  secureIpc.handle("magpie:status", () => ({
-    ...magpieHost.status(),
-    proxyPort: magpieProxy ? magpieProxy.port : null,
-  }));
-
-  secureIpc.handle("magpie:start", async () => {
-    try {
-      return await startMagpieGateway();
-    } catch (err) {
-      return { error: err instanceof Error ? err.message : String(err), status: magpieHost.status() };
-    }
-  });
-
-  secureIpc.handle("magpie:stop", async () => {
-    await magpieHost.stop();
-    if (magpieProxy) {
-      await magpieProxy.close().catch(() => {});
-      magpieProxy = null;
-    }
-    return magpieHost.status();
-  });
-
-  secureIpc.handle("magpie:gateway", async () => {
-    if (!magpieHost.status().running) return { baseUrl: null, status: magpieHost.status() };
-    try {
-      return { baseUrl: await ensureMagpieProxy(), status: magpieHost.status() };
-    } catch (err) {
-      return {
-        baseUrl: null,
-        status: magpieHost.status(),
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
-  });
-
-  // —— 模型页的内核命令桥（d.105）——
-  // 供应商/订阅账号/分组/用量/库/备份这些能力都在内核 CLI 里；模型页通过白名单
-  // 命令调用**我们自己的内核**，不重写一遍，也不经过 shell。
-  const magpieBinary = resolveBinaryPath({
-    isPackaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    appDir: __dirname,
-  });
-  const magpieCli = createMagpieCli({
-    spawn: require("node:child_process").spawn,
-    binaryPath: magpieBinary,
-    send: (event) => {
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) win.webContents.send("magpie:cli:event", event);
-      }
-    },
-    log: (line) => console.warn(line),
-  });
-
-  secureIpc.handle("magpie:cli", (_event, args) => magpieCli.run(args));
-
-  secureIpc.handle("magpie:cli:start", (_event, args) => {
-    const checked = validateCliArgs(args);
-    if (!checked.ok) return { ok: false, error: checked.reason };
-    void magpieCli.start(args);
-    return { ok: true };
-  });
-
-  secureIpc.handle("magpie:cli:input", (_event, runId, text) =>
-    magpieCli.input(String(runId), String(text ?? "")),
-  );
-  secureIpc.handle("magpie:cli:kill", (_event, runId) => magpieCli.kill(String(runId)));
-
-  // 交互式命令（OAuth 登录、备份口令）：在真正的终端窗口里跑，用户能看到链接并输入。
-  secureIpc.handle("magpie:terminal", (_event, args) => {
-    const checked = validateCliArgs(args);
-    if (!checked.ok) return { ok: false, error: checked.reason };
-    try {
-      const command = terminalCommand(magpieBinary, args);
-      require("node:child_process").spawn("cmd.exe", ["/c", "start", "", "cmd", "/k", command], {
-        windowsHide: false,
-        detached: true,
-        stdio: "ignore",
-      }).unref();
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: err?.message ?? String(err) };
-    }
-  });
-
-  // 交互式命令：立刻拿 runId，页面用事件流 + 输入框完成口令等交互。
-  secureIpc.handle("magpie:cli:begin", (_event, args) => magpieCli.begin(args));
-
-  // —— 模型备份（d.112）：备份文件放在应用自己的目录，页面列出来、点一下恢复 ——
-  const fs = require("node:fs");
-  const backupDir = require("node:path").join(app.getPath("userData"), "model-backups");
-  const listBackups = () => {
-    try {
-      fs.mkdirSync(backupDir, { recursive: true });
-      return fs
-        .readdirSync(backupDir, { withFileTypes: true })
-        .filter((entry) => entry.isFile())
-        .map((entry) => {
-          const full = require("node:path").join(backupDir, entry.name);
-          const stat = fs.statSync(full);
-          return { name: entry.name, path: full, size: stat.size, mtime: stat.mtimeMs };
-        })
-        .sort((a, b) => b.mtime - a.mtime);
-    } catch {
-      return [];
-    }
-  };
-  secureIpc.handle("magpie:backup:info", () => ({ dir: backupDir, files: listBackups() }));
-  secureIpc.handle("magpie:backup:pick", async () => {
-    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
-    const result = await dialog.showOpenDialog(target, {
-      title: "选择模型备份文件",
-      properties: ["openFile"],
-      filters: [{ name: "模型备份", extensions: ["backup", "enc", "*"] }],
-    });
-    return result.canceled ? null : (result.filePaths[0] ?? null);
-  });
-
-  // 登录后自动拉起（不阻塞窗口）：失败只记日志，设置页会显示「未运行 + 原因」。
-  void startMagpieGateway().catch((err) => {
-    console.warn(`[magpie] 自动启动失败：${err instanceof Error ? err.message : String(err)}`);
-  });
-
   // —— InfoHub 本机进程桥（d.45 信息中枢）——
   // 归档数据只留在本机：主进程用 stdio 拉起 Python 桥，不开端口、不走网络。
   // d.116 起 Python 引擎是**选装**：安装包里不再携带，首次启用时从更新源补下载
@@ -1663,9 +1471,6 @@ if (!gotLock) {
       // 用户几秒前点过停止，回收可能还在后台跑，这时退出照样要等它。
       if (!mcpStdio.idle()) list.push(() => mcpStdio.disposeAll());
       if (infohubBridge && !infohubBridge.idle()) list.push(() => infohubBridge.dispose());
-      // magpie 网关与它的反代：关闭时先停进程再关服务，避免端口悬挂。
-      if (magpieHost.status().running) list.push(() => magpieHost.stop());
-      if (magpieProxy) list.push(() => magpieProxy.close());
       // 界面插件窗口与托盘：同步销毁（托盘不销毁会在托盘区留下一个幽灵图标）。
       // 它们不是子进程，但同属「退出前必须收口」的资源；放在这里统一收口，
       // 而不是再挂一个无 event 的 will-quit——那种处理器拦不住退出（见 main.test 的守卫）。

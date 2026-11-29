@@ -575,7 +575,7 @@ describe("团队派给我的任务（d.248）", () => {
     expect(text).toContain("研发组 · 整理接口文档（未开始，明天截止）");
     expect(text).toContain("team_get");
     expect(text).toContain("team_task_update");
-    expect(text).toContain("只有组长能把任务派给别人");
+    expect(text).toContain("只有组长或管理者能把任务派给别人");
   });
 
   it("没有任务就不写这一段（与旧版逐字相同）", () => {

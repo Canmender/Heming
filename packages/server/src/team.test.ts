@@ -1171,6 +1171,71 @@ describe("组长语义：创建者即组长，只有组长能把任务派给别�
     return { owner, mate, teamId };
   }
 
+  it("所有者可设管理者，管理者能派活和验收，降回成员后恢复普通权限", async () => {
+    const { owner, mate, teamId } = await seat();
+    const promoted = await request(app)
+      .patch(`/api/teams/${teamId}/members/${mate.user.id}/role`)
+      .set(auth(owner.token))
+      .send({ role: "manager" });
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.members.find((m: { user: { id: string } }) => m.user.id === mate.user.id).role).toBe("manager");
+
+    const created = await request(app)
+      .post(`/api/teams/${teamId}/tasks`)
+      .set(auth(mate.token))
+      .send({ title: "管理者派活", assigneeId: owner.user.id });
+    expect(created.status).toBe(201);
+    const taskId = created.body.id as string;
+
+    const done = await request(app)
+      .patch(`/api/teams/${teamId}/tasks/${taskId}`)
+      .set(auth(mate.token))
+      .send({ status: "done", result: "管理者代为收尾" });
+    expect(done.status).toBe(200);
+    const approved = await request(app)
+      .patch(`/api/teams/${teamId}/tasks/${taskId}`)
+      .set(auth(mate.token))
+      .send({ review: "approve", reviewNote: "可以" });
+    expect(approved.status).toBe(200);
+    expect(approved.body.reviewState).toBe("approved");
+
+    const demoted = await request(app)
+      .patch(`/api/teams/${teamId}/members/${mate.user.id}/role`)
+      .set(auth(owner.token))
+      .send({ role: "member" });
+    expect(demoted.status).toBe(200);
+    const denied = await request(app)
+      .post(`/api/teams/${teamId}/tasks`)
+      .set(auth(mate.token))
+      .send({ title: "普通成员再派活", assigneeId: owner.user.id });
+    expect(denied.status).toBe(403);
+    expect(String(denied.body.error)).toContain("只有组长");
+  });
+
+  it("任务持久化万能卡分组与文件袋字段", async () => {
+    const { owner, teamId } = await seat();
+    const created = await request(app)
+      .post(`/api/teams/${teamId}/tasks`)
+      .set(auth(owner.token))
+      .send({
+        title: "挂在万能卡里的待办",
+        todoGroupId: "canvas-card-1",
+        todoGroupTitle: "需求总卡",
+        bagFiles: [],
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.todoGroupId).toBe("canvas-card-1");
+    expect(created.body.todoGroupTitle).toBe("需求总卡");
+    expect(created.body.bagFiles).toEqual([]);
+
+    const detached = await request(app)
+      .patch(`/api/teams/${teamId}/tasks/${created.body.id}`)
+      .set(auth(owner.token))
+      .send({ todoGroupId: null, todoGroupTitle: "" });
+    expect(detached.status).toBe(200);
+    expect(detached.body.todoGroupId).toBeNull();
+  });
+
   it("组长能派给队员；队员的 my-tasks 里能看到，组长自己名下没有", async () => {
     const { owner, mate, teamId } = await seat();
     const created = await request(app)
@@ -1208,28 +1273,32 @@ describe("组长语义：创建者即组长，只有组长能把任务派给别�
     expect(after.body.tasks).toHaveLength(0);
   });
 
-  it("队员不能把任务派给别人（403），但可以自派", async () => {
+  it("普通成员不能创建团队任务，组长和指定管理者可以", async () => {
     const { owner, mate, teamId } = await seat();
-    const denied = await request(app)
-      .post(`/api/teams/${teamId}/tasks`)
-      .set(auth(mate.token))
-      .send({ title: "派给组长", assigneeId: owner.user.id });
-    expect(denied.status).toBe(403);
-    expect(String(denied.body.error)).toContain("只有组长");
+    for (const body of [
+      { title: "派给组长", assigneeId: owner.user.id },
+      { title: "我自己的活儿", assigneeId: mate.user.id },
+      { title: "谁来认领" },
+    ]) {
+      const denied = await request(app)
+        .post(`/api/teams/${teamId}/tasks`)
+        .set(auth(mate.token))
+        .send(body);
+      expect(denied.status).toBe(403);
+      expect(String(denied.body.error)).toContain("只有组长或管理者");
+    }
 
+    const promoted = await request(app)
+      .patch(`/api/teams/${teamId}/members/${mate.user.id}/role`)
+      .set(auth(owner.token))
+      .send({ role: "manager" });
+    expect(promoted.status).toBe(200);
     const mine = await request(app)
       .post(`/api/teams/${teamId}/tasks`)
       .set(auth(mate.token))
-      .send({ title: "我自己的活儿", assigneeId: mate.user.id });
+      .send({ title: "管理者自行创建", assigneeId: mate.user.id });
     expect(mine.status).toBe(201);
     expect(mine.body.assigneeId).toBe(mate.user.id);
-
-    const unclaimed = await request(app)
-      .post(`/api/teams/${teamId}/tasks`)
-      .set(auth(mate.token))
-      .send({ title: "谁来认领" });
-    expect(unclaimed.status).toBe(201);
-    expect(unclaimed.body.assigneeId).toBeNull();
   });
 
   it("队员不能把已有任务改派给别人；组长可以", async () => {

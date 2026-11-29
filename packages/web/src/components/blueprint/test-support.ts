@@ -205,7 +205,6 @@ export function seedBlueprint(options: SeedBlueprintOptions = {}): void {
     dialogueExpanded: options.dialogueExpanded ?? true,
     boardOffset: { x: 0, y: 0 },
     dialogueOffset: { x: 0, y: 0 },
-    cabinOpen: false,
     modal: null,
     overlay: null,
   });

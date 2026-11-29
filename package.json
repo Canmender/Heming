@@ -1,7 +1,7 @@
 {
   "name": "heming",
   "private": true,
-  "version": "418.4.202",
+  "version": "419.4.214",
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r build && pnpm -r test",
@@ -16,7 +16,8 @@
     "version:show": "node scripts/version.mjs",
     "smoke:desktop": "pnpm --filter @heming/desktop smoke",
     "docs:check": "node scripts/check-docs.mjs",
-    "dist:server": "node scripts/build-server-package.mjs"
+    "dist:server": "node scripts/build-server-package.mjs",
+    "dist:mac": "pnpm --filter @heming/desktop dist:mac"
   },
   "engines": {
     "node": ">=24",
@@ -27,7 +28,7 @@
       "electron"
     ]
   },
-  "hemingVersion": "d.418.4.202.15",
+  "hemingVersion": "d.419.4.214.15",
   "devDependencies": {
     "js-yaml": "^5.5.0",
     "tsx": "^4.23.15"

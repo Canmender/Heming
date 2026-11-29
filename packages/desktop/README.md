@@ -4,13 +4,13 @@ Electron 桌面壳与本地能力边界。
 
 ## 入口
 
-- `main.js`：应用生命周期、窗口、托盘、协议、IPC 注册、magpie 与更新。
+- `main.js`：应用生命周期、窗口、托盘、协议、IPC 注册与更新。
 - `preload.js`：渲染层可见的受控 API（`window.__heming_*`）。
 - `app-protocol.js` / `secure-origins.js`：`app://`、`widget://`、CSP 与来源校验。
 - `island-*.js` / `island.html`：桌面灵动岛。
 - `file-fs.js` / `vault-fs.js` / `wiki-fs.js` / `shell-run.js`：本地文件与命令。
 - `secret-store.js`：safeStorage 加密。
-- `magpie-*.js`：本机模型网关及运行时。
+- 模型请求由渲染层直接访问用户配置的 OpenAI 兼容 API；桌面主进程不再托管模型网关。
 - `auto-update.js` / `update-helper.js`：更新。
 
 ## 开发

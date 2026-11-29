@@ -142,7 +142,6 @@
 | `window.__heming_notify` | 系统通知 |
 | `window.__heming_files` | 工作区文件/glob/grep/worktree |
 | `window.__heming_shell` | 受控命令与作业 |
-| `window.__heming_magpie` | 本机模型网关 |
 | `window.__heming_infohub` | InfoHub 启动/调用 |
 | `window.__heming_quickAsk` | 快速提问 |
 | `window.__heming_worktrees` | Git worktree |

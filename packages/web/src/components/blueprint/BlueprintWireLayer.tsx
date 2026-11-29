@@ -8,36 +8,45 @@
  * 线本身就是「断开」按钮：可聚焦、Enter/Space 即可咔嚓断开。
  */
 import { useMemo, useState } from "react";
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { PIN_TYPE_LABEL } from "../../lib/v2Contract.js";
 import type { BlueprintNodeDTO, BlueprintWireDTO } from "../../lib/v2Contract.js";
 import type { PendingWire } from "../../store/blueprint.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
-import { CARD_W, WIRE_HIT_SIZE, boundEdgePair, cardRect, draftEdgeBezierPath, edgePointOfRect, type EdgeSide } from "./geometry.js";
+import { WIRE_HIT_SIZE, boundEdgePair, cardRect, cardWidth, draftEdgeBezierPath, edgePointOfRect, type EdgeSide } from "./geometry.js";
 
 export interface BlueprintWireLayerProps {
   nodes: readonly BlueprintNodeDTO[];
   wires: readonly BlueprintWireDTO[];
   pending: PendingWire | null;
   nodeHeights?: ReadonlyMap<string, number>;
+  selectedWireIds?: readonly string[];
+  onWireSelect?: (wireId: string, additive?: boolean) => void;
   onWireContextMenu?: (event: ReactMouseEvent, wireId: string) => void;
 }
 
 function wireAriaLabel(from: BlueprintNodeDTO | undefined, to: BlueprintNodeDTO | undefined, type: BlueprintWireDTO["type"]): string {
   const fromName = from?.title ?? "未知卡片";
   const toName = to?.title ?? "未知卡片";
-  return `选中 ${fromName} 到 ${toName} 的${PIN_TYPE_LABEL[type]}，按 Delete 断开`;
+  return `选中 ${fromName} 到 ${toName} 的${PIN_TYPE_LABEL[type]}，按 Backspace 删除`;
 }
 
-export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireContextMenu }: BlueprintWireLayerProps) {
-  const [selectedWireId, setSelectedWireId] = useState<string | null>(null);
+export function BlueprintWireLayer({
+  nodes,
+  wires,
+  pending,
+  nodeHeights,
+  selectedWireIds = [],
+  onWireSelect,
+  onWireContextMenu,
+}: BlueprintWireLayerProps) {
   const [editingWireId, setEditingWireId] = useState<string | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
   const rectFor = (node: BlueprintNodeDTO) => {
     const measured = nodeHeights?.get(node.id);
-    if (measured && measured > 0) return { x: node.x, y: node.y, w: CARD_W, h: measured };
+    if (measured && measured > 0) return { x: node.x, y: node.y, w: cardWidth(node), h: measured };
     return cardRect(node);
   };
 
@@ -46,7 +55,7 @@ export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireC
     const source = nodeMap.get(pending.fromNode);
     if (!source) return null;
     const measured = nodeHeights?.get(source.id);
-    const sourceRect = measured && measured > 0 ? { x: source.x, y: source.y, w: CARD_W, h: measured } : cardRect(source);
+    const sourceRect = measured && measured > 0 ? { x: source.x, y: source.y, w: cardWidth(source), h: measured } : cardRect(source);
     const fromSide = pending.fromSide ?? "right";
     const from = edgePointOfRect(sourceRect, fromSide);
     const to = pending.snappedTo ?? pending.to;
@@ -65,7 +74,7 @@ export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireC
   };
 
   const startEdit = (wireId: string, current: string) => {
-    setSelectedWireId(wireId);
+    onWireSelect?.(wireId, false);
     setEditingWireId(wireId);
     setLabelDraft(current);
   };
@@ -89,7 +98,7 @@ export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireC
           markerHeight="6.5"
           orient="auto-start-reverse"
         >
-          <path className="bp-wire-arrow-path" d="M 1 1.5 L 9 5 L 1 8.5 z" />
+          <path className="bp-wire-arrow-path" d="M 1 1.5 L 9 5 L 1 8.5 z" fill="context-stroke" />
         </marker>
       </defs>
       {wires.map((wire) => {
@@ -114,34 +123,54 @@ export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireC
           }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            setSelectedWireId(wire.id);
+            onWireSelect?.(wire.id, event.shiftKey);
           }
         };
-        const selectOrCut = (event: { altKey: boolean }) => {
+        const selectOrCut = (event: { altKey: boolean; shiftKey: boolean }) => {
           if (event.altKey) disconnect(wire.id);
-          else setSelectedWireId(wire.id);
+          else onWireSelect?.(wire.id, event.shiftKey);
         };
         const bold = Boolean(wire.meta?.bold);
+        const wireColor = typeof wire.meta?.wireColor === "string" && /^#[0-9a-f]{6}$/i.test(wire.meta.wireColor)
+          ? wire.meta.wireColor
+          : null;
+        const wireWidth = typeof wire.meta?.wireWidth === "number"
+          ? Math.max(1, Math.min(8, wire.meta.wireWidth))
+          : 1.8;
+        const defaultColor = `var(--v2-pin-${wire.type})`;
+        const pulseDashA = Math.round(5 + wireWidth * 1.8);
+        const pulseDashB = Math.round(11 + wireWidth * 2.8);
+        const style = {
+          "--wire-render-color": wireColor ?? defaultColor,
+          "--wire-render-width": `${wireWidth}px`,
+          "--wire-pulse-width": `${Math.max(1.35, wireWidth * 0.7)}px`,
+          "--wire-flow-duration": `${Math.round(780 + wireWidth * 105)}ms`,
+          "--wire-flow-active-duration": `${Math.round(560 + wireWidth * 72)}ms`,
+          "--wire-dash": `${pulseDashA}px ${pulseDashB}px`,
+        } as CSSProperties;
         const handleContextMenu = (event: ReactMouseEvent<SVGElement>) => {
           event.preventDefault();
           event.stopPropagation();
-          setSelectedWireId(wire.id);
+          onWireSelect?.(wire.id, false);
           onWireContextMenu?.(event, wire.id);
         };
         return (
           <g
             key={wire.id}
-            className={`bp-wire bp-wire--${wire.type}${active ? " bp-wire--active" : ""}${selectedWireId === wire.id ? " bp-wire--selected" : ""}${bold ? " bp-wire--bold" : ""}`}
+            className={`bp-wire bp-wire--${wire.type}${active ? " bp-wire--active" : ""}${selectedWireIds.includes(wire.id) ? " bp-wire--selected" : ""}${bold ? " bp-wire--bold" : ""}`}
             data-testid={`blueprint-wire-${wire.id}`}
             data-wire-id={wire.id}
             data-wire-type={wire.type}
             data-wire-bold={bold ? "true" : undefined}
+            data-wire-color={wireColor ?? undefined}
+            data-wire-width={wireWidth ?? undefined}
+            style={style}
           >
             <path className="bp-wire-glow" d={path} aria-hidden="true" />
             <path className="bp-wire-line" d={path} markerEnd="url(#bp-wire-arrow)" aria-hidden="true" />
             <path className="bp-wire-pulse" d={path} aria-hidden="true" />
             <circle className="bp-wire-origin" cx={routed.start.x} cy={routed.start.y} r={3} aria-hidden="true" />
-            <path className="bp-wire-hit" d={path} aria-hidden="true" onClick={selectOrCut} onContextMenu={handleContextMenu} />
+            <path className="bp-wire-hit" d={path} aria-hidden="true" onPointerDown={(event) => { event.stopPropagation(); if (event.button === 0) selectOrCut(event); }} onContextMenu={handleContextMenu} />
             {wireLabel && !editing ? (
               <g
                 className="bp-wire-label"
@@ -196,7 +225,7 @@ export function BlueprintWireLayer({ nodes, wires, pending, nodeHeights, onWireC
               role="button"
               tabIndex={0}
               aria-label={label}
-              onClick={selectOrCut}
+              onPointerDown={(event) => { event.stopPropagation(); if (event.button === 0) selectOrCut(event); }}
               onContextMenu={handleContextMenu}
               onDoubleClick={(event) => {
                 event.preventDefault();

@@ -60,17 +60,17 @@
   }
   .scene { position: relative; width: 100%; height: 100%; }
 
-  /* ---- 手写段：1080p 60fps 视频舞台（与工作台 preview/handoff 同一份素材） ----
+  /* ---- 手写段：自适应 2160p / 1080p 清晰视频舞台（与工作台 preview/handoff 同一份素材） ----
      UPG-SPLASH-VIDEO-001：此前这里是用 SVG 一笔一笔「画」出 Heming，字形对但笔意对不上
-     工作台里那版真迹。现在由 splash-heming-1080p.mp4（4.75s，0~3.25s 书写、3.25~4.75s
+     工作台里那版真迹。现在由 splash-heming-2160p.mp4 / 1080p.mp4（4.75s，0~3.25s 书写、3.25~4.75s
      粒子起势）承载手写，SVG 只留作契约节点与视频解码失败时的兜底。 */
   .video-stage {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    /* 取消 94vw / 1520px 硬上限：16:9 屏幕严格 100% 铺满，非 16:9 屏幕贴紧长边无裁切 */
-    width: min(100vw, calc(100vh * 16 / 9));
+    /* 不再把小尺寸视频拉伸到超出素材上限；4K 素材铺满高 DPI 屏，普通屏自动降级到 1080p */
+    width: min(100vw, calc(100vh * 16 / 9), 3840px);
     aspect-ratio: 16 / 9;
     pointer-events: none;
   }
@@ -199,11 +199,12 @@
 </head>
 <body>
 <div class="scene" id="scene">
-  <!-- 手写视觉：1080p 视频，与 splash-pipa-workbench 的 preview / handoff 同一份素材。
+  <!-- 手写视觉：2160p 优先、1080p 保底，与 splash-pipa-workbench 的 preview / handoff 同一份素材。
        视频必须解包在 asar 外（package.json 的 asarUnpack），Chromium 的 media 栈
        无法在 asar 里做 range 请求，否则会静默只剩最后一帧。 -->
   <div class="video-stage" id="videoStage">
     <video class="splash-video" id="splashVideo" muted playsinline preload="auto">
+      <source src="./assets/splash-heming-2160p.mp4" media="(min-width: 1600px), (min-resolution: 1.5dppx)" type="video/mp4" />
       <source src="./assets/splash-heming-1080p.mp4" type="video/mp4" />
     </video>
     <div class="seal-dot" id="sealDot" aria-hidden="true"></div>

@@ -20,6 +20,7 @@ const KIND_LABEL: Record<TeamEvent["kind"], string> = {
   plan_removed: "删方案",
   member_added: "加人",
   member_removed: "移人",
+  member_role_changed: "调角色",
   owner_transferred: "换队长",
   join_requested: "申请加入",
   join_approved: "通过申请",
@@ -43,7 +44,7 @@ const SCOPE_LABEL: Record<EventScope, string> = {
 const SCOPE_KINDS: Record<Exclude<EventScope, "all">, ReadonlySet<TeamEvent["kind"]>> = {
   task: new Set(["task_added", "task_updated", "task_removed", "task_comment"]),
   plan: new Set(["plan_added", "plan_updated", "plan_removed"]),
-  member: new Set(["member_added", "member_removed", "owner_transferred", "join_requested", "join_approved", "join_rejected"]),
+  member: new Set(["member_added", "member_removed", "member_role_changed", "owner_transferred", "join_requested", "join_approved", "join_rejected"]),
   knowledge: new Set(["knowledge_added", "knowledge_updated", "knowledge_removed"]),
 };
 

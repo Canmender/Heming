@@ -415,6 +415,33 @@
   cursor: pointer;
 }
 
+.vm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vm-api-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.vm-hint {
+  margin: -4px 0 0;
+  color: var(--v2-muted);
+  font-size: var(--v2-text-body);
+  line-height: 1.5;
+}
+
+.vm-error {
+  margin: 8px 0 0;
+  color: var(--v2-cinnabar);
+  font-size: var(--v2-text-small);
+  line-height: 1.5;
+}
+
 .vm-form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -624,4 +651,35 @@
 
 .vm-meta--flush {
   margin: 0;
+}
+
+
+/* 团队成员与角色：所有者内联调整管理者，不另开弹窗。 */
+.vm-team-members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.vm-team-members .vm-row {
+  padding: 9px 0;
+}
+
+.vm-role-field {
+  flex: none;
+}
+
+.vm-role-select {
+  width: 104px;
+  min-height: 30px;
+  padding: 4px 26px 4px 9px;
+  border-radius: 8px;
+  font-size: var(--v2-text-small);
+  cursor: pointer;
+}
+
+.vm-role-select:disabled {
+  cursor: progress;
+  opacity: 0.65;
 }

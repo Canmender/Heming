@@ -492,84 +492,15 @@ describe("Editorial Ink 2.5：SELECT 选择控件族不倒退", () => {
   });
 });
 
-/*
- * ── Editorial Ink 2.5 视觉升级第五轮：S3 MODEL SELECT 回归守卫 ─────────────
- * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-SELECT-001/002）
- * 32+ 原生 <select className="ui-input"> 通过 select.ui-input 元素选择器统一皮肤，
- * 7 处模型后台 checkbox 收口到 .ui-check；均为静态声明，钉住防无声倒退。
- */
-describe("Editorial Ink 2.5：S3 MODEL 选择控件不倒退", () => {
-  const css = readUiCss();
-  const modelDir = join(process.cwd(), SRC, "components", "model");
-
-  it("select.ui-input 元素皮肤存在（appearance-none + chevron + tabular-nums + 焦点环）", () => {
-    const rule = (css.match(/select\.ui-input \{[^}]*\}/)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(rule).toContain("appearance: none");
-    expect(rule).toContain("linear-gradient(45deg");
-    expect(rule).toContain("font-variant-numeric: tabular-nums");
-    expect(css).toMatch(/select\.ui-input:focus-visible \{[^}]*outline: 2px solid var\(--heming-accent\)/);
-  });
-
-  it("模型后台 12 个文件的原生 select 仍带 ui-input（能被元素皮肤覆盖）", () => {
-    const files = [
-      "ProviderList.tsx", "QuotaReminder.tsx", "SearchProviderSettings.tsx",
-      "ImageModelSettings.tsx", "ModelCatalogPanel.tsx", "AgentPanel.tsx",
-      "CloudSyncCard.tsx", "GlobalModelSettings.tsx", "RoutingPanel.tsx",
-      "SubscriptionRow.tsx", "MorePanel.tsx", "QuotaTrendCard.tsx",
-    ];
-    let total = 0;
-    for (const file of files) {
-      const src = readFileSync(join(modelDir, file), "utf8");
-      const selects = src.match(/<select\b/g)?.length ?? 0;
-      expect(selects, `${file} 应仍有原生 select`).toBeGreaterThan(0);
-      total += selects;
-    }
-    expect(total).toBeGreaterThanOrEqual(32);
-  });
-
-  it("7 处模型后台 checkbox 全部收口到 .ui-check（不再有 accent-brand 回退蓝）", () => {
-    for (const file of [
-      "../ModelUsageView.tsx", "BackupPanel.tsx", "AgentPanel.tsx",
-      "ModelCatalogPanel.tsx", "MorePanel.tsx",
-    ]) {
-      const src = readFileSync(join(modelDir, file), "utf8");
-      const boxes = src.match(/type="checkbox"/g)?.length ?? 0;
-      if (boxes > 0) {
-        const checks = src.match(/className="ui-check"/g)?.length ?? 0;
-        expect(checks, `${file} 的 ${boxes} 个 checkbox 应全部用 ui-check`).toBe(boxes);
-        expect(src, `${file} 不应残留 accent-brand`).not.toContain('className="accent-brand"');
-      }
-    }
-  });
-});
 
 /*
- * ── Editorial Ink 2.5 视觉升级第六轮：循环动效可暂停回归守卫 ───────────────
+ * ── Editorial Ink 2.5 视觉升级第六轮：循环节拍与折叠动效回归守卫 ───────────────
  * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-MOTION-001/003）
- * >5s 循环必须有 32px/44px 命中区的暂停盘、<640px 自动冻结、展开动效只动合成层。
+ * 循环节拍稳定，展开动效只动合成层。
  */
-describe("Editorial Ink 2.5：循环动效可暂停不倒退", () => {
+describe("Editorial Ink 2.5：循环节拍与折叠动效不倒退", () => {
   const css = readUiCss();
 
-  it("暂停盘 .ui-pause：32px 视觉 + 44px 命中 + aria-pressed", () => {
-    expect(css).toMatch(/\.ui-pause \{[^}]*width: 32px;[^}]*height: 32px/s);
-    expect(css).toMatch(/\.ui-pause::after \{[^}]*inset: -6px/s);
-    const trace = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
-    expect(trace).toContain('className="ui-pause ml-1"');
-    expect(trace).toMatch(/aria-pressed=\{paused\}/);
-    expect(trace).toContain('aria-label={paused ? "继续实时动画" : "暂停实时动画"}');
-  });
-
-  it("循环统一门控：paused / reducedMotion / isMobile 三者任一即静态", () => {
-    const trace = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
-    expect(trace).toMatch(/const loopsActive = !paused && !reducedMotion && !isMobile/);
-    // 所有 4 个循环点都改为 loopsActive（不再单独减 reducedMotion）
-    expect(trace).not.toMatch(/edge\.state === "live" && !reducedMotion/);
-    expect(trace).not.toMatch(/stats\.live > 0 \? "rta-live-dot/);
-    expect(trace).toContain("(max-width: 639px)");
-    // SMIL animateMotion 无条件由 loopsActive 门控
-    expect(trace).toMatch(/edge\.state === "live" && loopsActive && \(/);
-  });
 
   it("循环节拍 token 落在 2.4s–3.2s，呼吸点引用 --m-cycle", () => {
     const cycle = css.match(/--m-cycle:\s*([\d.]+)s/)?.[1];
@@ -608,16 +539,6 @@ describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
     expect(css).toContain(".ui-skeleton-row");
   });
 
-  it("两处加载态已换成形状匹配骨架，不再有 animate-pulse", () => {
-    for (const file of [
-      join(SRC, "components", "model", "BackupPanel.tsx"),
-      join(SRC, "components", "model", "CloudSyncCard.tsx"),
-    ]) {
-      const src = readFileSync(join(process.cwd(), file), "utf8");
-      expect(src, `${file} 不应有 animate-pulse`).not.toContain("animate-pulse");
-      expect(src, `${file} 应用 ui-skeleton 形状占位`).toContain("ui-skeleton");
-    }
-  });
 
   it("卡片 hover 只在精确指针门控，且有按压下沉", () => {
     // :hover 抬升必须落在 (hover:hover) and (pointer:fine) 内
@@ -631,103 +552,14 @@ describe("Editorial Ink 2.5：异步反馈与微交互不倒退", () => {
     expect(css).toMatch(
       /\.ui-bar-fill \{[^}]*transition: transform var\(--m-panel\) var\(--m-ease\)/s,
     );
-    for (const file of [
-      join(SRC, "components", "model", "WindowBar.tsx"),
-      join(SRC, "components", "ModelUsageView.tsx"),
-    ]) {
-      const src = readFileSync(join(process.cwd(), file), "utf8");
-      expect(src, `${file} 应用 ui-bar-fill`).toContain("ui-bar-fill");
-      expect(src, `${file} 不应再写 width 百分比`).not.toMatch(/style=\{\{\s*width:/);
-    }
   });
 });
 
-/*
- * ── Editorial Ink 2.5 视觉升级第八轮：MODEL BADGE 徽标收口回归守卫 ───────────
- * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-BADGE-002）
- * 模型后台的手搓 h-5/rounded-full/text-ui-xs 胶囊、以及中心 hub 的实心 accent「待命」
- * 必须收口到统一的 .ui-chip 语义变体；<3% 强调色预算下，只有活跃态才上 accent。
- */
-describe("Editorial Ink 2.5：MODEL BADGE 徽标收口不倒退", () => {
-  it("ModelTraceView 中心的待命/回答中不再用实心 accent 胶囊", () => {
-    const src = readFileSync(join(process.cwd(), SRC, "components", "ModelTraceView.tsx"), "utf8");
-    expect(src).not.toMatch(/rounded-full bg-accent px-2\.5 py-0\.5 text-ui-xs font-medium text-accent-on/);
-    expect(src).toMatch(/ui-chip--accent ui-chip--live[\s\S]{0,200}回答中/);
-    expect(src).toMatch(/ui-chip--plain[\s\S]{0,200}待命/);
-    // 候选链策略标签也收口
-    expect(src).toContain('className="ui-chip ui-chip--plain shrink-0"');
-  });
-
-  it("ProviderList / Catalog / SourceSetup / SubscriptionRow 手搓 pill 全部收口", () => {
-    const files = [
-      join(SRC, "components", "model", "ProviderList.tsx"),
-      join(SRC, "components", "model", "ModelCatalogPanel.tsx"),
-      join(SRC, "components", "model", "SourceSetupPanel.tsx"),
-      join(SRC, "components", "model", "SubscriptionRow.tsx"),
-    ];
-    for (const file of files) {
-      const src = readFileSync(join(process.cwd(), file), "utf8");
-      expect(src, `${file} 不应残留 rounded-full ... text-ui-xs 手搓胶囊`).not.toMatch(/rounded-full px-2 py-0\.5 text-ui-xs/);
-      expect(src, `${file} 不应残留 inline-flex h-5 ... text-ui-xs 胶囊`).not.toMatch(/inline-flex h-5 shrink-0 items-center rounded-full px-2 text-ui-xs/);
-      expect(src, `${file} 应用 ui-chip 收口`).toContain("ui-chip");
-    }
-  });
-
-  it("PLAN_BADGE / STATE_BADGE 用语义 chip 变体，accent 只给活跃态", () => {
-    const bits = readFileSync(join(process.cwd(), SRC, "components", "model", "modelPageBits.tsx"), "utf8");
-    expect(bits).toMatch(/normal: \{ label: "普通地址", className: "ui-chip--plain" \}/);
-    expect(bits).toMatch(/coding: \{ label: "Coding Plan", className: "ui-chip--accent" \}/);
-    const sub = readFileSync(join(process.cwd(), SRC, "components", "model", "SubscriptionRow.tsx"), "utf8");
-    expect(sub).toMatch(/info: "ui-chip--accent"/);
-    expect(sub).toMatch(/danger: "ui-chip--danger"/);
-    expect(sub).toMatch(/muted: "ui-chip--plain"/);
-  });
-});
 
 /*
  * ── Editorial Ink 2.5 视觉升级第九轮：品牌标记 / 状态图标 / 箭头回归守卫 ────
  * 升级规范：docs/v2-minimal-refactor/RULES.md（UPG-MODEL-BADGE-003/004/005）
  */
-describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
-  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
-
-  it("中心 hub 用矢量火花而非裸汉字「鸣」", () => {
-    const trace = read("components/ModelTraceView.tsx");
-    expect(trace).not.toMatch(/text-ui-md font-semibold">鸣</);
-    expect(trace).toMatch(/<SparkIcon[\s\S]{0,200}aria-hidden="true"/);
-    // 下面仍保留「和鸣」语义文案
-    expect(trace).toContain("和鸣");
-  });
-
-  it("状态不只靠颜色：ProviderList testState / ConsolePanel / AgentPanel 都配图标", () => {
-    const provider = read("components/model/ProviderList.tsx");
-    expect(provider).toMatch(/state === "ok"[\s\S]{0,120}<CheckIcon/);
-    expect(provider).toMatch(/state === "bad"[\s\S]{0,120}<AlertIcon/);
-    expect(provider).toMatch(/ui-spin shrink-0/);
-    // UPG-MODEL-DESIGN-007：状态头的图标从 ConsolePanel 下沉到共用的 TerminalRunPanel，
-    // 两个终端消费方（备份/恢复、高级命令）都经它渲染，图标与状态词只在这里定义一次。
-    const consolePanel = read("components/model/ConsolePanel.tsx");
-    expect(consolePanel).toContain("<TerminalRunPanel");
-    const terminalPanel = read("components/model/TerminalRunPanel.tsx");
-    expect(terminalPanel).toMatch(/status === "done"[\s\S]{0,120}<CheckIcon/);
-    expect(terminalPanel).toContain("<AlertIcon");
-    expect(terminalPanel).toContain('className="ui-spin"');
-    const agent = read("components/model/AgentPanel.tsx");
-    expect(agent).toContain("ui-chip ui-chip--warn ml-1");
-  });
-
-  it("裸文本箭头 →/← 换成矢量图标 + chip 路径段", () => {
-    const icons = read("components/icons.tsx");
-    expect(icons).toContain("export const ArrowRightIcon");
-    expect(icons).toContain("export const CornerDownRightIcon");
-    const provider = read("components/model/ProviderList.tsx");
-    expect(provider).toContain("<ArrowRightIcon");
-    expect(provider).toContain("<CornerDownRightIcon");
-    // 展示区不再有裸箭头文本节点（title 提示串里的 " → " 允许保留）
-    expect(provider).not.toMatch(/>备用 \{row\.fallback\.join/);
-    expect(provider).not.toMatch(/>← \{row\.usedBy/);
-  });
-});
 
 /*
  * ── Editorial Ink 2.5 视觉升级第十轮：页签 FLIP / 面板入场 / 异步按钮状态机 ──
@@ -736,17 +568,6 @@ describe("Editorial Ink 2.5：MODEL 品牌/状态/箭头不倒退", () => {
 describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
   const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
 
-  it("tabpanel 不再 key={tab} 整树重挂，内联提示走 200ms .ui-panel-enter", () => {
-    const page = read("components/ModelPage.tsx");
-    // 剥掉注释再断言（说明性注释里会引用旧写法）。
-    const code = page.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-    expect(code).not.toMatch(/key=\{tab\}[\s\S]{0,120}role="tabpanel"/);
-    expect(code).not.toMatch(/role="tabpanel"[\s\S]{0,160}className="rta-enter"/);
-    expect(page).toContain("ui-panel-enter");
-    const css = read("index.css");
-    expect(css).toMatch(/\.ui-panel-enter \{[^}]*animation: ui-panel-enter var\(--m-panel\)/s);
-    expect(css).toContain("@keyframes ui-panel-enter");
-  });
 
   it("FLIP 指示条：基元量选中项写 --tab-x/--tab-w，CSS 只动 transform", () => {
     // UPG-CHAT-MOTION-012：量位置的逻辑从 PageTabs 抽到 ui/TabIndicator（四个页签栏共用）。
@@ -764,10 +585,6 @@ describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
     expect(css).toMatch(/\.m-tab-ind \{[^}]*transition: transform var\(--m-slide\)/s);
   });
 
-  it("轮询节点不再 rta-enter 重入闪烁", () => {
-    const trace = read("components/ModelTraceView.tsx");
-    expect(trace).not.toContain("rta-enter");
-  });
 
   it("异步按钮宽度保持：标签留 DOM + is-wait/is-done 覆盖层", () => {
     const css = read("index.css");
@@ -778,10 +595,6 @@ describe("Editorial Ink 2.5：页签 FLIP 与异步按钮不倒退", () => {
     expect(button).toContain("ui-btn-state");
     expect(button).toContain("done?: boolean");
     expect(button).toContain('<CheckIcon');
-    // 规范点名的高频保存按钮已迁到 busy prop，不再手拼「保存中…」
-    const catalog = read("components/model/ModelCatalogPanel.tsx");
-    expect(catalog).not.toMatch(/saving \? "保存中…"/);
-    expect(catalog).not.toMatch(/testingAs === `\$\{row\.id\}:codex` \? "测试中…"/);
   });
 });
 
@@ -1273,9 +1086,6 @@ describe("Editorial Ink 2.5：知识库嵌套地面与画布焦点不倒退", ()
     expect(std).toContain('report.frontmatterChecked ? "ui-alert-success" : "ui-alert-warn"');
     // 中性灰只留给「没跑检查」那一种状态，通过/部分通过都不许再灰
     expect(std.match(/ui-alert ui-alert-muted/g)?.length ?? 0).toBe(1);
-    const vault = read("components/knowledge/VaultSettingsDialog.tsx");
-    expect(vault).toContain("ui-alert ui-alert-warn");
-    expect(vault).not.toContain("ui-alert ui-alert-muted");
     const wiki = read("components/WikiPanel.tsx");
     expect(wiki).toContain("ui-alert ui-alert-warn mb-2");
     expect(wiki).toContain('msg.kind === "error" ? "ui-alert-danger" : "ui-alert-success"');
@@ -1332,11 +1142,10 @@ describe("Editorial Ink 2.5：知识库表单字段与菜单/清除键（DESIGN-
     expect(sheet).toMatch(/\.ui-field-input \{[^}]*h-9/);
     expect(sheet).toMatch(/\.ui-field-hint \{[^}]*text-ui-sm text-muted/);
     expect(sheet).toMatch(/@media \(max-width: 639px\) \{[\s\S]{0,120}\.ui-field-input \{[\s\S]{0,60}h-11/);
-    // 三个弹窗都走基元，不再把标签和说明都写成 ui-caption
+    // 两个弹窗都走基元，不再把标签和说明都写成 ui-caption
     for (const rel of [
       "components/knowledge/NewNoteDialog.tsx",
       "components/knowledge/PromptDialog.tsx",
-      "components/knowledge/VaultSettingsDialog.tsx",
     ]) {
       const src = read(rel);
       expect(src).toContain("ui-field-label");
@@ -1494,8 +1303,8 @@ describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁
   it("知识库切换与发布目标改用基元并保留个人/团队分组", () => {
     const page = read("components/knowledge/KnowledgePage.tsx");
     expect(page).toContain("const sourceGroups = useMemo(");
-    expect(page).toContain('label: "个人知识库"');
-    expect(page).toContain('label: "团队知识库"');
+    expect(page).toContain('label: "Obsidian 本地库"');
+    expect(page).toContain('label: "云端知识库"');
     expect(page).toContain('label="切换知识库"');
     expect(page).toContain('label="选择发布到的团队"');
     // 三处原生 select 全部迁走
@@ -1509,10 +1318,6 @@ describe("Editorial Ink 2.5：自绘下拉选择基元与六处原生 select 迁
     expect(newNote).toContain('placeholder="空白笔记"');
     expect(newNote).not.toContain("<select");
 
-    const vaultSettings = read("components/knowledge/VaultSettingsDialog.tsx");
-    expect(vaultSettings).toContain('label="日记模板"');
-    expect(vaultSettings).toContain('placeholder="不用模板（只写 date 与标题）"');
-    expect(vaultSettings).not.toContain("<select");
 
     const wiki = read("components/WikiPanel.tsx");
     expect(wiki).toContain('label="页面类别"');
@@ -3005,515 +2810,6 @@ describe("Editorial Ink 2.5：对话框差异槽线与输入高度不倒退（UP
   });
 });
 
-describe("Editorial Ink 2.5：模型页按钮与链接收口不倒退（UPG-MODEL-BUTTON-001/002/005）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(
-      readUiCss().replace(/\r\n/g, "\n"),
-    );
-
-  it(".ui-link 有 1px 下划线绘制，破坏性链接有独立语义色", () => {
-    const c = css();
-    expect(c).toContain("background-image: linear-gradient(currentColor, currentColor)");
-    expect(c).toContain("background-size: 0% 1px");
-    expect(c).toContain("background-size: 100% 1px");
-    // 绘制时长走 --m-in / --m-out 两档令牌（进 150 出 120），不是手写毫秒
-    expect(c).toContain("background-size var(--m-in) var(--m-ease)");
-    expect(c).toContain(".ui-link-danger {");
-    expect(c).toContain(".ui-link-danger:hover {");
-    expect(c).toContain("background-color: var(--danger-soft);");
-    // 减少动效下直接常显、不做绘制动画
-    const reduced = c.slice(c.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toContain(".ui-link {");
-  });
-
-  it("模型药丸的移除键是 22px 图标按钮，不再是一枚 × 字符", () => {
-    const src = strip(read("components/model/ProviderList.tsx"));
-    expect(src).toContain("<XIcon width={12} height={12} aria-hidden=\"true\" />");
-    expect(src).toContain("h-[22px] w-[22px]");
-    expect(src).toContain("hover:bg-danger-soft hover:text-danger");
-    expect(src).toContain("active:scale-95");
-    // 药丸本体抬到 13px 地板、右侧留给 22px 圆钮
-    expect(src).toContain("pl-2 pr-0.5 text-ui-sm");
-    expect(src).not.toContain("\u00d7");
-    expect(src).not.toContain("text-ui-xs");
-  });
-
-  it("模型目录按钮与链接走基元，破坏性操作与刷新链接有独立记号", () => {
-    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
-    expect(catalog).not.toContain("ui-btn ui-btn-ghost");
-    expect(catalog).toContain('className="ui-link ml-1"');
-    expect(catalog).not.toContain("underline underline-offset-2");
-    const sub = strip(read("components/model/SubscriptionRow.tsx"));
-    expect(sub).toContain("ui-link ui-link-danger");
-    // 重新读一次 / 重新检测 都配了 14px 刷新图标，不再是无记号的纯文字
-    const source = strip(read("components/model/SourceSetupPanel.tsx"));
-    expect((source.match(/<RefreshIcon width=\{14\} height=\{14\}/g) ?? []).length).toBe(2);
-    expect(strip(read("components/model/AgentPanel.tsx"))).toContain("<RefreshIcon width={14} height={14}");
-  });
-});
-
-describe("Editorial Ink 2.5：模型页按钮几何与筛选语法不倒退（UPG-MODEL-BUTTON-003/004、SELECT-003）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () => strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("危险按钮 hover 用混色不用滤镜，主/危险/幽灵三态几何一致", () => {
-    const c = css();
-    expect(c).toContain("background-color: color-mix(in oklab, var(--danger) 86%, var(--ink))");
-    // 滤镜会把文字一起压暗（暗色主题更糊），必须清零
-    const danger = c.slice(c.indexOf(".ui-btn-danger:hover"), c.indexOf(".ui-btn-danger:hover") + 200);
-    expect(danger).not.toContain("brightness(");
-    // 统一按钮几何：非对称时长 + hover 抬 1px + 按压回弹（UPG-MODEL-BUTTON-003）
-    expect(c).toContain("transition-property: color, background-color, border-color, transform;");
-    expect(c).toContain("transform: translateY(-1px);");
-    expect(c).toContain("transform: translateY(1px) scale(0.985);");
-  });
-
-  it("表单行里不再用 mt-5 对齐，字段与动作靠 items-end 对齐", () => {
-    const fields = ["components/model/MorePanel.tsx", "components/model/ProviderList.tsx", "components/model/SourceSetupPanel.tsx"];
-    for (const rel of fields) {
-      const src = strip(read(rel));
-      expect(src).not.toContain("mt-5");
-      // 第 63 轮起 MorePanel 的行尾对齐交给 .ui-action-row--end 基元（等价于 items-end），
-      // 仍手写 flex 行的两个文件继续用类名直写。
-      const aligned =
-        src.includes("flex flex-wrap items-end gap-2") || src.includes("ui-action-row ui-action-row--end");
-      expect(aligned).toBe(true);
-    }
-  });
-
-  it("筛选与跳转锚点统一走 .ui-filter-chip（32px / 13px 地板）", () => {
-    const account = strip(read("components/model/AccountFilterRow.tsx"));
-    expect(account).toContain('className="ui-filter-chip"');
-    expect(account).toContain("aria-pressed={selected}");
-    expect(account).not.toContain('variant={selected ? "primary" : "ghost"}');
-    expect(strip(read("components/model/RunPanel.tsx"))).toContain('className="ui-filter-chip"');
-    expect(strip(read("components/model/RunPanel.tsx"))).not.toContain("rounded-full border border-line px-2 py-0.5 text-ui-xs");
-    expect(strip(read("components/model/SourceSetupPanel.tsx"))).toContain('className="ui-filter-chip"');
-    // 用量页的分段控件不再被压成 22px/12px
-    const usage = strip(read("components/ModelUsageView.tsx"));
-    expect(usage).not.toContain("ui-segment px-2.5 py-0.5 text-ui-xs");
-    expect(usage).not.toContain("text-ui-xs");
-  });
-});
-
-describe("Editorial Ink 2.5：分区卡单一来源与用量页刻度不倒退（UPG-MODEL-DESIGN-001/005）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("分区卡只剩一份：model/SectionCard 已删，两个消费方指向 ui/SectionCard", () => {
-    const modelDir = readdirSync(join(process.cwd(), "src", "components", "model"));
-    expect(modelDir).not.toContain("SectionCard.tsx");
-    for (const rel of ["components/model/BackupPanel.tsx", "components/model/CloudSyncCard.tsx"]) {
-      const src = strip(read(rel));
-      expect(src).toContain('from "../ui/SectionCard.js"');
-      expect(src).not.toContain('from "./SectionCard.js"');
-    }
-  });
-
-  it("页级分区卡有自己的地面：--r-lg 圆角、20/24px 内边距、发丝描边与暗色内高光", () => {
-    const c = css();
-    expect(c).toContain(".ui-section-card {");
-    expect(c).toContain("border-radius: var(--r-lg);");
-    expect(c).toContain("padding: 20px;");
-    expect(c).toContain("padding: 24px;");
-    expect(c).toContain("box-shadow: inset 0 1px 0 var(--card-top-hi);");
-    const ui = strip(read("components/ui/SectionCard.tsx"));
-    expect(ui).toContain("ui-section-card");
-    expect(ui).toContain('<div className="text-ui-body font-medium text-ink">{title}</div>');
-  });
-
-  it("用量页统计卡改用共享 Stat，不再自带 SummaryCard", () => {
-    const usage = strip(read("components/ModelUsageView.tsx"));
-    expect(usage).not.toContain("function SummaryCard(");
-    expect(usage).toContain('import { Stat } from "../components/ui/Stat.js";');
-    expect(usage.match(/<Stat/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
-  });
-
-  it("图表有量级刻度参考线，轴标签与说明都到 13px 地板", () => {
-    const usage = strip(read("components/ModelUsageView.tsx"));
-    expect(usage).toContain("strokeDasharray=\"3 4\"");
-    expect(usage).toContain("{120 - peak}");
-    expect(usage).toContain("{120 - peak / 2}");
-    expect(usage).toContain('fontSize="13"');
-    expect(usage).not.toContain('fontSize="12"');
-    expect(usage).not.toContain("ui-micro");
-  });
-
-  it("用量表在窄容器里折两行，表格单元抬到 13px", () => {
-    const c = css();
-    expect(c).toContain(".ui-table-stack {");
-    expect(c).toContain("container-type: inline-size;");
-    expect(c).toContain("@container (max-width: 540px) {");
-    expect(c).toContain(".ui-table-stack .ui-table td:first-child {\n      grid-column: 1 / -1;");
-    const usage = strip(read("components/ModelUsageView.tsx"));
-    expect(usage).toContain('className="ui-table-stack mt-2"');
-    expect(usage).toContain('className="font-mono text-ui-sm"');
-  });
-});
-
-describe("Editorial Ink 2.5：模型页版面与额度条不倒退（UPG-MODEL-DESIGN-008/006）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("模型页用 1280px 档，不再通栏；说明文字有 62ch 量尺", () => {
-    const shell = strip(read("components/layout/PageShell.tsx"));
-    expect(shell).toContain('wideFull: "max-w-[1280px]"');
-    expect(shell).toContain('"full" | "wideFull" | "wide"');
-    expect(strip(read("components/ModelPage.tsx"))).toContain('width="wideFull"');
-    expect(css()).toContain(".ui-measure {");
-    expect(css()).toContain("max-width: 62ch;");
-    expect(strip(read("components/ui/SectionCard.tsx"))).toContain("ui-measure");
-  });
-
-  it("运行页网格不留孤儿格：用量与更多设置各跨两栏", () => {
-    const run = strip(read("components/model/RunPanel.tsx"));
-    expect(run).toContain('<div className="lg:col-span-2">');
-    expect(run.match(/lg:col-span-2/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    // 用量可视化在最上、跨两栏；更多设置收尾也跨两栏
-    const usage = run.indexOf("<ModelUsagePanel model={model} />");
-    const more = run.indexOf("<MorePanel model={model} />");
-    expect(usage).toBeGreaterThan(0);
-    expect(more).toBeGreaterThan(usage);
-  });
-
-  it("额度条 ok 档不再与轨道同色，名字列可截断且不裁掉长窗口名", () => {
-    const bar = strip(read("components/model/WindowBar.tsx"));
-    expect(bar).toContain('ok: "bg-ink",');
-    expect(bar).not.toContain('ok: "bg-muted",');
-    expect(bar).toContain('w-[4.5rem] shrink-0 truncate ui-caption');
-    expect(bar).toContain('pl-[4.5rem] ui-caption');
-    expect(bar).toContain("title={name}");
-  });
-
-  it("额度曲线 36px 高并有末端圆点；配额条目不再套小卡", () => {
-    const trend = strip(read("components/model/QuotaTrend.tsx"));
-    expect(trend).toContain("h-9 w-full");
-    expect(trend).toContain('viewBox="0 0 100 36"');
-    expect(trend).toContain("sparkEndPoint(line.points, 100, 36, until)");
-    expect(trend).toContain("<circle cx={end.x} cy={end.y} r={1.6} fill=\"currentColor\" />");
-    expect(trend).toContain('className="mt-3 divide-y divide-line-soft"');
-    expect(trend).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
-    const cards = strip(read("components/model/QuotaCards.tsx"));
-    expect(cards).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
-    expect(cards).toContain('className="py-2.5 first:pt-0 last:pb-0"');
-  });
-});
-
-describe("Editorial Ink 2.5：厂商品牌瓷片不倒退（UPG-MODEL-BADGE-001）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("品牌瓷片基元存在：墨色淡底 + 发丝描边，暗色改透明墨", () => {
-    const c = css();
-    expect(c).toContain(".ic-tile {");
-    expect(c).toContain("background-color: color-mix(in oklab, var(--ink) 7%, var(--surface));");
-    expect(c).toContain('[data-theme="dark"] .ic-tile {');
-    expect(c).toContain("background-color: color-mix(in oklab, var(--ink) 10%, transparent);");
-    expect(c).toContain(".ic-tile__mono {");
-  });
-
-  it("头像不再画高饱和彩球：color 分支交给 ProviderBrandMark，无 --avatar-* 内联色", () => {
-    const avatar = strip(read("components/Avatar.tsx"));
-    expect(avatar).toContain("<ProviderBrandMark");
-    expect(avatar).not.toContain("avatarColor(");
-    expect(avatar).not.toContain("text-avatar-on");
-    expect(avatar).not.toContain("--avatar-");
-  });
-
-  it("已知厂商给品牌缩写，未知来源给 PlugIcon，圆角按 size*0.28 推导", () => {
-    const mark = strip(read("components/ProviderBrandMark.tsx"));
-    expect(mark).toContain("const radius = Math.round(size * 0.28);");
-    expect(mark).toContain("isKnownBrand");
-    expect(mark).toContain("monogramOf");
-    expect(mark).toContain("<PlugIcon");
-    expect(mark).toContain('className={`ic-tile shrink-0');
-    expect(mark).toContain('chatgpt: "GPT",');
-    expect(mark).toContain('deepseek: "DS",');
-  });
-
-  it("兼容层已删：model/Avatar.tsx 不存在，model/* 全部从 ../Avatar.js 导入", () => {
-    const modelDir = readdirSync(join(process.cwd(), "src", "components", "model"));
-    expect(modelDir).not.toContain("Avatar.tsx");
-    const stale = modelDir
-      .filter((f) => f.endsWith(".tsx"))
-      .filter((f) => read(join("components", "model", f)).includes('from "./Avatar.js"'));
-    expect(stale).toEqual([]);
-  });
-});
-
-describe("Editorial Ink 2.5：终端面板统一与底部停靠不倒退（UPG-MODEL-DESIGN-007）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("终端地面有自己的描边与顶部内高光，暗色再加一档", () => {
-    const c = css();
-    expect(c).toContain(".ui-terminal {");
-    expect(c).toContain("background-color: var(--console-bg);");
-    expect(c).toContain("border: 1px solid color-mix(in oklab, var(--ink) 22%, transparent);");
-    expect(c).toContain("box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.07);");
-    expect(c).toContain('[data-theme="dark"] .ui-terminal {');
-    expect(c).toContain(".ui-terminal-panel {");
-  });
-
-  it("备份/恢复面板与高级命令共用 TerminalRunPanel，不再各写一份 <pre>", () => {
-    const console_ = strip(read("components/model/ConsolePanel.tsx"));
-    expect(console_).toContain("<TerminalRunPanel");
-    expect(console_).not.toContain("bg-console-bg");
-    const more = strip(read("components/model/MorePanel.tsx"));
-    expect(more).toContain("<TerminalRunPanel");
-    expect(more).not.toContain("bg-console-bg");
-    const panel = strip(read("components/model/TerminalRunPanel.tsx"));
-    expect(panel).toContain('aria-label="命令输出"');
-    expect(panel).toContain("复制输出");
-    expect(panel).toContain("ui-terminal");
-  });
-
-  it("命令产物改成底部停靠抽屉，不再堆在整页最下面当大段告警", () => {
-    const page = strip(read("components/ModelPage.tsx"));
-    expect(page).toContain('className="ui-terminal-drawer"');
-    expect(page).toContain("<TerminalRunPanel");
-    expect(page).not.toContain('<pre className="mt-1 max-h-64 w-full overflow-auto whitespace-pre-wrap text-ui-sm">');
-    expect(css()).toContain(".ui-terminal-drawer {");
-    expect(css()).toContain("position: fixed;");
-    expect(css()).toContain("width: min(100% - 2rem, 760px);");
-  });
-});
-
-describe("Editorial Ink 2.5：动作行分组与两条带不倒退（UPG-MODEL-BUTTON-004）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-
-  it("动作行基元：一行 flex + 两条带的分隔 + 13px 小标题", () => {
-    const c = css();
-    expect(c).toContain(".ui-action-row {");
-    expect(c).toContain("flex-wrap: wrap;");
-    expect(c).toContain(".ui-action-row--end {");
-    expect(c).toContain(".ui-action-band {");
-    expect(c).toContain("border-top: 1px solid var(--line-soft);");
-    expect(c).toContain(".ui-action-label {");
-    expect(c).toContain("font-size: var(--text-ui-sm);");
-  });
-
-  it("路由页：保存与「管理已有分组」分成两条带，不再手写 flex 行", () => {
-    const routing = strip(read("components/model/RoutingPanel.tsx"));
-    expect(routing).toContain("ui-action-band");
-    expect(routing).toContain("管理已有分组");
-    expect(routing).toContain("删除分组");
-    expect(routing).not.toContain('className="mt-2 flex flex-wrap');
-  });
-
-  it("更多设置页：搜索来源与网关密钥各拆成「新增」+「管理已有」两条带", () => {
-    const more = strip(read("components/model/MorePanel.tsx"));
-    expect(more).toContain("管理已有搜索来源");
-    expect(more).toContain("轮换或删除密钥");
-    expect(more).toContain('className="ui-action-row mt-2"');
-    expect(more).not.toContain('className="mt-2 flex flex-wrap');
-  });
-});
-
-describe("Editorial Ink 2.5：链路图响应式排版与相邻详情不倒退（UPG-MODEL-DESIGN-004）", () => {
-  const read = (rel: string) =>
-    readFileSync(join(process.cwd(), "src", rel), "utf8").replace(/\r\n/g, "\n");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-  const css = () =>
-    strip(readUiCss().replace(/\r\n/g, "\n"));
-  const view = () => strip(read("components/ModelTraceView.tsx"));
-
-  it("画布按容器实测宽度排版：不写死 960px、不套 zoom、不再横向滚动", () => {
-    const src = view();
-    expect(src).not.toContain("const W = 960;");
-    expect(src).not.toContain("zoom: fit");
-    expect(src).not.toContain("overflow-x-auto");
-    expect(src).toContain("function layoutFor(width: number): TraceLayout {");
-    expect(src).toContain("const GRAPH_MIN_W = 680;");
-    expect(src).toContain("new ResizeObserver(update);");
-    expect(src).toContain("const layout = useMemo(() => layoutFor(graphW), [graphW]);");
-    expect(src).toContain("width={layout.w}");
-  });
-
-  it("<680px 走竖向管道：0 横向溢出，且管道行可点选", () => {
-    const src = view();
-    expect(src).toContain("setCompact(avail < GRAPH_MIN_W);");
-    expect(src).toContain('className="ui-trace-rail"');
-    expect(src).toContain("路由路径（竖向管道）");
-    expect(src).toContain("{!compact && (");
-    const c = css();
-    expect(c).toContain(".ui-trace-rail {");
-    expect(c).toContain(".ui-trace-rail__row::before {");
-    expect(c).toContain('.ui-trace-rail__row[data-state="failed"] .ui-trace-rail__dot {');
-  });
-
-  it("左列客户端节点不再是死焦点：点击选中它最近的一次请求", () => {
-    const src = view();
-    expect(src).toContain("const latestRouteId =");
-    expect(src).toContain("aria-pressed={latestRouteId !== null && selected === latestRouteId}");
-    expect(src).toContain("if (latestRouteId !== null) setSelected(latestRouteId);");
-  });
-
-  it("请求详情与列表相邻（内嵌面板），不再钉在整页最底下", () => {
-    const src = view();
-    expect(src).toContain('<aside aria-label="请求详情"');
-    expect(src).toContain("ui-panel-inset");
-    expect(src).toContain("lg:grid-cols-[minmax(0,1fr)_320px]");
-    const c = css();
-    expect(c).toContain(".ui-panel-inset {");
-    expect(c).toContain("font-variant-numeric: tabular-nums;");
-  });
-});
-
-describe("Editorial Ink 2.5：更多设置单级页签检视器不倒退（UPG-MODEL-DESIGN-002）", () => {
-  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const strip = (src: string) => src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "");
-
-  it("更多设置收成单级页签：一排页签 + 一个可见面板，不再套多层 details", () => {
-    const more = strip(read("components/model/MorePanel.tsx"));
-    expect(more).toContain('role="tablist"');
-    expect(more).toContain('aria-label="更多设置"');
-    expect(more).toContain('type MoreTabKey = "resources" | "gateway" | "session" | "terminal" | "proxy";');
-    expect(more).toContain("const MORE_TABS: Array<{ key: MoreTabKey; label: string }> = [");
-    for (const label of ["资源库与网页搜索", "网关密钥", "会话与启动器", "高级命令", "网络代理"]) {
-      expect(more).toContain('label: "' + label + '"');
-    }
-    // 五个面板全部挂载、用 hidden 切显隐，切页签不会丢输入。
-    expect(more).toContain("role=\"tabpanel\"");
-    expect(more).toContain('hidden={moreTab !== "');
-    // 旧的三层折叠壳「外层 details + 5 个嵌套 details」必须整体消失。
-    expect(more).not.toContain("<details");
-    expect(more).not.toContain("更多设置（可选）：资源库与搜索");
-  });
-
-  it("网页搜索设置搬进「资源库与网页搜索」面板，而不是挂在卡片尾巴上", () => {
-    const more = strip(read("components/model/MorePanel.tsx"));
-    const panel = more.indexOf("more-panel-resources");
-    const search = more.indexOf("<SearchProviderSettings");
-    expect(panel).toBeGreaterThan(-1);
-    expect(search).toBeGreaterThan(panel);
-  });
-
-  it("旧的 summary 折叠交互不再被测试引用", () => {
-    const test = read("components/ModelPage.test.tsx");
-    expect(test).not.toContain("更多设置（可选）：资源库与搜索");
-    expect(test).toContain("运行页的可选设置收成单级页签");
-    expect(test).toContain('getByRole("tablist", { name: "更多设置" })');
-  });
-});
-
-describe("Editorial Ink 2.5：来源页分区扁平化（UPG-MODEL-DESIGN-002）", () => {
-  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-
-  it("订阅账号 / 借用本机登录与国产端 / 已添加来源 是三个平级分区，不再卡里套卡", () => {
-    const src = strip(read("components/model/SourceSetupPanel.tsx"));
-    expect(src).toContain('<section id="source-subs"');
-    expect(src).toContain('<section id="source-domestic"');
-    expect(src).toContain('<section id="source-added"');
-    // 后两块不能再声明成 ui-card：DomesticCard 本身就是 ui-card，套起来又成三层。
-    expect(src).not.toContain('<section id="source-domestic" aria-label="借用本机登录与国产智能体" className="ui-card');
-    expect(src).not.toContain('<section id="source-added" aria-label="已添加的来源" className="ui-card');
-    // 旧的「借账号 + 国产端」大 inset 壳已撤掉，改成发丝线分隔。
-    expect(src).not.toContain("rounded-xl border border-line bg-subtle px-3 py-2.5");
-    expect(src).toContain('<section id="source-domestic" aria-label="借用本机登录与国产智能体" className="mt-4 border-t border-line pt-4">');
-    expect(src).toContain('<section id="source-added" aria-label="已添加的来源" className="mt-4 border-t border-line pt-4">');
-    // 重复 id 已收口：只在外层 section 上挂一次。
-    expect(src.split('id="source-domestic"').length - 1).toBe(1);
-    expect(src.split('id="source-added"').length - 1).toBe(1);
-  });
-
-  it("来源的可选设置是单级页签，不再三层折叠", () => {
-    const src = strip(read("components/model/ProviderList.tsx"));
-    expect(src).not.toContain("<details");
-    expect(src).toContain('role="tablist"');
-    expect(src).toContain("const PROVIDER_SETTINGS_TABS: ProviderSettingsTab[] = [");
-    for (const key of ["request", "flow", "catalog", "profile", "toggles"]) {
-      expect(src).toContain('hidden={activeProviderTab !== "' + key + '"}');
-    }
-    // 每一家自己记着翻到哪一块，默认「请求」。
-    expect(src).toContain('const activeProviderTab = advancedTab[row.id] ?? "request";');
-  });
-});
-describe("Editorial Ink 2.5：逗号串模型 id 与思考档改用自动补全选择器（UPG-MODEL-SELECT-004）", () => {
-  const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
-  const strip = (src: string) =>
-    src.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
-
-  it("TokenPickerField 是带 combobox/listbox 语义的芯片 + 自动补全基元", () => {
-    const src = strip(read("components/model/TokenPickerField.tsx"));
-    expect(src).toContain('role="combobox"');
-    expect(src).toContain('aria-autocomplete="list"');
-    expect(src).toContain('role="listbox"');
-    expect(src).toContain('role="option"');
-    expect(src).toContain("aria-activedescendant");
-    for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) {
-      expect(src).toContain('event.key === "' + key + '"');
-    }
-    // 解析 / 追加 / 移除是纯函数，能单测也能复用。
-    expect(src).toContain("export function tokenList(");
-    expect(src).toContain("export function appendToken(");
-    expect(src).toContain("export function removeToken(");
-    // 已选芯片可单独移除，且目录里没有的 id 不拦。
-    expect(src).toContain("ui-chip ui-chip--plain");
-    expect(src).toContain("移除 ");
-    expect(src).toContain("自定义 id：");
-  });
-
-  it("五处裸逗号输入全部换成选择器，不再直接挂在 TextField 上", () => {
-    const routing = strip(read("components/model/RoutingPanel.tsx"));
-    const provider = strip(read("components/model/ProviderList.tsx"));
-    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
-    for (const src of [routing, provider, catalog]) {
-      expect(src).toContain('import { TokenPickerField } from "./TokenPickerField.js";');
-    }
-    expect(routing).toMatch(/<TokenPickerField[\s\S]{0,220}label="分组模型列表"/);
-    expect(routing).toMatch(/<TokenPickerField[\s\S]{0,220}label="规则模型"/);
-    expect(provider).toMatch(/<TokenPickerField[\s\S]{0,220}label="模型列表"/);
-    expect(provider).toMatch(/<TokenPickerField[\s\S]{0,220}label="备用模型"/);
-    expect(catalog).toMatch(/<TokenPickerField[\s\S]{0,220}label="思考档"/);
-    expect(routing).not.toMatch(/<TextField[\s\S]{0,160}label="分组模型列表"/);
-    expect(routing).not.toMatch(/<TextField[\s\S]{0,160}label="规则模型"/);
-    expect(provider).not.toMatch(/<TextField[\s\S]{0,160}label="模型列表"/);
-    expect(provider).not.toMatch(/<TextField[\s\S]{0,160}label="备用模型"/);
-    expect(catalog).not.toMatch(/<TextField[\s\S]{0,160}label="思考档"/);
-  });
-
-  it("候选来自真实目录（modelRows / 每个模型支持的思考档），不是手写死表", () => {
-    const routing = strip(read("components/model/RoutingPanel.tsx"));
-    const provider = strip(read("components/model/ProviderList.tsx"));
-    const catalog = strip(read("components/model/ModelCatalogPanel.tsx"));
-    expect(routing).toContain("modelRows.map((row) => ({");
-    expect(provider).toContain("modelRows.map((row) => ({");
-    expect(catalog).toContain("const effortSuggestions = useMemo(");
-    expect(catalog).toContain("for (const effort of row.efforts) values.add(effort);");
-  });
-});
 pluginDescribe("Editorial Ink 2.5：插件页徽标与状态点收口（UPG-PLG-BADGE-001/002/004/005）", () => {
   const read = (rel: string) => rel === "index.css" ? readUiCss() : readFileSync(join(process.cwd(), SRC, rel), "utf8");
   const strip = (src: string) =>

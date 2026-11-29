@@ -1,11 +1,18 @@
 /**
- * 精装双页卷宗：左页工程记录（时间选择器 + 多负责人），右页想法便签墙。
+ * 精装双页卷宗：左页工程记录（时间选择器），右页想法便签墙。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PIN_TYPE_LABEL } from "../../lib/v2Contract.js";
-import type { BlueprintNodeDTO, WorkItemStatus } from "../../lib/v2Contract.js";
-import { KIND_LABEL, statusLabel, wiresTouchingNode } from "../../lib/blueprint/derive.js";
-import { parseStickyNotes as parseStickyNotesMeta, type StickyColor, type StickyNote } from "../../lib/blueprint/stickyNotes.js";
+import type { BlueprintNodeDTO } from "../../lib/v2Contract.js";
+import { KIND_LABEL, wiresTouchingNode } from "../../lib/blueprint/derive.js";
+import { CARD_COLORS, getCardColor, type CardColor } from "../../lib/blueprint/cardColors.js";
+import {
+  isTodoCard,
+  parseStickyNotes as parseStickyNotesMeta,
+  type StickyColor,
+  type StickyNote,
+} from "../../lib/blueprint/stickyNotes.js";
+import { isResourceCard } from "../../lib/blueprint/resources.js";
 import { useAuthStore } from "../../store/auth.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
 import { useModalA11y } from "../useModalA11y.js";
@@ -21,28 +28,12 @@ interface OwnerEntry {
   displayName: string;
 }
 
-interface VerdictView {
-  tone: "ok" | "error";
-  text: string;
-  unlockedCodes: string[];
-}
-
 const STICKY_COLORS: readonly { id: StickyColor; label: string }[] = [
   { id: "butter", label: "鹅黄" },
   { id: "peach", label: "珊瑚粉" },
   { id: "mint", label: "薄荷绿" },
   { id: "sky", label: "晴空蓝" },
   { id: "lilac", label: "丁香紫" },
-];
-
-const EDITABLE_STATUSES: WorkItemStatus[] = [
-  "unclaimed",
-  "active",
-  "handoff_ready",
-  "in_review",
-  "changes_needed",
-  "accepted",
-  "blocked",
 ];
 
 function pad2(n: number): string {
@@ -107,14 +98,15 @@ function parseStickyNotes(node: BlueprintNodeDTO): StickyNote[] {
 export function DiveInDossier({ node }: DiveInDossierProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const todoCard = isTodoCard(node);
+  const resourceCard = isResourceCard(node);
 
   const [title, setTitle] = useState(node.title);
   const [summary, setSummary] = useState(node.summary);
-  const [status, setStatus] = useState<string>(node.status ?? "");
+  const [cardColor, setCardColor] = useState<CardColor>(() => getCardColor(node));
   const [selectedOwners, setSelectedOwners] = useState<OwnerEntry[]>(() => parseOwners(node));
   const [dueInput, setDueInput] = useState<string>(() => toDatetimeLocalValue(node.dueLabel));
   const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
-  const [verdict, setVerdict] = useState<VerdictView | null>(null);
 
   const [stickyNotes, setStickyNotes] = useState<StickyNote[]>(() => parseStickyNotes(node));
   const [noteDraft, setNoteDraft] = useState("");
@@ -127,16 +119,6 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
 
   const nodeMap = useMemo(() => new Map(nodes.map((entry) => [entry.id, entry])), [nodes]);
   const edges = useMemo(() => wiresTouchingNode(wires, node.id), [wires, node.id]);
-  const canSeal =
-    node.kind === "review" ||
-    node.status === "in_review" ||
-    node.status === "handoff_ready" ||
-    node.status === "changes_needed";
-  const sealDisabledReason = !canSeal
-    ? node.status === "accepted"
-      ? "这张卡已经落过印"
-      : "这张卡还没到验收"
-    : null;
 
   const availableOwners = useMemo(() => {
     const map = new Map<string, OwnerEntry>();
@@ -215,14 +197,15 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
       ...(node.meta ?? {}),
       ownerIdsJson: JSON.stringify(selectedOwners),
     };
+    if (resourceCard) delete nextMeta.cardColor;
+    else nextMeta.cardColor = cardColor;
     delete nextMeta.path;
     const saved = await useBlueprintStore.getState().updateNode(node.id, {
       title: nextTitle,
       summary: summary.trim(),
       ownerId: primaryOwner ? primaryOwner.userId : null,
       ownerName,
-      ...(status ? { status: status as WorkItemStatus } : {}),
-      dueLabel: nextDue,
+      ...(todoCard ? { dueLabel: nextDue } : {}),
       meta: nextMeta,
     });
     setSaveState(saved ? "saved" : "error");
@@ -283,27 +266,6 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
     return `${outgoing ? "去向" : "来自"} ${other?.title ?? "已删掉的卡"} · ${label}`;
   };
 
-  const seal = async () => {
-    const result = await useBlueprintStore.getState().reviewNode(node.id, "accept");
-    if (result.ok) {
-      const codes = result.unlockedNodeIds
-        .map((id) => nodeMap.get(id)?.code)
-        .filter((code): code is string => Boolean(code));
-      setVerdict({ tone: "ok", text: "已落印，下游解锁", unlockedCodes: codes });
-    } else {
-      setVerdict({ tone: "error", text: result.message, unlockedCodes: [] });
-    }
-  };
-
-  const reject = async () => {
-    const result = await useBlueprintStore.getState().reviewNode(node.id, "reject");
-    if (result.ok) {
-      setVerdict({ tone: "error", text: "已打回修订，等它改完再来", unlockedCodes: [] });
-    } else {
-      setVerdict({ tone: "error", text: result.message, unlockedCodes: [] });
-    }
-  };
-
   return (
     <div className="bp-dossier-backdrop">
       <div
@@ -362,70 +324,60 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
                 }}
               />
             </label>
-            <label className="bp-field">
-              <span>状态</span>
-              <select value={status} onChange={(event) => { setStatus(event.target.value); setSaveState("idle"); }}>
-                <option value="">无状态</option>
-                {EDITABLE_STATUSES.map((item) => (
-                  <option key={item} value={item}>
-                    {statusLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="bp-field">
-              <span>截止时间</span>
-              <input
-                type="datetime-local"
-                aria-label="截止时间"
-                value={dueInput}
-                onChange={(event) => {
-                  setDueInput(event.target.value);
-                  setSaveState("idle");
-                }}
-              />
-              <div className="bp-due-presets">
-                <button type="button" onClick={() => { setDueInput(quickDueValue("today")); setSaveState("idle"); }}>
-                  今天 18:00
-                </button>
-                <button type="button" onClick={() => { setDueInput(quickDueValue("tomorrow")); setSaveState("idle"); }}>
-                  明天 18:00
-                </button>
-                <button type="button" onClick={() => { setDueInput(quickDueValue("friday")); setSaveState("idle"); }}>
-                  本周五
-                </button>
-                {dueInput ? (
-                  <button type="button" onClick={() => { setDueInput(""); setSaveState("idle"); }}>
-                    清除
+            {!resourceCard ? (
+              <div className="bp-field bp-field--wide">
+                <span>卡片颜色</span>
+                <div className="bp-card-color-picker" role="radiogroup" aria-label="卡片颜色">
+                  {CARD_COLORS.map((color) => (
+                    <button
+                      key={color.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={cardColor === color.id}
+                      aria-label={color.label}
+                      className={`bp-card-color-option bp-card-color-option--${color.id}${cardColor === color.id ? " is-active" : ""}`}
+                      onClick={() => {
+                        setCardColor(color.id);
+                        setSaveState("idle");
+                      }}
+                    >
+                      <span aria-hidden="true" />
+                      <small>{color.label}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {todoCard ? (
+              <div className="bp-field">
+                <span>截止时间</span>
+                <input
+                  type="datetime-local"
+                  aria-label="截止时间"
+                  value={dueInput}
+                  onChange={(event) => {
+                    setDueInput(event.target.value);
+                    setSaveState("idle");
+                  }}
+                />
+                <div className="bp-due-presets">
+                  <button type="button" onClick={() => { setDueInput(quickDueValue("today")); setSaveState("idle"); }}>
+                    今天 18:00
                   </button>
-                ) : null}
+                  <button type="button" onClick={() => { setDueInput(quickDueValue("tomorrow")); setSaveState("idle"); }}>
+                    明天 18:00
+                  </button>
+                  <button type="button" onClick={() => { setDueInput(quickDueValue("friday")); setSaveState("idle"); }}>
+                    本周五
+                  </button>
+                  {dueInput ? (
+                    <button type="button" onClick={() => { setDueInput(""); setSaveState("idle"); }}>
+                      清除
+                    </button>
+                  ) : null}
+                </div>
               </div>
-            </div>
-
-            <div className="bp-field bp-field--wide">
-              <span>负责人（可多选）</span>
-              <div className="bp-owner-chips" role="group" aria-label="负责人">
-                {availableOwners.length === 0 ? (
-                  <span className="bp-empty-line">暂无成员，可先登录或加入团队</span>
-                ) : (
-                  availableOwners.map((owner) => {
-                    const checked = selectedOwners.some((item) => item.userId === owner.userId);
-                    return (
-                      <button
-                        key={owner.userId}
-                        type="button"
-                        className={`bp-owner-chip${checked ? " is-selected" : ""}`}
-                        aria-pressed={checked}
-                        onClick={() => toggleOwner(owner)}
-                      >
-                        <span className="bp-owner-avatar" aria-hidden="true">{owner.displayName.slice(0, 1)}</span>
-                        <span>{owner.displayName}</span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+            ) : null}
 
             <div className="bp-dossier-save-row">
               <button type="submit" className="bp-dossier-save" disabled={title.trim().length === 0}>
@@ -437,10 +389,9 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
             </div>
           </form>
 
-          <p className="bp-dossier-record-foot">
-            {selectedOwners.length > 0 ? selectedOwners.map((o) => o.displayName).join("、") : "待认领"}
-            {node.nudgeCount && node.nudgeCount > 0 ? ` · 已催 ${node.nudgeCount} 次` : ""}
-          </p>
+          {node.nudgeCount && node.nudgeCount > 0 ? (
+            <p className="bp-dossier-record-foot">已催 {node.nudgeCount} 次</p>
+          ) : null}
 
           <div className="bp-dossier-section">
             <h3 className="bp-dossier-section-title">上下游连线</h3>
@@ -457,38 +408,6 @@ export function DiveInDossier({ node }: DiveInDossierProps) {
             )}
           </div>
 
-          <div className="bp-dossier-foot">
-            <button
-              type="button"
-              className="bp-seal"
-              data-testid="dossier-seal"
-              disabled={!canSeal}
-              aria-label={`落印验收：${node.title}`}
-              title={sealDisabledReason ?? "落印验收"}
-              onClick={() => void seal()}
-            >
-              落印验收
-            </button>
-            <button
-              type="button"
-              className="bp-reject"
-              data-testid="dossier-reject"
-              disabled={!canSeal}
-              aria-label={`打回修订：${node.title}`}
-              onClick={() => void reject()}
-            >
-              打回修订
-            </button>
-            {sealDisabledReason ? <p className="bp-dossier-hint">{sealDisabledReason}</p> : null}
-            {verdict ? (
-              <div className={`bp-dossier-verdict${verdict.tone === "error" ? " bp-dossier-verdict--cinnabar" : ""}`} role="status">
-                <p className="bp-dossier-verdict-line">{verdict.text}</p>
-                {verdict.unlockedCodes.length > 0 ? (
-                  <p className="bp-dossier-unlocked">下游解锁：{verdict.unlockedCodes.join("、")}</p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
         </section>
 
         {/* 右页：便签纸想法墙 */}

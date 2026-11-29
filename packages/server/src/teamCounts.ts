@@ -77,7 +77,7 @@ export function summarizeTeamTasks(
  *
  * 泛型保留调用方的额外字段（id / open 等），只按 displayName + role 排序，不入参修改。
  */
-export function sortTeamBriefMembers<T extends { displayName: string; role: "owner" | "member" }>(
+export function sortTeamBriefMembers<T extends { displayName: string; role: "owner" | "manager" | "member" }>(
   members: readonly T[],
 ): T[] {
   return [...members].sort((a, b) =>
@@ -85,6 +85,10 @@ export function sortTeamBriefMembers<T extends { displayName: string; role: "own
       ? a.displayName.localeCompare(b.displayName, "zh-Hans-CN")
       : a.role === "owner"
         ? -1
-        : 1,
+        : b.role === "owner"
+          ? 1
+          : a.role === "manager"
+            ? -1
+            : 1,
   );
 }

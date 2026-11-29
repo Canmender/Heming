@@ -1,13 +1,14 @@
 /**
  * 灵动岛宿主：顶部中央唯一黑曜石悬浮胶囊（top: 12px）。
  *
- * - 静息态：极简 36px 胶囊（空间状态 + 成员/AI 头像叠层），点击展开协同舱 `IslandCabin`；
+ * - 静息态：极简 36px 胶囊（空间状态 + 成员/AI 头像叠层），点击展开活动或切换面板；
  * - 实时活动态：`DynamicIslandPill`（P0 抢占时右侧出 `IslandSecondaryPill`），点击展开活动卡片；
  * - 跨看板传递：拖卡靠近顶部（clientY < 130）或点卡片 ↗ 时原地弹出看板投放槽。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceTeam } from "@heming/shared";
 import { fetchWorkspaceTeams } from "../../lib/api.js";
+import { CANVAS_FILE_DRAG_MIME, parseCanvasFileDrag, type CanvasFileDragPayload } from "../../lib/blueprint/fileDrag.js";
 import { startIslandAdapters } from "../../lib/island/adapters.js";
 import {
   islandActivityConversationId,
@@ -27,7 +28,6 @@ import {
 } from "./DynamicIslandPill.js";
 import { STAMP_DRAG_MIME, type BlueprintStamp } from "../blueprint/BlueprintNodeCard.js";
 import { IslandExpandedView } from "./IslandExpandedView.js";
-import { IslandCabin } from "./IslandCabin.js";
 import "../../styles/v2-island.css";
 
 function BoardIcon() {
@@ -65,10 +65,9 @@ const CARD_LEAVE_ISLAND_EVENT = "heming:card-drag-leave-island";
 const FOCUSABLE_SELECTOR =
   "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
-interface TransferDragState {
-  nodeId: string;
-  shiftKey: boolean;
-}
+type TransferDragState =
+  | { kind: "card"; nodeId: string; shiftKey: boolean }
+  | { kind: "frame"; frameId: string; title: string; cardCount: number; shiftKey: boolean };
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -84,7 +83,6 @@ export function DynamicIslandHost() {
   const snapshot = useIslandSnapshot();
   const preferences = useIslandPreferences();
   const now = useIslandStore((state) => state.now);
-  const cabinOpen = useBlueprintStore((state) => state.cabinOpen);
   const notices = useBlueprintStore((state) => state.notices);
   const dismissNotice = useBlueprintStore((state) => state.dismissNotice);
   const teamName = useBlueprintStore((state) => state.teamName);
@@ -105,11 +103,14 @@ export function DynamicIslandHost() {
   const focusAfterExpandRef = useRef(false);
   const announcedIdRef = useRef<string | null>(null);
   const handledTopMenuTokenRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const [hoverHint, setHoverHint] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [teams, setTeams] = useState<WorkspaceTeam[]>([]);
   const [transferDrag, setTransferDrag] = useState<TransferDragState | null>(null);
+  const [fileTransferDrag, setFileTransferDrag] = useState<CanvasFileDragPayload | null>(null);
+  const [closing, setClosing] = useState(false);
   const [menuMode, setMenuMode] = useState<"closed" | "team" | "boards" | "integrations">("closed");
   const [newBoardName, setNewBoardName] = useState("");
 
@@ -161,13 +162,23 @@ export function DynamicIslandHost() {
   // 监听拖卡靠近顶部灵动岛：自动弹开跨看板投放槽
   useEffect(() => {
     const onNear = (event: Event) => {
-      const detail = (event as CustomEvent<{ nodeId?: string; shiftKey?: boolean }>).detail;
-      if (!detail?.nodeId) return;
-      setTransferDrag((prev) =>
-        prev?.nodeId === detail.nodeId && prev?.shiftKey === Boolean(detail.shiftKey)
+      const detail = (event as CustomEvent<{ nodeId?: string; frameId?: string; title?: string; cardCount?: number; shiftKey?: boolean }>).detail;
+      if (!detail?.nodeId && !detail?.frameId) return;
+      setTransferDrag((prev) => {
+        const shiftKey = Boolean(detail.shiftKey);
+        if (detail.frameId) {
+          return prev?.kind === "frame"
+            && prev.frameId === detail.frameId
+            && prev.title === (detail.title ?? "分组")
+            && prev.cardCount === (detail.cardCount ?? 0)
+            && prev.shiftKey === shiftKey
+            ? prev
+            : { kind: "frame", frameId: detail.frameId, title: detail.title ?? "分组", cardCount: detail.cardCount ?? 0, shiftKey };
+        }
+        return prev?.kind === "card" && prev.nodeId === detail.nodeId && prev.shiftKey === shiftKey
           ? prev
-          : { nodeId: detail.nodeId!, shiftKey: Boolean(detail.shiftKey) },
-      );
+          : { kind: "card", nodeId: detail.nodeId!, shiftKey };
+      });
       loadTeams();
     };
     const onLeave = () => setTransferDrag(null);
@@ -179,27 +190,58 @@ export function DynamicIslandHost() {
     };
   }, [loadTeams]);
 
+  // 文件从任务资料袋拖到顶部时，同样展开跨看板投放槽。
+  useEffect(() => {
+    const onDragOver = (event: DragEvent) => {
+      const types = Array.from(event.dataTransfer?.types ?? []);
+      if (!types.includes(CANVAS_FILE_DRAG_MIME)) return;
+      if (event.clientY >= 150) {
+        setFileTransferDrag(null);
+        return;
+      }
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      const payload = parseCanvasFileDrag(event.dataTransfer?.getData(CANVAS_FILE_DRAG_MIME) ?? "");
+      if (payload) {
+        setFileTransferDrag((current) => current?.fileId === payload.fileId ? current : payload);
+        loadTeams();
+      }
+    };
+    const clear = () => setFileTransferDrag(null);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("drop", clear);
+    window.addEventListener("dragend", clear);
+    return () => {
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("drop", clear);
+      window.removeEventListener("dragend", clear);
+    };
+  }, [loadTeams]);
+
   // 跨看板松手投放处理
   useEffect(() => {
     if (!transferDrag) return;
     const onMove = (event: PointerEvent) => {
-      setTransferDrag((prev) => (prev ? { ...prev, shiftKey: event.shiftKey } : null));
+      setTransferDrag((prev) => (prev && prev.shiftKey !== event.shiftKey ? { ...prev, shiftKey: event.shiftKey } : prev));
     };
     const onUp = (event: PointerEvent) => {
       const target = document
         .elementFromPoint?.(event.clientX, event.clientY)
         ?.closest<HTMLElement>("[data-board-drop-id]");
       if (target) {
-        const scope = target.dataset.boardDropScope === "team" ? "team" : "personal";
+        const scope: "team" | "personal" = target.dataset.boardDropScope === "team" ? "team" : "personal";
         const id = target.dataset.boardDropId;
         if (id) {
-          void useBlueprintStore
-            .getState()
-            .transferNodeToBoard(
-              transferDrag.nodeId,
-              { scope, id, name: target.dataset.boardDropName },
-              transferDrag.shiftKey ? "move" : "copy",
-            );
+          const destination = { scope, id, name: target.dataset.boardDropName };
+          if (transferDrag.kind === "frame") {
+            void useBlueprintStore
+              .getState()
+              .transferFrameToBoard(transferDrag.frameId, destination, transferDrag.shiftKey ? "move" : "copy");
+          } else {
+            void useBlueprintStore
+              .getState()
+              .transferNodeToBoard(transferDrag.nodeId, destination, transferDrag.shiftKey ? "move" : "copy");
+          }
         }
       }
       setTransferDrag(null);
@@ -212,6 +254,21 @@ export function DynamicIslandHost() {
     };
   }, [transferDrag]);
 
+  const transferCurrentToBoard = (destination: { scope: "personal" | "team"; id: string; name: string }) => {
+    const current = transferDrag;
+    if (!current) return;
+    if (current.kind === "frame") {
+      void useBlueprintStore
+        .getState()
+        .transferFrameToBoard(current.frameId, destination, current.shiftKey ? "move" : "copy");
+    } else {
+      void useBlueprintStore
+        .getState()
+        .transferNodeToBoard(current.nodeId, destination, current.shiftKey ? "move" : "copy");
+    }
+    setTransferDrag(null);
+  };
+
   const restoreFocusToPill = useCallback(() => {
     window.requestAnimationFrame(() => {
       containerRef.current
@@ -222,8 +279,19 @@ export function DynamicIslandHost() {
 
   const close = useCallback(
     (restoreFocus: boolean) => {
-      useIslandStore.getState().setExpanded(false);
-      if (restoreFocus) restoreFocusToPill();
+      if (closeTimerRef.current !== null) return;
+      const finish = () => {
+        closeTimerRef.current = null;
+        setClosing(false);
+        useIslandStore.getState().setExpanded(false);
+        if (restoreFocus) restoreFocusToPill();
+      };
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        finish();
+        return;
+      }
+      setClosing(true);
+      closeTimerRef.current = window.setTimeout(finish, 180);
     },
     [restoreFocusToPill],
   );
@@ -231,6 +299,11 @@ export function DynamicIslandHost() {
   const open = useCallback(() => {
     const state = useIslandStore.getState();
     if (state.snapshot.primary === null) return;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+      setClosing(false);
+    }
     focusAfterExpandRef.current = true;
     state.setExpanded(true);
   }, []);
@@ -263,18 +336,17 @@ export function DynamicIslandHost() {
   }, [expanded, close]);
 
   useEffect(() => {
-    if (!expanded && !cabinOpen && menuMode === "closed") return;
+    if (!expanded && menuMode === "closed") return;
     const onPointerDown = (event: PointerEvent) => {
       const container = containerRef.current;
       if (container === null) return;
       if (event.target instanceof Node && container.contains(event.target)) return;
       if (expanded) close(false);
-      if (cabinOpen) useBlueprintStore.getState().setCabinOpen(false);
       if (menuMode !== "closed") setMenuMode("closed");
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [expanded, cabinOpen, menuMode, close]);
+  }, [expanded, menuMode, close]);
 
   const latestNotice = notices.at(-1) ?? null;
   useEffect(() => {
@@ -322,6 +394,7 @@ export function DynamicIslandHost() {
   useEffect(
     () => () => {
       if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
     },
     [],
   );
@@ -346,14 +419,9 @@ export function DynamicIslandHost() {
     [handleAction, open],
   );
 
-  const closeCabin = useCallback(() => {
-    useBlueprintStore.getState().setCabinOpen(false);
-  }, []);
-
   const toggleMenu = useCallback(
     (next: "team" | "boards" | "integrations") => {
       useIslandStore.getState().setExpanded(false);
-      useBlueprintStore.getState().setCabinOpen(false);
       setMenuMode((cur) => {
         const resolved = cur === next ? "closed" : next;
         if (resolved === "boards" || resolved === "team") loadTeams();
@@ -367,7 +435,6 @@ export function DynamicIslandHost() {
     if (!topMenuRequest || handledTopMenuTokenRef.current === topMenuRequest.token) return;
     handledTopMenuTokenRef.current = topMenuRequest.token;
     useIslandStore.getState().setExpanded(false);
-    useBlueprintStore.getState().setCabinOpen(false);
     if (topMenuRequest.mode === "boards" || topMenuRequest.mode === "team") loadTeams();
     setMenuMode(topMenuRequest.mode);
   }, [loadTeams, topMenuRequest]);
@@ -380,17 +447,6 @@ export function DynamicIslandHost() {
     setMenuMode("closed");
   };
 
-  useEffect(() => {
-    if (!cabinOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || isTypingTarget(event.target)) return;
-      event.preventDefault();
-      closeCabin();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [cabinOpen, closeCabin]);
-
   if (!preferences.enabledInApp) return null;
 
   const primary = snapshot.primary;
@@ -401,6 +457,7 @@ export function DynamicIslandHost() {
       className="island-slot"
       data-testid="dynamic-island"
       data-presentation={snapshot.presentation}
+      data-closing={closing ? "true" : undefined}
       data-theme={snapshot.theme}
       data-motion={preferences.motionStyle}
       onPointerEnter={handlePointerEnter}
@@ -431,6 +488,7 @@ export function DynamicIslandHost() {
               type="button"
               className={`island island-tri-pill island-tri-pill--board${hoverHint ? " is-hover-hint" : ""}`}
               data-testid="island-dormant"
+              style={{ width: `${Math.min(280, Math.max(170, presence.spaceName.length * 14 + 112))}px` }}
               aria-expanded={menuMode === "boards"}
               aria-label={`看板 ${presence.spaceName}，${presence.cardCount} 张卡，点击切换或新建`}
               onClick={() => toggleMenu("boards")}
@@ -484,8 +542,11 @@ export function DynamicIslandHost() {
       {transferDrag ? (
         <div className="island-panel island-transfer-panel" role="region" aria-label="跨看板传递">
           <div className="island-panel-head">
-            <span>{transferDrag.shiftKey ? "松手移动到…" : "松手复制到…"}</span>
-            <small>按住 Shift 切换移动/复制</small>
+            <span>
+              {transferDrag.shiftKey ? "松手移动到…" : "松手复制到…"}
+              {transferDrag.kind === "frame" ? ` · ${transferDrag.title}（${transferDrag.cardCount} 卡）` : ""}
+            </span>
+            <small>默认保留本面板 · 按住 Shift 改为移动</small>
           </div>
           <div className="island-drop-grid">
             {personalBoards.map((board) => {
@@ -499,16 +560,7 @@ export function DynamicIslandHost() {
                   data-board-drop-scope="personal"
                   data-board-drop-name={board.name}
                   disabled={disabled}
-                  onClick={() => {
-                    void useBlueprintStore
-                      .getState()
-                      .transferNodeToBoard(
-                        transferDrag.nodeId,
-                        { scope: "personal", id: board.id, name: board.name },
-                        transferDrag.shiftKey ? "move" : "copy",
-                      );
-                    setTransferDrag(null);
-                  }}
+                  onClick={() => transferCurrentToBoard({ scope: "personal", id: board.id, name: board.name })}
                 >
                   <span>{board.name}</span>
                   <small>{disabled ? "当前" : "个人"}</small>
@@ -526,15 +578,65 @@ export function DynamicIslandHost() {
                   data-board-drop-scope="team"
                   data-board-drop-name={team.name}
                   disabled={disabled}
-                  onClick={() => {
-                    void useBlueprintStore
-                      .getState()
-                      .transferNodeToBoard(
-                        transferDrag.nodeId,
-                        { scope: "team", id: team.id, name: team.name },
-                        transferDrag.shiftKey ? "move" : "copy",
-                      );
-                    setTransferDrag(null);
+                  onClick={() => transferCurrentToBoard({ scope: "team", id: team.id, name: team.name })}
+                >
+                  <span>{team.name}</span>
+                  <small>{disabled ? "当前" : "团队"}</small>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {fileTransferDrag ? (
+        <div className="island-panel island-transfer-panel" role="region" aria-label="文件跨看板传递">
+          <div className="island-panel-head">
+            <span>把「{fileTransferDrag.name}」复制到…</span>
+            <small>文件保存在云端，原资料袋会保留</small>
+          </div>
+          <div className="island-drop-grid">
+            {personalBoards.map((board) => {
+              const disabled = activeBoardScope === "personal" && activeBoardId === board.id;
+              return (
+                <button
+                  key={`file-${board.id}`}
+                  type="button"
+                  className="island-drop-slot"
+                  disabled={disabled}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void useBlueprintStore.getState().createFileCardOnBoard(fileTransferDrag, { scope: "personal", id: board.id, name: board.name });
+                    setFileTransferDrag(null);
+                  }}
+                >
+                  <span>{board.name}</span>
+                  <small>{disabled ? "当前" : "个人"}</small>
+                </button>
+              );
+            })}
+            {teams.map((team) => {
+              const disabled = activeBoardScope === "team" && activeBoardId === team.id;
+              return (
+                <button
+                  key={`file-${team.id}`}
+                  type="button"
+                  className="island-drop-slot"
+                  disabled={disabled}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void useBlueprintStore.getState().createFileCardOnBoard(fileTransferDrag, { scope: "team", id: team.id, name: team.name });
+                    setFileTransferDrag(null);
                   }}
                 >
                   <span>{team.name}</span>
@@ -559,6 +661,7 @@ export function DynamicIslandHost() {
             <button
               type="button"
               className="island-hero-action"
+              data-island-entry="团队与好友"
               onClick={() => {
                 setMenuMode("closed");
                 useBlueprintStore.getState().openModal("team");
@@ -572,16 +675,6 @@ export function DynamicIslandHost() {
             <div className="island-panel-section">
               <div className="island-panel-title">
                 <span>协作成员（单击聚光 · 拖头像到卡片贴印章）</span>
-                <button
-                  type="button"
-                  className="island-link-btn"
-                  onClick={() => {
-                    setMenuMode("closed");
-                    useBlueprintStore.getState().setCabinOpen(true);
-                  }}
-                >
-                  打开协同舱
-                </button>
               </div>
               <div className="island-member-grid">
                 {members.map((member) => {
@@ -731,6 +824,7 @@ export function DynamicIslandHost() {
               <button
                 type="button"
                 className="island-link-btn"
+                data-island-entry="团队与好友"
                 onClick={() => {
                   setMenuMode("closed");
                   useBlueprintStore.getState().openModal("team");
@@ -779,6 +873,7 @@ export function DynamicIslandHost() {
             <button
               type="button"
               className="island-int-btn"
+              data-island-entry="脉络知识库"
               onClick={() => {
                 setMenuMode("closed");
                 useBlueprintStore.getState().openOverlay("knowledge");
@@ -790,17 +885,19 @@ export function DynamicIslandHost() {
             <button
               type="button"
               className="island-int-btn"
+              data-island-entry="API 设置"
               onClick={() => {
                 setMenuMode("closed");
                 useBlueprintStore.getState().openModal("model");
               }}
             >
-              <strong>模型网关</strong>
+              <strong>API 设置</strong>
               <small>本地与云端模型配置</small>
             </button>
             <button
               type="button"
               className="island-int-btn"
+              data-island-entry="开放平台"
               onClick={() => {
                 setMenuMode("closed");
                 useBlueprintStore.getState().openModal("openPlatform");
@@ -812,6 +909,7 @@ export function DynamicIslandHost() {
             <button
               type="button"
               className="island-int-btn"
+              data-island-entry="设置"
               onClick={() => {
                 setMenuMode("closed");
                 useBlueprintStore.getState().openModal("settings");
@@ -820,48 +918,11 @@ export function DynamicIslandHost() {
               <strong>设置</strong>
               <small>主题、外观与偏好</small>
             </button>
-            <button
-              type="button"
-              className="island-int-btn"
-              data-testid="island-cabin-entry"
-              onClick={() => {
-                setMenuMode("closed");
-                useBlueprintStore.getState().setCabinOpen(true);
-              }}
-            >
-              <strong>协同舱</strong>
-              <small>{presence.kind === "team" ? "在线席位、落印与雷达" : "个人同步、落印与画桌状态"}</small>
-            </button>
           </div>
         </div>
       ) : null}
 
-      {expanded || transferDrag || menuMode !== "closed" ? null : cabinOpen ? (
-        <div className="island-cabin-layer" data-open="true">
-          <IslandCabin
-            onClose={closeCabin}
-            presence={presence}
-            personalBoards={personalBoards}
-            activeBoardId={activeBoardId}
-            activeBoardScope={activeBoardScope}
-            teams={teams}
-            onSelectPersonalBoard={(boardId) => {
-              void useBlueprintStore.getState().switchPersonalBoard(boardId);
-              closeCabin();
-            }}
-            onCreatePersonalBoard={(name) => {
-              useBlueprintStore.getState().createPersonalBoard(name);
-              closeCabin();
-            }}
-            onSelectTeam={(teamId) => {
-              void useBlueprintStore.getState().switchTeam(teamId);
-              closeCabin();
-            }}
-          />
-        </div>
-      ) : null}
-
-      {latestNotice && !cabinOpen && !transferDrag && menuMode === "closed" ? (
+      {latestNotice && !transferDrag && menuMode === "closed" ? (
         <div className="island-notice" data-tone={latestNotice.tone} role="status" aria-live="polite">
           <span className="island-notice-text">{latestNotice.text}</span>
           <button

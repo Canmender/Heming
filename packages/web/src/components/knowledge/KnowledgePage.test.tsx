@@ -128,11 +128,12 @@ function openMore() {
 }
 
 describe("知识库页 · 空库与降级", () => {
-  it("空库态：给「打开本地库」与「数据不出设备」说明", () => {
+  it("空库态：说明云端知识库并允许接入 Obsidian 库", () => {
     const { store } = renderPage({ vaults: [], activeVaultId: null, index: null, openFiles: [], activeRel: null, docs: new Map() });
     expect(screen.getByRole("heading", { name: "知识库" })).toBeInTheDocument();
-    expect(screen.getByText(/不会上传/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "打开本地库" }));
+    expect(screen.getByText("云端知识库")).toBeInTheDocument();
+    expect(screen.getByText(/接入已有的 Obsidian 库/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "接入 Obsidian 库" }));
     expect(store.pickVault).toHaveBeenCalled();
   });
 
@@ -165,7 +166,7 @@ describe("知识库页 · 三栏装配", () => {
     // 只允许一个「知识库」一级标题（文档正文里的 h1 不算页头，按名字区分）
     expect(screen.getAllByRole("heading", { level: 1, name: "知识库" })).toHaveLength(1);
     // 副标题是 PageShell 的统一排版槽，只保留「文件不会上传」这类安全边界，复述标题的已删
-    expect(screen.getByText(/本地 Markdown 库，文件不会上传/)).toBeInTheDocument();
+    expect(screen.getByText(/云端知识库；本地可接入 Obsidian 库/)).toBeInTheDocument();
   });
 
   it("左/中/右三栏都在，标签页显示已打开文件", async () => {
@@ -212,7 +213,7 @@ describe("知识库页 · 三栏装配", () => {
     openMore();
     const menu = screen.getByRole("menu", { name: "更多操作" });
     expect(menu).toBeInTheDocument();
-    for (const label of ["打开今天的日记", "标准检查", "知识库设置", "打开其它库"]) {
+    for (const label of ["打开今天的日记", "标准检查", "接入 Obsidian 库"]) {
       expect(screen.getByRole("menuitem", { name: label })).toBeInTheDocument();
     }
     fireEvent.pointerDown(document.body);
@@ -244,11 +245,11 @@ describe("知识库页 · 三栏装配", () => {
     expect(screen.queryByText(/节点大小按全库度数/)).not.toBeInTheDocument();
   });
 
-  it("库切换与打开其它库/移除库入口", () => {
+  it("库切换与接入 Obsidian/移除库入口", () => {
     const { store } = renderPage();
     expect(screen.getByRole("combobox", { name: "切换知识库" })).toHaveTextContent("我的库");
     openMore();
-    fireEvent.click(screen.getByRole("menuitem", { name: "打开其它库" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "接入 Obsidian 库" }));
     expect(store.pickVault).toHaveBeenCalled();
     openMore();
     fireEvent.click(screen.getByRole("menuitem", { name: /移除知识库 我的库/ }));
@@ -494,10 +495,10 @@ describe("知识库页 · 命令面板意图（vaultIntent）", () => {
     await waitFor(() => expect(store.openFile).toHaveBeenCalledWith("notes/other.md"));
   });
 
-  it("intent=settings 打开知识库设置弹窗", () => {
+  it("intent=settings 已下线，不再打开知识库设置", () => {
     useUiStore.getState().openVault({ kind: "settings" });
     renderPage();
-    expect(screen.getByRole("dialog", { name: "知识库设置" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "知识库设置" })).toBeNull();
   });
 
   it("intent=daily 创建今天的日记（带 date frontmatter）并打开", async () => {

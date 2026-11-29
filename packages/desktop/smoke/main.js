@@ -702,17 +702,15 @@ async function run() {
         dormant.click();
         await sleep(180);
         document.querySelector('[data-testid="island-seg-integrations"]')?.click();
-        await sleep(180);
-        document.querySelector('[data-testid="island-cabin-entry"]')?.click();
         await sleep(350);
-        out.cabin = rectOf(document.querySelector('[data-testid="island-cabin"]'));
+        out.panel = rectOf(document.querySelector('.island-panel'));
         out.viewportWidth = window.innerWidth;
       }
       return out;
     })()`, true).catch((error) => ({ error: String(error) }));
     const deskRect = layoutProbe && layoutProbe.desk;
-    const cabinRect = layoutProbe && layoutProbe.cabin;
-    const cabinCenter = cabinRect ? cabinRect.x + cabinRect.width / 2 : -1;
+    const panelRect = layoutProbe && layoutProbe.panel;
+    const panelCenter = panelRect ? panelRect.x + panelRect.width / 2 : -1;
     const viewportCenter = layoutProbe && layoutProbe.viewportWidth ? layoutProbe.viewportWidth / 2 : -2;
     check(
       "本机空桌真机铺满：.bp-desk 高度 > 400 且可交互",
@@ -725,16 +723,16 @@ async function run() {
       { cards: layoutProbe && layoutProbe.cards, hasFakeNames: layoutProbe && layoutProbe.hasFakeNames },
     );
     check(
-      "灵动岛主胶囊可展开指挥舱且水平居中不越界",
+      "灵动岛主胶囊可展开集成面板且水平居中不越界",
       Boolean(
         layoutProbe &&
           layoutProbe.dormant &&
-          cabinRect &&
-          Math.abs(cabinCenter - viewportCenter) <= 4 &&
-          cabinRect.x >= 0 &&
-          cabinRect.right <= layoutProbe.viewportWidth,
+          panelRect &&
+          Math.abs(panelCenter - viewportCenter) <= 4 &&
+          panelRect.x >= 0 &&
+          panelRect.right <= layoutProbe.viewportWidth,
       ),
-      { dormant: layoutProbe && layoutProbe.dormant, cabin: cabinRect, cabinCenter, viewportCenter, error: layoutProbe && layoutProbe.error },
+      { dormant: layoutProbe && layoutProbe.dormant, panel: panelRect, panelCenter, viewportCenter, error: layoutProbe && layoutProbe.error },
     );
 
     // ── CSP：头要对，页面在 enforce 档下也要起得来 ──

@@ -84,6 +84,22 @@ describe("底部智能体胶囊", () => {
     expect(screen.getByText("已切换模型：模型 B")).toBeInTheDocument();
   });
 
+  it("左侧红点单击查看聊天记录，双击开始新对话", async () => {
+    useAgentCapsuleStore.getState().pushMessage({ id: "m1", role: "user", text: "旧对话" });
+    render(<AgentCapsuleBar />);
+    const seal = screen.getByRole("button", { name: /查看聊天记录/ });
+
+    fireEvent.click(seal, { detail: 1 });
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "和鸣智能体回执" })).toBeInTheDocument());
+    expect(screen.getByText("旧对话")).toBeInTheDocument();
+
+    fireEvent.click(seal, { detail: 1 });
+    fireEvent.click(seal, { detail: 2 });
+    await waitFor(() => expect(useAgentCapsuleStore.getState().messages).toHaveLength(0));
+    expect(screen.queryByRole("dialog", { name: "和鸣智能体回执" })).toBeNull();
+    expect(screen.getByText("已开始新对话")).toBeInTheDocument();
+  });
+
   it("自然语言经模型工具直接建卡，并生成可撤销回执", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock

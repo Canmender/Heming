@@ -1,0 +1,68 @@
+name: macos-package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "codex/macos-package-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-package-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  NODE_OPTIONS: "--max-old-space-size=6144"
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+jobs:
+  package:
+    name: 构建 macOS dmg 与 zip（Intel / Apple Silicon）
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: 安装 Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      - name: 桌面端测试
+        run: pnpm --filter @heming/desktop test
+
+      - name: 构建 macOS 安装包
+        run: pnpm dist:mac
+
+      - name: 列出产物
+        run: |
+          find packages/desktop/release -maxdepth 1 -type f \
+            \( -name '*.dmg' -o -name '*.zip' -o -name 'latest-mac.yml' -o -name '*.blockmap' \) \
+            -print | sort
+          ls -lh packages/desktop/release/*.dmg packages/desktop/release/*.zip packages/desktop/release/latest-mac.yml
+
+      - name: 上传 macOS 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: heming-macos-d.419.4.214.15
+          path: |
+            packages/desktop/release/*.dmg
+            packages/desktop/release/*.zip
+            packages/desktop/release/latest-mac.yml
+            packages/desktop/release/*.blockmap
+          if-no-files-found: error
+          retention-days: 14

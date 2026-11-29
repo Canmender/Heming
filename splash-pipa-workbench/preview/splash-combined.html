@@ -108,13 +108,13 @@
     isolation: isolate;
   }
 
-  /* ---- 1080p 60fps 原速（4.75s）开屏视频舞台 ---- */
+  /* ---- 2160p 优先、1080p 保底的原速（4.75s）开屏视频舞台 ---- */
   .video-stage {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    width: min(94vw, calc(94vh * 16 / 9), 1520px);
+    width: min(94vw, calc(94vh * 16 / 9), 3840px);
     aspect-ratio: 16 / 9;
     pointer-events: none;
   }
@@ -339,6 +339,7 @@
 <div class="scene" id="scene">
   <div class="video-stage" id="videoStage">
     <video class="splash-video" id="splashVideo" muted playsinline preload="auto">
+      <source src="../assets/splash-heming-2160p.mp4" media="(min-width: 1600px), (min-resolution: 1.5dppx)" type="video/mp4" />
       <source src="../assets/splash-heming-1080p.mp4" type="video/mp4" />
       <source src="../assets/splash-heming-1080p.webm" type="video/webm" />
     </video>

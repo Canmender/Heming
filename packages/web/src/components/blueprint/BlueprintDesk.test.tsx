@@ -8,7 +8,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useBlueprintStore } from "../../store/blueprint.js";
+import { useAuthStore } from "../../store/auth.js";
 import { BlueprintDesk } from "./BlueprintDesk.js";
+import { CANVAS_FILE_DRAG_MIME, encodeCanvasFileDrag } from "../../lib/blueprint/fileDrag.js";
 import { cardHeight, pinWorldPoint } from "./geometry.js";
 import {
   makeNode,
@@ -48,6 +50,7 @@ function dragWire(from: { x: number; y: number }, to: { x: number; y: number }):
 afterEach(() => {
   cleanup();
   resetBlueprintStore();
+  useAuthStore.setState({ user: null, token: null, status: "idle" });
 });
 
 describe("画桌 · 选中与聚光", () => {
@@ -105,12 +108,96 @@ describe("画桌 · 右键平移不建卡", () => {
     expect(useBlueprintStore.getState().wires).toHaveLength(0);
   });
 
+  it("团队画板普通成员不能创建待办卡，个人画板不受此限制", async () => {
+    seedDesk([]);
+    useAuthStore.setState({
+      user: { id: "u-member", username: "member", displayName: "普通成员" },
+      token: "test",
+      status: "authed",
+    });
+    useBlueprintStore.setState({
+      activeBoardScope: "team",
+      localOnly: false,
+      teamId: "team-1",
+      members: [{ userId: "u-member", displayName: "普通成员", role: "member", online: true }],
+    });
+    const { unmount } = render(<BlueprintDesk />);
+    fireEvent.contextMenu(screen.getByTestId("blueprint-desk"), { clientX: 420, clientY: 260 });
+    const todoItem = screen.getByRole("menuitem", { name: "新建待办（仅管理者）" });
+    expect(todoItem).toBeDisabled();
+    unmount();
+
+    useBlueprintStore.setState({ activeBoardScope: "personal" });
+    render(<BlueprintDesk />);
+    fireEvent.contextMenu(screen.getByTestId("blueprint-desk"), { clientX: 420, clientY: 260 });
+    expect(screen.getByRole("menuitem", { name: "新建待办" })).toBeEnabled();
+  });
+
+  it("从任务文件袋拖出的文件会在画布复制成卡片，原文件袋不受影响", async () => {
+    seedDesk([]);
+    render(<BlueprintDesk />);
+    const file = { fileId: "bag-file", name: "方案.pdf", mime: "application/pdf", size: 2048, uploadedAt: 1 };
+    fireEvent.drop(screen.getByTestId("blueprint-desk"), {
+      clientX: 420,
+      clientY: 260,
+      dataTransfer: {
+        files: [],
+        types: [CANVAS_FILE_DRAG_MIME],
+        getData: () => encodeCanvasFileDrag({ ...file, kind: "resource" }),
+      },
+    });
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
+    const created = useBlueprintStore.getState().nodes[0]!;
+    expect(created.meta?.cardType).toBe("resource");
+    const refs = JSON.parse(String(created.meta?.resourcesJson));
+    expect(refs[0]).toMatchObject({ fileId: "bag-file", name: "方案.pdf" });
+  });
+
+  it("个人看板的本地文件未上传时不能拖进团队看板", () => {
+    seedDesk([]);
+    useBlueprintStore.setState({ activeBoardScope: "team", activeBoardId: "team-1" });
+    render(<BlueprintDesk />);
+    const file = { fileId: "local-only", name: "本地草稿.pdf", mime: "application/pdf", size: 2048, uploadedAt: 1 };
+    fireEvent.drop(screen.getByTestId("blueprint-desk"), {
+      clientX: 420,
+      clientY: 260,
+      dataTransfer: {
+        files: [],
+        types: [CANVAS_FILE_DRAG_MIME],
+        getData: () => encodeCanvasFileDrag({
+          ...file,
+          kind: "resource",
+          originScope: "personal",
+          originBoardId: "board-a",
+          cloudSynced: false,
+        }),
+      },
+    });
+    expect(useBlueprintStore.getState().nodes).toHaveLength(0);
+    expect(useBlueprintStore.getState().notices.at(-1)?.text).toContain("请先保存到云端");
+  });
+
+  it("右键选择新建资料卡，创建可上传资料的资源卡", async () => {
+    seedDesk([]);
+    render(<BlueprintDesk />);
+    fireEvent.contextMenu(screen.getByTestId("blueprint-desk"), { clientX: 420, clientY: 260 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "新建资料卡" }));
+
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
+    const created = useBlueprintStore.getState().nodes[0]!;
+    expect(created.title).toBe("资料卡");
+    expect(created.meta?.cardType).toBe("resource");
+    const card = screen.getByTestId(`blueprint-node-${created.id}`);
+    expect(card.getAttribute("data-card-type")).toBe("resource");
+    expect(within(card).getByLabelText("选择资料文件")).toBeInTheDocument();
+  });
   it("右键选择新建便签，并拖到万能卡上装入且拉长卡片", async () => {
     const universal = makeNode({ id: "work-a", kind: "work", title: "目标万能卡", x: 300, y: 200 });
     seedDesk([universal]);
     render(<BlueprintDesk />);
 
     fireEvent.contextMenu(screen.getByTestId("blueprint-desk"), { clientX: 120, clientY: 120 });
+    expect(screen.getByRole("menuitem", { name: "新建待办" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "新建便签" }));
 
     await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(2));
@@ -129,6 +216,136 @@ describe("画桌 · 右键平移不建卡", () => {
     const updatedUniversal = useBlueprintStore.getState().nodes[0];
     expect(updatedUniversal.meta?.stickyNotesJson).toBeTruthy();
     expect(targetEl.className).toContain("bp-card--has-stickies");
+
+    const attachedNote = screen.getByRole("group", { name: /卡片内便签/ });
+    fireEvent.pointerDown(attachedNote, { button: 0, pointerId: 21, clientX: 480, clientY: 420 });
+    fireEvent.pointerMove(window, { pointerId: 21, clientX: 620, clientY: 560 });
+    fireEvent.pointerUp(window, { pointerId: 21, clientX: 620, clientY: 560 });
+    expect(useBlueprintStore.getState().nodes).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "撕下便签放到画桌" }));
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(2));
+    const peeled = useBlueprintStore.getState().nodes.find((node) => node.meta?.cardType === "sticky");
+    expect(peeled).toBeTruthy();
+    expect(useBlueprintStore.getState().nodes.find((node) => node.id === "work-a")?.meta?.stickyNotesJson).toBe("[]");
+  });
+});
+
+describe("画桌 · 便签重排动画", () => {
+  it("便签交换顺序时用 FLIP 平滑移动，不直接瞬移", async () => {
+    const notes = [
+      { id: "sticky-a", text: "第一条", color: "butter", createdAt: 1 },
+      { id: "sticky-b", text: "第二条", color: "mint", createdAt: 2 },
+    ];
+    const node = makeNode({
+      id: "work-sticky-animation",
+      kind: "work",
+      title: "带动画便签",
+      meta: { stickyNotesJson: JSON.stringify(notes) },
+    });
+    seedDesk([node]);
+    const animate = vi.fn((..._args: unknown[]) => ({} as Animation));
+    const originalAnimate = HTMLElement.prototype.animate;
+    const originalRect = HTMLElement.prototype.getBoundingClientRect;
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const id = this.dataset.stickyId;
+      if (!id) return originalRect.call(this);
+      const siblings = Array.from(this.parentElement?.querySelectorAll<HTMLElement>("[data-sticky-id]") ?? []);
+      const row = Math.max(0, siblings.indexOf(this));
+      return {
+        x: 0, y: row * 58, width: 210, height: 50, top: row * 58, left: 0, right: 210, bottom: row * 58 + 50,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    try {
+      render(<BlueprintDesk />);
+      const card = screen.getByTestId("blueprint-node-work-sticky-animation");
+      const secondGrip = within(card).getByRole("button", { name: "拖动调整便签位置：第二条" });
+      const firstNote = within(card).getByRole("group", { name: /卡片内便签「第一条」/ });
+      fireEvent.dragStart(secondGrip);
+      fireEvent.dragOver(firstNote);
+      fireEvent.drop(firstNote, { dataTransfer: { getData: () => "sticky-b" } });
+      await waitFor(() => expect(animate).toHaveBeenCalled());
+      expect(animate.mock.calls[0]?.[0]).toEqual([
+        { translate: "0px 58px", offset: 0 },
+        { translate: "0 0", offset: 1 },
+      ]);
+    } finally {
+      rectSpy.mockRestore();
+      if (originalAnimate) Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: originalAnimate });
+      else Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    }
+  });
+});
+
+
+describe("画桌 · 待办卡拖入通用卡", () => {
+  it("通用卡内待办可拖回画布，并保留时间、人员、完成状态和颜色", async () => {
+    const universal = makeNode({
+      id: "work-todo-host",
+      kind: "work",
+      title: "发布准备",
+      x: 300,
+      y: 200,
+      meta: {
+        todoItemsJson: JSON.stringify([
+          { id: "todo-detach", text: "补回归", dueLabel: "今天 20:00", ownerId: "member-lin", ownerName: "林晚", done: true, color: "amber", createdAt: 1 },
+        ]),
+      },
+    });
+    seedDesk([universal]);
+    render(<BlueprintDesk />);
+
+    const item = screen.getByRole("button", { name: /拖动待办「补回归」/ });
+    fireEvent.pointerDown(item, { button: 0, pointerId: 88, clientX: 380, clientY: 280 });
+    fireEvent.pointerMove(window, { pointerId: 88, clientX: 760, clientY: 500 });
+    fireEvent.pointerUp(window, { pointerId: 88, clientX: 760, clientY: 500 });
+
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(2));
+    const host = useBlueprintStore.getState().nodes.find((node) => node.id === "work-todo-host")!;
+    const detached = useBlueprintStore.getState().nodes.find((node) => node.id !== "work-todo-host")!;
+    expect(JSON.parse(String(host.meta?.todoItemsJson ?? "[]"))).toEqual([]);
+    expect(detached).toMatchObject({
+      title: "补回归",
+      dueLabel: "今天 20:00",
+      ownerId: "member-lin",
+      ownerName: "林晚",
+      status: "accepted",
+      meta: { cardType: "todo", cardColor: "amber" },
+    });
+    expect(screen.getByTestId(`blueprint-node-${detached.id}`).getAttribute("data-card-type")).toBe("todo");
+  });
+
+
+  it("待办卡拖到通用卡上后成为内嵌组件，通用卡拉长且独立卡消失", async () => {
+    const universal = makeNode({ id: "work-host", kind: "work", title: "发布准备", x: 300, y: 200 });
+    const todo = makeNode({
+      id: "todo-child",
+      kind: "work",
+      title: "跑完整回归",
+      dueLabel: "今天 18:00",
+      ownerName: "林晚",
+      meta: { cardType: "todo" },
+      x: 650,
+      y: 240,
+    });
+    seedDesk([universal, todo]);
+    render(<BlueprintDesk />);
+
+    const todoEl = screen.getByTestId("blueprint-node-todo-child");
+    fireEvent.pointerDown(todoEl, { button: 0, pointerId: 31, clientX: todo.x + 20, clientY: todo.y + 20 });
+    fireEvent.pointerMove(window, { pointerId: 31, clientX: universal.x + 80, clientY: universal.y + 40 });
+    fireEvent.pointerUp(window, { pointerId: 31, clientX: universal.x + 80, clientY: universal.y + 40 });
+
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
+    const host = useBlueprintStore.getState().nodes[0]!;
+    expect(host.id).toBe("work-host");
+    const items = JSON.parse(String(host.meta?.todoItemsJson ?? "[]"));
+    expect(items[0]).toMatchObject({ text: "跑完整回归", dueLabel: "今天 18:00", ownerName: "林晚" });
+    const hostCard = screen.getByTestId("blueprint-node-work-host");
+    expect(hostCard.className).toContain("bp-card--has-todos");
+    expect(hostCard.querySelector(".bp-card-todo-item")).toBeTruthy();
   });
 });
 
@@ -210,6 +427,30 @@ describe("画桌 · 拖线", () => {
     expect(useBlueprintStore.getState().pending).toBeNull();
   });
 
+  it("点击连线只选中，按 Backspace 删除", async () => {
+    seedDesk(twoWorkNodes(), [makeWire("wire-select", "work-a", "flow_out", "work-b", "flow_in", "flow")]);
+    render(<BlueprintDesk />);
+    const hit = screen.getByRole("button", { name: /会话续期弱网 到 验收续期链路/ });
+    fireEvent.pointerDown(hit, { button: 0, pointerId: 40 });
+    expect(screen.getByTestId("blueprint-wire-wire-select").getAttribute("class")).toContain("bp-wire--selected");
+
+    fireEvent.keyDown(window, { key: "Backspace" });
+    await waitFor(() => expect(useBlueprintStore.getState().wires).toHaveLength(0));
+  });
+
+  it("框选经过线条也会选中连线，并可 Backspace 批量删除", async () => {
+    seedDesk(twoWorkNodes(), [makeWire("wire-marquee", "work-a", "flow_out", "work-b", "flow_in", "flow")]);
+    render(<BlueprintDesk />);
+    const desk = screen.getByTestId("blueprint-desk");
+    fireEvent.pointerDown(desk, { button: 0, pointerId: 41, clientX: 280, clientY: 100 });
+    fireEvent.pointerMove(window, { pointerId: 41, clientX: 340, clientY: 160 });
+    fireEvent.pointerUp(window, { pointerId: 41, clientX: 340, clientY: 160 });
+
+    await waitFor(() => expect(screen.getByTestId("blueprint-wire-wire-marquee").getAttribute("class")).toContain("bp-wire--selected"));
+    fireEvent.keyDown(window, { key: "Backspace" });
+    await waitFor(() => expect(useBlueprintStore.getState().wires).toHaveLength(0));
+  });
+
   it("双击连线中点可写关系备注并持久化到 wire.meta", async () => {
     seedDesk(
       twoWorkNodes(),
@@ -257,7 +498,7 @@ describe("画桌 · 断线", () => {
     render(<BlueprintDesk />);
     const line = screen.getByTestId("blueprint-wire-wire-1");
     const hit = within(line).getByRole("button");
-    expect(hit.getAttribute("aria-label")).toBe("选中 会话续期弱网 到 验收续期链路 的执行流，按 Delete 断开");
+    expect(hit.getAttribute("aria-label")).toBe("选中 会话续期弱网 到 验收续期链路 的执行流，按 Backspace 删除");
     expect(hit.getAttribute("tabindex")).toBe("0");
     fireEvent.click(hit);
     expect(useBlueprintStore.getState().wires).toHaveLength(1);
@@ -278,6 +519,10 @@ describe("画桌 · 断线", () => {
     const menu = await screen.findByRole("menu", { name: "连线操作" });
     fireEvent.click(within(menu).getByRole("menuitem", { name: "加粗连线" }));
     await waitFor(() => expect(useBlueprintStore.getState().wires[0]?.meta?.bold).toBe(true));
+    fireEvent.click(within(menu).getByRole("button", { name: "连线颜色 #a63d2e" }));
+    await waitFor(() => expect(useBlueprintStore.getState().wires[0]?.meta?.wireColor).toBe("#a63d2e"));
+    fireEvent.click(within(menu).getByRole("button", { name: "连线粗细 4.5" }));
+    await waitFor(() => expect(useBlueprintStore.getState().wires[0]?.meta?.wireWidth).toBe(4.5));
 
     fireEvent.contextMenu(hit, { clientX: 200, clientY: 100 });
     const menu2 = await screen.findByRole("menu", { name: "连线操作" });
@@ -325,14 +570,14 @@ describe("画桌 · 缩放与平移", () => {
     seedDesk(twoWorkNodes());
     render(<BlueprintDesk />);
     const canvas = screen.getByTestId("blueprint-canvas");
-    expect(canvas.style.transform).toContain("scale(1)");
+    expect(canvas.getAttribute("data-zoom")).toBe("1");
     fireEvent.wheel(screen.getByTestId("blueprint-desk"), {
       deltaY: -200,
       deltaMode: 0,
       clientX: 640,
       clientY: 400,
     });
-    expect(canvas.style.transform).not.toContain("scale(1)");
+    expect(canvas.getAttribute("data-zoom")).not.toBe("1");
   });
 
   it("空白处默认拉框；Space + 左键拖动才平移画桌", () => {
@@ -351,27 +596,58 @@ describe("画桌 · 缩放与平移", () => {
     fireEvent.pointerDown(desk, { button: 0, pointerId: 3, clientX: 900, clientY: 700 });
     fireEvent.pointerMove(window, { pointerId: 3, clientX: 1000, clientY: 760 });
     fireEvent.pointerUp(window, { pointerId: 3, clientX: 1000, clientY: 760 });
-    expect(screen.getByTestId("blueprint-canvas").style.transform).toContain("translate(740px, 460px)");
+    expect(screen.getByTestId("blueprint-canvas").style.left).toBe("100px");
 
     fireEvent.pointerDown(desk, { button: 0, pointerId: 4, clientX: 900, clientY: 700 });
     fireEvent.pointerMove(window, { pointerId: 4, clientX: 902, clientY: 701 });
     fireEvent.pointerUp(window, { pointerId: 4, clientX: 902, clientY: 701 });
     // 抖动没有超过 4px，画桌不该跟着挪。
-    expect(screen.getByTestId("blueprint-canvas").style.transform).toContain("translate(740px, 460px)");
+    expect(screen.getByTestId("blueprint-canvas").style.left).toBe("100px");
     fireEvent.keyUp(window, { code: "Space", key: " " });
   });
 });
 
 describe("画桌 · 极简手势", () => {
-  it("双击空白处落一张工作卡并直接进入标题编辑", async () => {
+  it("双击空白处不再快速建卡", async () => {
     seedDesk([]);
     render(<BlueprintDesk />);
     fireEvent.doubleClick(screen.getByTestId("blueprint-desk"), { clientX: 640, clientY: 400 });
+    await act(async () => undefined);
+    expect(useBlueprintStore.getState().nodes).toHaveLength(0);
+  });
+
+  it("右键可建待办卡，Ctrl+Z 可撤回最近一次建卡", async () => {
+    seedDesk([]);
+    render(<BlueprintDesk />);
+    fireEvent.contextMenu(screen.getByTestId("blueprint-desk"), { clientX: 640, clientY: 400 });
+    expect(screen.getByRole("menuitem", { name: "新建待办" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "新建待办" }));
 
     await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
-    const node = useBlueprintStore.getState().nodes[0]!;
-    expect(node).toMatchObject({ kind: "work", x: 506, y: 376 });
-    expect(document.querySelector(".bp-card-title-input")).toBeInTheDocument();
+    const todo = useBlueprintStore.getState().nodes[0]!;
+    expect(todo.meta?.cardType).toBe("todo");
+    const card = screen.getByTestId(`blueprint-node-${todo.id}`);
+    expect(card.getAttribute("data-card-type")).toBe("todo");
+    expect(within(card).getByRole("textbox", { name: "待办内容" })).toHaveValue("新待办");
+    expect(within(card).getByRole("button", { name: "设置时间" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "添加人员" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /删除/ })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(0));
+  });
+
+  it("Backspace 删除卡片，Ctrl+Z 恢复最近删除", async () => {
+    seedDesk([makeNode({ id: "work-a", kind: "work", title: "可撤回卡片", x: 300, y: 220 })]);
+    render(<BlueprintDesk />);
+    useBlueprintStore.getState().select("work-a");
+
+    fireEvent.keyDown(screen.getByTestId("blueprint-desk"), { key: "Backspace" });
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(0));
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(useBlueprintStore.getState().nodes).toHaveLength(1));
+    expect(useBlueprintStore.getState().nodes[0]?.title).toBe("可撤回卡片");
   });
 
   it("选中卡片后 Tab 建下游并自动连线，Enter 在下方建同级", async () => {
@@ -447,6 +723,7 @@ describe("画桌 · 磨砂分组框", () => {
     fireEvent.keyDown(screen.getByTestId("blueprint-desk"), { key: "g", ctrlKey: true });
 
     await waitFor(() => expect(document.querySelector(".bp-frame")).not.toBeNull());
+    expect(screen.queryByRole("toolbar", { name: "框选建组操作" })).toBeNull();
     const frame = document.querySelector<HTMLElement>(".bp-frame")!;
     const frameId = frame.getAttribute("data-frame-id");
     expect(frameId).toBeTruthy();
@@ -460,7 +737,14 @@ describe("画桌 · 磨砂分组框", () => {
     expect(useBlueprintStore.getState().nodes.find((node) => node.id === "work-a")).toMatchObject({ x: 40, y: 20 });
     expect(useBlueprintStore.getState().nodes.find((node) => node.id === "work-b")).toMatchObject({ x: 400, y: 20 });
 
-    fireEvent.click(screen.getByRole("button", { name: "解散分组框 分组 1" }));
+    fireEvent.click(within(frame).getByText("分组 1"));
+    const rename = screen.getByDisplayValue("分组 1") as HTMLInputElement;
+    expect(rename.style.width).toBe("6ch");
+    fireEvent.change(rename, { target: { value: "本周重点" } });
+    fireEvent.keyDown(rename, { key: "Enter" });
+    await waitFor(() => expect(screen.getByText("本周重点")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "解散分组框 本周重点" }));
     await waitFor(() => expect(document.querySelector(".bp-frame")).toBeNull());
     expect(useBlueprintStore.getState().nodes).toHaveLength(2);
   });

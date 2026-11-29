@@ -12,6 +12,9 @@ import {
   CARD_PIN_TOP,
   CARD_STRIPE_H,
   CARD_W,
+  CARD_W_MEDIA,
+  CARD_W_RESOURCE,
+  CARD_W_TODO,
   GRID_MAJOR,
   GRID_MINOR,
   MIN_WIRE_REACH,
@@ -22,6 +25,7 @@ import {
   bezierPath,
   cardHeight,
   cardRect,
+  cardWidth,
   compatibleInPins,
   gridBackground,
   hitTestCard,
@@ -32,7 +36,7 @@ import {
   pinWorldPoint,
   pinHits,
   resetViewportToContent,
-  viewportCssTransform,
+  viewportCssOrigin,
 } from "./geometry.js";
 import { makeNode, makeWire } from "./fixtures.test-fixtures.js";
 
@@ -86,8 +90,18 @@ describe("画桌几何 · 卡片尺寸与引脚布局", () => {
     expect(pinWorldPoint({ kind: "work", x: 0, y: 0 }, "flow_out")).toEqual({ x: 252, y: 155 });
   });
 
-  it("卡片矩形用固定宽度与按类算出的高度", () => {
+  it("卡片矩形按类型取宽度与高度", () => {
     expect(cardRect({ kind: "work", x: -40, y: 12 })).toEqual({ x: -40, y: 12, w: CARD_W, h: 264 });
+    const todo = { kind: "work" as const, x: 0, y: 0, meta: { cardType: "todo" } };
+    const resource = { kind: "work" as const, x: 0, y: 0, meta: { cardType: "resource" } };
+    const media = { kind: "work" as const, x: 0, y: 0, meta: { cardType: "media" } };
+    expect(cardWidth(todo)).toBe(CARD_W_TODO);
+    expect(cardWidth(resource)).toBe(CARD_W_RESOURCE);
+    expect(cardRect(todo).w).toBe(CARD_W_TODO);
+    expect(cardRect(resource).w).toBe(CARD_W_RESOURCE);
+    expect(cardWidth(media)).toBe(CARD_W_MEDIA);
+    expect(cardRect(media).w).toBe(CARD_W_MEDIA);
+    expect(pinWorldPoint(todo, "flow_out")?.x).toBe(CARD_W_TODO - PIN_INSET_X);
   });
 });
 
@@ -206,9 +220,8 @@ describe("画桌几何 · 归位与网格", () => {
     expect(grid.backgroundPosition).toBe(`${pos}, ${pos}, ${pos}, ${pos}`);
   });
 
-  it("画桌容器的 transform 补上 px，浏览器才认这段 CSS", () => {
-    const css = viewportCssTransform({ zoom: 0.5, pan: { x: 100, y: 60 } }, { w: 1280, h: 800 });
-    expect(css).toBe("translate(740px, 460px) scale(0.5) translate(-640px, -400px)");
-    expect(css).not.toContain("translate(740 460)");
+  it("画桌原点与 CSS zoom 配合后保持同一视口公式", () => {
+    const origin = viewportCssOrigin({ zoom: 0.5, pan: { x: 100, y: 60 } }, { w: 1280, h: 800 });
+    expect(origin).toEqual({ x: 420, y: 260 });
   });
 });

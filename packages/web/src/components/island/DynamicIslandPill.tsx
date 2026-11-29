@@ -107,8 +107,8 @@ export function IslandDormantPill({
   expanded?: boolean;
 }) {
   const label = presence.kind === "personal"
-    ? `${presence.spaceName}，${presence.cardCount} 张卡。打开协同舱`
-    : `${presence.onlineCount} 人在线，${presence.pendingSeals > 0 ? `${presence.pendingSeals} 张待印鉴` : "协同平稳"}。打开协同舱`;
+    ? `${presence.spaceName}，${presence.cardCount} 张卡。打开活动面板`
+    : `${presence.onlineCount} 人在线，${presence.pendingSeals > 0 ? `${presence.pendingSeals} 张待印鉴` : "协同平稳"}。打开活动面板`;
   return (
     <button
       type="button"

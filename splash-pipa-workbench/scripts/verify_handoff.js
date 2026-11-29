@@ -20,7 +20,8 @@ assert.ok(html.includes("prefers-reduced-motion"), "缺少 prefers-reduced-motio
 assert.ok(html.includes("1500"), "缺少 1500ms 粒子聚拢时长");
 assert.ok(!html.includes("window.heming"), "不应引用 window.heming");
 assert.ok(!html.includes("preview-bar"), "生产版不应包含 preview-bar");
-assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'), "应指向 ./assets/splash-heming-1080p.mp4");
+assert.ok(html.includes('src="./assets/splash-heming-2160p.mp4"'), "应优先指向 ./assets/splash-heming-2160p.mp4");
+assert.ok(html.includes('src="./assets/splash-heming-1080p.mp4"'), "应保留 ./assets/splash-heming-1080p.mp4 保底");
 assert.ok(html.includes("videoEl.playbackRate = 1.0;"), "应以 1.0x 原速播放");
 
 const coreRule = html.slice(html.indexOf(".core {"), html.indexOf(".core.visible"));
