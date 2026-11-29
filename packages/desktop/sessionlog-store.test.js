@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const os = require("node:os");
 const {
   aadFor,
   normalizeThreadId,
@@ -63,7 +64,7 @@ test("encodeLine/decodeLine：落盘无明文，aad 串号/坏行一律跳过", 
 });
 
 test("createSessionLogStore：append/read 往返、坏行跳过、fail closed", async (t) => {
-  const dir = await fs.mkdtemp(path.join(__dirname, "..", "..", ".tmp", "sessionlog-test-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "heming-sessionlog-test-"));
   t.after(async () => fs.rm(dir, { recursive: true, force: true }));
   const store = createSessionLogStore({ rootDir: dir, encrypt, decrypt });
 
@@ -100,7 +101,7 @@ test("createSessionLogStore：append/read 往返、坏行跳过、fail closed", 
 });
 
 test("registerSessionLogIpc 用 secureIpc 注册两条守卫通道", async () => {
-  const dir = await fs.mkdtemp(path.join(__dirname, "..", "..", ".tmp", "sessionlog-ipc-test-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "heming-sessionlog-ipc-test-"));
   try {
     const handlers = new Map();
     const secureIpc = { handle: (channel, listener) => handlers.set(channel, listener) };
