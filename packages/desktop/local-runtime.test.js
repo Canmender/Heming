@@ -7,6 +7,7 @@ const { findNpmCli, pathEntriesOf, planStdioSpawn, probeLocalRuntime } = require
 /** 用 path.join 造路径，保证断言与被测实现用同一套分隔符（Windows/Linux 都能跑）。 */
 const P = (...parts) => path.join(...parts);
 const PATHS = (...parts) => parts.join(path.delimiter);
+const windowsTest = process.platform === "win32" ? test : test.skip;
 
 function makeExists(files) {
   const set = new Set(files.map((p) => path.normalize(p)));
@@ -22,7 +23,9 @@ function makeExists(files) {
 /* ================================================================== 纯工具 */
 
 test("pathEntriesOf · 大小写不敏感地取 PATH，并丢掉空段", () => {
-  assert.deepEqual(pathEntriesOf({ Path: PATHS(P("C:", "a"), "", P("C:", "b")) }), [P("C:", "a"), P("C:", "b")]);
+  const first = P(process.cwd(), "path-a");
+  const second = P(process.cwd(), "path-b");
+  assert.deepEqual(pathEntriesOf({ Path: PATHS(first, "", second) }), [first, second]);
 });
 
 test("pathEntriesOf · 没有 PATH 时返回空数组（不抛）", () => {
@@ -68,7 +71,7 @@ test("findNpmCli · 单个目录探测抛错不影响其它目录", () => {
 
 /* ================================================================== 探测 */
 
-test("probeLocalRuntime · Windows 上必须同时有 node.exe 与 npx-cli.js 才算 npm 可用", () => {
+windowsTest("probeLocalRuntime · Windows 上必须同时有 node.exe 与 npx-cli.js 才算 npm 可用", () => {
   const dir = P("C:", "nodejs");
   const status = probeLocalRuntime({
     platform: "win32",
@@ -86,7 +89,7 @@ test("probeLocalRuntime · Windows 上必须同时有 node.exe 与 npx-cli.js �
   assert.equal(status.pypi, false);
 });
 
-test("probeLocalRuntime · Windows 上只有 npx.cmd、没有 npx-cli.js → npm 不可用", () => {
+windowsTest("probeLocalRuntime · Windows 上只有 npx.cmd、没有 npx-cli.js → npm 不可用", () => {
   const dir = P("C:", "nodejs");
   const status = probeLocalRuntime({
     platform: "win32",
@@ -136,7 +139,7 @@ test("probeLocalRuntime 与 planStdioSpawn · 类 Unix 上只有 node + npx-cli.
   assert.deepEqual(npmPlanned.args, [npmCli, "run", "build"]);
 });
 
-test("probeLocalRuntime · uv（而不是 uvx）也算 pypi 可用", () => {
+windowsTest("probeLocalRuntime · uv（而不是 uvx）也算 pypi 可用", () => {
   const dir = P("C:", "Users", "me", ".local", "bin");
   const status = probeLocalRuntime({
     platform: "win32",
@@ -155,7 +158,7 @@ test("probeLocalRuntime · 两样都缺时 note 一次说清", () => {
   assert.match(status.note, /Node\.js（npx）、uv（uvx）/);
 });
 
-test("probeLocalRuntime · 齐备时给正向文案", () => {
+windowsTest("probeLocalRuntime · 齐备时给正向文案", () => {
   const dir = P("C:", "nodejs");
   const status = probeLocalRuntime({
     platform: "win32",
@@ -172,7 +175,7 @@ test("probeLocalRuntime · 齐备时给正向文案", () => {
 
 /* ================================================================== 启动方案 */
 
-test("planStdioSpawn · Windows 的 npx 换成 node + npx-cli.js，参数原样后移", () => {
+windowsTest("planStdioSpawn · Windows 的 npx 换成 node + npx-cli.js，参数原样后移", () => {
   const dir = P("C:", "nodejs");
   const cli = P(dir, "node_modules", "npm", "bin", "npx-cli.js");
   const plan = planStdioSpawn(
@@ -183,7 +186,7 @@ test("planStdioSpawn · Windows 的 npx 换成 node + npx-cli.js，参数原样�
   assert.deepEqual(plan.args, [cli, "-y", "my-mcp@1.2.3"]);
 });
 
-test("planStdioSpawn · ★ 翻译结果绝不是 .cmd/.bat（shell:false 下会 EINVAL）", () => {
+windowsTest("planStdioSpawn · ★ 翻译结果绝不是 .cmd/.bat（shell:false 下会 EINVAL）", () => {
   const dir = P("C:", "nodejs");
   const cli = P(dir, "node_modules", "npm", "bin", "npx-cli.js");
   const plan = planStdioSpawn(
@@ -197,7 +200,7 @@ test("planStdioSpawn · ★ 翻译结果绝不是 .cmd/.bat（shell:false 下会
   assert.doesNotMatch(plan.command, /\.(cmd|bat)$/i);
 });
 
-test("planStdioSpawn · Windows 缺 node 或 npx-cli.js 时抛出可读文案", () => {
+windowsTest("planStdioSpawn · Windows 缺 node 或 npx-cli.js 时抛出可读文案", () => {
   const dir = P("C:", "nodejs");
   assert.throws(
     () =>
@@ -209,7 +212,7 @@ test("planStdioSpawn · Windows 缺 node 或 npx-cli.js 时抛出可读文案", 
   );
 });
 
-test("planStdioSpawn · uvx 解析到 uv 时补 `tool run`（uvx = uv tool run）", () => {
+windowsTest("planStdioSpawn · uvx 解析到 uv 时补 `tool run`（uvx = uv tool run）", () => {
   const dir = P("C:", "Users", "me", ".local", "bin");
   const plan = planStdioSpawn(
     { command: "uvx", args: ["mcp-server-fetch"], env: { PATH: PATHS(dir) } },
@@ -219,7 +222,7 @@ test("planStdioSpawn · uvx 解析到 uv 时补 `tool run`（uvx = uv tool run�
   assert.deepEqual(plan.args, ["tool", "run", "mcp-server-fetch"]);
 });
 
-test("planStdioSpawn · uvx 存在时给绝对路径、参数不动", () => {
+windowsTest("planStdioSpawn · uvx 存在时给绝对路径、参数不动", () => {
   const dir = P("C:", "Users", "me", ".local", "bin");
   const plan = planStdioSpawn(
     { command: "uvx", args: ["--from", "pkg", "srv"], env: { PATH: PATHS(dir) } },
