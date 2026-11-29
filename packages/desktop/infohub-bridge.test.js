@@ -4,6 +4,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
+const FAKE_PYTHON = path.resolve(process.cwd(), "fake-python", process.platform === "win32" ? "python.exe" : "python");
+const FAKE_CONFIGURED_PYTHON = path.resolve(process.cwd(), "fake-configured", process.platform === "win32" ? "python.exe" : "python");
+const FAKE_HOME = path.resolve(process.cwd(), "wohaolei");
+
 const {
   createInfohubBridge,
   encodeMessage,
@@ -75,7 +79,7 @@ function makeBridge(overrides = {}) {
     packageDir: overrides.packageDir ?? path.join(process.cwd(), "infohub"),
     libraryDir: overrides.libraryDir ?? "",
     defaultHome: overrides.defaultHome ?? path.join(process.cwd(), "home"),
-    bundledPythonPath: overrides.bundledPythonPath ?? "C:\\Python312\\python.exe",
+    bundledPythonPath: overrides.bundledPythonPath ?? FAKE_PYTHON,
     exists: overrides.exists ?? (() => true),
     log: overrides.log ?? (() => {}),
     helloTimeoutMs: overrides.helloTimeoutMs ?? 500,
@@ -122,17 +126,19 @@ test("数据目录校验：相对路径、换行、空值一律回退默认目�
 });
 
 test("解释器选择：用户配置优先，其次内置，都没有则视为缺失", () => {
-  const exists = (p) => p === "D:\\infohub\\.venv\\Scripts\\python.exe" || p === "C:\\bundled\\python.exe";
+  const missing = path.resolve(process.cwd(), "fake-missing", "python");
+  const alsoMissing = path.resolve(process.cwd(), "fake-missing-2", "python");
+  const exists = (p) => p === FAKE_CONFIGURED_PYTHON || p === FAKE_PYTHON;
   assert.deepEqual(
-    resolvePython({ configured: "D:\\infohub\\.venv\\Scripts\\python.exe", bundled: "C:\\bundled\\python.exe", exists }),
-    { python: "D:\\infohub\\.venv\\Scripts\\python.exe", source: "configured" }
+    resolvePython({ configured: FAKE_CONFIGURED_PYTHON, bundled: FAKE_PYTHON, exists }),
+    { python: FAKE_CONFIGURED_PYTHON, source: "configured" }
   );
   assert.deepEqual(
-    resolvePython({ configured: "D:\\missing\\python.exe", bundled: "C:\\bundled\\python.exe", exists }),
-    { python: "C:\\bundled\\python.exe", source: "bundled" }
+    resolvePython({ configured: missing, bundled: FAKE_PYTHON, exists }),
+    { python: FAKE_PYTHON, source: "bundled" }
   );
   assert.deepEqual(
-    resolvePython({ configured: "D:\\missing\\python.exe", bundled: "C:\\also-missing.exe", exists }),
+    resolvePython({ configured: missing, bundled: alsoMissing, exists }),
     { python: "", source: "missing" }
   );
   // 相对路径不接受：拼不出「第二条命令」
@@ -140,12 +146,12 @@ test("解释器选择：用户配置优先，其次内置，都没有则视为�
 });
 
 test("启动：用 -m infohub.bridge 拉起，带 INFOHUB_HOME/PYTHONPATH，等 hello 后返回", async () => {
-  const { bridge, spawned } = makeBridge({ bundledPythonPath: "C:\\bundled\\python.exe" });
+  const { bridge, spawned } = makeBridge({ bundledPythonPath: FAKE_PYTHON });
   const home = path.join(process.cwd(), "archive");
   const pending = bridge.start({ home });
   assert.equal(spawned.length, 1);
   const { command, args, opts, child } = spawned[0];
-  assert.equal(command, "C:\\bundled\\python.exe");
+  assert.equal(command, FAKE_PYTHON);
   assert.deepEqual(args, ["-m", "infohub.bridge"]);
   assert.equal(opts.cwd, path.join(process.cwd(), "infohub"));
   assert.equal(opts.shell, false);
@@ -183,7 +189,7 @@ test("引擎未安装：启动报可读错误，不 spawn", async () => {
     },
     packageDir: "",
     defaultHome: path.join(process.cwd(), "home"),
-    bundledPythonPath: "C:\\bundled\\python.exe",
+    bundledPythonPath: FAKE_PYTHON,
     exists: () => true,
     isWindows: true,
     teardown: fakeTeardown(),
@@ -460,21 +466,21 @@ test("IPC：白名单、错误透传、目录选择", async () => {
     },
     stop: () => true,
   };
-  const dialog = { showOpenDialog: async () => ({ canceled: false, filePaths: ["D:\\wohaolei"] }) };
+  const dialog = { showOpenDialog: async () => ({ canceled: false, filePaths: [FAKE_HOME] }) };
   registerInfohubIpc(ipcMain, { bridge, dialog });
 
   assert.deepEqual(await handlers.get("infohub:info")(), { running: false });
-  await handlers.get("infohub:start")({}, { home: "D:\\wohaolei", python: " D:\\py\\python.exe " });
-  assert.deepEqual(calls[0], ["start", { home: "D:\\wohaolei", python: "D:\\py\\python.exe" }]);
+  await handlers.get("infohub:start")({}, { home: FAKE_HOME, python: ` ${FAKE_PYTHON} ` });
+  assert.deepEqual(calls[0], ["start", { home: FAKE_HOME, python: FAKE_PYTHON }]);
 
-  await handlers.get("infohub:call")({}, { method: "conversations", params: { source: "qq" }, home: "D:\\w" });
-  assert.deepEqual(calls[1], ["call", "conversations", { source: "qq" }, { home: "D:\\w", python: undefined }]);
+  await handlers.get("infohub:call")({}, { method: "conversations", params: { source: "qq" }, home: FAKE_HOME });
+  assert.deepEqual(calls[1], ["call", "conversations", { source: "qq" }, { home: FAKE_HOME, python: undefined }]);
 
   await assert.rejects(handlers.get("infohub:call")({}, { method: "shutdown" }), /不支持的方法/);
   await assert.rejects(handlers.get("infohub:call")({}, { method: "rm -rf" }), /不支持的方法/);
 
-  assert.equal(await handlers.get("infohub:pick-home")({}), "D:\\wohaolei");
-  assert.equal(await handlers.get("infohub:pick-python")({}), "D:\\wohaolei");
+  assert.equal(await handlers.get("infohub:pick-home")({}), FAKE_HOME);
+  assert.equal(await handlers.get("infohub:pick-python")({}), FAKE_HOME);
 });
 
 test("isValidMethod：渲染层不能调 shutdown", () => {
