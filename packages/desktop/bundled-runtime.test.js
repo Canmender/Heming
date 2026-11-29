@@ -209,14 +209,16 @@ test("缺字段的预置不抛异常", () => {
 });
 
 test("bundledEnv：原有 PATH 顺序不变，追加内置解释器目录与 runtime/bin", () => {
+  const firstDir = process.platform === "win32" ? "C:\\existing\\bin" : "/existing/bin";
+  const secondDir = process.platform === "win32" ? "C:\\other" : "/other";
   const base = {
-    PATH: ["C:\\existing\\bin", "C:\\other"].join(path.delimiter),
+    PATH: [firstDir, secondDir].join(path.delimiter),
     PYTHONHOME: "C:\\Python312",
     VIRTUAL_ENV: "C:\\venv",
   };
   const merged = bundledEnv(base);
   const parts = merged.PATH.split(path.delimiter);
-  assert.deepEqual(parts.slice(0, 2), ["C:\\existing\\bin", "C:\\other"], "原有 PATH 必须保持在最前且顺序不变");
+  assert.deepEqual(parts.slice(0, 2), [firstDir, secondDir], "原有 PATH 必须保持在最前且顺序不变");
   assert.equal(base.PATH.split(path.delimiter).length, 2, "不得就地修改传入对象");
 
   const python = bundledPython();
@@ -255,10 +257,11 @@ test("bundledEnv 清理任意大小写的 PYTHONHOME / VIRTUAL_ENV", (t) => {
 });
 
 test("bundledEnv 处理小写 path 键", () => {
-  const merged = bundledEnv({ path: "C:\\x" });
+  const existing = process.platform === "win32" ? "C:\\x" : "/x";
+  const merged = bundledEnv({ path: existing });
   const key = Object.keys(merged).find((k) => k.toLowerCase() === "path");
   assert.ok(key, "小写 path 也应被识别");
-  assert.equal(merged[key].split(path.delimiter)[0], "C:\\x", "原有 PATH 必须保持在最前");
+  assert.equal(merged[key].split(path.delimiter)[0], existing, "原有 PATH 必须保持在最前");
 });
 
 test("bundledNodeExecutable：仅在去重确实发生时返回共享 node.exe", () => {
