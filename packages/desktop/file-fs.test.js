@@ -517,14 +517,17 @@ test("选目录：dialog 抛错时返回 null（不让渲染层拿到 rejection�
 /* ────────────────────────────── 根清单规整 ────────────────────────────── */
 
 test("normalizeRoots：丢弃坏条目、去重、拒绝盘符根", () => {
+  const base = process.platform === "win32" ? "D:/库" : "/库";
+  const sibling = process.platform === "win32" ? "D:/x" : "/x";
+  const root = process.platform === "win32" ? "D:/" : "/";
   const roots = normalizeRoots([
-    { name: "库", path: "D:/库", mode: "write" },
-    { name: "库重复", path: "D:/库", mode: "read" },
-    { name: "", path: "D:/x", mode: "write" },
-    { name: "坏模式", path: "D:/y", mode: "full" },
+    { name: "库", path: base, mode: "write" },
+    { name: "库重复", path: base, mode: "read" },
+    { name: "", path: sibling, mode: "write" },
+    { name: "坏模式", path: process.platform === "win32" ? "D:/y" : "/y", mode: "full" },
     { name: "相对", path: "相对/路径", mode: "write" },
-    { name: "盘符根", path: "D:/", mode: "write" },
-    { name: "NUL", path: "D:/a\u0000b", mode: "write" },
+    { name: "盘符根", path: root, mode: "write" },
+    { name: "NUL", path: `${base}/a\u0000b`, mode: "write" },
     null,
     "字符串",
   ]);
@@ -534,13 +537,16 @@ test("normalizeRoots：丢弃坏条目、去重、拒绝盘符根", () => {
 });
 
 test("findRoot：最长前缀优先（更具体的子目录规则覆盖外层根）", () => {
+  const base = process.platform === "win32" ? "D:/库" : "/库";
+  const inner = path.join(base, "私人");
+  const outside = process.platform === "win32" ? "D:/别处/c.md" : "/别处/c.md";
   const roots = normalizeRoots([
-    { name: "外层", path: "D:/库", mode: "write" },
-    { name: "内层", path: "D:/库/私人", mode: "read" },
+    { name: "外层", path: base, mode: "write" },
+    { name: "内层", path: inner, mode: "read" },
   ]);
-  assert.equal(findRoot(roots, "D:/库/a.md").name, "外层");
-  assert.equal(findRoot(roots, "D:/库/私人/b.md").name, "内层");
-  assert.equal(findRoot(roots, "D:/别处/c.md"), null);
+  assert.equal(findRoot(roots, path.join(base, "a.md")).name, "外层");
+  assert.equal(findRoot(roots, path.join(inner, "b.md")).name, "内层");
+  assert.equal(findRoot(roots, outside), null);
 });
 
 /* ───────────── ③-4 安全复审：零网络的结构性守卫 ───────────── */
