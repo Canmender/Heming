@@ -36,8 +36,11 @@ const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 function resolveInsideRoot(rootAbs, rel) {
   if (typeof rel !== "string" || !rel) return null;
   if (typeof rootAbs !== "string" || !rootAbs) return null;
-  // 反斜杠统一成 /，顺手挡掉 Windows 风格的绝对路径
+  // 反斜杠统一成 /，顺手挡掉 Windows 风格的绝对路径。
+  // 盘符前缀必须在所有平台都拒绝：macOS 的 path.isAbsolute("C:/x") 为 false，
+  // 如果只依赖宿主 path 模块，同一份非法输入会在不同系统得到相反结论。
   const norm = rel.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (/^[a-zA-Z]:(?:\/|$)/.test(norm)) return null;
   if (norm.includes("\0")) return null;
   if (norm.length > MAX_PATH_CHARS) return null;
   const root = path.resolve(rootAbs);
