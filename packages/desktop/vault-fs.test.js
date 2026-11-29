@@ -191,7 +191,11 @@ test("注册表：条目形状非法整条丢弃、重复根目录去重、write
     "只有 id/根路径合法的条目留下，重复根只留第一条",
   );
   const v4 = vaults.find((item) => item.id === "v4");
-  assert.deepEqual(v4.writeDirs, ["inbox", "notes/ai"], "坏写目录与重复项被丢弃");
+  assert.deepEqual(
+    v4.writeDirs,
+    process.platform === "win32" ? ["inbox", "notes/ai"] : ["inbox", "INBOX", "notes/ai"],
+    "坏写目录被丢弃；大小写只在与宿主文件系统一致时去重",
+  );
 });
 
 test("注册表：rename 持久化展示名，remove 只删登记不删文件", async (t) => {
@@ -1013,7 +1017,7 @@ test("normalizeWriteDirs：丢弃非法条目、保持显式空数组、去重",
   assert.deepEqual(normalizeWriteDirs("inbox"), [], "非数组按空处理");
   assert.deepEqual(
     normalizeWriteDirs(["/", "inbox", "INBOX", "notes/ai", "../x", "a//b", ".obsidian", "node_modules", 42]),
-    ["inbox", "notes/ai"],
+    process.platform === "win32" ? ["inbox", "notes/ai"] : ["inbox", "INBOX", "notes/ai"],
   );
 });
 
