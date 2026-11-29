@@ -422,6 +422,65 @@ export function onInfohubEngineEvent(
   return host.onEngine((event) => callback(event as InfohubEngineProgress));
 }
 
+export interface EphemeralLogSyncResult {
+  arrangedLogs: Array<{
+    logId: string;
+    originLabel: string;
+    title: string;
+    logSummary: string;
+    startSlot: number;
+    endSlot: number;
+    priority: number;
+    source: "wechat" | "qq";
+  }>;
+  scannedCount: number;
+  purgedRawMessages: boolean;
+  tempWorkspaceDeleted: boolean;
+  lastSyncTsSec: number;
+}
+
+export function syncEphemeralLogs(
+  params: { anchorDate?: string; horizonSlots?: number } = {},
+  config: InfohubConfig = {},
+): Promise<EphemeralLogSyncResult> {
+  return callInfohub<EphemeralLogSyncResult>("schedule.sync_ephemeral_logs", params, config);
+}
+
+export function optimizeSchedule(
+  params: { tasks: Array<Record<string, unknown>>; horizonSlots?: number },
+  config: InfohubConfig = {},
+): Promise<{ slots: Record<string, [number, number]> }> {
+  return callInfohub<{ slots: Record<string, [number, number]> }>("schedule.optimize", params, config);
+}
+
+export function importTimetable(
+  rawText: string,
+  format: "auto" | "wakeup" | "vlm_json" | "ics" = "auto",
+  config: InfohubConfig = {},
+): Promise<{ courses: Array<Record<string, unknown>> }> {
+  return callInfohub<{ courses: Array<Record<string, unknown>> }>(
+    "timetable.import",
+    { rawText, format },
+    config,
+  );
+}
+
+export function expandTimetable(
+  params: { courses: Array<Record<string, unknown>>; semesterStartMonday: string; targetWeek: number },
+  config: InfohubConfig = {},
+): Promise<{
+  slots: Array<{
+    courseName: string;
+    weekNum: number;
+    startAtMs: number;
+    endAtMs: number;
+    classroom?: string;
+    teacher?: string;
+  }>;
+}> {
+  return callInfohub("timetable.expand", params, config);
+}
+
 export function callInfohub<T>(
   method: string,
   params: Record<string, unknown> = {},

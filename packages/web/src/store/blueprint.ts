@@ -62,15 +62,27 @@ import {
   type BlueprintFrame,
 } from "../lib/blueprint/frames.js";
 import {
+  DAILY_PLAN_BOARD_ID,
+  WEEKLY_PLAN_BOARD_ID,
   activePersonalBoard,
   createPersonalBoard as createPersonalBoardEntry,
   deletePersonalBoard as deletePersonalBoardEntry,
+  isSystemBuiltInBoard,
   loadOrMigratePersonalBoards,
   personalBoardSnapshotStorageKey,
   renamePersonalBoard as renamePersonalBoardEntry,
   type PersonalBoardMeta,
   type StorageLike,
 } from "../lib/blueprint/personalBoards.js";
+import {
+  computeFlowSchedule,
+  decodeScheduleMeta,
+  encodeScheduleMeta,
+  formatSlotLabel,
+  mergeLogsIntoPlanSnapshot,
+  type CourseSlotInput,
+  type EphemeralArrangedLogInput,
+} from "../lib/blueprint/scheduleEngine.js";
 
 /* ── 类型 ─────────────────────────────────────────────────────────────── */
 
@@ -211,6 +223,9 @@ interface BlueprintState {
   createPersonalBoard: (name: string) => Promise<PersonalBoardMeta | null>;
   renamePersonalBoard: (boardId: string, name: string) => boolean;
   deletePersonalBoard: (boardId: string) => Promise<boolean>;
+  applyEphemeralLogsToPlanBoards: (logs: readonly EphemeralArrangedLogInput[]) => Promise<void>;
+  importTimetableCourses: (slots: readonly CourseSlotInput[]) => Promise<number>;
+  runLocalFlowSchedule: () => Promise<{ ok: boolean; scheduledCount: number }>;
   transferNodeToBoard: (nodeId: string, target: BoardTransferTarget, mode?: BoardTransferMode) => Promise<BoardTransferResult>;
   transferFrameToBoard: (frameId: string, target: BoardTransferTarget, mode?: BoardTransferMode) => Promise<BoardFrameTransferResult>;
   createFileCardOnBoard: (payload: CanvasFileDragPayload, target: BoardTransferTarget) => Promise<BoardFileTransferResult>;
@@ -761,6 +776,164 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
       await get().switchPersonalBoard(activePersonalBoard(boards).id);
     }
     return true;
+  },
+
+  async applyEphemeralLogsToPlanBoards(logs) {
+    const storage = personalStorage();
+    const uid = currentUserId();
+    const now = Date.now();
+    loadOrMigratePersonalBoards(storage, uid, now);
+
+    for (const boardId of [DAILY_PLAN_BOARD_ID, WEEKLY_PLAN_BOARD_ID]) {
+      const key = personalBoardSnapshotStorageKey(uid, boardId);
+      let snap: { nodes: BlueprintNodeDTO[]; wires: BlueprintWireDTO[] } = { nodes: [], wires: [] };
+      const raw = storage.getItem(key);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { nodes?: BlueprintNodeDTO[]; wires?: BlueprintWireDTO[] };
+          snap = {
+            nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+            wires: Array.isArray(parsed.wires) ? parsed.wires : [],
+          };
+        } catch {
+          snap = { nodes: [], wires: [] };
+        }
+      }
+      const next = mergeLogsIntoPlanSnapshot(snap, logs, boardId, now);
+      storage.setItem(key, JSON.stringify(next));
+      const state = get();
+      if (state.activeBoardScope === "personal" && state.activeBoardId === boardId) {
+        set({ nodes: next.nodes, wires: next.wires });
+      }
+    }
+    get().pushNotice(`已将 ${logs.length} 条编排日志更新至日计划与周计划（原始聊天已清除）`, "quiet");
+  },
+
+  async importTimetableCourses(slots) {
+    const storage = personalStorage();
+    const uid = currentUserId();
+    const now = Date.now();
+    loadOrMigratePersonalBoards(storage, uid, now);
+    let addedCount = 0;
+
+    for (const boardId of [DAILY_PLAN_BOARD_ID, WEEKLY_PLAN_BOARD_ID]) {
+      const key = personalBoardSnapshotStorageKey(uid, boardId);
+      let snap: { nodes: BlueprintNodeDTO[]; wires: BlueprintWireDTO[] } = { nodes: [], wires: [] };
+      const raw = storage.getItem(key);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { nodes?: BlueprintNodeDTO[]; wires?: BlueprintWireDTO[] };
+          snap = {
+            nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+            wires: Array.isArray(parsed.wires) ? parsed.wires : [],
+          };
+        } catch {
+          snap = { nodes: [], wires: [] };
+        }
+      }
+      const existingIds = new Set(snap.nodes.map((n) => n.id));
+      const nextNodes = [...snap.nodes];
+      slots.forEach((slot, idx) => {
+        const nodeId = `course:${slot.courseName}:${slot.startAtMs}`;
+        if (existingIds.has(nodeId)) return;
+        const durationMin = Math.max(30, Math.round((slot.endAtMs - slot.startAtMs) / 60_000));
+        nextNodes.push({
+          id: nodeId,
+          teamId: boardId,
+          kind: "rule",
+          code: `CRS-${idx + 1}`,
+          title: slot.courseName,
+          summary: [slot.classroom, slot.teacher].filter(Boolean).join(" · ") || "课程硬时间锚点",
+          ownerId: null,
+          ownerName: "大学课表",
+          status: "active",
+          dueLabel: formatSlotLabel(slot.startAtMs, slot.endAtMs),
+          x: 80 + (idx % 4) * 260,
+          y: 80 + Math.floor(idx / 4) * 140,
+          meta: encodeScheduleMeta(undefined, {
+            source: "timetable",
+            kind: "course_anchor",
+            startAtMs: slot.startAtMs,
+            endAtMs: slot.endAtMs,
+            durationMin,
+            priority: 5,
+            splittable: false,
+            locked: true,
+            courseCode: slot.courseCode,
+            originLabel: "大学课表",
+            logSummary: [slot.classroom, slot.teacher].filter(Boolean).join(" · "),
+          }),
+          updatedAt: new Date(now).toISOString(),
+        });
+        existingIds.add(nodeId);
+        if (boardId === DAILY_PLAN_BOARD_ID) addedCount += 1;
+      });
+      storage.setItem(key, JSON.stringify({ nodes: nextNodes, wires: snap.wires }));
+      const state = get();
+      if (state.activeBoardScope === "personal" && state.activeBoardId === boardId) {
+        set({ nodes: nextNodes });
+      }
+    }
+    get().pushNotice(`已导入 ${addedCount} 节课程锚点至日计划与周计划`, "quiet");
+    return addedCount;
+  },
+
+  async runLocalFlowSchedule() {
+    const state = get();
+    const today = new Date();
+    today.setHours(8, 0, 0, 0);
+    const workWindows = [{ startMs: today.getTime(), endMs: today.getTime() + 14 * 3600_000 }];
+    const schedNodes = state.nodes.map((n) => {
+      const decoded = decodeScheduleMeta(n.meta);
+      return {
+        id: n.id,
+        title: n.title,
+        durationMin: decoded?.durationMin ?? 60,
+        priority: decoded?.priority ?? (3 as const),
+        locked: decoded?.locked ?? false,
+        splittable: decoded?.splittable ?? false,
+        fixedStartMs: decoded?.startAtMs,
+        fixedEndMs: decoded?.endAtMs,
+        deadlineMs: decoded?.deadlineAtMs,
+      };
+    });
+    const flowEdges = state.wires
+      .filter((w) => w.type === "flow")
+      .map((w) => ({ fromNode: w.fromNode, toNode: w.toNode }));
+
+    const result = computeFlowSchedule(schedNodes, flowEdges, workWindows);
+    if (result.cycleNodeIds.length > 0) {
+      get().pushNotice("流程图存在前置依赖环，请先解开环路再排程", "conflict");
+      return { ok: false, scheduledCount: 0 };
+    }
+
+    const slotById = new Map(result.slots.map((s) => [s.nodeId, s]));
+    let updatedCount = 0;
+    for (const node of state.nodes) {
+      const slot = slotById.get(node.id);
+      if (!slot || slot.locked) continue;
+      const decoded = decodeScheduleMeta(node.meta);
+      const nextMeta = encodeScheduleMeta(node.meta, {
+        source: decoded?.source ?? "manual",
+        kind: decoded?.kind ?? "flexible_task",
+        startAtMs: slot.startMs,
+        endAtMs: slot.endMs,
+        durationMin: decoded?.durationMin ?? 60,
+        priority: decoded?.priority ?? 3,
+        splittable: decoded?.splittable ?? false,
+        locked: false,
+        originLabel: decoded?.originLabel,
+        logSummary: decoded?.logSummary,
+        userEdited: decoded?.userEdited,
+      });
+      await get().updateNode(node.id, {
+        dueLabel: formatSlotLabel(slot.startMs, slot.endMs),
+        meta: nextMeta,
+      });
+      updatedCount += 1;
+    }
+    get().pushNotice(`已完成流程图联动排程，更新 ${updatedCount} 张卡片`, "quiet");
+    return { ok: result.ok, scheduledCount: updatedCount };
   },
 
   async transferNodeToBoard(nodeId, target, mode = "copy") {
@@ -1359,9 +1532,15 @@ export const useBlueprintStore = create<BlueprintState>()((set, get) => ({
 
   async updateNode(nodeId, patch) {
     if (!backend) return false;
-    const previousNode = nodeById(get().nodes, nodeId);
+    const state = get();
+    const previousNode = nodeById(state.nodes, nodeId);
+    const isBuiltInPlan = state.activeBoardScope === "personal" && isSystemBuiltInBoard(state.activeBoardId);
+    const effectivePatch =
+      isBuiltInPlan && previousNode && patch.meta?.schedUserEdited === undefined
+        ? { ...patch, meta: { ...(previousNode.meta ?? {}), ...(patch.meta ?? {}), schedUserEdited: true } }
+        : patch;
     try {
-      const result = await backend.patchNode(get().teamId, nodeId, patch);
+      const result = await backend.patchNode(state.teamId, nodeId, effectivePatch);
       set((current) => ({
         nodes: current.nodes.map((node) => (node.id === nodeId ? result.node : node)),
       }));

@@ -5,7 +5,8 @@
  * API 地址、API Key 和可用模型 ID。
  */
 import { useMemo, useState } from "react";
-import { fetchApiCatalog, apiModelsFromIds, type ApiModel } from "../../../lib/apiModelClient.js";
+import { fetchApiCatalog, apiModelsFromIds, assertAsciiApiKey, type ApiModel } from "../../../lib/apiModelClient.js";
+import { API_PROVIDER_PRESETS, type ApiProviderPreset } from "../../../lib/apiProviderPresets.js";
 import { useLlmStore } from "../../../store/llm.js";
 import { ModalFrame } from "./ModalFrame.js";
 
@@ -31,6 +32,16 @@ export function ApiSettingsModal({ onClose }: ApiSettingsModalProps) {
   const [error, setError] = useState("");
 
   const modelIds = useMemo(() => splitModelIds(modelsText), [modelsText]);
+  const officialPresets = useMemo(() => API_PROVIDER_PRESETS.filter((p) => p.kind === "official"), []);
+  const tokenPlanPresets = useMemo(() => API_PROVIDER_PRESETS.filter((p) => p.kind === "token_plan"), []);
+
+  const applyPreset = (preset: ApiProviderPreset) => {
+    setBaseUrl(preset.baseUrl);
+    setModelsText(preset.defaultModels.join("\n"));
+    setFetchedModels(apiModelsFromIds(preset.defaultModels));
+    setError("");
+    setMessage(`已填入「${preset.name}」默认接口与模型，请填写 API Key 后保存。`);
+  };
 
   const loadModels = async () => {
     setBusy("load");
@@ -60,11 +71,18 @@ export function ApiSettingsModal({ onClose }: ApiSettingsModalProps) {
       return;
     }
     setBusy("save");
-    setGateway({ baseUrl, key: apiKey });
-    const nextModels = modelIds.map((id) => fetchedModels.find((model) => model.id === id) ?? apiModelsFromIds([id])[0]!);
-    setModels(nextModels);
-    setMessage(`已保存，当前可用 ${nextModels.length} 个模型。`);
-    setBusy(null);
+    try {
+      const cleanKey = assertAsciiApiKey(apiKey);
+      setApiKey(cleanKey);
+      setGateway({ baseUrl, key: cleanKey });
+      const nextModels = modelIds.map((id) => fetchedModels.find((model) => model.id === id) ?? apiModelsFromIds([id])[0]!);
+      setModels(nextModels);
+      setMessage(`已保存，当前可用 ${nextModels.length} 个模型。`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "API Key 格式不合法");
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (
@@ -72,8 +90,44 @@ export function ApiSettingsModal({ onClose }: ApiSettingsModalProps) {
       <section className="vm-section" aria-labelledby="api-config-heading">
         <div className="vm-section__head">
           <h3 id="api-config-heading" className="vm-section__title">OpenAI 兼容 API</h3>
-          <span className="vm-meta">仅使用 OpenAI 兼容接口</span>
+          <span className="vm-meta">选择默认接口后只需填入 API Key</span>
         </div>
+
+        <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
+          <div>
+            <div className="vm-meta" style={{ marginBottom: 4 }}>厂商 API 接口</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {officialPresets.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="vm-btn vm-btn--small"
+                  title={`${preset.hint} (${preset.baseUrl})`}
+                  onClick={() => applyPreset(preset)}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="vm-meta" style={{ marginBottom: 4 }}>Token Plan / 聚合套餐接口</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {tokenPlanPresets.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="vm-btn vm-btn--small"
+                  title={`${preset.hint} (${preset.baseUrl})`}
+                  onClick={() => applyPreset(preset)}
+                >
+                  {preset.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="vm-form">
           <label className="vm-field">
             <span>API 地址</span>

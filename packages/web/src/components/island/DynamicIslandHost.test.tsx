@@ -197,7 +197,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     act(() => window.dispatchEvent(new CustomEvent("heming:card-drag-leave-island")));
   });
 
-  it("三颗独立胶囊区分团队态与个人态，集成面板不含和鸣会话", () => {
+  it("三颗独立胶囊区分团队态与个人态，集成面板不含和鸣会话", async () => {
     useBlueprintStore.setState({
       localOnly: false,
       teamName: "设计组",
@@ -212,7 +212,7 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.getByTestId("island-seg-team")).toHaveTextContent("团队");
     expect(screen.getByTestId("island-seg-team")).toHaveTextContent("2 在线");
     expect(screen.getByTestId("island-dormant")).toHaveTextContent("设计组");
-    expect(screen.getByTestId("island-seg-integrations")).toHaveTextContent("集成");
+    expect(screen.getByTestId("island-seg-integrations")).toHaveTextContent("设置");
 
     fireEvent.click(screen.getByTestId("island-seg-integrations"));
     expect(screen.getByRole("dialog", { name: "集成与功能" })).toBeInTheDocument();
@@ -220,10 +220,45 @@ describe("灵动岛宿主（P0 应用内形态）", () => {
     expect(screen.getByText("脉络知识库")).toBeInTheDocument();
     unmount();
 
-    useBlueprintStore.setState({ localOnly: true, teamName: "个人桌面", members: [], nodes: [] });
+    useBlueprintStore.setState({
+      localOnly: true,
+      teamName: "个人桌面",
+      members: [],
+      nodes: [],
+      personalBoards: [
+        { id: "personal-default", name: "个人看板（默认）", isDefault: true, createdAt: 1, updatedAt: 1 },
+        { id: "personal-daily-plan", name: "日计划", isSystemBuiltIn: true, systemKind: "daily_plan", createdAt: 1, updatedAt: 1 },
+        { id: "personal-weekly-plan", name: "周计划", isSystemBuiltIn: true, systemKind: "weekly_plan", createdAt: 1, updatedAt: 1 },
+      ],
+      activeBoardId: "personal-default",
+    });
     render(<DynamicIslandHost />);
+    const tri = screen.getByTestId("island-tri");
+    const buttons = Array.from(tri.querySelectorAll("button"));
+    expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "island-dormant",
+      "island-seg-team",
+      "island-seg-integrations",
+    ]);
     expect(screen.getByTestId("island-seg-team")).toHaveTextContent("团队");
     expect(screen.getByTestId("island-seg-team")).toHaveTextContent("个人");
-    expect(screen.getByTestId("island-dormant")).toHaveTextContent("个人看板（默认）");
+    expect(screen.getByTestId("island-dormant")).toHaveTextContent("个人 · 个人看板（默认）");
+    expect(screen.getByTestId("island-seg-integrations")).toHaveTextContent("设置");
+
+    fireEvent.click(screen.getByTestId("island-dormant"));
+    expect(screen.getByText("日计划")).toBeInTheDocument();
+    expect(screen.getByText("周计划")).toBeInTheDocument();
+    expect(screen.queryByLabelText("删除个人看板 日计划")).toBeNull();
+    expect(screen.queryByLabelText("删除个人看板 周计划")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "一键排程" }));
+    await waitFor(() => {
+      const modal = screen.getByTestId("pipeline-process-modal");
+      expect(modal).toBeInTheDocument();
+      const bar = screen.getByRole("progressbar", { name: "流水线处理进度" });
+      expect(bar).toHaveAttribute("aria-valuenow", "100");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "关闭过程浮窗" }));
+    expect(screen.queryByTestId("pipeline-process-modal")).toBeNull();
   });
 });

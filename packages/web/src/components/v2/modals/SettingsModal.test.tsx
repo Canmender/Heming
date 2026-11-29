@@ -1,7 +1,7 @@
 /**
- * 设置浮窗：账号、主题、灵动岛、默认数据目录与云端协作、启动提示音。
+ * 设置浮窗：账号、主题、灵动岛、启动提示音。
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../settings/ThemeModeCard.js", () => ({
@@ -12,23 +12,11 @@ vi.mock("../../settings/IslandSettingsCard.js", () => ({
 }));
 vi.mock("../../BootWave.js", () => ({ BOOT_SOUND_KEY: "heming.boot-sound" }));
 
-const uploadLocalDataToCloud = vi.fn();
-vi.mock("../../../lib/cloudSync.js", () => ({
-  getCloudSyncState: () => ({ lastAt: null, auto: true }),
-  setAutoCloudSync: vi.fn(),
-  uploadLocalDataToCloud: (...args: unknown[]) => uploadLocalDataToCloud(...args),
-}));
-
 import { useAuthStore } from "../../../store/auth.js";
 import { SettingsModal } from "./SettingsModal.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  uploadLocalDataToCloud.mockResolvedValue({
-    ok: true,
-    updatedAt: "2026-11-28T08:00:00.000Z",
-    teamSynced: true,
-  });
   useAuthStore.setState({
     user: { id: "u1", username: "lin", displayName: "林工", role: "member", createdAt: "" },
   } as unknown as never);
@@ -36,21 +24,14 @@ beforeEach(() => {
 });
 
 describe("SettingsModal", () => {
-  it("原样挂上设置页的主题与灵动岛卡片，且不再显示工作区与文件根", () => {
+  it("展示账号、主题、灵动岛与启动提示音，不展示数据存储与云端协作", () => {
     render(<SettingsModal onClose={() => {}} />);
     expect(screen.getByText("主题模式卡")).toBeInTheDocument();
     expect(screen.getByText("灵动岛卡")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "设置" })).toBeInTheDocument();
     expect(screen.queryByText("工作区与文件根")).toBeNull();
-    expect(screen.getByText("数据存储与云端协作")).toBeInTheDocument();
-  });
-
-  it("点击上传到云端触发云端协作同步", async () => {
-    render(<SettingsModal onClose={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "上传到云端" }));
-
-    await waitFor(() => expect(uploadLocalDataToCloud).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/已上传到云端/)).toBeInTheDocument();
+    expect(screen.queryByText("数据存储与云端协作")).toBeNull();
+    expect(screen.queryByRole("button", { name: "上传到云端" })).toBeNull();
   });
 
   it("启动提示音开关与设置页共用同一把 localStorage 钥匙", () => {

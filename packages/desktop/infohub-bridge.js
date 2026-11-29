@@ -22,6 +22,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { teardownChild } = require("./child-kill");
+const { handleBuiltinScheduleMethod, isBuiltinScheduleMethod } = require("./local-schedule-engine");
 
 /** 引擎缺失时给用户的下一步：Python 引擎是选装的，首次使用会自动下载，不需要配置界面。 */
 const ENGINE_MISSING_MESSAGE =
@@ -37,6 +38,11 @@ const ALLOWED_METHODS = new Set([
   "search",
   "agenda",
   "sync",
+  "archive.purge",
+  "schedule.sync_ephemeral_logs",
+  "schedule.optimize",
+  "timetable.import",
+  "timetable.expand",
   "config.summary",
   "config.detect",
   "shutdown",
@@ -65,8 +71,10 @@ const MAX_STDERR_TAIL = 4_000;
  * `module-store` 从更新源装到 `<userData>/modules`），所以这里返回空串；调用方据此
  * 给出「请下载引擎」的提示，而不是去一个不存在的 `resources/infohub` 里撞运气。
  */
-function resolveInfohubPackageDir({ isPackaged, dirname }) {
-  if (isPackaged) return "";
+function resolveInfohubPackageDir({ isPackaged, resourcesPath, dirname }) {
+  if (isPackaged) {
+    return resourcesPath ? path.join(resourcesPath, "infohub") : "";
+  }
   return path.join(dirname, "..", "infohub");
 }
 
@@ -452,6 +460,11 @@ function createInfohubBridge({
    */
   async function call(method, params = {}, config = {}) {
     if (!isValidMethod(method, true)) throw new Error(`不支持的方法：${String(method)}`);
+    const safeParams = params && typeof params === "object" ? params : {};
+    if (isBuiltinScheduleMethod(method)) {
+      const home = normalizeHome(config.home, defaultHome);
+      return handleBuiltinScheduleMethod(method, safeParams, { home });
+    }
     const target = resolveTarget(config);
     if (!isSameTarget(target)) await start(config);
 

@@ -50,12 +50,26 @@ describe("ApiSettingsModal", () => {
     expect(screen.getByLabelText(/模型 ID/)).toHaveValue("gpt-4.1\ngpt-4.1-mini");
   });
 
-  it("缺少地址或模型时给出明确错误", () => {
+  it("点击预设厂商或 Token Plan 自动填充接口地址与默认模型，只需填密钥", () => {
+    render(<ApiSettingsModal onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /DeepSeek/i }));
+    expect(screen.getByLabelText("API 地址")).toHaveValue("https://api.deepseek.com/v1");
+    expect(screen.getByLabelText(/模型 ID/)).toHaveValue("deepseek-v4-pro\ndeepseek-flash");
+
+    fireEvent.click(screen.getByRole("button", { name: /百炼 Coding Plan/i }));
+    expect(screen.getByLabelText("API 地址")).toHaveValue("https://coding.dashscope.aliyuncs.com/v1");
+  });
+
+  it("缺少地址或模型时给出明确错误，并拦截含中文的 API Key", () => {
     render(<ApiSettingsModal onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "保存 API 配置" }));
     expect(screen.getByRole("alert")).toHaveTextContent("请填写 API 地址");
     fireEvent.change(screen.getByLabelText("API 地址"), { target: { value: "https://api.example.com/v1" } });
     fireEvent.click(screen.getByRole("button", { name: "保存 API 配置" }));
     expect(screen.getByRole("alert")).toHaveTextContent("至少填写一个模型 ID");
+    fireEvent.change(screen.getByLabelText(/模型 ID/), { target: { value: "gpt-4.1" } });
+    fireEvent.change(screen.getByLabelText("API Key"), { target: { value: "sk-中文测试" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存 API 配置" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("API Key 包含中文");
   });
 });

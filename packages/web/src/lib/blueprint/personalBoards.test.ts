@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_PLAN_BOARD_ID,
+  DAILY_PLAN_BOARD_NAME,
   DEFAULT_PERSONAL_BOARD_ID,
   DEFAULT_PERSONAL_BOARD_NAME,
+  WEEKLY_PLAN_BOARD_ID,
+  WEEKLY_PLAN_BOARD_NAME,
+  canDeletePersonalBoard,
+  canRenamePersonalBoard,
   createPersonalBoard,
   deletePersonalBoard,
+  isSystemBuiltInBoard,
   legacyPersonalBoardSnapshotKey,
   loadOrMigratePersonalBoards,
   personalBoardSnapshotStorageKey,
@@ -30,6 +37,8 @@ describe("personalBoards", () => {
 
     expect(boards).toEqual([
       expect.objectContaining({ id: DEFAULT_PERSONAL_BOARD_ID, name: DEFAULT_PERSONAL_BOARD_NAME, isDefault: true }),
+      expect.objectContaining({ id: DAILY_PLAN_BOARD_ID, name: DAILY_PLAN_BOARD_NAME, isSystemBuiltIn: true, systemKind: "daily_plan" }),
+      expect.objectContaining({ id: WEEKLY_PLAN_BOARD_ID, name: WEEKLY_PLAN_BOARD_NAME, isSystemBuiltIn: true, systemKind: "weekly_plan" }),
     ]);
     expect(storage.getItem(personalBoardSnapshotStorageKey("u1", DEFAULT_PERSONAL_BOARD_ID))).toBe(legacy);
     expect(storage.getItem(legacyPersonalBoardSnapshotKey("u1"))).toBe(legacy);
@@ -58,11 +67,33 @@ describe("personalBoards", () => {
     expect(storage.getItem(personalBoardSnapshotStorageKey("u1", board.id))).toBeNull();
   });
 
+  it("系统内置日计划/周计划不可删除也不可重命名", () => {
+    const storage = memoryStorage();
+    loadOrMigratePersonalBoards(storage, "u1", 1000);
+    expect(isSystemBuiltInBoard(DAILY_PLAN_BOARD_ID)).toBe(true);
+    expect(isSystemBuiltInBoard(WEEKLY_PLAN_BOARD_ID)).toBe(true);
+    expect(canDeletePersonalBoard(DAILY_PLAN_BOARD_ID)).toBe(false);
+    expect(canRenamePersonalBoard(DAILY_PLAN_BOARD_ID)).toBe(false);
+    expect(renamePersonalBoard(storage, "u1", DAILY_PLAN_BOARD_ID, "篡改名称")).toBeNull();
+    expect(deletePersonalBoard(storage, "u1", DAILY_PLAN_BOARD_ID)).toBe(false);
+    expect(deletePersonalBoard(storage, "u1", WEEKLY_PLAN_BOARD_ID)).toBe(false);
+  });
+
   it("不同用户的看板清单与快照键互不串联", () => {
     const storage = memoryStorage();
     createPersonalBoard(storage, "u1", "甲", 5000);
     createPersonalBoard(storage, "u2", "乙", 5000);
-    expect(loadOrMigratePersonalBoards(storage, "u1").map((board) => board.name)).toEqual([DEFAULT_PERSONAL_BOARD_NAME, "甲"]);
-    expect(loadOrMigratePersonalBoards(storage, "u2").map((board) => board.name)).toEqual([DEFAULT_PERSONAL_BOARD_NAME, "乙"]);
+    expect(loadOrMigratePersonalBoards(storage, "u1").map((board) => board.name)).toEqual([
+      DEFAULT_PERSONAL_BOARD_NAME,
+      DAILY_PLAN_BOARD_NAME,
+      WEEKLY_PLAN_BOARD_NAME,
+      "甲",
+    ]);
+    expect(loadOrMigratePersonalBoards(storage, "u2").map((board) => board.name)).toEqual([
+      DEFAULT_PERSONAL_BOARD_NAME,
+      DAILY_PLAN_BOARD_NAME,
+      WEEKLY_PLAN_BOARD_NAME,
+      "乙",
+    ]);
   });
 });

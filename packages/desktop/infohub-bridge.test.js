@@ -99,7 +99,7 @@ test("协议编码/切分：半包留到下一次，坏行忽略", () => {
   assert.equal(second.rest, "");
 });
 
-test("路径解析：开发态指向仓库源码，打包后没有内置引擎", () => {
+test("路径解析：开发态指向仓库源码，打包态指向 resources/infohub 内置引擎", () => {
   const dev = resolveInfohubPackageDir({
     isPackaged: false,
     dirname: path.join("C:\\app", "packages", "desktop"),
@@ -108,9 +108,16 @@ test("路径解析：开发态指向仓库源码，打包后没有内置引擎",
 
   const packaged = resolveInfohubPackageDir({
     isPackaged: true,
+    resourcesPath: path.join("C:\\app", "resources"),
     dirname: "C:\\app\\resources\\app.asar",
   });
-  assert.equal(packaged, "");
+  assert.equal(packaged, path.join("C:\\app", "resources", "infohub"));
+
+  const packagedNoRes = resolveInfohubPackageDir({
+    isPackaged: true,
+    dirname: "C:\\app\\resources\\app.asar",
+  });
+  assert.equal(packagedNoRes, "");
 
   assert.equal(resolveDefaultHome(path.join("C:\\app", "data")), path.join("C:\\app", "data", "infohub"));
 });
@@ -486,6 +493,10 @@ test("IPC：白名单、错误透传、目录选择", async () => {
 test("isValidMethod：渲染层不能调 shutdown", () => {
   assert.equal(isValidMethod("conversations"), true);
   assert.equal(isValidMethod("sync"), true);
+  assert.equal(isValidMethod("schedule.sync_ephemeral_logs"), true);
+  assert.equal(isValidMethod("schedule.optimize"), true);
+  assert.equal(isValidMethod("timetable.import"), true);
+  assert.equal(isValidMethod("timetable.expand"), true);
   assert.equal(isValidMethod("shutdown"), false);
   assert.equal(isValidMethod("shutdown", true), true);
   assert.equal(isValidMethod("eval"), false);

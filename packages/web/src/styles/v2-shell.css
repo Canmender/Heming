@@ -82,10 +82,34 @@
 
 .v2-overlay-panel--knowledge {
   align-self: flex-start;
-  width: min(980px, calc(100vw - 24px));
+  width: min(560px, calc(100vw - 24px));
   height: calc(100vh - 24px);
   margin: 12px 0 12px 12px;
   animation: v2-panel-in-left 240ms var(--v2-ease);
+}
+
+.v2-knowledge-drawer-tab {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  z-index: 60;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  padding: 14px 7px;
+  border: 1px solid var(--v2-line);
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
+  background: var(--v2-surface);
+  color: var(--v2-ink-soft);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  box-shadow: var(--v2-panel-shadow);
+}
+
+.v2-knowledge-drawer-tab:hover {
+  color: var(--v2-cinnabar);
+  border-color: var(--v2-cinnabar-border);
 }
 
 @keyframes v2-panel-in-left {

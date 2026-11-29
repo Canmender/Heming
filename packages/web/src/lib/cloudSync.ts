@@ -55,6 +55,8 @@ export async function uploadLocalDataToCloud(): Promise<CloudSyncResult> {
     version: 1,
     exportedAt: new Date().toISOString(),
     teamId: bp.teamId || null,
+    activeBoardId: bp.activeBoardId || null,
+    personalBoards: bp.personalBoards,
     nodes: bp.nodes,
     wires: bp.wires,
     theme: typeof window !== "undefined" ? window.localStorage.getItem("heming.theme") : null,
@@ -115,7 +117,7 @@ export function startCloudAutoSync(): () => void {
         .finally(() => {
           inFlight = false;
         });
-    }, 12_000);
+    }, 150);
   };
 
   const unsubscribe = useBlueprintStore.subscribe(schedule);

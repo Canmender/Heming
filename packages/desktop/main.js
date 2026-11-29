@@ -1346,23 +1346,22 @@ if (!gotLock) {
     },
   });
 
-  /** 开发态仓库里的引擎源码；打包版恒为空（引擎包必须走更新源补下载）。 */
-  const devEngineDir = () => {
-    if (app.isPackaged) return "";
-    const repo = resolveInfohubPackageDir({
-      isPackaged: false,
+  /** 内置 InfoHub 源码目录：打包态指向 resources/infohub，开发态指向仓库 ../infohub。 */
+  const bundledEngineDir = () => {
+    const dir = resolveInfohubPackageDir({
+      isPackaged: app.isPackaged,
       resourcesPath: process.resourcesPath,
       dirname: __dirname,
     });
-    return fs.existsSync(repo) ? repo : "";
+    return dir && fs.existsSync(dir) ? dir : "";
   };
 
-  /** 引擎目录：已安装的选装引擎优先；未打包时退回仓库源码。 */
+  /** 引擎目录：已安装的选装/热更引擎优先，否则直接使用随包内置的轻量化引擎。 */
   const infohubEngineDirs = () => {
     const dirs = infohubEngine.dirs();
     if (dirs.packageDir) return dirs;
-    const repo = devEngineDir();
-    if (repo) return { packageDir: repo, libraryDir: "", version: "dev" };
+    const builtin = bundledEngineDir();
+    if (builtin) return { packageDir: builtin, libraryDir: "", version: app.isPackaged ? "builtin" : "dev" };
     return { packageDir: "", libraryDir: "", version: "" };
   };
 
@@ -1896,13 +1895,22 @@ app.whenReady().then(() => {
       dialog,
       windowFromEvent: (event) => BrowserWindow.fromWebContents(event.sender),
     });
-    // 选装引擎：状态 / 按需安装（下载 → 验签 → 解包）。安装完成后收掉旧进程，
-    // 下一次调用会按新目录重新拉起，不需要用户点「重连」。
-    secureIpc.handle("infohub:engine-info", () => infohubEngine.info());
+    // 内置或选装引擎：只要随包内置引擎存在即直接就绪，无需用户联网下载。
+    secureIpc.handle("infohub:engine-info", () => {
+      const base = infohubEngine.info();
+      if (base.installed) return base;
+      const builtin = bundledEngineDir();
+      if (builtin) return { ...base, installed: true, version: app.isPackaged ? "builtin" : "dev" };
+      return base;
+    });
     secureIpc.handle("infohub:engine-ensure", async (_event, payload) => {
-      // 开发态有仓库源码就不必联网下载：直接按「已就绪」返回，改代码即时生效。
-      if (!infohubEngine.info().installed && devEngineDir()) {
-        return { ...infohubEngine.info(), installed: true, version: "dev", updated: false };
+      if (!infohubEngine.info().installed && bundledEngineDir()) {
+        return {
+          ...infohubEngine.info(),
+          installed: true,
+          version: app.isPackaged ? "builtin" : "dev",
+          updated: false,
+        };
       }
       const requested = payload && typeof payload === "object" ? payload.version : undefined;
       const result = await infohubEngine.ensure(requested);

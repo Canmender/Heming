@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { CAPSULE_MODEL_AGENT_ID, runBlueprintAgent } from "../../lib/blueprint/workflowAgent.js";
+import { groupProfilesByVendor } from "../../lib/apiProviderPresets.js";
 import { playHemingSound } from "../../lib/audio/hemingSound.js";
 import { useAgentCapsuleStore } from "../../store/agentCapsule.js";
 import { useBlueprintStore } from "../../store/blueprint.js";
@@ -341,27 +342,43 @@ export function AgentCapsuleBar() {
             <p className="v2-capsule-model-empty">暂无可用模型，请先在「API 设置」中配置接口。</p>
           ) : (
             <div className="v2-capsule-model-list">
-              {profiles.map((profile) => {
-                const selected = activeModelProfile?.id === profile.id;
-                return (
-                  <button
-                    key={profile.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    className={`v2-capsule-model-item${selected ? " is-selected" : ""}`}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setBinding(CAPSULE_MODEL_AGENT_ID, profile.id);
-                      setModelMenuOpen(false);
-                      flashToast(`已切换模型：${profile.label}`);
+              {groupProfilesByVendor(profiles).map((group) => (
+                <div key={group.vendor} role="group" aria-label={group.vendor}>
+                  <div
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 600,
+                      letterSpacing: "0.08em",
+                      opacity: 0.62,
+                      padding: "6px 10px 3px",
                     }}
                   >
-                    <span className="v2-capsule-model-item-name">{profile.label}</span>
-                    {selected ? <span className="v2-capsule-model-item-dot" aria-hidden="true" /> : null}
-                  </button>
-                );
-              })}
+                    {group.vendor}
+                  </div>
+                  {group.items.map((profile) => {
+                    const selected = activeModelProfile?.id === profile.id;
+                    return (
+                      <button
+                        key={profile.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={`v2-capsule-model-item${selected ? " is-selected" : ""}`}
+                        style={{ paddingLeft: 18 }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setBinding(CAPSULE_MODEL_AGENT_ID, profile.id);
+                          setModelMenuOpen(false);
+                          flashToast(`已切换模型：${group.vendor} / ${profile.label}`);
+                        }}
+                      >
+                        <span className="v2-capsule-model-item-name">{profile.label}</span>
+                        {selected ? <span className="v2-capsule-model-item-dot" aria-hidden="true" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           )}
         </div>

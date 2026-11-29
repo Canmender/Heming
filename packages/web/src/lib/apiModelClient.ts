@@ -47,6 +47,24 @@ export function normalizeApiBaseUrl(raw: string): string {
   return String(raw ?? "").trim().replace(/\/+$/, "");
 }
 
+/** 清洗 API Key 中误粘贴的零宽字符、全角空格、换行及重复 Bearer 前缀。 */
+export function sanitizeApiKey(raw: string): string {
+  return String(raw ?? "")
+    .replace(/[\u200B-\u200D\uFEFF\u00A0\u3000\r\n]/g, "")
+    .trim()
+    .replace(/^Bearer\s+/i, "")
+    .trim();
+}
+
+/** 校验 API Key 仅包含 HTTP Header 允许的可见 ASCII 字符，避免 fetch 报 ISO-8859-1 错误。 */
+export function assertAsciiApiKey(raw: string): string {
+  const cleaned = sanitizeApiKey(raw);
+  if (cleaned && /[^\x21-\x7E]/.test(cleaned)) {
+    throw new ApiConfigError("API Key 包含中文、全角符号或非法字符，请检查后重新粘贴纯英文/数字密钥。");
+  }
+  return cleaned;
+}
+
 function asNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
@@ -131,7 +149,8 @@ export async function fetchApiCatalog(
     throw new ApiConfigError("API 地址必须以 http:// 或 https:// 开头");
   }
   const headers: Record<string, string> = { accept: "application/json" };
-  if (config.key.trim()) headers.authorization = `Bearer ${config.key.trim()}`;
+  const cleanKey = assertAsciiApiKey(config.key);
+  if (cleanKey) headers.authorization = `Bearer ${cleanKey}`;
 
   let response: Response;
   try {
@@ -161,7 +180,8 @@ export async function fetchApiImageModels(
   const base = normalizeApiBaseUrl(config.baseUrl);
   if (!base) return [];
   const headers: Record<string, string> = { accept: "application/json" };
-  if (config.key.trim()) headers.authorization = `Bearer ${config.key.trim()}`;
+  const cleanKey = assertAsciiApiKey(config.key);
+  if (cleanKey) headers.authorization = `Bearer ${cleanKey}`;
   try {
     const response = await fetchImpl(`${base}/models?kind=image`, {
       headers,

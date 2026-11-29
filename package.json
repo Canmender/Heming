@@ -17,7 +17,8 @@
     "smoke:desktop": "pnpm --filter @heming/desktop smoke",
     "docs:check": "node scripts/check-docs.mjs",
     "dist:server": "node scripts/build-server-package.mjs",
-    "dist:mac": "pnpm --filter @heming/desktop dist:mac"
+    "dist:mac": "pnpm --filter @heming/desktop dist:mac",
+    "dist:mac:arm64": "pnpm --filter @heming/desktop dist:mac:arm64"
   },
   "engines": {
     "node": ">=24",

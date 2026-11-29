@@ -45,24 +45,17 @@ jobs:
       - name: 桌面端测试
         run: pnpm --filter @heming/desktop test
 
-      - name: 构建 macOS 安装包
-        run: pnpm dist:mac
+      - name: 构建 macOS arm64 单文件安装包（pkg，双击直接安装）
+        run: pnpm dist:mac:arm64
 
       - name: 列出产物
         run: |
-          find packages/desktop/release -maxdepth 1 -type f \
-            \( -name '*.dmg' -o -name '*.zip' -o -name 'latest-mac.yml' -o -name '*.blockmap' \) \
-            -print | sort
-          ls -lh packages/desktop/release/*.dmg packages/desktop/release/*.zip packages/desktop/release/latest-mac.yml
+          ls -lh packages/desktop/release/*.pkg
 
-      - name: 上传 macOS 安装包
+      - name: 上传 macOS arm64 整体安装包
         uses: actions/upload-artifact@v4
         with:
-          name: heming-macos-d.419.4.214.15
-          path: |
-            packages/desktop/release/*.dmg
-            packages/desktop/release/*.zip
-            packages/desktop/release/latest-mac.yml
-            packages/desktop/release/*.blockmap
+          name: heming-macos-arm64-pkg-d.419.4.214.15
+          path: packages/desktop/release/*.pkg
           if-no-files-found: error
           retention-days: 14

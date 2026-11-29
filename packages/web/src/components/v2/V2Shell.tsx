@@ -34,6 +34,16 @@ export function V2Shell({ desk }: { desk: ReactNode }) {
       <div className="v2-titlebar-drag" data-testid="v2-titlebar-drag" aria-hidden="true" />
       <div className="v2-stage">{desk}</div>
 
+      <button
+        type="button"
+        className="v2-knowledge-drawer-tab"
+        data-testid="knowledge-drawer-tab"
+        aria-label="打开左侧知识库抽屉"
+        onClick={() => useBlueprintStore.getState().openOverlay("knowledge")}
+      >
+        知识库
+      </button>
+
       <div className="v2-island-anchor">
         <DynamicIslandHost />
       </div>

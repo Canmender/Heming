@@ -4,12 +4,20 @@
  * 这一层只处理「有哪些个人看板、当前数据在哪」，不渲染 UI，也不直接依赖 React。
  * 看板快照继续沿用 `BlueprintNodeDTO / BlueprintWireDTO`，因此历史 local-desk
  * 数据可以原样迁入默认看板，不需要改 SQLite 或远端 DTO。
+ *
+ * 系统内置两个不可删除、不可重命名、不可修改元信息的特殊面板：
+ * - `personal-daily-plan`（日计划）
+ * - `personal-weekly-plan`（周计划）
  */
+
+export type SystemPersonalBoardKind = "daily_plan" | "weekly_plan";
 
 export interface PersonalBoardMeta {
   id: string;
   name: string;
   isDefault?: boolean;
+  isSystemBuiltIn?: boolean;
+  systemKind?: SystemPersonalBoardKind;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,8 +31,33 @@ export interface StorageLike {
 export const DEFAULT_PERSONAL_BOARD_ID = "personal-default";
 export const DEFAULT_PERSONAL_BOARD_NAME = "个人看板（默认）";
 
+export const DAILY_PLAN_BOARD_ID = "personal-daily-plan";
+export const DAILY_PLAN_BOARD_NAME = "日计划";
+
+export const WEEKLY_PLAN_BOARD_ID = "personal-weekly-plan";
+export const WEEKLY_PLAN_BOARD_NAME = "周计划";
+
+const SYSTEM_PLAN_BOARDS: readonly { id: string; name: string; kind: SystemPersonalBoardKind }[] = [
+  { id: DAILY_PLAN_BOARD_ID, name: DAILY_PLAN_BOARD_NAME, kind: "daily_plan" },
+  { id: WEEKLY_PLAN_BOARD_ID, name: WEEKLY_PLAN_BOARD_NAME, kind: "weekly_plan" },
+];
+
+const SYSTEM_BOARD_IDS = new Set([DAILY_PLAN_BOARD_ID, WEEKLY_PLAN_BOARD_ID]);
+
 const LEGACY_LOCAL_DESK_ID = "local-desk";
 const BOARD_PREFIX = "personal-";
+
+export function isSystemBuiltInBoard(boardId: string): boolean {
+  return SYSTEM_BOARD_IDS.has(boardId);
+}
+
+export function canRenamePersonalBoard(boardId: string): boolean {
+  return !isSystemBuiltInBoard(boardId);
+}
+
+export function canDeletePersonalBoard(boardId: string): boolean {
+  return boardId !== DEFAULT_PERSONAL_BOARD_ID && !isSystemBuiltInBoard(boardId);
+}
 
 export function personalBoardsStorageKey(userId: string | null | undefined): string {
   return `heming.personal.boards.v1:${userId ?? "anonymous"}`;
@@ -51,6 +84,26 @@ function defaultBoard(now: number): PersonalBoardMeta {
   };
 }
 
+function systemPlanBoard(spec: { id: string; name: string; kind: SystemPersonalBoardKind }, now: number): PersonalBoardMeta {
+  return {
+    id: spec.id,
+    name: spec.name,
+    isSystemBuiltIn: true,
+    systemKind: spec.kind,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function ensureSystemSnapshots(storage: StorageLike, userId: string | null | undefined): void {
+  for (const spec of SYSTEM_PLAN_BOARDS) {
+    const key = personalBoardSnapshotStorageKey(userId, spec.id);
+    if (!storage.getItem(key)) {
+      storage.setItem(key, JSON.stringify({ nodes: [], wires: [] }));
+    }
+  }
+}
+
 function normalizeBoards(value: unknown, now: number): PersonalBoardMeta[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
@@ -60,6 +113,18 @@ function normalizeBoards(value: unknown, now: number): PersonalBoardMeta[] {
     const item = raw as Partial<PersonalBoardMeta>;
     if (typeof item.id !== "string" || !item.id.trim() || seen.has(item.id)) continue;
     seen.add(item.id);
+    const sysSpec = SYSTEM_PLAN_BOARDS.find((s) => s.id === item.id);
+    if (sysSpec) {
+      boards.push({
+        id: sysSpec.id,
+        name: sysSpec.name,
+        isSystemBuiltIn: true,
+        systemKind: sysSpec.kind,
+        createdAt: Number.isFinite(item.createdAt) ? Number(item.createdAt) : now,
+        updatedAt: Number.isFinite(item.updatedAt) ? Number(item.updatedAt) : now,
+      });
+      continue;
+    }
     boards.push({
       id: item.id,
       name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 40) : "未命名看板",
@@ -69,6 +134,14 @@ function normalizeBoards(value: unknown, now: number): PersonalBoardMeta[] {
     });
   }
   if (!seen.has(DEFAULT_PERSONAL_BOARD_ID)) boards.unshift(defaultBoard(now));
+  for (const spec of SYSTEM_PLAN_BOARDS) {
+    if (!seen.has(spec.id)) {
+      const insertAt = boards.findIndex((b) => !b.isDefault && !b.isSystemBuiltIn);
+      const entry = systemPlanBoard(spec, now);
+      if (insertAt === -1) boards.push(entry);
+      else boards.splice(insertAt, 0, entry);
+    }
+  }
   return boards;
 }
 
@@ -76,7 +149,7 @@ function writeBoards(storage: StorageLike, userId: string | null | undefined, bo
   storage.setItem(personalBoardsStorageKey(userId), JSON.stringify(boards));
 }
 
-/** 读取清单；损坏/为空时重建默认看板，但不删除任何旧快照。 */
+/** 读取清单；损坏/为空时重建默认看板与内置双计划板，但不删除任何旧快照。 */
 export function loadOrMigratePersonalBoards(
   storage: StorageLike,
   userId: string | null | undefined,
@@ -88,6 +161,7 @@ export function loadOrMigratePersonalBoards(
       const boards = normalizeBoards(JSON.parse(raw), now);
       if (boards.length > 0) {
         writeBoards(storage, userId, boards);
+        ensureSystemSnapshots(storage, userId);
         return boards;
       }
     } catch {
@@ -95,13 +169,17 @@ export function loadOrMigratePersonalBoards(
     }
   }
 
-  const boards = [defaultBoard(now)];
+  const boards = [
+    defaultBoard(now),
+    ...SYSTEM_PLAN_BOARDS.map((spec) => systemPlanBoard(spec, now)),
+  ];
   writeBoards(storage, userId, boards);
 
   const targetKey = personalBoardSnapshotStorageKey(userId, DEFAULT_PERSONAL_BOARD_ID);
   const legacyKey = legacyPersonalBoardSnapshotKey(userId);
   const legacy = storage.getItem(legacyKey);
   if (legacy && !storage.getItem(targetKey)) storage.setItem(targetKey, legacy);
+  ensureSystemSnapshots(storage, userId);
   return boards;
 }
 
@@ -131,6 +209,7 @@ export function renamePersonalBoard(
   name: string,
   now = Date.now(),
 ): PersonalBoardMeta | null {
+  if (!canRenamePersonalBoard(boardId)) return null;
   const boards = loadOrMigratePersonalBoards(storage, userId, now);
   const nextName = name.trim().slice(0, 40);
   if (!nextName) return null;
@@ -145,14 +224,14 @@ export function renamePersonalBoard(
   return updated;
 }
 
-/** 默认看板不可删除；删除其它看板只移除清单和快照键，不影响当前正在看的其它看板。 */
+/** 默认看板与系统内置「日计划」「周计划」不可删除；删除其它看板只移除清单和快照键。 */
 export function deletePersonalBoard(
   storage: StorageLike,
   userId: string | null | undefined,
   boardId: string,
   now = Date.now(),
 ): boolean {
-  if (boardId === DEFAULT_PERSONAL_BOARD_ID) return false;
+  if (!canDeletePersonalBoard(boardId)) return false;
   const boards = loadOrMigratePersonalBoards(storage, userId, now);
   if (!boards.some((board) => board.id === boardId)) return false;
   writeBoards(storage, userId, boards.filter((board) => board.id !== boardId));

@@ -152,6 +152,14 @@ describe("V2Shell（v2 根壳）", () => {
     expect(screen.getByText("脉络知识库")).toBeInTheDocument();
     expect(screen.getByText("API 设置")).toBeInTheDocument();
     expect(screen.getByText("开放平台")).toBeInTheDocument();
-    expect(screen.getByText("设置")).toBeInTheDocument();
+    expect(screen.getAllByText("设置").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("屏幕左侧知识库抽屉拉手点击可打开左侧知识库抽屉", async () => {
+    render(<V2Shell desk={<div>共创桌</div>} />);
+    fireEvent.click(screen.getByTestId("knowledge-drawer-tab"));
+    await waitFor(() => {
+      expect(screen.getByTestId("knowledge-overlay")).toBeInTheDocument();
+    });
   });
 });

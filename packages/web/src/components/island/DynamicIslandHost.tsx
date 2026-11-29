@@ -8,6 +8,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceTeam } from "@heming/shared";
 import { fetchWorkspaceTeams } from "../../lib/api.js";
+import {
+  expandTimetable,
+  importTimetable,
+  isInfohubAvailable,
+  onInfohubEvent,
+} from "../../lib/infohub/client.js";
+import { extractSchedulesWithLlm } from "../../lib/blueprint/llmScheduleExtractor.js";
+import { useLlmStore } from "../../store/llm.js";
 import { CANVAS_FILE_DRAG_MIME, parseCanvasFileDrag, type CanvasFileDragPayload } from "../../lib/blueprint/fileDrag.js";
 import { startIslandAdapters } from "../../lib/island/adapters.js";
 import {
@@ -28,6 +36,11 @@ import {
 } from "./DynamicIslandPill.js";
 import { STAMP_DRAG_MIME, type BlueprintStamp } from "../blueprint/BlueprintNodeCard.js";
 import { IslandExpandedView } from "./IslandExpandedView.js";
+import {
+  PipelineProcessModal,
+  type LlmProcessTraceState,
+  type ProcessStepEntry,
+} from "./PipelineProcessModal.js";
 import "../../styles/v2-island.css";
 
 function BoardIcon() {
@@ -113,6 +126,48 @@ export function DynamicIslandHost() {
   const [closing, setClosing] = useState(false);
   const [menuMode, setMenuMode] = useState<"closed" | "team" | "boards" | "integrations">("closed");
   const [newBoardName, setNewBoardName] = useState("");
+  const [syncingLogs, setSyncingLogs] = useState(false);
+  const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
+  const [timetableOpen, setTimetableOpen] = useState(false);
+  const [timetableText, setTimetableText] = useState("");
+  const [pipelineProgress, setPipelineProgress] = useState<{
+    stage: string;
+    percent: number;
+    active: boolean;
+    tone?: "normal" | "error";
+  } | null>(null);
+  const [processModalOpen, setProcessModalOpen] = useState(false);
+  const [processTitle, setProcessTitle] = useState("处理过程详情");
+  const [processSteps, setProcessSteps] = useState<ProcessStepEntry[]>([]);
+  const [llmTrace, setLlmTrace] = useState<LlmProcessTraceState | null>(null);
+
+  const appendProcessStep = useCallback(
+    (status: ProcessStepEntry["status"], title: string, detail?: string) => {
+      const time = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      setProcessSteps((prev) => [
+        ...prev.map((s) => (s.status === "running" ? { ...s, status: "ok" as const } : s)),
+        { id: `step_${Date.now()}_${prev.length}`, time, status, title, detail },
+      ]);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return onInfohubEvent((event) => {
+      if (event.event !== "progress") return;
+      const total = Number(event.total ?? 0);
+      const current = Number(event.current ?? 0);
+      const percent = total > 0 ? Math.min(95, Math.max(5, Math.round((current / total) * 100))) : 50;
+      const stageText = String(event.stage || "处理中…");
+      setPipelineProgress({
+        stage: stageText,
+        percent,
+        active: true,
+        tone: "normal",
+      });
+      appendProcessStep("running", stageText, total > 0 ? `${current} / ${total}` : undefined);
+    });
+  }, [appendProcessStep]);
 
   const loadTeams = useCallback(() => {
     void fetchWorkspaceTeams()
@@ -468,6 +523,22 @@ export function DynamicIslandHost() {
           <div className="island-tri-group" data-testid="island-tri">
             <button
               type="button"
+              className={`island island-tri-pill island-tri-pill--board${hoverHint ? " is-hover-hint" : ""}`}
+              data-testid="island-dormant"
+              style={{ width: `${Math.min(280, Math.max(170, presence.spaceName.length * 14 + 112))}px` }}
+              aria-expanded={menuMode === "boards"}
+              aria-label={`个人看板 ${presence.spaceName}，${presence.cardCount} 张卡，点击切换或更新日志`}
+              onClick={() => toggleMenu("boards")}
+            >
+              <BoardIcon />
+              <span className="island-tri-board-name">个人 · {presence.spaceName}</span>
+              <span className="island-pill-badge">
+                {pipelineProgress?.active ? `${pipelineProgress.percent}%` : `${presence.cardCount} 卡`}
+              </span>
+            </button>
+
+            <button
+              type="button"
               className={`island island-tri-pill${hoverHint ? " is-hover-hint" : ""}`}
               data-testid="island-seg-team"
               aria-expanded={menuMode === "team"}
@@ -486,28 +557,14 @@ export function DynamicIslandHost() {
 
             <button
               type="button"
-              className={`island island-tri-pill island-tri-pill--board${hoverHint ? " is-hover-hint" : ""}`}
-              data-testid="island-dormant"
-              style={{ width: `${Math.min(280, Math.max(170, presence.spaceName.length * 14 + 112))}px` }}
-              aria-expanded={menuMode === "boards"}
-              aria-label={`看板 ${presence.spaceName}，${presence.cardCount} 张卡，点击切换或新建`}
-              onClick={() => toggleMenu("boards")}
-            >
-              <BoardIcon />
-              <span className="island-tri-board-name">{presence.spaceName}</span>
-              <span className="island-pill-badge">{presence.cardCount} 卡</span>
-            </button>
-
-            <button
-              type="button"
               className={`island island-tri-pill${hoverHint ? " is-hover-hint" : ""}`}
               data-testid="island-seg-integrations"
               aria-expanded={menuMode === "integrations"}
-              aria-label="集成与更多功能"
+              aria-label="设置与集成功能"
               onClick={() => toggleMenu("integrations")}
             >
               <GridSparkIcon />
-              <span>集成</span>
+              <span>设置</span>
             </button>
           </div>
         ) : expanded ? (
@@ -767,10 +824,284 @@ export function DynamicIslandHost() {
           </div>
 
           <div className="island-panel-section">
+            <div className="island-panel-title">
+              <span>智能日程与课表（阅后即焚）</span>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+              <button
+                type="button"
+                className="island-hero-action"
+                disabled={syncingLogs}
+                onClick={async () => {
+                  const llmState = useLlmStore.getState();
+                  const modelId = llmState.models[0]?.id ?? "";
+                  if (!llmState.gateway.baseUrl.trim() || !modelId) {
+                    useBlueprintStore.getState().pushNotice("请先在「API 设置」中配置大模型接口与密钥", "quiet");
+                    useBlueprintStore.getState().openModal("model");
+                    return;
+                  }
+                  setSyncingLogs(true);
+                  setProcessTitle("QQ/微信日志分析与编排（阅后即焚）");
+                  setProcessSteps([]);
+                  setLlmTrace(null);
+                  setProcessModalOpen(true);
+                  setPipelineProgress({ stage: "识别本机 QQ/微信目录…", percent: 10, active: true, tone: "normal" });
+                  appendProcessStep("running", "识别本机 QQ/微信目录");
+                  let rawSnippets: Array<{ source: "wechat" | "qq"; originLabel: string; tsSec: number; text: string }> = [];
+                  try {
+                    const {
+                      callInfohub,
+                      detectInfohubSources,
+                      detectedSyncSources,
+                    } = await import("../../lib/infohub/client.js");
+                    if (!isInfohubAvailable()) {
+                      throw new Error("QQ/微信本地采集仅在桌面端可用");
+                    }
+
+                    const detected = await detectInfohubSources();
+                    const syncSources = detectedSyncSources(detected.sources);
+                    if (syncSources.length === 0) {
+                      throw new Error("未检测到本机 QQ 或微信数据目录，请确认已登录 PC 端");
+                    }
+
+                    const sourceLabels = syncSources.map((s) => (s === "qq" ? "QQ" : "微信")).join("/");
+                    setPipelineProgress({
+                      stage: `正在从 ${sourceLabels} 采集增量消息…`,
+                      percent: 30,
+                      active: true,
+                      tone: "normal",
+                    });
+                    appendProcessStep("running", `本地只读采集 ${sourceLabels} 增量消息`, "拷贝数据库副本并解密 WAL");
+                    const syncRes = await callInfohub<{
+                      reports?: Array<{ source: string; added: number; errors?: string[] }>;
+                    }>("sync", { sources: syncSources });
+                    const syncErrors = (syncRes.reports ?? [])
+                      .flatMap((r) => (r.errors ?? []).map((e) => `${r.source}: ${e}`));
+                    const addedTotal = (syncRes.reports ?? []).reduce((sum, r) => sum + Number(r.added || 0), 0);
+                    appendProcessStep("ok", `采集完成（新增 ${addedTotal} 条记录）`, syncErrors.length > 0 ? syncErrors.join("; ") : undefined);
+
+                    setPipelineProgress({ stage: "读取刚采集的会话消息…", percent: 55, active: true, tone: "normal" });
+                    const convRes = await callInfohub<{ items: Array<{ id: number; source: string; name: string }> }>(
+                      "conversations",
+                      { limit: 12 },
+                    );
+                    for (const conv of convRes.items.slice(0, 8)) {
+                      const msgRes = await callInfohub<{ items: Array<{ ts: number; content: string }> }>(
+                        "messages",
+                        { conversationId: conv.id, limit: 25 },
+                      );
+                      for (const m of msgRes.items) {
+                        if (!m.content?.trim()) continue;
+                        rawSnippets.push({
+                          source: conv.source === "qq" ? "qq" : "wechat",
+                          originLabel: `${String(conv.source || "wechat").toUpperCase()} · ${conv.name}`,
+                          tsSec: m.ts,
+                          text: m.content,
+                        });
+                      }
+                    }
+
+                    if (rawSnippets.length === 0 && syncErrors.length > 0) {
+                      throw new Error(`采集失败：${syncErrors[0]}`);
+                    }
+                    if (rawSnippets.length === 0) {
+                      appendProcessStep("ok", "暂无新聊天消息", "请确认 QQ/微信已在电脑端登录运行");
+                      setPipelineProgress({ stage: "暂无新聊天消息（请确认 QQ/微信已登录）", percent: 100, active: false, tone: "normal" });
+                      useBlueprintStore.getState().pushNotice("未采到新消息，请确认 QQ/微信已在电脑端登录运行", "quiet");
+                      return;
+                    }
+
+                    appendProcessStep("running", `脱敏并送入大语言模型 (${modelId})`, `共 ${rawSnippets.length} 条消息`);
+                    setPipelineProgress({ stage: "由大语言模型识别日程与日志…", percent: 75, active: true, tone: "normal" });
+                    const logs = await extractSchedulesWithLlm(rawSnippets, {
+                      baseUrl: llmState.gateway.baseUrl,
+                      apiKey: llmState.gateway.key,
+                      model: modelId,
+                      onTrace: (ev) => {
+                        if (ev.stage === "prompt_ready") {
+                          setLlmTrace({
+                            endpoint: ev.endpoint,
+                            model: ev.model,
+                            messageCount: ev.messageCount,
+                            promptPreview: ev.promptPreview,
+                          });
+                          appendProcessStep("running", `已发送脱敏 Prompt 至 ${ev.model}`, `${ev.messageCount} 条消息`);
+                        } else if (ev.stage === "response_received") {
+                          setLlmTrace((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  status: ev.status,
+                                  durationMs: ev.durationMs,
+                                  reasoning: ev.reasoning,
+                                  rawContent: ev.rawContent,
+                                }
+                              : prev,
+                          );
+                          appendProcessStep("ok", `收到大模型响应 (${ev.durationMs}ms)`, ev.reasoning ? "含模型思考过程" : undefined);
+                        } else if (ev.stage === "parsed") {
+                          setLlmTrace((prev) => (prev ? { ...prev, parsedTitles: ev.titles } : prev));
+                          appendProcessStep("ok", `解析出 ${ev.count} 条日程日志`, ev.titles.join("、") || "无明确日程");
+                        }
+                      },
+                    });
+                    setPipelineProgress({ stage: "写入日计划与周计划…", percent: 90, active: true, tone: "normal" });
+                    await useBlueprintStore.getState().applyEphemeralLogsToPlanBoards(logs);
+                    appendProcessStep("ok", "已自动写入「日计划」与「周计划」", "已保留用户手工修改的卡片");
+                    setLastSyncedLabel(new Date().toLocaleTimeString());
+                    setPipelineProgress({ stage: `大模型识别完成（${logs.length} 条），原始聊天已清除`, percent: 100, active: false, tone: "normal" });
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : "大模型日程识别失败";
+                    appendProcessStep("error", "执行失败", msg);
+                    setPipelineProgress({ stage: msg, percent: 100, active: false, tone: "error" });
+                    useBlueprintStore.getState().pushNotice(msg, "conflict");
+                  } finally {
+                    rawSnippets = [];
+                    if (isInfohubAvailable()) {
+                      try {
+                        const { callInfohub } = await import("../../lib/infohub/client.js");
+                        await callInfohub("archive.purge", {});
+                        appendProcessStep("ok", "阅后即焚：已彻底销毁临时聊天库与缓存");
+                      } catch {
+                        /* 忽略清理失败 */
+                      }
+                    }
+                    setSyncingLogs(false);
+                  }
+                }}
+              >
+                {syncingLogs ? "分析编排中…" : "更新日志（阅后即焚）"}
+              </button>
+              <button
+                type="button"
+                className="island-link-btn"
+                onClick={() => setTimetableOpen((prev) => !prev)}
+              >
+                导入课表
+              </button>
+              <button
+                type="button"
+                className="island-link-btn"
+                onClick={async () => {
+                  setProcessTitle("流程图联动排程");
+                  setProcessSteps([]);
+                  setLlmTrace(null);
+                  setProcessModalOpen(true);
+                  setPipelineProgress({ stage: "拓扑依赖与环路检测…", percent: 35, active: true, tone: "normal" });
+                  appendProcessStep("running", "读取画桌卡片与 flow 前置依赖连线");
+                  setPipelineProgress({ stage: "计算时间块…", percent: 75, active: true, tone: "normal" });
+                  const res = await useBlueprintStore.getState().runLocalFlowSchedule();
+                  appendProcessStep(
+                    res.ok ? "ok" : "error",
+                    res.ok ? `流程图排程完成（更新 ${res.scheduledCount} 张卡）` : "排程存在环路或冲突",
+                  );
+                  setPipelineProgress({
+                    stage: res.ok ? `流程图排程完成（更新 ${res.scheduledCount} 张卡）` : "排程存在环路或冲突",
+                    percent: 100,
+                    active: false,
+                    tone: res.ok ? "normal" : "error",
+                  });
+                }}
+              >
+                一键排程
+              </button>
+              {processSteps.length > 0 ? (
+                <button
+                  type="button"
+                  className="island-link-btn"
+                  onClick={() => setProcessModalOpen(true)}
+                >
+                  查看过程
+                </button>
+              ) : null}
+            </div>
+            {pipelineProgress && !processModalOpen ? (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, opacity: 0.85, marginBottom: 4 }}>
+                  <span>{pipelineProgress.stage}</span>
+                  <span>{pipelineProgress.percent}%</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="流水线处理进度"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pipelineProgress.percent}
+                  style={{
+                    height: 6,
+                    borderRadius: 999,
+                    background: "rgba(255, 255, 255, 0.12)",
+                    overflow: "hidden",
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${pipelineProgress.percent}%`,
+                      borderRadius: 999,
+                      background: pipelineProgress.tone === "error" ? "#EF4444" : "#C84B31",
+                      transition: "width 220ms ease",
+                    }}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <div style={{ fontSize: 11, opacity: 0.72, marginBottom: 6 }}>
+              {lastSyncedLabel
+                ? `上次更新：${lastSyncedLabel} · 原始聊天已清除`
+                : "编排完成后自动删除 QQ/微信原始消息，仅更新日计划与周计划"}
+            </div>
+            {timetableOpen ? (
+              <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+                <textarea
+                  rows={3}
+                  value={timetableText}
+                  placeholder="粘贴 WakeUp 课表 JSON / VLM 识别 JSON / .ics 内容…"
+                  onChange={(event) => setTimetableText(event.target.value)}
+                  style={{ width: "100%", fontSize: 11.5, borderRadius: 8, padding: 6 }}
+                />
+                <button
+                  type="button"
+                  className="island-hero-action"
+                  onClick={async () => {
+                    const raw = timetableText.trim();
+                    if (!raw) return;
+                    if (!isInfohubAvailable()) {
+                      useBlueprintStore.getState().pushNotice("课表解析桥接仅在桌面端可用", "quiet");
+                      return;
+                    }
+                    setPipelineProgress({ stage: "解析课表与单双周…", percent: 25, active: true, tone: "normal" });
+                    try {
+                      const imported = await importTimetable(raw, "auto");
+                      setPipelineProgress({ stage: "展开课程时间锚点…", percent: 65, active: true, tone: "normal" });
+                      const expanded = await expandTimetable({
+                        courses: imported.courses,
+                        semesterStartMonday: new Date().toISOString().slice(0, 10),
+                        targetWeek: 1,
+                      });
+                      await useBlueprintStore.getState().importTimetableCourses(expanded.slots);
+                      setPipelineProgress({ stage: `已导入 ${expanded.slots.length} 节课程至日/周计划`, percent: 100, active: false, tone: "normal" });
+                      setTimetableText("");
+                      setTimetableOpen(false);
+                    } catch (err) {
+                      const msg = err instanceof Error ? err.message : "课表导入失败";
+                      setPipelineProgress({ stage: msg, percent: 100, active: false, tone: "error" });
+                      useBlueprintStore.getState().pushNotice(msg, "conflict");
+                    }
+                  }}
+                >
+                  解析并写入日/周计划
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="island-panel-section">
             <div className="island-panel-title">个人看板</div>
             <div className="island-board-list">
               {personalBoards.map((board) => {
                 const active = activeBoardScope === "personal" && activeBoardId === board.id;
+                const locked = Boolean(board.isDefault || board.isSystemBuiltIn);
                 return (
                   <div key={board.id} className={`island-board-row${active ? " is-active" : ""}`}>
                     <button
@@ -782,9 +1113,9 @@ export function DynamicIslandHost() {
                       }}
                     >
                       <span>{board.name}</span>
-                      {active ? <small>当前</small> : null}
+                      {board.isSystemBuiltIn ? <small>内置</small> : active ? <small>当前</small> : null}
                     </button>
-                    {!board.isDefault ? (
+                    {!locked ? (
                       <button
                         type="button"
                         className="island-board-del"
@@ -939,6 +1270,25 @@ export function DynamicIslandHost() {
       <div role="status" aria-live="polite" className="sr-only" data-testid="island-live">
         {announcement}
       </div>
+
+      <PipelineProcessModal
+        open={processModalOpen}
+        title={processTitle}
+        progress={pipelineProgress}
+        steps={processSteps}
+        llmTrace={llmTrace}
+        onOpenDailyPlan={() => {
+          void useBlueprintStore.getState().switchPersonalBoard("personal-daily-plan");
+          setProcessModalOpen(false);
+          setMenuMode("closed");
+        }}
+        onOpenWeeklyPlan={() => {
+          void useBlueprintStore.getState().switchPersonalBoard("personal-weekly-plan");
+          setProcessModalOpen(false);
+          setMenuMode("closed");
+        }}
+        onClose={() => setProcessModalOpen(false)}
+      />
     </div>
   );
 }

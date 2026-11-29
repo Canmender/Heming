@@ -45,6 +45,11 @@ _ALLOWED_METHODS = {
     "search",
     "agenda",
     "sync",
+    "archive.purge",
+    "schedule.sync_ephemeral_logs",
+    "schedule.optimize",
+    "timetable.import",
+    "timetable.expand",
     "config.summary",
     "config.detect",
     "shutdown",
@@ -481,6 +486,216 @@ class Bridge:
             "summary": _config_summary(cfg),
         }
 
+    def schedule_sync_ephemeral_logs(self, params: dict) -> dict:
+        """阅后即焚聊天日志分析与编排：按水位线增量读取、脱敏分析、编排后立即销毁原始消息与临时库。"""
+        from datetime import date as _date
+        from .ephemeral_sync import (
+            ChatMessage,
+            ScheduleTask,
+            load_cursor,
+            run_ephemeral_log_sync,
+            save_cursor,
+        )
+
+        cfg = load_config(create=True)
+        cursor_path = cfg.data_dir / "ephemeral_cursor.json"
+        cursor = load_cursor(cursor_path)
+        anchor_date = str(params.get("anchorDate") or _date.today().isoformat())
+        horizon_slots = _int_param(params, "horizonSlots", 32, 8, 96)
+
+        anchors: list[ScheduleTask] = []
+        for raw_a in params.get("anchors") or []:
+            if not isinstance(raw_a, dict):
+                continue
+            anchors.append(
+                ScheduleTask(
+                    task_id=str(raw_a.get("taskId") or raw_a.get("id") or "anchor"),
+                    title=str(raw_a.get("title") or "固定锚点"),
+                    duration_slots=max(1, int(raw_a.get("durationSlots") or 4)),
+                    locked_start_slot=int(raw_a.get("lockedStartSlot") or 0),
+                )
+            )
+
+        def _fetch_from_local(sandbox: Path, since_ts: int) -> list[ChatMessage]:
+            # 若前端传入内存测试消息则直接走测试路径，否则从本地只读归档库/临时采集增量读取后立即销毁副本
+            raw_msgs = params.get("messages")
+            if isinstance(raw_msgs, list):
+                out: list[ChatMessage] = []
+                for idx, item in enumerate(raw_msgs):
+                    if not isinstance(item, dict):
+                        continue
+                    ts_val = int(item.get("ts") or 0)
+                    if ts_val < since_ts:
+                        continue
+                    out.append(
+                        ChatMessage(
+                            source=str(item.get("source") or "wechat"),
+                            msg_id=str(item.get("msgId") or idx),
+                            conv_id=str(item.get("convId") or "default"),
+                            conv_name=str(item.get("convName") or "会话"),
+                            sender=str(item.get("sender") or "成员"),
+                            ts_sec=ts_val,
+                            text=str(item.get("text") or ""),
+                        )
+                    )
+                return out
+
+            if not cfg.archive_db.is_file():
+                return []
+            tmp_db = sandbox / "ephemeral_archive.db"
+            shutil_src = cfg.archive_db
+            tmp_db.write_bytes(shutil_src.read_bytes())
+            st = Store(tmp_db, readonly=True)
+            try:
+                rows = st.conn.execute(
+                    "SELECT m.id, m.external_id, m.conversation_id, m.ts, m.sender_name, m.content, "
+                    "c.name AS conv_name, c.source AS source "
+                    "FROM messages m JOIN conversations c ON m.conversation_id = c.id "
+                    "WHERE m.ts > ? ORDER BY m.ts ASC LIMIT 500",
+                    (since_ts,),
+                ).fetchall()
+                return [
+                    ChatMessage(
+                        source=str(r["source"] or "wechat"),
+                        msg_id=str(r["external_id"] or r["id"]),
+                        conv_id=str(r["conversation_id"]),
+                        conv_name=str(r["conv_name"] or "会话"),
+                        sender=str(r["sender_name"] or "成员"),
+                        ts_sec=int(r["ts"] or 0),
+                        text=str(r["content"] or ""),
+                    )
+                    for r in rows
+                ]
+            finally:
+                st.close()
+
+        res = run_ephemeral_log_sync(
+            fetch_messages_fn=_fetch_from_local,
+            llm_analyze_fn=None,
+            cursor=cursor,
+            anchor_date=anchor_date,
+            existing_anchors=anchors,
+            horizon_slots=horizon_slots,
+        )
+        save_cursor(cursor_path, res.next_cursor)
+        return {
+            "arrangedLogs": [
+                {
+                    "logId": e.log_id,
+                    "originLabel": e.origin_label,
+                    "title": e.title,
+                    "logSummary": e.log_summary,
+                    "startSlot": e.start_slot,
+                    "endSlot": e.end_slot,
+                    "priority": e.priority,
+                    "source": e.source,
+                }
+                for e in res.arranged_logs
+            ],
+            "scannedCount": res.scanned_count,
+            "purgedRawMessages": res.purged_raw_messages,
+            "tempWorkspaceDeleted": res.temp_workspace_deleted,
+            "lastSyncTsSec": res.next_cursor.last_sync_ts_sec,
+        }
+
+    def schedule_optimize(self, params: dict) -> dict:
+        from .ephemeral_sync import ScheduleTask, solve_schedule_slots
+
+        horizon_slots = _int_param(params, "horizonSlots", 32, 8, 96)
+        tasks: list[ScheduleTask] = []
+        for raw_t in params.get("tasks") or []:
+            if not isinstance(raw_t, dict):
+                continue
+            locked_raw = raw_t.get("lockedStartSlot")
+            tasks.append(
+                ScheduleTask(
+                    task_id=str(raw_t.get("taskId") or raw_t.get("id") or ""),
+                    title=str(raw_t.get("title") or "任务"),
+                    duration_slots=max(1, int(raw_t.get("durationSlots") or 4)),
+                    priority=max(1, min(5, int(raw_t.get("priority") or 3))),
+                    locked_start_slot=int(locked_raw) if locked_raw is not None else None,
+                    predecessor_ids=tuple(str(p) for p in (raw_t.get("predecessorIds") or [])),
+                )
+            )
+        solved = solve_schedule_slots(tasks, horizon_slots=horizon_slots)
+        return {"slots": {k: [v[0], v[1]] for k, v in solved.items()}}
+
+    def timetable_import(self, params: dict) -> dict:
+        from .timetable import import_timetable_payload
+
+        raw_text = str(params.get("rawText") or "")
+        fmt = str(params.get("format") or "auto")
+        courses = import_timetable_payload(raw_text, fmt=fmt)
+        return {
+            "courses": [
+                {
+                    "courseName": c.course_name,
+                    "dayOfWeek": c.day_of_week,
+                    "startSection": c.start_section,
+                    "endSection": c.end_section,
+                    "weeks": c.weeks,
+                    "oddEven": c.odd_even,
+                    "classroom": c.classroom,
+                    "teacher": c.teacher,
+                }
+                for c in courses
+            ]
+        }
+
+    def timetable_expand(self, params: dict) -> dict:
+        from datetime import date as _date
+        from .timetable import CourseItem, expand_courses_for_week
+
+        start_str = str(params.get("semesterStartMonday") or _date.today().isoformat())
+        semester_start = _date.fromisoformat(start_str)
+        target_week = _int_param(params, "targetWeek", 1, 1, 30)
+        courses: list[CourseItem] = []
+        for raw_c in params.get("courses") or []:
+            if not isinstance(raw_c, dict):
+                continue
+            courses.append(
+                CourseItem(
+                    course_name=str(raw_c.get("courseName") or ""),
+                    day_of_week=int(raw_c.get("dayOfWeek") or 1),
+                    start_section=int(raw_c.get("startSection") or 1),
+                    end_section=int(raw_c.get("endSection") or 2),
+                    weeks=[int(w) for w in (raw_c.get("weeks") or range(1, 17))],
+                    odd_even=str(raw_c.get("oddEven") or "all"),
+                    classroom=str(raw_c.get("classroom") or ""),
+                    teacher=str(raw_c.get("teacher") or ""),
+                )
+            )
+        slots = expand_courses_for_week(courses, semester_start, target_week)
+        return {
+            "slots": [
+                {
+                    "courseName": s.course_name,
+                    "weekNum": s.week_num,
+                    "startAtMs": int(s.start_dt.timestamp() * 1000),
+                    "endAtMs": int(s.end_dt.timestamp() * 1000),
+                    "classroom": s.classroom,
+                    "teacher": s.teacher,
+                }
+                for s in slots
+            ]
+        }
+
+    def archive_purge(self, _params: dict) -> dict:
+        """阅后即焚：关闭归档库连接并删除临时采集的 QQ/微信归档数据库文件。"""
+        self.close()
+        cfg = self.cfg
+        db = cfg.archive_db
+        removed = False
+        for suffix in ("", "-wal", "-shm"):
+            target = Path(str(db) + suffix)
+            if target.is_file():
+                try:
+                    target.unlink()
+                    removed = True
+                except OSError:
+                    pass
+        return {"purged": True, "removed": removed}
+
     def shutdown(self, _params: dict) -> dict:
         self._stop = True
         return {"stopped": True}
@@ -497,6 +712,11 @@ def _dispatch(bridge: Bridge, method: str, params: dict) -> Any:
         "search": bridge.search,
         "agenda": bridge.agenda,
         "sync": bridge.sync,
+        "archive.purge": bridge.archive_purge,
+        "schedule.sync_ephemeral_logs": bridge.schedule_sync_ephemeral_logs,
+        "schedule.optimize": bridge.schedule_optimize,
+        "timetable.import": bridge.timetable_import,
+        "timetable.expand": bridge.timetable_expand,
         "config.summary": bridge.config_summary,
         "config.detect": bridge.config_detect,
         "shutdown": bridge.shutdown,
